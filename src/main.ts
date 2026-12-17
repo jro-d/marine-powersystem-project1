@@ -1,4 +1,5 @@
 import './style.css';
+import { animate } from 'animejs';
 import { byId, connections, edgeById, equipment, initialState, powered, connectionState, allSupplyIds, VOLTAGES, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
 import { resolveAssemblyUrl, resolveTeardownUrl } from './vessel/assets';
@@ -270,13 +271,32 @@ function reset(){
 }
 
 function sourceRow(id:string){
-  const e=byId[id],breaker=id==='eg'?'egBreaker':id==='shore'?'shoreBreaker':`gb${id.slice(2)}`;
+  const e=byId[id],breaker=id==='eg'?'egBreaker':id==='shore'?'shoreBreaker':id==='bess'?'bessBreaker':`gb${id.slice(2)}`;
   const g=simEngine.generators[id];
+  if(id==='bess'){
+    const soc=Math.round(simEngine.bessSoc);
+    const modeLabel=simEngine.bessMode.replace('_',' ');
+    const kwSign=simEngine.bessKw>0?`+${Math.round(simEngine.bessKw)} kW DISCH`:simEngine.bessKw<0?`${Math.round(simEngine.bessKw)} kW CHG`:'0 kW';
+    return `<div class="generator-card bess-card" data-gen-card="bess">
+      <div class="generator-row">
+        <button class="item-name" data-select="bess" type="button"><span class="state-dot ${state.running.bess?'on':''}"></span>${e.short}</button>
+        <button class="mini-toggle ${state.running.bess?'on':''}" data-source="bess" type="button" aria-pressed="${!!state.running.bess}" aria-label="${state.running.bess?'Stop':'Start'} Hybrid BESS">${state.running.bess?'ARMED':'OFFLINE'}</button>
+        <button class="mini-toggle ${state.closed.bessBreaker?'closed':''}" data-breaker="bessBreaker" type="button" aria-pressed="${!!state.closed.bessBreaker}" aria-label="${state.closed.bessBreaker?'Open':'Close'} Hybrid BESS VCB">CB ${state.closed.bessBreaker?'CLOSED':'OPEN'}</button>
+      </div>
+      <div class="gen-telemetry-subrow">
+        <div class="gen-load-bar-track"><div class="gen-load-bar-fill bess-soc-bar" id="bessSocBar" style="width:${soc}%"></div></div>
+        <div class="gen-meta-line bess-meta-row">
+          <span class="gen-metrics-text" id="bessMetrics">${modeLabel} · ${kwSign} · SoC ${soc}%</span>
+          <button type="button" class="mini-toggle mini-chip ${simEngine.bessPeakShaving?'closed':''}" id="btnBessPeakShave" aria-pressed="${simEngine.bessPeakShaving}">Peak shave</button>
+        </div>
+      </div>
+    </div>`;
+  }
   return `<div class="generator-card" data-gen-card="${id}">
     <div class="generator-row">
       <button class="item-name" data-select="${id}" type="button"><span class="state-dot ${state.running[id]?'on':''}"></span>${e.short}</button>
-      <button class="mini-toggle ${state.running[id]?'on':''}" data-source="${id}" type="button" aria-label="${state.running[id]?'Stop':'Start'} ${e.name}">${id==='shore'?(state.running[id]?'PLUGGED':'UNPLUGGED'):(state.running[id]?'RUNNING':'STOPPED')}</button>
-      <button class="mini-toggle ${state.closed[breaker]?'closed':''}" data-breaker="${breaker}" type="button" aria-label="${state.closed[breaker]?'Open':'Close'} ${edgeById[breaker].name}">CB ${state.closed[breaker]?'CLOSED':'OPEN'}</button>
+      <button class="mini-toggle ${state.running[id]?'on':''}" data-source="${id}" type="button" aria-pressed="${!!state.running[id]}" aria-label="${state.running[id]?'Stop':'Start'} ${e.name}">${id==='shore'?(state.running[id]?'PLUGGED':'UNPLUGGED'):(state.running[id]?'RUNNING':'STOPPED')}</button>
+      <button class="mini-toggle ${state.closed[breaker]?'closed':''}" data-breaker="${breaker}" type="button" aria-pressed="${!!state.closed[breaker]}" aria-label="${state.closed[breaker]?'Open':'Close'} ${edgeById[breaker].name}">CB ${state.closed[breaker]?'CLOSED':'OPEN'}</button>
     </div>
     ${g?`<div class="gen-telemetry-subrow">
       <div class="gen-load-bar-track"><div class="gen-load-bar-fill" id="genBar-${id}" style="width:${Math.min(100,Math.max(0,g.loadPercent))}%"></div></div>
@@ -288,7 +308,7 @@ function sourceRow(id:string){
   </div>`;
 }
 function renderControls(){
-  document.querySelector('#generators')!.innerHTML=['dg1','dg2','dg3','dg4','shore'].map(sourceRow).join('');
+  document.querySelector('#generators')!.innerHTML=['dg1','dg2','dg3','dg4','bess','shore'].map(sourceRow).join('');
 
   // Propulsion & Heavy Load Throttle
   const pct=Math.round(simEngine.propulsionThrottle*100);
@@ -314,8 +334,16 @@ function renderControls(){
   document.querySelector('#pmsSection')!.innerHTML=`
     <div class="pms-card">
       <div class="pms-toggles-row">
-        <button type="button" class="mini-toggle ${simEngine.pmsAutoStandby?'closed':''}" id="btnPmsStandby">Auto standby &gt;82%</button>
-        <button type="button" class="mini-toggle ${simEngine.pmsAutoLoadShed?'closed':''}" id="btnPmsLoadShed">Preferential trip &gt;94%</button>
+        <button type="button" class="mini-toggle ${simEngine.pmsAutoStandby?'closed':''}" id="btnPmsStandby" aria-pressed="${simEngine.pmsAutoStandby}">Auto standby &gt;82%</button>
+        <button type="button" class="mini-toggle ${simEngine.pmsAutoLoadShed?'closed':''}" id="btnPmsLoadShed" aria-pressed="${simEngine.pmsAutoLoadShed}">Preferential trip &gt;94%</button>
+      </div>
+      <div class="pms-toggles-row">
+        <button type="button" class="mini-toggle ${simEngine.pmsIsochronousMode?'closed':''}" id="btnPmsIsoch" aria-pressed="${simEngine.pmsIsochronousMode}">${simEngine.pmsIsochronousMode?'Isochronous 60.0 Hz':'Speed Droop 4%'}</button>
+        <button type="button" class="mini-toggle ${simEngine.dgGovernorFaults.dg1?'fault-active':''}" id="btnDg1GovFault" aria-pressed="${!!simEngine.dgGovernorFaults.dg1}">DG1 Gov Fault (ANSI 32)</button>
+      </div>
+      <div class="pms-fault-row">
+        <button type="button" class="mini-toggle fault-trigger" id="btnAnsi50Fault">ANSI 50 Short-Circuit</button>
+        <button type="button" class="mini-toggle fault-trigger" id="btnAnsi87Fault">ANSI 87T TX A Diff</button>
       </div>
       <div class="pms-action-grid">
         <button type="button" class="button button-danger" id="btnTriggerBlackout">Simulate blackout</button>
@@ -423,7 +451,7 @@ function renderControls(){
     <div class="ups-test-box">
       <div class="ups-test-info">
         <span class="eyebrow">SOLAS II-1/43 TRANSITIONAL POWER</span>
-        <strong>24 V DC UPS: ${simEngine.upsBatterySoc.toFixed(1)}% (${simEngine.upsMode === 'DISCHARGING_BATTERY' ? '0ms ACTIVE' : 'FLOAT'})</strong>
+        <strong id="upsStatusSummary">24 V DC UPS: ${simEngine.upsBusVoltageV.toFixed(1)} V · ${simEngine.upsBatterySoc.toFixed(1)}% (${simEngine.upsMode === 'DISCHARGING_BATTERY' ? '0ms DISCHARGING' : 'FLOAT'})</strong>
       </div>
       <button type="button" class="button button-secondary" id="btnTestUpsSwitchover">Test UPS 0ms transfer</button>
     </div>
@@ -472,6 +500,11 @@ function renderControls(){
     if(lbl)lbl.textContent=`${pctVal}% · ${kwVal} kW`;
     setMessage(`Propulsion VFD order set to ${pctVal}% (${kwVal} kW).`);
   });
+  document.querySelector<HTMLButtonElement>('#btnBessPeakShave')?.addEventListener('click',()=>{
+    simEngine.bessPeakShaving=!simEngine.bessPeakShaving;
+    setMessage(`Hybrid BESS peak shaving ${simEngine.bessPeakShaving?'enabled':'disabled'}.`);
+    renderControls();
+  });
   document.querySelector<HTMLButtonElement>('#btnPmsStandby')?.addEventListener('click',()=>{
     simEngine.pmsAutoStandby=!simEngine.pmsAutoStandby;
     renderControls();
@@ -479,6 +512,23 @@ function renderControls(){
   document.querySelector<HTMLButtonElement>('#btnPmsLoadShed')?.addEventListener('click',()=>{
     simEngine.pmsAutoLoadShed=!simEngine.pmsAutoLoadShed;
     renderControls();
+  });
+  document.querySelector<HTMLButtonElement>('#btnPmsIsoch')?.addEventListener('click',()=>{
+    setMessage(simEngine.toggleIsochronousMode());
+    renderControls();
+  });
+  document.querySelector<HTMLButtonElement>('#btnDg1GovFault')?.addEventListener('click',()=>{
+    setMessage(simEngine.toggleGovernorFault('dg1'));
+    renderControls();
+  });
+  document.querySelector<HTMLButtonElement>('#btnAnsi50Fault')?.addEventListener('click',()=>{
+    const targetBrk=state.closed.bowFeed?'bowFeed':state.closed.craneFeed?'craneFeed':'propFeed';
+    setMessage(simEngine.injectAnsi50ShortCircuit(targetBrk,state));
+    refresh();
+  });
+  document.querySelector<HTMLButtonElement>('#btnAnsi87Fault')?.addEventListener('click',()=>{
+    setMessage(simEngine.injectAnsi87Differential('txA',state));
+    refresh();
   });
   document.querySelector<HTMLButtonElement>('#btnTriggerBlackout')?.addEventListener('click',()=>{
     setMessage(simEngine.triggerBlackout(state));
@@ -527,6 +577,10 @@ const ORTHOGONAL_ROUTES: Record<string, RouteDef> = {
   shoreBreaker: {
     points: [[380, 134], [380, 180]],
     breaker: { pos: [380, 155], orientation: 'v' }
+  },
+  bessBreaker: {
+    points: [[1050, 126], [1050, 180]],
+    breaker: { pos: [1050, 155], orientation: 'v' }
   },
   gb3: {
     points: [[1190, 134], [1190, 180]],
@@ -1725,7 +1779,7 @@ function renderInspector(){
         <div class="eto-elec-grid">
           <div><span>Active Power Source</span><strong class="${sourceClass}">${sourceLabel}</strong></div>
           <div><span>UPS Inverter Mode</span><strong class="${upsMode === 'DISCHARGING_BATTERY' ? 'status-amber' : 'status-green'}">${modeLabel}</strong></div>
-          <div><span>Battery Bank Reserve</span><strong>${soc}% (${autonomy} min autonomy)</strong></div>
+          <div><span>Battery Bank Reserve</span><strong>${simEngine.upsBusVoltageV.toFixed(1)} V DC · ${soc}% (${autonomy} min autonomy)</strong></div>
           <div><span>SOLAS Compliance</span><strong>Reg II-1/43.2.3 (&ge; 30 min vital navigation)</strong></div>
         </div>
         <div class="ups-card-actions">
@@ -1878,6 +1932,20 @@ function updateLiveTelemetryDOM(){
     }
   }
 
+  // 1b. Update Hybrid BESS & 24 V DC UPS telemetry readouts
+  const bessBar=document.getElementById('bessSocBar');
+  if(bessBar)bessBar.style.width=`${Math.round(simEngine.bessSoc)}%`;
+  const bessTxt=document.getElementById('bessMetrics');
+  if(bessTxt){
+    const modeLabel=simEngine.bessMode.replace('_',' ');
+    const kwSign=simEngine.bessKw>0?`+${Math.round(simEngine.bessKw)} kW DISCH`:simEngine.bessKw<0?`${Math.round(simEngine.bessKw)} kW CHG`:'0 kW';
+    bessTxt.textContent=`${modeLabel} · ${kwSign} · SoC ${Math.round(simEngine.bessSoc)}%`;
+  }
+  const upsSum=document.getElementById('upsStatusSummary');
+  if(upsSum){
+    upsSum.textContent=`24 V DC UPS: ${simEngine.upsBusVoltageV.toFixed(1)} V · ${simEngine.upsBatterySoc.toFixed(1)}% (${simEngine.upsMode === 'DISCHARGING_BATTERY' ? '0ms DISCHARGING' : 'FLOAT'})`;
+  }
+
   // 2. Update PMS Recovery Banner, HRE Telemetry & Alarm Logbook
   const recBanner=document.getElementById('pmsRecoveryBanner');
   if(recBanner){
@@ -1950,11 +2018,32 @@ function updateLiveTelemetryDOM(){
   }
 }
 
+function drainVisualEvents(){
+  while(simEngine.faultBurstQueue.length>0){
+    const evt=simEngine.faultBurstQueue.shift()!;
+    vessel.triggerFaultBurst(evt.eqId);
+  }
+  vessel.setFeederLoadRatios(simEngine.getFeederLoadRatios());
+  vessel.setBessVisualState(simEngine.bessMode);
+}
+
+function animateSldTransitions(){
+  if(view!=='schematic')return;
+  const host=document.querySelector('#schematicHost');
+  if(!host)return;
+  const breakers=host.querySelectorAll('.breaker-symbol.selected, .breaker-symbol.open');
+  if(breakers.length>0){
+    animate(breakers,{scale:[0.92,1.0],duration:260,ease:'outQuad'});
+  }
+}
+
 function refresh(){
   live=powered(state);
   simEngine.step(0.05,state);
+  drainVisualEvents();
   renderControls();
   renderSchematic();
+  animateSldTransitions();
   renderInspector();
   vessel.update(state,live,selected);
   updateLiveTelemetryDOM();
@@ -2006,17 +2095,29 @@ document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick
   document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(t=>{t.classList.toggle('active',t===b);t.setAttribute('aria-selected',String(t===b));});
   if(view==='schematic') {
     fitSchematicToScreen();
+    animate('#schematicHost .diagram-node.live',{opacity:[0.6,1],duration:320,ease:'outQuad'});
   }
 });
 initSchematicInteractions();
 refresh();
 
 // Run continuous 100ms quasi-steady-state electrical simulation loop
+let lastThermalKey = '';
 setInterval(()=>{
   simEngine.step(0.1,state,msg=>{
     setMessage(msg);
     refresh();
   });
+  drainVisualEvents();
+  const ratios = simEngine.getFeederLoadRatios();
+  const thermalKey = Object.entries(ratios)
+    .filter(([, v]) => v > 0.85)
+    .map(([k, v]) => `${k}:${v > 1.05 ? 2 : 1}`)
+    .join(',');
+  if (thermalKey !== lastThermalKey) {
+    lastThermalKey = thermalKey;
+    vessel.update(state, live, selected);
+  }
   updateLiveTelemetryDOM();
 },100);
 

@@ -23,3 +23,10 @@ teardown-out/
 *TEARDOWN_PROMPTS*.md
 *.tmp
 *.log
+
+# Auto-generated Blender 5.x node wrappers for geometry-script
+scripts/blender/vendor/geometry_script/api/nodes.py
+scripts/blender/vendor/geometry_script/api/shader_nodes.py
+scripts/blender/vendor/geometry_script/api/compositor_nodes.py
+test-results/
+playwright-report/

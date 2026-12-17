@@ -12,13 +12,17 @@
     "check:layout": "node scripts/qa/check-layout.mjs",
     "dev": "vite",
     "build": "tsc && vite build",
+    "test:e2e": "playwright test",
     "shot": "node scripts/qa/shot.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
-    "three": "^0.186.1"
+    "animejs": "^5.1.0",
+    "three": "^0.186.1",
+    "three.quarks": "^0.18.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.5",
     "@types/three": "^0.186.0",
     "typescript": "^5.9.3",

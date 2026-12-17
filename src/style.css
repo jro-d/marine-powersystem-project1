@@ -2561,3 +2561,53 @@ body.has-assembly-modal {
   font-size: 12px;
   color: var(--text);
 }
+
+
+/* Phase 3 & 4 HMI Polish (jakubkrehel/skills: tabular numerals, keyboard focus rings, Hybrid BESS & fault controls) */
+.gen-metrics-text,
+.topbar-metrics strong,
+.facts strong,
+.eto-elec-grid strong,
+.hre-telemetry-grid strong,
+.alarm-time,
+.feeder-kw-tag,
+#upsStatusSummary {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+[tabindex="0"]:focus-visible,
+input[type="range"]:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.bess-card {
+  border-left: 3px solid #0d9488;
+}
+
+.bess-soc-bar {
+  background: linear-gradient(90deg, #0d9488, #06b6d4);
+}
+
+.bess-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mini-chip {
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+
+.fault-trigger {
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #b91c1c;
+}
+
+.fault-trigger:hover {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: #dc2626;
+}

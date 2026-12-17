@@ -314,6 +314,7 @@ export const equipment: Equipment[] = [
   n('dg1','Diesel-generator 1 (Port)','DG 1','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW main synchronous diesel generator supplying Port Bus A.','Source → generator breaker gb1 → main bus A','Running; breaker closed','The prime mover provides mechanical energy; the 6.6 kV alternator produces medium-voltage electricity.',110,110,'generator',true),
   n('dg2','Diesel-generator 2 (Port)','DG 2','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW second main electrical source for Port Bus A.','Source → generator breaker gb2 → main bus A','Running; breaker closed','Runs in parallel with DG 1 to share normal sea load; additional generators auto-start on high demand.',240,110,'generator',true),
   n('shore','High Voltage Shore Power Connection (6.6 kV)','SHORE POWER','future',VOLTAGES.hv,'Port deck','6.6 kV port cold-ironing shore connection box with phase-sequence and interlock protection.','Shore box → shore breaker → main bus A','Disconnected at sea; interlocked with DGs','In port, shore power can supply Main Bus A once generator breakers are open (black transfer) or synchronized.',380,110,undefined,true),
+  n('bess','Hybrid Battery ESS (1.2 MW / 1.5 MWh LiFePO4)','HYBRID BESS','generator',VOLTAGES.hv,'Starboard deck','Containerized marine LiFePO4 battery energy storage system with bi-directional 6.6 kV inverter for peak shaving and spinning reserve.','Hybrid BESS → BESS VCB → 6.6 kV Bus B','Online (Peak shaving / Spinning reserve)','Absorbs crane & bow thruster load spikes so a single diesel generator rides through peaks smoothly without blackout.',1050,110,undefined,true),
   n('dg3','Diesel-generator 3 (Starboard)','DG 3','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW third main electrical source supplying Starboard Bus B.','Source → generator breaker gb3 → main bus B','Standby; breaker open','Bus B can be supplied independently of Bus A when the bus tie is open.',1190,110,'generator',true),
   n('dg4','Diesel-generator 4 (Starboard)','DG 4','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW fourth main electrical source for Starboard Bus B.','Source → generator breaker gb4 → main bus B','Standby; breaker open','Symmetrical 4-generator dual-bus redundancy ensures high vessel availability.',1320,110,'generator',true),
 
@@ -389,6 +390,7 @@ export const connections: Connection[] = [
   edge('shoreBreaker','shore','busA','Shore-connection breaker',true,false,'breaker','Connects 6.6 kV port cold-ironing supply to Main Bus A when main generators are isolated.','Interlocked with main generator breakers so ship generators and shore supply are not inadvertently cross-connected out of phase.'),
   edge('gb3','dg3','busB','DG 3 breaker',true,false,'breaker'),
   edge('gb4','dg4','busB','DG 4 breaker',true,false,'breaker'),
+  edge('bessBreaker','bess','busB','Hybrid BESS Inverter VCB',true,true,'breaker','Connects the 1.2 MW / 1.5 MWh LiFePO4 Battery ESS to 6.6 kV Bus B for peak shaving and spinning reserve.','Automatically discharges during load spikes or motor starts and recharges when generator load is low.'),
 
   // --- 6.6 kV Bus Tie ---
   edge('tie','busA','busB','6.6 kV Bus-Tie vacuum breaker (VCB)',true,true,'breaker','Joins or separates the two main 6.6 kV bus sections.','A closed tie can energize both sections from one running generator. Open it to isolate the sections in split-bus mode.'),
@@ -457,12 +459,12 @@ export const connections: Connection[] = [
 
 export const byId = Object.fromEntries(equipment.map(item => [item.id, item])) as Record<string, Equipment>;
 export const edgeById = Object.fromEntries(connections.map(item => [item.id, item])) as Record<string, Connection>;
-export const sourceIds = ['dg1','dg2','dg3','dg4','eg'];
-export const allSupplyIds = ['dg1','dg2','dg3','dg4','eg','shore'];
+export const sourceIds = ['dg1','dg2','dg3','dg4','eg','bess'];
+export const allSupplyIds = ['dg1','dg2','dg3','dg4','eg','shore','bess'];
 
 export function initialState(): SimState {
   return {
-    running: Object.fromEntries(allSupplyIds.map(id => [id, id === 'dg1' || id === 'dg2'])),
+    running: Object.fromEntries(allSupplyIds.map(id => [id, id === 'dg1' || id === 'dg2' || id === 'bess'])),
     closed: Object.fromEntries(connections.filter(c => c.breaker).map(c => [c.id, !!c.normalClosed])),
     upsBatteryLive: true,
     upsBatterySoc: 100

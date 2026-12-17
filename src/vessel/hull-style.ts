@@ -137,11 +137,19 @@ export function applyAppHullStyle(root: THREE.Object3D): void {
       else if (matName.includes('Waterline')) ghost(0.40, 3);
       // 3. Superstructure & accommodation house (translucent so interior switchboards/generators are visible)
       else if (matName.includes('Superstructure') || meshName.includes('Accommodation')) ghost(0.32, 3);
-      // 4. Equipment foundation pads (solid & clearly legible under machinery)
-      else if (matName.includes('Equipment_Foundation_Pad') || meshName.startsWith('Pad_')) {
+      // 4. Equipment foundation pads & 3D segregated cable trays / bulkhead MCT transits (solid & clearly legible)
+      else if (
+        matName.includes('Equipment_Foundation_Pad') ||
+        meshName.startsWith('Pad_') ||
+        matName.includes('CableTray') ||
+        meshName.startsWith('CableTray_') ||
+        matName.includes('Bulkhead_MCT') ||
+        meshName.startsWith('Bulkhead_MCT')
+      ) {
         mat.transparent = false;
         mat.opacity = 1.0;
         mat.depthWrite = true;
+        child.renderOrder = 2;
       }
       // 5. Decks and cargo bay pads
       else if (matName.includes('Deck_Marine_Slate') || meshName.includes('CargoBay_Pad') || meshName.includes('House_Deck')) ghost(0.40, 1);

@@ -1,6 +1,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  BatchedRenderer,
+  ParticleSystem,
+  ConstantValue,
+  IntervalValue,
+  ConstantColor,
+  ColorRange,
+  SphereEmitter,
+  ConeEmitter,
+  RenderMode,
+  SizeOverLife,
+  PiecewiseBezier,
+  Bezier,
+  Vector4 as QuarksVector4
+} from 'three.quarks';
 import { connections, equipment, type SimState, type ModelType, type Connection, connectionState } from '../core/network';
 import { createModel, type ModelInstance } from '../assemblies/models';
 import {
@@ -24,6 +39,7 @@ import {
   bridgeNavComAssembly
 } from './vessel';
 import { vesselLayout, SHIP } from './vessel-layout';
+import CABLE_TRAYS from './cable-trays.json';
 
 export type ConnectionTier = 'hv' | 'lv' | 'consumer' | 'emergency' | 'mechanical';
 export type FlowFilterMode = 'all' | 'focus' | 'hv' | 'lv' | 'consumer' | 'emergency';
@@ -41,7 +57,7 @@ const TIER_STYLE: Record<ConnectionTier, { live: number; aura: number; pulse: nu
 };
 
 const HV_CONN_IDS = new Set([
-  'gb1', 'gb2', 'shoreBreaker', 'gb3', 'gb4', 'tie',
+  'gb1', 'gb2', 'shoreBreaker', 'gb3', 'gb4', 'bessBreaker', 'tie',
   'propFeed', 'driveMotor', 'reeferAFeed', 'txAFeed', 'txBFeed', 'reeferBFeed', 'bowFeed'
 ]);
 const CONSUMER_CONN_IDS = new Set([
@@ -63,7 +79,7 @@ export function getEquipmentTier(id: string): ConnectionTier {
   if (id === 'prop') return 'mechanical';
   if (['eg', 'eBus', 'eSteer', 'eFire', 'eLights', 'eRadio'].includes(id)) return 'emergency';
   if (['txConA', 'txConB', 'consumerA', 'consumerB', 'lightsA', 'galleySmall', 'nav'].includes(id)) return 'consumer';
-  if (['dg1', 'dg2', 'dg3', 'dg4', 'shore', 'busA', 'busB', 'drive', 'motor', 'bow', 'txA', 'txB', 'txReeferA', 'txReeferB'].includes(id)) return 'hv';
+  if (['dg1', 'dg2', 'dg3', 'dg4', 'bess', 'shore', 'busA', 'busB', 'drive', 'motor', 'bow', 'txA', 'txB', 'txReeferA', 'txReeferB'].includes(id)) return 'hv';
   return 'lv';
 }
 
@@ -74,6 +90,24 @@ export function getEquipmentTier(id: string): ConnectionTier {
  */
 function buildCableWaypoints(c: Connection, a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[] {
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const specRoute = (CABLE_TRAYS.routes as Record<string, { waypoints: number[][] }>)[c.id];
+  if (specRoute && specRoute.waypoints.length > 0) {
+    const pts: THREE.Vector3[] = [a];
+    const first = specRoute.waypoints[0];
+    // Clean orthogonal stub from equipment terminal up/over into the exact 3D wire-duct centerline
+    if (Math.abs(a.x - first[0]) > 0.04 || Math.abs(a.z - first[2]) > 0.04) {
+      pts.push(V(a.x, first[1], a.z));
+    }
+    for (const wp of specRoute.waypoints) {
+      pts.push(V(wp[0], wp[1], wp[2]));
+    }
+    const last = specRoute.waypoints[specRoute.waypoints.length - 1];
+    if (Math.abs(b.x - last[0]) > 0.04 || Math.abs(b.z - last[2]) > 0.04) {
+      pts.push(V(b.x, last[1], b.z));
+    }
+    pts.push(b);
+    return pts;
+  }
   switch (c.id) {
     // Direct single-segment links
     case 'shaft':
@@ -415,6 +449,11 @@ export class VesselView {
   private phase = 0;
   private floor = createNetFloor();
   private lastTime = 0;
+  private vfxBatch = new BatchedRenderer();
+  private exhaustSystem?: ParticleSystem;
+  private activeBursts: { system: ParticleSystem; ttl: number }[] = [];
+  private sparkTexture: THREE.Texture | null = null;
+  private smokeTexture: THREE.Texture | null = null;
   onSelect: (id: string) => void = () => {};
 
   constructor(private host: HTMLElement) {
@@ -434,13 +473,15 @@ export class VesselView {
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
     this.scene.add(this.floor);
+    this.scene.add(this.vfxBatch);
+    this.initQuarksVfx();
     for (const e of equipment) {
       const group = createVesselEquipment(e);
       const placement = vesselLayout[e.id];
       const isReefer = e.id === 'reeferUnit' || e.id === 'reeferUnitA' || e.id === 'reeferUnitB';
-      const eqScale = isReefer ? 1.0 : (e.id === 'prop' ? 0.75 * 1.20 : 0.75);
+      const eqScale = (isReefer || e.id === 'bess' || e.id === 'crane') ? 1.0 : (e.id === 'prop' ? 0.75 * 1.20 : 0.75);
       const size = placement.size.map(v => v * eqScale), inContainer = placement.space === 'cargo';
-      const radius = inContainer ? .22 : Math.max(.12, Math.max(size[0], size[2]) / 2 + .04);
+      const radius = e.id === 'crane' ? .58 : inContainer ? .22 : Math.max(.12, Math.max(size[0], size[2]) / 2 + .04);
       const halo = new THREE.Mesh(new THREE.RingGeometry(radius, radius + .022, 32), new THREE.MeshBasicMaterial({ color: C.dead, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
       halo.rotation.x = -Math.PI / 2; halo.position.y = .012; halo.userData.halo = true;
       // A container's ring sits just outside its refrigeration end, which faces -x when the container is rotated half a turn.
@@ -553,6 +594,107 @@ export class VesselView {
     if (this.flowFilter === 'emergency') return tier === 'emergency';
     return true;
   }
+  private makeRadialParticleTexture(inner: string, outer: string): THREE.CanvasTexture | null {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, inner);
+    g.addColorStop(0.45, outer);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private initQuarksVfx() {
+    this.sparkTexture = this.makeRadialParticleTexture('rgba(255,252,220,1)', 'rgba(255,140,25,0.65)');
+    this.smokeTexture = this.makeRadialParticleTexture('rgba(160,174,192,0.38)', 'rgba(148,163,184,0.12)');
+    if (!this.smokeTexture) return;
+    // Subtle batched diesel exhaust wisps atop the Sietas Type 168a funnel uptakes (active when main DGs run)
+    const exhaust = new ParticleSystem({
+      duration: 4,
+      looping: true,
+      startLife: new IntervalValue(2.2, 3.8),
+      startSpeed: new IntervalValue(0.45, 0.95),
+      startSize: new IntervalValue(0.28, 0.58),
+      startColor: new ConstantColor(new QuarksVector4(0.68, 0.73, 0.78, 0.24)),
+      emissionOverTime: new ConstantValue(8),
+      shape: new ConeEmitter({ radius: 0.22, angle: 0.35 }),
+      material: new THREE.MeshBasicMaterial({
+        map: this.smokeTexture,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.NormalBlending
+      }),
+      renderMode: RenderMode.BillBoard,
+      behaviors: [new SizeOverLife(new PiecewiseBezier([[new Bezier(0.4, 1.0, 1.8, 2.5), 0]]))]
+    });
+    // Point emitter slightly upward & aft (-X) from the raked funnel uptakes at (-16.1, 8.65, 0)
+    exhaust.emitter.position.set(-16.15, 8.65, 0);
+    exhaust.emitter.rotation.x = -Math.PI / 2;
+    exhaust.emitter.rotation.z = 0.25;
+    this.scene.add(exhaust.emitter);
+    this.vfxBatch.addSystem(exhaust);
+    this.exhaustSystem = exhaust;
+  }
+
+  /** Trigger a dramatic batched three.quarks arc-flash spark burst at a faulted 3D equipment unit. */
+  triggerFaultBurst(eqId: string) {
+    if (!this.sparkTexture) return;
+    const target = this.objects.get(eqId);
+    const origin = target ? target.position.clone().add(new THREE.Vector3(0, (target.userData.height || 0.6) * 0.5, 0)) : new THREE.Vector3(-8.7, 0.1, 0);
+    const burst = new ParticleSystem({
+      duration: 0.85,
+      looping: false,
+      startLife: new IntervalValue(0.35, 0.95),
+      startSpeed: new IntervalValue(2.2, 6.2),
+      startSize: new IntervalValue(0.14, 0.36),
+      startColor: new ColorRange(new QuarksVector4(1.0, 0.96, 0.75, 1.0), new QuarksVector4(1.0, 0.42, 0.08, 0.95)),
+      emissionOverTime: new ConstantValue(0),
+      emissionBursts: [{ time: 0, count: new ConstantValue(42), cycle: 1, interval: 0.01, probability: 1 }],
+      shape: new SphereEmitter({ radius: 0.28 }),
+      material: new THREE.MeshBasicMaterial({
+        map: this.sparkTexture,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      }),
+      renderMode: RenderMode.BillBoard,
+      behaviors: [new SizeOverLife(new PiecewiseBezier([[new Bezier(1.0, 0.9, 0.35, 0.0), 0]]))]
+    });
+    burst.emitter.position.copy(origin);
+    this.scene.add(burst.emitter);
+    this.vfxBatch.addSystem(burst);
+    this.activeBursts.push({ system: burst, ttl: 1.4 });
+  }
+
+  setBessVisualState(mode: string) {
+    const bessGroup = this.objects.get('bess');
+    if (!bessGroup) return;
+    const hex =
+      mode === 'PEAK_SHAVING' || mode === 'SPINNING_RESERVE' ? 0x06b6d4 :
+      mode === 'CHARGING' ? 0x22c55e :
+      mode === 'STANDBY' ? 0x14b8a6 :
+      0x475569;
+    bessGroup.traverse(o => {
+      if (!o.userData.bessStatusLed) return;
+      const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      mat.color.setHex(hex);
+      mat.emissive.setHex(mode === 'OFFLINE' ? 0x000000 : hex);
+      mat.emissiveIntensity = mode === 'PEAK_SHAVING' || mode === 'SPINNING_RESERVE' ? 0.85 : 0.35;
+    });
+  }
+
+  private feederLoadRatios: Record<string, number> = {};
+  setFeederLoadRatios(ratios: Record<string, number>) {
+    this.feederLoadRatios = ratios;
+  }
   update(state: SimState, live: Set<string>, selection: string) {
     this.state = state; this.live = live; this.selection = selection;
     const focused = computeFocusedCircuit(selection, state, live);
@@ -600,15 +742,21 @@ export class VesselView {
           continue;
         }
         const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        const loadRatio = this.feederLoadRatios[c.id] ?? 0;
+        const thermalColor =
+          loadRatio > 1.05 ? 0xff2a00 :
+          loadRatio > 0.85 ? 0xf59e0b :
+          style.live;
         mat.color.setHex(
-          c.id === 'shaft' ? style.live : status === 'live' ? style.live : status === 'open' ? C.open : C.dead
+          c.id === 'shaft' ? style.live : status === 'live' ? thermalColor : status === 'open' ? C.open : C.dead
         );
         if (!inFilter) {
           mat.opacity = status === 'live' ? .07 : .03;
         } else if (c.id === 'shaft') {
           mat.opacity = inFocus ? .95 : .55;
         } else if (status === 'live') {
-          mat.opacity = (this.flowFilter === 'all' && !inFocus) ? (isOverviewBus ? .78 : .34) : .98;
+          const heavyGlow = loadRatio > 0.85 ? 0.96 : 0;
+          mat.opacity = Math.max(heavyGlow, (this.flowFilter === 'all' && !inFocus) ? (isOverviewBus ? .78 : .34) : .98);
         } else if (status === 'open') {
           mat.opacity = inFocus ? .30 : .10;
         } else {
@@ -616,9 +764,11 @@ export class VesselView {
         }
         const aura = child.children.find(ch => ch.userData.glowAura) as THREE.Mesh | undefined;
         if (aura) {
-          aura.visible = isLiveCable && inFilter && (inFocus || isOverviewBus || this.flowFilter !== 'all');
+          const thermalAlert = isLiveCable && loadRatio > 0.85;
+          aura.visible = isLiveCable && inFilter && (thermalAlert || inFocus || isOverviewBus || this.flowFilter !== 'all');
           if (aura.material instanceof THREE.MeshBasicMaterial) {
-            aura.material.opacity = inFocus ? 0.32 : 0.14;
+            aura.material.color.setHex(thermalAlert ? thermalColor : style.aura);
+            aura.material.opacity = loadRatio > 1.05 ? 0.52 : loadRatio > 0.85 ? 0.36 : inFocus ? 0.32 : 0.14;
           }
         }
       }
@@ -767,6 +917,21 @@ export class VesselView {
         }
       }
     }
+    // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)
+    if (this.exhaustSystem && this.state) {
+      const anyDgRunning = ['dg1', 'dg2', 'dg3', 'dg4'].some(id => !!this.state.running[id]);
+      this.exhaustSystem.emissionOverTime = new ConstantValue(anyDgRunning ? 8 : 0);
+    }
+    for (let i = this.activeBursts.length - 1; i >= 0; i--) {
+      this.activeBursts[i].ttl -= dt;
+      if (this.activeBursts[i].ttl <= 0) {
+        const b = this.activeBursts.splice(i, 1)[0];
+        this.vfxBatch.deleteSystem(b.system);
+        this.scene.remove(b.system.emitter);
+        b.system.dispose();
+      }
+    }
+    this.vfxBatch.update(dt);
     this.renderer.render(this.scene, this.camera);
   };
 }

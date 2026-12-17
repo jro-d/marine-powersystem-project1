@@ -18,6 +18,7 @@ import {
   createInitialWaterfallStatus,
   type SolasWaterfallStatus
 } from '../vessel/vessel-layout';
+import CABLE_TRAYS from '../vessel/cable-trays.json';
 
 
 export type LoadPriority = 'essential' | 'non-essential' | 'emergency';
@@ -384,6 +385,22 @@ export class MarinePowerSimEngine {
   public pmsAutoStandby = true;
   public pmsAutoLoadShed = true;
   public pmsAutoEmergency = true;
+  public pmsIsochronousMode = false; // false = 4% Speed Droop, true = Isochronous 60.00 Hz flat
+  public dgGovernorFaults: Record<string, boolean> = { dg1: false, dg2: false, dg3: false, dg4: false };
+
+  // Hybrid Battery Energy Storage System (1.2 MW / 1.5 MWh LiFePO4, Peak Shaving & Spinning Reserve)
+  public bessSoc = 84.0;
+  public bessRatedKw = 1200;
+  public bessKw = 0; // +kW discharging to bus, -kW charging from bus
+  public bessPeakShaving = true;
+  public bessMode: 'STANDBY' | 'PEAK_SHAVING' | 'CHARGING' | 'SPINNING_RESERVE' | 'OFFLINE' = 'STANDBY';
+
+  // Bus ANSI 27/59 (Under/Over Voltage) & 81U/81O (Under/Over Frequency) protection timers
+  private busUvTimer = 0;
+  private busUfTimer = 0;
+
+  // Visual 3D arc-flash burst queue consumed by VesselScene (three.quarks VFX)
+  public faultBurstQueue: { eqId: string; code: string; label: string }[] = [];
 
   public recoveryStage: string | null = null;
   public waterfall: SolasWaterfallStatus = createInitialWaterfallStatus();
@@ -398,6 +415,7 @@ export class MarinePowerSimEngine {
 
   // SOLAS II-1/42 & 43: Navigation Bridge ABT & 24 V DC Battery UPS State
   public upsBatterySoc = 100.0;
+  public upsBusVoltageV = 27.6;
   public upsMode: 'FLOAT_CHARGE' | 'DISCHARGING_BATTERY' | 'EDG_SUSTAINED' | 'DEPLETED' = 'FLOAT_CHARGE';
   public upsDischargeAmps = 0;
   public upsAutonomyMin = 35.0;
@@ -557,12 +575,22 @@ export class MarinePowerSimEngine {
     this.pmsAutoStandby = true;
     this.pmsAutoLoadShed = true;
     this.pmsAutoEmergency = true;
+    this.pmsIsochronousMode = false;
+    this.dgGovernorFaults = { dg1: false, dg2: false, dg3: false, dg4: false };
+    this.bessSoc = 84.0;
+    this.bessKw = 0;
+    this.bessPeakShaving = true;
+    this.bessMode = 'STANDBY';
+    this.busUvTimer = 0;
+    this.busUfTimer = 0;
+    this.faultBurstQueue = [];
     this.earthFaultHv = false;
     this.earthFaultLv = false;
     this.earthingArchitecture = 'HRE';
     this.hvEarthing = calculateHvEarthingState('HRE', false, true);
     this.galleyShuntTripped = false;
     this.upsBatterySoc = 100.0;
+    this.upsBusVoltageV = 27.6;
     this.upsMode = 'FLOAT_CHARGE';
     this.upsDischargeAmps = 0;
     this.upsAutonomyMin = 35.0;
@@ -840,6 +868,9 @@ export class MarinePowerSimEngine {
     state.closed.esbTieFeed = false;
     state.running.shore = false;
     state.closed.shoreBreaker = false;
+    state.closed.bessBreaker = false;
+    this.bessKw = 0;
+    this.bessMode = 'OFFLINE';
     this.pendingAutoSync.clear();
     this.recoveryStage = null;
     this.waterfall = createInitialWaterfallStatus();
@@ -1046,11 +1077,11 @@ export class MarinePowerSimEngine {
       }
     }
 
-    // 2. Decay motor-starting inrush transients
+    // 2. Decay motor-starting inrush transients (smooth ~3.2s realistic AVR recovery)
     let totalInrushKvarHv = 0;
     let totalInrushKvarLv = 0;
     for (const [loadId, timer] of Object.entries(this.inrushTimers)) {
-      timer.decay = Math.max(0, timer.decay - clampedDt * 0.65);
+      timer.decay = Math.max(0, timer.decay - clampedDt * 0.36);
       if (timer.decay <= 0.01) {
         delete this.inrushTimers[loadId];
       } else {
@@ -1062,33 +1093,38 @@ export class MarinePowerSimEngine {
 
     // SOLAS II-1/42 & 43: Navigation Bridge ABT & 24 V DC Battery UPS State Machine
     const navNormalLive = live.has('consumerB') && !!state.closed.navFeed;
-    const navEmergencyLive = (live.has('eBus') || live.has('eRadio')) && (!!state.closed.navEmFeed || !!state.closed.eRadioFeed);
+    const navEmergencyLive = live.has('eBus') && (!!state.closed.navEmFeed || !!state.closed.eRadioFeed);
 
     if (navNormalLive) {
       this.navAbtState = 'NORMAL';
       this.upsMode = 'FLOAT_CHARGE';
       this.upsDischargeAmps = 0;
-      this.upsBatterySoc = Math.min(100, this.upsBatterySoc + clampedDt * 0.15);
-      this.upsAutonomyMin = 35.0;
+      this.upsBatterySoc = Math.min(100, this.upsBatterySoc + clampedDt * 0.85);
+      this.upsBusVoltageV = Number((this.upsBatterySoc >= 99.5 ? 27.6 : 26.8 + (this.upsBatterySoc / 100) * 0.6).toFixed(1));
+      this.upsAutonomyMin = Math.round((this.upsBatterySoc / 100) * 35.0);
       state.upsBatteryLive = true;
     } else if (navEmergencyLive) {
       this.navAbtState = 'EMERGENCY_ESB';
       this.upsMode = 'EDG_SUSTAINED';
       this.upsDischargeAmps = 0;
-      this.upsBatterySoc = Math.min(100, this.upsBatterySoc + clampedDt * 0.1);
+      this.upsBatterySoc = Math.min(100, this.upsBatterySoc + clampedDt * 0.65);
+      this.upsBusVoltageV = Number((this.upsBatterySoc >= 99.5 ? 27.4 : 26.6 + (this.upsBatterySoc / 100) * 0.6).toFixed(1));
       this.upsAutonomyMin = Math.round((this.upsBatterySoc / 100) * 35.0);
       state.upsBatteryLive = true;
     } else if (this.upsBatterySoc > 0) {
       this.navAbtState = 'UPS_BATTERY';
       this.upsMode = 'DISCHARGING_BATTERY';
       this.upsDischargeAmps = 58.3; // 24 V DC discharge equivalent
-      this.upsBatterySoc = Math.max(0, this.upsBatterySoc - clampedDt * 0.05);
+      this.upsBatterySoc = Math.max(0, this.upsBatterySoc - clampedDt * 0.45);
+      // Realistic lead-acid/LiFePO4 24V DC discharge voltage curve: 25.4 V -> 21.0 V cutoff
+      this.upsBusVoltageV = Number((21.0 + (this.upsBatterySoc / 100) * 4.4).toFixed(1));
       this.upsAutonomyMin = Math.max(1, Math.round((this.upsBatterySoc / 100) * 35.0));
       state.upsBatteryLive = true;
     } else {
       this.navAbtState = 'DEAD';
       this.upsMode = 'DEPLETED';
       this.upsDischargeAmps = 0;
+      this.upsBusVoltageV = 0.0;
       this.upsAutonomyMin = 0;
       state.upsBatteryLive = false;
     }
@@ -1270,7 +1306,13 @@ export class MarinePowerSimEngine {
       }
     }
 
-    // 5. Solve Generator Governor Droop (Frequency) & AVR Droop (Voltage) per electrical island
+    // 5. Solve Generator Governor Droop / Isochronous Mode, AVR Voltage, & Hybrid BESS per electrical island
+    const bessConnectedGlobally = !!state.running.bess && !!state.closed.bessBreaker && this.bessSoc > 1.0;
+    if (!bessConnectedGlobally) {
+      this.bessKw = 0;
+      this.bessMode = state.running.bess ? 'STANDBY' : 'OFFLINE';
+    }
+
     const solveHvIsland = (busIds: ('busA' | 'busB')[], genIds: ('dg1' | 'dg2' | 'dg3' | 'dg4')[]) => {
       const totalKw = busIds.reduce((acc, b) => acc + busLoads[b].kw, 0);
       const totalKvar = busIds.reduce((acc, b) => acc + busLoads[b].kvar, 0);
@@ -1280,9 +1322,20 @@ export class MarinePowerSimEngine {
 
       const shoreConnected =
         busIds.includes('busA') && state.running.shore && state.closed.shoreBreaker;
+      const bessOnIsland = busIds.includes('busB') && bessConnectedGlobally;
 
       if (shoreConnected) {
         // Shore connection acts as a stiff 60.0 Hz / 6.60 kV port grid
+        if (bessOnIsland) {
+          if (this.bessSoc < 98) {
+            this.bessKw = -260;
+            this.bessMode = 'CHARGING';
+            this.bessSoc = Math.min(100, this.bessSoc + clampedDt * 0.28);
+          } else {
+            this.bessKw = 0;
+            this.bessMode = 'STANDBY';
+          }
+        }
         for (const b of busIds) {
           this.buses[b].live = true;
           this.buses[b].frequencyHz = 60.0;
@@ -1293,6 +1346,19 @@ export class MarinePowerSimEngine {
       }
 
       if (onlineGens.length === 0) {
+        if (bessOnIsland && this.bessSoc > 5.0 && totalKw <= this.bessRatedKw * 1.1) {
+          // Hybrid BESS Spinning Reserve carries light/harbor island cleanly at 60.00 Hz / 6.6 kV
+          this.bessKw = Math.min(this.bessRatedKw, totalKw);
+          this.bessMode = 'SPINNING_RESERVE';
+          this.bessSoc = Math.max(0, this.bessSoc - (this.bessKw / 1500) * clampedDt * 0.45);
+          for (const b of busIds) {
+            this.buses[b].live = true;
+            this.buses[b].frequencyHz = 60.0;
+            this.buses[b].voltageV = 6590;
+            this.buses[b].voltageDipPercent = 0.2;
+          }
+          return;
+        }
         for (const b of busIds) {
           this.buses[b].live = false;
           this.buses[b].frequencyHz = 0;
@@ -1302,19 +1368,49 @@ export class MarinePowerSimEngine {
         return;
       }
 
-      // 4% speed droop: f_bus = (sum(f_nl_i * P_rated_i) - R_gov * 60 * P_total) / sum(P_rated_i)
-      const droopR = 0.04;
+      // Hybrid BESS Peak Shaving & Light-Load Recharging on this island
       const sumRatedKw = onlineGens.reduce((s, g) => s + g.ratedKw, 0);
-      const weightedNlHz = onlineGens.reduce((s, g) => s + g.govSetpointHz * g.ratedKw, 0);
-      const islandFreqHz = Math.max(
-        55.0,
-        Math.min(62.5, (weightedNlHz - droopR * 60.0 * totalKw) / sumRatedKw)
-      );
+      let netGenKw = totalKw;
+      let bessDipRelief = 1.0;
+      if (bessOnIsland) {
+        const hasActiveInrush = totalInrushKvarHv > 100 || totalInrushKvarLv > 100;
+        if (this.bessPeakShaving && this.bessSoc > 8.0 && (totalKw > 0.74 * sumRatedKw || hasActiveInrush)) {
+          const excess = Math.max(0, totalKw - 0.74 * sumRatedKw);
+          const inrushBoost = hasActiveInrush ? 220 : 0;
+          this.bessKw = Math.min(this.bessRatedKw, excess + inrushBoost);
+          netGenKw = Math.max(0, totalKw - this.bessKw);
+          this.bessMode = 'PEAK_SHAVING';
+          this.bessSoc = Math.max(5.0, this.bessSoc - (this.bessKw / 1500) * clampedDt * 0.35);
+          bessDipRelief = 0.52; // Inverter reactive support cuts motor-start voltage dip nearly in half!
+        } else if (totalKw < 0.58 * sumRatedKw && this.bessSoc < 95.0) {
+          this.bessKw = -180;
+          netGenKw = totalKw + 180;
+          this.bessMode = 'CHARGING';
+          this.bessSoc = Math.min(100, this.bessSoc + clampedDt * 0.22);
+        } else {
+          this.bessKw = 0;
+          this.bessMode = 'STANDBY';
+        }
+      }
 
-      // 2.5% AVR voltage droop + transient starting inrush voltage dip + Loss of Field (ANSI 40) excitation collapse
+      // Apply Governor Fault setpoints (drops fuel rack so paralleled DG naturally absorbs reverse power -> ANSI 32!)
+      const hasGovFault = onlineGens.some((g) => this.dgGovernorFaults[g.id]);
+      const droopR = 0.04;
+      const effSetpoint = (g: GeneratorTelemetry) =>
+        this.dgGovernorFaults[g.id] ? 58.6 : g.govSetpointHz;
+      const weightedNlHz = onlineGens.reduce((s, g) => s + effSetpoint(g) * g.ratedKw, 0);
+      const droopFreqHz = Math.max(
+        55.0,
+        Math.min(62.5, (weightedNlHz - droopR * 60.0 * netGenKw) / sumRatedKw)
+      );
+      // Isochronous mode holds bus frequency dead-flat at 60.00 Hz (unless an active governor fault disturbs the island)
+      const islandFreqHz = (this.pmsIsochronousMode && !hasGovFault) ? 60.0 : droopFreqHz;
+
+      // 2.5% AVR voltage droop + realistic dynamic motor-starting voltage dip + Loss of Field (ANSI 40)
       const avrDroop = 0.025;
       const sumRatedKva = onlineGens.reduce((s, g) => s + g.ratedKva, 0);
-      const inrushDipPu = Math.min(0.085, totalInrushKvarHv / Math.max(2500, sumRatedKva) * 0.045);
+      const totalInrushKvar = totalInrushKvarHv + totalInrushKvarLv * 0.85;
+      const inrushDipPu = Math.min(0.145, (totalInrushKvar / Math.max(2200, sumRatedKva)) * 0.14) * bessDipRelief;
       const hasFieldLoss = onlineGens.some((g) => g.relays.fieldLossInjected);
       const avgAvrPu =
         onlineGens.reduce((s, g) => s + (g.relays.fieldLossInjected ? 0.76 : g.avrSetpointPu), 0) /
@@ -1322,12 +1418,14 @@ export class MarinePowerSimEngine {
       const rawIslandVoltagePu = avgAvrPu - avrDroop * (totalKvar / sumRatedKva) - inrushDipPu;
       const islandVoltagePu = hasFieldLoss
         ? Math.min(0.81, Math.max(0.74, rawIslandVoltagePu)) // Sags below 85% nominal (5.61 kV) during field loss
-        : Math.max(0.78, Math.min(1.05, rawIslandVoltagePu));
+        : Math.max(0.76, Math.min(1.05, rawIslandVoltagePu));
       const islandVoltageV = islandVoltagePu * 6600;
 
-      // Distribute kW and kVAr across online generators according to their droop curves
+      // Distribute kW and kVAr across online generators (Isochronous equal sharing vs. 4% Droop curve)
       for (const g of onlineGens) {
-        const rawKw = ((g.govSetpointHz - islandFreqHz) / (droopR * 60.0)) * g.ratedKw;
+        const rawKw = (this.pmsIsochronousMode && !hasGovFault)
+          ? netGenKw * (g.ratedKw / sumRatedKw)
+          : ((effSetpoint(g) - islandFreqHz) / (droopR * 60.0)) * g.ratedKw;
         g.kw = rawKw;
         const effectiveAvrPu = g.relays.fieldLossInjected ? 0.76 : g.avrSetpointPu;
         const avrCirculatingKvar = ((effectiveAvrPu - avgAvrPu) / avrDroop) * g.ratedKvar;
@@ -1416,7 +1514,7 @@ export class MarinePowerSimEngine {
     }
 
     // 6. Populate downstream LV (440 V), Reefer (440 V), and 220 V Sub-Board voltages
-    const lvInrushDip = Math.min(0.06, totalInrushKvarLv / 1500 * 0.04);
+    const lvInrushDip = Math.min(0.11, (totalInrushKvarLv / 1200) * 0.09);
 
     // 6a. 440 V Bus A (Port)
     if (live.has('lvBusA')) {
@@ -1612,6 +1710,8 @@ export class MarinePowerSimEngine {
           state.closed[g.breakerId] = false;
           g.breakerClosed = false;
           g.relays.fieldLossInjected = false;
+          this.dgGovernorFaults[g.id] = false;
+          this.faultBurstQueue.push({ eqId: g.id, code: ansiCode, label: alarmMessage });
           this.pushAlarm('CRITICAL', ansiCode, alarmMessage);
           onStateMutated?.(alarmMessage);
         }
@@ -1622,9 +1722,51 @@ export class MarinePowerSimEngine {
     for (const [breakerId, fr] of Object.entries(this.feederRelays)) {
       updateFeederIdmtRelay(fr, !!state.closed[breakerId], dt, (_f, alarmMessage) => {
         state.closed[breakerId] = false;
+        const targetEq = edgeById[breakerId]?.to || 'busA';
+        this.faultBurstQueue.push({ eqId: targetEq, code: 'ANSI-51', label: alarmMessage });
         this.pushAlarm('CRITICAL', 'ANSI-51-FDR', alarmMessage);
         onStateMutated?.(alarmMessage);
       });
+    }
+
+    // 1c. Bus ANSI 27/59 (Under/Over Voltage) & ANSI 81U/81O (Under/Over Frequency) Protection
+    const refBus = this.buses.busA.live ? this.buses.busA : this.buses.busB.live ? this.buses.busB : null;
+    if (refBus && refBus.live) {
+      if (refBus.voltageV < 0.80 * 6600 || refBus.voltageV > 1.15 * 6600) {
+        this.busUvTimer += dt;
+        if (this.busUvTimer >= 1.8) {
+          this.busUvTimer = 0;
+          const code = refBus.voltageV < 0.80 * 6600 ? 'ANSI-27' : 'ANSI-59';
+          const nonEss = ['bowFeed', 'craneFeed', 'reeferAFeed', 'reeferBFeed'].find((b) => state.closed[b]);
+          if (nonEss) {
+            state.closed[nonEss] = false;
+            this.faultBurstQueue.push({ eqId: refBus.id, code, label: `${code} tripped ${nonEss}` });
+            this.pushAlarm('CRITICAL', code, `${code} Bus Voltage Protection (${(refBus.voltageV / 1000).toFixed(2)} kV) tripped ${edgeById[nonEss]?.name || nonEss}.`);
+            onStateMutated?.(`${code} bus voltage relay shed ${edgeById[nonEss]?.name || nonEss}.`);
+          }
+        }
+      } else {
+        this.busUvTimer = Math.max(0, this.busUvTimer - dt * 0.6);
+      }
+      if (refBus.frequencyHz < 57.0 || refBus.frequencyHz > 63.0) {
+        this.busUfTimer += dt;
+        if (this.busUfTimer >= 1.5) {
+          this.busUfTimer = 0;
+          const code = refBus.frequencyHz < 57.0 ? 'ANSI-81U' : 'ANSI-81O';
+          const nonEss = ['bowFeed', 'craneFeed', 'galley440Feed'].find((b) => state.closed[b]);
+          if (nonEss) {
+            state.closed[nonEss] = false;
+            this.faultBurstQueue.push({ eqId: refBus.id, code, label: `${code} tripped ${nonEss}` });
+            this.pushAlarm('CRITICAL', code, `${code} Bus Frequency Protection (${refBus.frequencyHz.toFixed(2)} Hz) tripped ${edgeById[nonEss]?.name || nonEss}.`);
+            onStateMutated?.(`${code} frequency relay tripped ${edgeById[nonEss]?.name || nonEss}.`);
+          }
+        }
+      } else {
+        this.busUfTimer = Math.max(0, this.busUfTimer - dt * 0.6);
+      }
+    } else {
+      this.busUvTimer = 0;
+      this.busUfTimer = 0;
     }
 
     // 2. PMS Preferential Trip (Load Shedding) when any online DG exceeds 94% load
@@ -1735,6 +1877,88 @@ export class MarinePowerSimEngine {
         onStateMutated?.(this.recoveryStage);
       }
     }
+  }
+  /**
+   * Toggle Isochronous (60.00 Hz flat) vs 4% Speed Droop load-sharing mode.
+   */
+  public toggleIsochronousMode(): string {
+    this.pmsIsochronousMode = !this.pmsIsochronousMode;
+    const msg = this.pmsIsochronousMode
+      ? 'PMS Governor Mode: Isochronous (60.00 Hz flat load sharing active).'
+      : 'PMS Governor Mode: 4% Speed Droop (classic proportional frequency sharing).';
+    this.pushAlarm('INFO', this.pmsIsochronousMode ? 'PMS-ISOCH' : 'PMS-DROOP', msg);
+    return msg;
+  }
+
+  /**
+   * Toggle a governor/fuel-rack fault on a main generator so it drops setpoint and triggers ANSI 32 Reverse Power.
+   */
+  public toggleGovernorFault(genId: 'dg1' | 'dg2' | 'dg3' | 'dg4'): string {
+    this.dgGovernorFaults[genId] = !this.dgGovernorFaults[genId];
+    const active = this.dgGovernorFaults[genId];
+    const msg = active
+      ? `Governor fuel-rack fault injected on ${byId[genId].short} — active power dropping negative (ANSI 32 Reverse Power armed).`
+      : `Governor fuel-rack fault cleared on ${byId[genId].short}.`;
+    this.pushAlarm(active ? 'WARNING' : 'INFO', 'GOV-FAULT', msg);
+    return msg;
+  }
+
+  /**
+   * Instantaneous ANSI 50 Short-Circuit trip on a feeder/busbreaker + 3D arc-flash burst.
+   */
+  public injectAnsi50ShortCircuit(breakerId: string, state: SimState): string {
+    const edge = edgeById[breakerId];
+    if (!edge) return '';
+    state.closed[breakerId] = false;
+    this.faultBurstQueue.push({ eqId: edge.to, code: 'ANSI-50', label: `ANSI 50 Instantaneous Short-Circuit on ${edge.name}` });
+    const msg = `ANSI 50 Instantaneous Short-Circuit Trip! ${edge.name} cleared in <35 ms (bus isolated, arc-flash vented).`;
+    this.pushAlarm('CRITICAL', 'ANSI-50', msg);
+    return msg;
+  }
+
+  /**
+   * Instantaneous ANSI 87 Differential Protection trip on a transformer or generator + 3D arc-flash burst.
+   */
+  public injectAnsi87Differential(targetId: 'txA' | 'txB' | 'dg1' | 'dg2', state: SimState): string {
+    const breakerMap: Record<string, string[]> = {
+      txA: ['txAFeed', 'txAOut'],
+      txB: ['txBFeed', 'txBOut'],
+      dg1: ['gb1'],
+      dg2: ['gb2']
+    };
+    for (const b of breakerMap[targetId] || []) state.closed[b] = false;
+    const code = targetId.startsWith('tx') ? 'ANSI-87T' : 'ANSI-87G';
+    this.faultBurstQueue.push({ eqId: targetId, code, label: `${code} Differential Fault on ${byId[targetId]?.short}` });
+    const msg = `${code} Differential Protection Trip! ${byId[targetId]?.name} isolated instantaneously on internal winding fault.`;
+    this.pushAlarm('CRITICAL', code, msg);
+    return msg;
+  }
+
+  /**
+   * Live cable ampacity loading ratio (0..2+) per connection ID for 3D wire-duct thermal glow.
+   */
+  public getFeederLoadRatios(): Record<string, number> {
+    const out: Record<string, number> = {};
+    const routes = CABLE_TRAYS.routes as Record<string, { ratedAmps?: number }>;
+    for (const [brkId, fr] of Object.entries(this.feederRelays)) {
+      const rated = routes[brkId]?.ratedAmps || fr.pickupAmps || 200;
+      out[brkId] = fr.currentAmps / Math.max(1, rated);
+    }
+    for (const id of ['dg1', 'dg2', 'dg3', 'dg4', 'eg'] as const) {
+      const g = this.generators[id];
+      const rated = routes[g.breakerId]?.ratedAmps || g.ratedCurrentAmps || 300;
+      out[g.breakerId] = g.currentAmps / Math.max(1, rated);
+    }
+    out.txAFeed = (this.transformerLoading.txA.percent / 100);
+    out.txAOut = (this.transformerLoading.txA.percent / 100);
+    out.txBFeed = (this.transformerLoading.txB.percent / 100);
+    out.txBOut = (this.transformerLoading.txB.percent / 100);
+    out.reeferAFeed = (this.transformerLoading.txReeferA.percent / 100);
+    out.txReeferAOut = (this.transformerLoading.txReeferA.percent / 100);
+    out.reeferBFeed = (this.transformerLoading.txReeferB.percent / 100);
+    out.txReeferBOut = (this.transformerLoading.txReeferB.percent / 100);
+    out.bessBreaker = Math.abs(this.bessKw) / Math.max(1, this.bessRatedKw);
+    return out;
   }
 }
 
