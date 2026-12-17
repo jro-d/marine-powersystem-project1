@@ -2365,7 +2365,8 @@ SECTION_DX, SECTION_DZ = 0.25, 0.10
 # of the shell or above the deck.
 INBOARD_OBJECTS = ("ShipHull", "Main_Deck", "EngineRoom_Conforming_TankTop", "Pad_Foundations", "Machinery_Mezzanine",
                    "Mezzanine_Pillars", "Internal_", "BowThruster_", "Propeller_Shaft_Bossing", "Stern_Tube_Seal",
-                   "Rudder_Stock_Assembly", "Hatch_Coamings", "Anchor_Chain_Cable", "Deck_Fittings_Vents")
+                   "Rudder_Stock_Assembly", "Hatch_Coamings", "Anchor_Chain_Cable", "Deck_Fittings_Vents",
+                   "CableTray_", "Bulkhead_MCT_")
 
 
 def _world_verts(obj):
@@ -2757,6 +2758,10 @@ def build(cfg):
     build_decks(ctx)
     print("[hull_lib] internal structure ...")
     build_internal(ctx)
+    import importlib
+    import wire_ducts  # type: ignore
+    importlib.reload(wire_ducts)
+    wire_ducts.build_wire_ducts(ctx, make_mat)
     print("[hull_lib] appendages + outfit ...")
     build_appendages(ctx)
     build_deck_outfit(ctx)

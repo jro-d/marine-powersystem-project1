@@ -1,0 +1,582 @@
+{
+  "$comment": "Single source of truth for 3D segregated wire ducts, cable trays, and watertight bulkhead MCT transits (IEC 60092-352). Three.js coordinates: X = stern->bow, Y = up, Z = port(-)/starboard(+). Read by scripts/blender/wire_ducts.py (Blender 5.3 Geometry Script) and src/vessel/scene.ts (Three.js cable routing, thermal load glow & particles).",
+  "tiers": {
+    "hv": {
+      "label": "6.6 kV High-Voltage",
+      "color": "#dc2626",
+      "trayWidth": 0.24,
+      "trayDepth": 0.065,
+      "ratedAmps": 450,
+      "cableSpec": "3x185 mm2 XLPE Armored"
+    },
+    "lv": {
+      "label": "440 V Low-Voltage",
+      "color": "#2563eb",
+      "trayWidth": 0.20,
+      "trayDepth": 0.055,
+      "ratedAmps": 630,
+      "cableSpec": "3x120 mm2 EPR Marine"
+    },
+    "consumer": {
+      "label": "220 V Control & Domestic",
+      "color": "#16a34a",
+      "trayWidth": 0.14,
+      "trayDepth": 0.045,
+      "ratedAmps": 250,
+      "cableSpec": "3x35 mm2 Halogen-Free"
+    },
+    "emergency": {
+      "label": "440 V / 24 V SOLAS Fire-Resistant",
+      "color": "#ea580c",
+      "trayWidth": 0.16,
+      "trayDepth": 0.05,
+      "ratedAmps": 200,
+      "cableSpec": "3x50 mm2 Mica/FR IEC 60331"
+    }
+  },
+  "trays": [
+    {
+      "id": "hv_port_spine",
+      "tier": "hv",
+      "label": "6.6 kV Port Main HV Cable Ladder",
+      "mount": "deckhead",
+      "points": [
+        [-11.3, 0.56, -2.15],
+        [7.25, 0.56, -2.15]
+      ]
+    },
+    {
+      "id": "hv_stbd_spine",
+      "tier": "hv",
+      "label": "6.6 kV Starboard Main HV Cable Ladder",
+      "mount": "deckhead",
+      "points": [
+        [-8.8, 0.56, 2.15],
+        [18.2, 0.56, 2.15],
+        [18.2, 0.56, 0.25],
+        [21.45, 0.56, 0.25]
+      ]
+    },
+    {
+      "id": "hv_ecr_cross_aft",
+      "tier": "hv",
+      "label": "6.6 kV ECR Aft Transverse HV Bridge",
+      "mount": "deckhead",
+      "points": [
+        [-8.7, 0.56, -2.15],
+        [-8.7, 0.56, 2.15]
+      ]
+    },
+    {
+      "id": "hv_ecr_cross_fwd",
+      "tier": "hv",
+      "label": "6.6 kV ECR Forward Transverse HV Bridge",
+      "mount": "deckhead",
+      "points": [
+        [-6.8, 0.56, -2.15],
+        [-6.8, 0.56, 2.15]
+      ]
+    },
+    {
+      "id": "hv_drive_drop",
+      "tier": "hv",
+      "label": "6.6 kV Propulsion VFD Vertical Riser",
+      "mount": "vertical",
+      "points": [
+        [-11.3, 0.56, -2.15],
+        [-11.3, -1.05, -2.15],
+        [-11.3, -1.05, -1.25]
+      ]
+    },
+    {
+      "id": "hv_motor_run",
+      "tier": "hv",
+      "label": "6.6 kV Propulsion Motor Armored Duct",
+      "mount": "tanktop",
+      "points": [
+        [-11.3, -1.55, -1.25],
+        [-13.5, -1.55, -0.55]
+      ]
+    },
+    {
+      "id": "hv_bow_drop",
+      "tier": "hv",
+      "label": "6.6 kV Forepeak Bow Thruster Riser",
+      "mount": "vertical",
+      "points": [
+        [21.45, 0.56, 0.25],
+        [21.45, -1.55, 0.25]
+      ]
+    },
+    {
+      "id": "lv_port_upper",
+      "tier": "lv",
+      "label": "440 V Port Upper LV Wire Duct",
+      "mount": "deckhead",
+      "points": [
+        [-15.8, 0.28, -2.55],
+        [8.6, 0.28, -2.55]
+      ]
+    },
+    {
+      "id": "lv_stbd_upper",
+      "tier": "lv",
+      "label": "440 V Starboard Upper LV Wire Duct",
+      "mount": "deckhead",
+      "points": [
+        [-14.6, 0.28, 2.55],
+        [6.45, 0.28, 2.55]
+      ]
+    },
+    {
+      "id": "lv_ecr_cross",
+      "tier": "lv",
+      "label": "440 V Main Switchboard Transverse Duct",
+      "mount": "deckhead",
+      "points": [
+        [-4.25, 0.28, -2.55],
+        [-4.25, 0.28, 2.55]
+      ]
+    },
+    {
+      "id": "lv_port_pumps",
+      "tier": "lv",
+      "label": "440 V Port Lower Pump Header Tray",
+      "mount": "tanktop",
+      "points": [
+        [-4.25, -1.12, -2.25],
+        [1.15, -1.12, -2.25]
+      ]
+    },
+    {
+      "id": "lv_stbd_pumps",
+      "tier": "lv",
+      "label": "440 V Starboard Lower Pump Header Tray",
+      "mount": "tanktop",
+      "points": [
+        [-4.25, -1.12, 2.25],
+        [2.45, -1.12, 2.25]
+      ]
+    },
+    {
+      "id": "con_house_deck1_cross",
+      "tier": "consumer",
+      "label": "220 V House Deck 1 Overhead Cross Duct",
+      "mount": "house",
+      "mountTopY": 2.22,
+      "points": [
+        [-13.2, 1.98, -1.85],
+        [-13.2, 1.98, 1.85]
+      ]
+    },
+    {
+      "id": "con_house_port_run",
+      "tier": "consumer",
+      "label": "220 V House Port Distribution Duct",
+      "mount": "house",
+      "mountTopY": 2.22,
+      "points": [
+        [-15.8, 1.98, -1.85],
+        [-13.2, 1.98, -1.85]
+      ]
+    },
+    {
+      "id": "con_house_port_riser",
+      "tier": "consumer",
+      "label": "220 V House Port Lighting Vertical Riser",
+      "mount": "vertical",
+      "points": [
+        [-14.2, 1.98, -1.85],
+        [-14.2, 4.45, -1.85]
+      ]
+    },
+    {
+      "id": "con_house_stbd_run",
+      "tier": "consumer",
+      "label": "220 V House Starboard Bridge Feed Duct",
+      "mount": "house",
+      "mountTopY": 2.22,
+      "points": [
+        [-13.2, 1.98, 1.85],
+        [-12.6, 1.98, 1.85]
+      ]
+    },
+    {
+      "id": "con_house_stbd_riser",
+      "tier": "consumer",
+      "label": "220 V Starboard Navigation Bridge Riser",
+      "mount": "vertical",
+      "points": [
+        [-12.6, 1.98, 1.85],
+        [-12.6, 5.9, 1.85]
+      ]
+    },
+    {
+      "id": "em_stbd_fire_trunk",
+      "tier": "emergency",
+      "label": "SOLAS Fire-Resistant Starboard Wing Trunk (eFire)",
+      "mount": "deckhead",
+      "points": [
+        [-13.5, 0.72, 2.88],
+        [11.75, 0.72, 2.88]
+      ]
+    },
+    {
+      "id": "em_aft_steer_trunk",
+      "tier": "emergency",
+      "label": "SOLAS Aft Steering Gear Trunk (eSteer)",
+      "mount": "deckhead",
+      "points": [
+        [-18.12, 0.72, -1.75],
+        [-13.5, 0.72, -1.75]
+      ]
+    },
+    {
+      "id": "em_underdeck_cross",
+      "tier": "emergency",
+      "label": "SOLAS Under-Deck Emergency Cross-Link",
+      "mount": "deckhead",
+      "points": [
+        [-13.5, 0.72, -1.75],
+        [-13.5, 0.72, 2.88]
+      ]
+    },
+    {
+      "id": "em_house_riser",
+      "tier": "emergency",
+      "label": "SOLAS House Emergency Vertical Trunk (ESB to Bridge)",
+      "mount": "vertical",
+      "points": [
+        [-13.5, 0.72, -1.75],
+        [-13.5, 5.9, -1.75]
+      ]
+    }
+  ],
+  "mctTransits": [
+    {
+      "id": "mct_bhd2_hv_port",
+      "tier": "hv",
+      "bulkheadX": -3.0,
+      "position": [-3.0, 0.56, -2.15],
+      "width": 0.34,
+      "height": 0.16,
+      "label": "MCT-HV-P2 (ER Fwd Bulkhead Port 6.6 kV)"
+    },
+    {
+      "id": "mct_bhd2_hv_stbd",
+      "tier": "hv",
+      "bulkheadX": -3.0,
+      "position": [-3.0, 0.56, 2.15],
+      "width": 0.34,
+      "height": 0.16,
+      "label": "MCT-HV-S2 (ER Fwd Bulkhead Stbd 6.6 kV)"
+    },
+    {
+      "id": "mct_bhd3_hv_stbd",
+      "tier": "hv",
+      "bulkheadX": 11.0,
+      "position": [11.0, 0.56, 2.15],
+      "width": 0.34,
+      "height": 0.16,
+      "label": "MCT-HV-S3 (Aux Bulkhead Stbd 6.6 kV)"
+    },
+    {
+      "id": "mct_bhd4_hv_bow",
+      "tier": "hv",
+      "bulkheadX": 19.6,
+      "position": [19.6, 0.56, 0.25],
+      "width": 0.34,
+      "height": 0.16,
+      "label": "MCT-HV-B4 (Collision Bulkhead 6.6 kV Bow Thruster)"
+    },
+    {
+      "id": "mct_bhd1_lv_port",
+      "tier": "lv",
+      "bulkheadX": -15.2,
+      "position": [-15.2, 0.28, -2.55],
+      "width": 0.3,
+      "height": 0.14,
+      "label": "MCT-LV-P1 (Aft Peak Bulkhead Port 440 V)"
+    },
+    {
+      "id": "mct_bhd2_lv_port",
+      "tier": "lv",
+      "bulkheadX": -3.0,
+      "position": [-3.0, 0.28, -2.55],
+      "width": 0.3,
+      "height": 0.14,
+      "label": "MCT-LV-P2 (ER Fwd Bulkhead Port 440 V Upper)"
+    },
+    {
+      "id": "mct_bhd2_lv_stbd",
+      "tier": "lv",
+      "bulkheadX": -3.0,
+      "position": [-3.0, 0.28, 2.55],
+      "width": 0.3,
+      "height": 0.14,
+      "label": "MCT-LV-S2 (ER Fwd Bulkhead Stbd 440 V Upper)"
+    },
+    {
+      "id": "mct_bhd2_lv_pump_p",
+      "tier": "lv",
+      "bulkheadX": -3.0,
+      "position": [-3.0, -1.12, -2.25],
+      "width": 0.28,
+      "height": 0.14,
+      "label": "MCT-LV-PP2 (ER Fwd Bulkhead Port Pumps 440 V)"
+    },
+    {
+      "id": "mct_bhd2_lv_pump_s",
+      "tier": "lv",
+      "bulkheadX": -3.0,
+      "position": [-3.0, -1.12, 2.25],
+      "width": 0.28,
+      "height": 0.14,
+      "label": "MCT-LV-PS2 (ER Fwd Bulkhead Stbd Pumps 440 V)"
+    },
+    {
+      "id": "mct_bhd1_em_steer",
+      "tier": "emergency",
+      "bulkheadX": -15.2,
+      "position": [-15.2, 0.72, -1.75],
+      "width": 0.26,
+      "height": 0.14,
+      "label": "MCT-EM-1 (Aft Peak Bulkhead SOLAS Steering)"
+    },
+    {
+      "id": "mct_bhd2_em_fire",
+      "tier": "emergency",
+      "bulkheadX": -3.0,
+      "position": [-3.0, 0.72, 2.88],
+      "width": 0.26,
+      "height": 0.14,
+      "label": "MCT-EM-2 (ER Fwd Bulkhead SOLAS Fire Wing)"
+    },
+    {
+      "id": "mct_bhd3_em_fire",
+      "tier": "emergency",
+      "bulkheadX": 11.0,
+      "position": [11.0, 0.72, 2.88],
+      "width": 0.26,
+      "height": 0.14,
+      "label": "MCT-EM-3 (Aux Bulkhead SOLAS Fire Wing)"
+    }
+  ],
+  "routes": {
+    "gb1": {
+      "tier": "hv",
+      "ratedAmps": 280,
+      "waypoints": [[-8.8, 0.56, -1.25], [-8.7, 0.56, -1.25], [-8.7, 0.56, -0.7]]
+    },
+    "gb2": {
+      "tier": "hv",
+      "ratedAmps": 280,
+      "waypoints": [[-5.9, 0.56, -2.15], [-8.7, 0.56, -2.15], [-8.7, 0.56, -0.7]]
+    },
+    "gb3": {
+      "tier": "hv",
+      "ratedAmps": 280,
+      "waypoints": [[-8.8, 0.56, 2.15], [-6.8, 0.56, 2.15], [-6.8, 0.56, 0.7]]
+    },
+    "gb4": {
+      "tier": "hv",
+      "ratedAmps": 280,
+      "waypoints": [[-5.9, 0.56, 2.15], [-6.8, 0.56, 2.15], [-6.8, 0.56, 0.7]]
+    },
+    "tie": {
+      "tier": "hv",
+      "ratedAmps": 450,
+      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, 0.0], [-6.8, 0.56, 0.0], [-6.8, 0.56, 0.7]]
+    },
+    "shoreBreaker": {
+      "tier": "hv",
+      "ratedAmps": 350,
+      "waypoints": [[7.25, 0.56, -2.15], [-8.7, 0.56, -2.15], [-8.7, 0.56, -0.7]]
+    },
+    "bessBreaker": {
+      "tier": "hv",
+      "ratedAmps": 180,
+      "waypoints": [[8.45, 0.56, 2.15], [-6.8, 0.56, 2.15], [-6.8, 0.56, 0.7]]
+    },
+    "propFeed": {
+      "tier": "hv",
+      "ratedAmps": 360,
+      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [-11.3, 0.56, -2.15], [-11.3, -1.05, -2.15], [-11.3, -1.05, -1.25]]
+    },
+    "driveMotor": {
+      "tier": "hv",
+      "ratedAmps": 360,
+      "waypoints": [[-11.3, -1.55, -1.25], [-13.5, -1.55, -0.55], [-13.5, -2.22, -0.55]]
+    },
+    "txAFeed": {
+      "tier": "hv",
+      "ratedAmps": 240,
+      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [-4.0, 0.56, -2.15], [-4.0, 0.56, -1.25]]
+    },
+    "txBFeed": {
+      "tier": "hv",
+      "ratedAmps": 240,
+      "waypoints": [[-6.8, 0.56, 0.7], [-6.8, 0.56, 2.15], [-4.0, 0.56, 2.15], [-4.0, 0.56, 1.25]]
+    },
+    "reeferAFeed": {
+      "tier": "hv",
+      "ratedAmps": 160,
+      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [3.5, 0.56, -2.15], [3.5, 0.56, -1.25]]
+    },
+    "reeferBFeed": {
+      "tier": "hv",
+      "ratedAmps": 160,
+      "waypoints": [[-6.8, 0.56, 0.7], [-6.8, 0.56, 2.15], [3.5, 0.56, 2.15], [3.5, 0.56, 1.25]]
+    },
+    "bowFeed": {
+      "tier": "hv",
+      "ratedAmps": 140,
+      "waypoints": [[-6.8, 0.56, 0.7], [-6.8, 0.56, 2.15], [18.2, 0.56, 2.15], [18.2, 0.56, 0.25], [21.45, 0.56, 0.25], [21.45, -1.55, 0.25]]
+    },
+    "lvTie": {
+      "tier": "lv",
+      "ratedAmps": 630,
+      "waypoints": [[-4.25, 0.28, -0.9], [-4.25, 0.28, 0.9]]
+    },
+    "txAOut": {
+      "tier": "lv",
+      "ratedAmps": 520,
+      "waypoints": [[-4.0, 0.28, -1.25], [-4.25, 0.28, -1.25], [-4.25, 0.28, -0.9]]
+    },
+    "txBOut": {
+      "tier": "lv",
+      "ratedAmps": 520,
+      "waypoints": [[-4.0, 0.28, 1.25], [-4.25, 0.28, 1.25], [-4.25, 0.28, 0.9]]
+    },
+    "txReeferAOut": {
+      "tier": "lv",
+      "ratedAmps": 450,
+      "waypoints": [[3.5, 0.28, -2.55], [6.45, 0.28, -2.55], [6.45, 0.28, -2.25]]
+    },
+    "txReeferBOut": {
+      "tier": "lv",
+      "ratedAmps": 450,
+      "waypoints": [[3.5, 0.28, 2.55], [6.45, 0.28, 2.55], [6.45, 0.28, 2.25]]
+    },
+    "craneFeed": {
+      "tier": "lv",
+      "ratedAmps": 320,
+      "waypoints": [[-4.25, 0.28, -2.55], [8.6, 0.28, -2.55], [8.6, 0.28, -2.98]]
+    },
+    "galley440Feed": {
+      "tier": "lv",
+      "ratedAmps": 220,
+      "waypoints": [[-4.25, 0.28, -2.55], [-15.8, 0.28, -2.55], [-15.8, 0.28, -0.95]]
+    },
+    "conAAcb": {
+      "tier": "lv",
+      "ratedAmps": 280,
+      "waypoints": [[-4.25, 0.28, -2.55], [-14.6, 0.28, -2.55], [-14.6, 0.28, -1.45]]
+    },
+    "conBAcb": {
+      "tier": "lv",
+      "ratedAmps": 280,
+      "waypoints": [[-4.25, 0.28, 2.55], [-14.6, 0.28, 2.55], [-14.6, 0.28, 1.45]]
+    },
+    "ventFanFeed": {
+      "tier": "lv",
+      "ratedAmps": 180,
+      "waypoints": [[-4.25, 0.28, 2.55], [-12.6, 0.28, 2.55], [-12.6, 2.24, 2.55], [-12.6, 2.24, 1.15]]
+    },
+    "fire1Feed": {
+      "tier": "lv",
+      "ratedAmps": 180,
+      "waypoints": [[-4.25, -1.12, -2.25], [-1.85, -1.12, -2.25], [-1.85, -1.12, -1.8]]
+    },
+    "cooling1Feed": {
+      "tier": "lv",
+      "ratedAmps": 220,
+      "waypoints": [[-4.25, -1.12, -2.25], [-0.15, -1.12, -2.25], [-0.15, -1.12, -1.8]]
+    },
+    "airCompFeed": {
+      "tier": "lv",
+      "ratedAmps": 140,
+      "waypoints": [[-4.25, -1.12, -2.25], [1.15, -1.12, -2.25], [1.15, -1.12, -1.8]]
+    },
+    "fire2Feed": {
+      "tier": "lv",
+      "ratedAmps": 180,
+      "waypoints": [[-4.25, -1.12, 2.25], [-1.85, -1.12, 2.25], [-1.85, -1.12, 1.8]]
+    },
+    "cooling2Feed": {
+      "tier": "lv",
+      "ratedAmps": 220,
+      "waypoints": [[-4.25, -1.12, 2.25], [-0.15, -1.12, 2.25], [-0.15, -1.12, 1.8]]
+    },
+    "ballastFeed": {
+      "tier": "lv",
+      "ratedAmps": 180,
+      "waypoints": [[-4.25, -1.12, 2.25], [1.15, -1.12, 2.25], [1.15, -1.12, 1.8]]
+    },
+    "bilgeFeed": {
+      "tier": "lv",
+      "ratedAmps": 120,
+      "waypoints": [[-4.25, -1.12, 2.25], [2.45, -1.12, 2.25], [2.45, -1.12, 1.8]]
+    },
+    "txConAOut": {
+      "tier": "consumer",
+      "ratedAmps": 220,
+      "waypoints": [[-14.6, 1.98, -1.85], [-13.2, 1.98, -1.85]]
+    },
+    "txConBOut": {
+      "tier": "consumer",
+      "ratedAmps": 220,
+      "waypoints": [[-14.6, 1.98, 1.85], [-13.2, 1.98, 1.85]]
+    },
+    "consumerTie": {
+      "tier": "consumer",
+      "ratedAmps": 250,
+      "waypoints": [[-13.2, 1.98, -1.85], [-13.2, 1.98, 1.85]]
+    },
+    "lightAFeed": {
+      "tier": "consumer",
+      "ratedAmps": 120,
+      "waypoints": [[-13.2, 1.98, -1.85], [-14.2, 1.98, -1.85], [-14.2, 4.45, -1.85], [-14.2, 4.45, -1.0]]
+    },
+    "galleySmallFeed": {
+      "tier": "consumer",
+      "ratedAmps": 90,
+      "waypoints": [[-13.2, 1.98, -1.85], [-15.8, 1.98, -1.85], [-15.8, 1.98, 0.85]]
+    },
+    "navFeed": {
+      "tier": "consumer",
+      "ratedAmps": 90,
+      "waypoints": [[-13.2, 1.98, 1.85], [-12.6, 1.98, 1.85], [-12.6, 5.9, 1.85], [-12.6, 5.9, 0.0]]
+    },
+    "esbTieFeed": {
+      "tier": "emergency",
+      "ratedAmps": 200,
+      "waypoints": [[-4.25, 0.28, -2.55], [-13.5, 0.28, -2.55], [-13.5, 0.72, -1.75], [-13.5, 2.24, -1.75]]
+    },
+    "eSteerFeed": {
+      "tier": "emergency",
+      "ratedAmps": 120,
+      "waypoints": [[-13.5, 2.24, -1.75], [-13.5, 0.72, -1.75], [-18.12, 0.72, -1.75], [-18.12, -0.35, -1.75]]
+    },
+    "eFireFeed": {
+      "tier": "emergency",
+      "ratedAmps": 140,
+      "waypoints": [[-13.5, 2.24, -1.75], [-13.5, 0.72, -1.75], [-13.5, 0.72, 2.88], [11.75, 0.72, 2.88], [11.75, -1.45, 2.88]]
+    },
+    "eLightFeed": {
+      "tier": "emergency",
+      "ratedAmps": 60,
+      "waypoints": [[-13.5, 2.24, -1.75], [-13.5, 4.45, -1.75], [-15.3, 4.45, -1.75]]
+    },
+    "eRadioFeed": {
+      "tier": "emergency",
+      "ratedAmps": 60,
+      "waypoints": [[-13.5, 2.24, -1.75], [-13.5, 5.9, -1.75], [-13.2, 5.9, -1.75], [-13.2, 5.9, 1.25]]
+    },
+    "navEmFeed": {
+      "tier": "emergency",
+      "ratedAmps": 60,
+      "waypoints": [[-13.5, 2.24, -1.75], [-13.5, 5.9, -1.75], [-12.6, 5.9, -1.75], [-12.6, 5.9, 0.0]]
+    }
+  }
+}

@@ -287,6 +287,24 @@ function reeferContainer(g:THREE.Group){
 function loadModel(e:Equipment):THREE.Group {
   const g=new THREE.Group();
   if(e.kind==='propeller'||e.id==='prop')return propellerAssembly.group;
+  if(e.id==='bess'){
+    // Containerized 1.2 MW / 1.5 MWh Marine LiFePO4 Hybrid Battery ESS (2.10 x 0.88 x 0.96)
+    const hullWhite=0xe2e8f0,teal=0x0d9488,dark=0x1e293b,slate=0x475569,yellow=0xfacc15;
+    box(g,[2.04,.82,.90],[0,.43,0],hullWhite);
+    // Steel ISO corner castings + base skid
+    box(g,[2.08,.05,.94],[0,.025,0],dark);
+    for(const sx of [-1,1])for(const sy of [.06,.82])for(const sz of [-1,1])box(g,[.10,.08,.10],[sx*.99,sy,sz*.43],slate);
+    // Marine teal hybrid stripe & safety yellow HV warning trim
+    box(g,[2.06,.16,.92],[0,.58,0],teal);
+    box(g,[2.06,.05,.92],[0,.47,0],yellow);
+    // Inverter & HVAC cooling louver grilles on aft end & roof chiller unit
+    for(let i=0;i<5;i++)box(g,[.14,.03,.66],[-.72+i*.22,.855,0],dark);
+    box(g,[.58,.14,.62],[.52,.89,0],slate);
+    // Live SoC & operating mode status light bar (updated dynamically by VesselScene)
+    const led=box(g,[1.20,.055,.94],[0,.74,0],0x22c55e);
+    led.userData.bessStatusLed=true;
+    return g;
+  }
   if(e.id==='crane'){craneModel(g);return g;}
   if(e.id==='reeferUnit' || e.id==='reeferUnitA' || e.id==='reeferUnitB'){reeferContainer(g);return g;}
   if(e.id==='steering'||e.id==='eSteer'){
@@ -357,7 +375,7 @@ export function createVesselEquipment(e:Equipment):THREE.Group {
   const EQ_SCALE = GA.equipmentScale.default;
   const isReeferUnit = e.id === 'reeferUnit' || e.id === 'reeferUnitA' || e.id === 'reeferUnitB';
   const isPropeller = e.id === 'prop' || e.kind === 'propeller';
-  const itemScale = isReeferUnit ? equipmentScale(e.id) : (isPropeller ? equipmentScale('prop') : EQ_SCALE);
+  const itemScale = (isReeferUnit || e.id === 'bess') ? equipmentScale(e.id) : (isPropeller ? equipmentScale('prop') : EQ_SCALE);
   const size: [number, number, number] = [
     placement.size[0] * itemScale,
     placement.size[1] * itemScale,
