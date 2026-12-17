@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { connections, equipment, type SimState, type ModelType, type Connection, connectionState } from '../core/network';
 import { createModel, type ModelInstance } from '../assemblies/models';
 import {
@@ -110,7 +111,7 @@ function buildCableWaypoints(c: Connection, a: THREE.Vector3, b: THREE.Vector3):
     case 'driveMotor':
       return [a, V(a.x, b.y, a.z), V(b.x, b.y, a.z), b];
     case 'bowFeed':
-      return [a, V(a.x, -0.58, 0.68), V(18.6, -0.58, 0.68), V(18.6, b.y, 0), b];
+      return [a, V(a.x, -0.58, 0.68), V(b.x, -0.58, 0.68), V(b.x, b.y, 0), b];
 
     // 6.6 kV Transformer Primary Feeders
     case 'txAFeed':
@@ -146,7 +147,7 @@ function buildCableWaypoints(c: Connection, a: THREE.Vector3, b: THREE.Vector3):
 
     // 440 V Deck & Superstructure Feeders
     case 'craneFeed':
-      return [a, V(a.x, 0.82, -0.90), V(b.x, 0.82, -0.90), b];
+      return [a, V(a.x, 0.82, b.z), V(b.x, 0.82, b.z), b];
     case 'galley440Feed':
       return [a, V(a.x, 0.92, -0.85), V(b.x, 0.92, -0.85), b];
     case 'conAAcb':
@@ -162,7 +163,7 @@ function buildCableWaypoints(c: Connection, a: THREE.Vector3, b: THREE.Vector3):
     case 'galleySmallFeed':
       return [a, V(b.x, b.y, a.z), b];
     case 'navFeed':
-      return [a, V(b.x, a.y, a.z), V(b.x, 3.52, a.z), V(b.x, 3.52, 0), b];
+      return [a, V(b.x, a.y, a.z), V(b.x, b.y, a.z), V(b.x, b.y, 0), b];
 
     // SOLAS 440 V / 24 V DC Emergency Trunks
     case 'esbTieFeed':
@@ -175,9 +176,9 @@ function buildCableWaypoints(c: Connection, a: THREE.Vector3, b: THREE.Vector3):
     case 'eLightFeed':
       return [a, V(a.x, b.y, -1.35), V(b.x, b.y, -1.35), b];
     case 'eRadioFeed':
-      return [a, V(b.x, 3.52, -1.35), V(b.x, 3.52, 1.25), b];
+      return [a, V(b.x, b.y, -1.35), V(b.x, b.y, 1.25), b];
     case 'navEmFeed':
-      return [a, V(b.x, 3.52, -1.35), V(b.x, 3.52, 0), b];
+      return [a, V(b.x, b.y, -1.35), V(b.x, b.y, 0), b];
 
     default: {
       const sideZ = Math.abs(a.z) > 0.1 ? a.z : b.z;
@@ -278,13 +279,20 @@ function renderer(host: HTMLElement): THREE.WebGLRenderer {
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
   r.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
   r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.04;
   host.appendChild(r.domElement);
   return r;
 }
 function lights(scene: THREE.Scene) {
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8fa6b4, 2.4));
-  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-5, 12, 8); scene.add(key);
-  const fill = new THREE.DirectionalLight(0xbfd8e6, 1); fill.position.set(8, 3, -8); scene.add(fill);
+  // Visualize Engine A 3-point CAD studio rig (balanced with RoomEnvironment PMREM IBL)
+  scene.add(new THREE.HemisphereLight(0xf6faff, 0x8a9aa8, 1.35));
+  const key = new THREE.DirectionalLight(0xfffcf5, 1.9);
+  key.position.set(16, 28, -18);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xd2e4f6, 0.9);
+  rim.position.set(-18, 14, 18);
+  scene.add(rim);
 }
 function lineBetween(a: THREE.Vector3, b: THREE.Vector3, radius = .012, auraColor = 0xff3b3b): THREE.Mesh {
   const diff = b.clone().sub(a);
@@ -412,6 +420,11 @@ export class VesselView {
   constructor(private host: HTMLElement) {
     this.renderer = renderer(host);
     this.scene.background = new THREE.Color(BG.vessel);
+    // Studio softbox IBL (Visualize Engine A pattern) so PBR roughness/normal/metallic maps read crisply
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.85;
+    pmrem.dispose();
     lights(this.scene);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, .5, 0);

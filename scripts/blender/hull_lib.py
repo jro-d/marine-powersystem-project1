@@ -38,8 +38,14 @@ KEEL_Z = GA["hull"]["keel"]
 TANKTOP_Z = GA["hull"]["tankTop"]
 BULKHEADS = [b["x"] for b in GA["bulkheads"]]
 _H = GA["house"]
-HOUSE = dict(x0=_H["minX"], x1=_H["maxX"], hw=_H["halfWidth"], d1=_H["decks"][0], d2=_H["decks"][1], d3=_H["decks"][2],
-             roof=_H["wheelhouseRoof"])
+_H_DECKS = _H["decks"]
+HOUSE = dict(
+    x0=_H["minX"], x1=_H["maxX"], hw=_H["halfWidth"],
+    decks=_H_DECKS,
+    d1=_H_DECKS[0], d2=_H_DECKS[1], d3=_H_DECKS[2],
+    d_bridge=_H_DECKS[-1],
+    roof=_H["wheelhouseRoof"],
+)
 BAYS = GA["cargo"]["bays"]
 BAY_LEN, BAY_HW = GA["cargo"]["hatchLength"], GA["cargo"]["hatchHalfWidth"]
 CARGO_ROWS, CARGO_ROW_PITCH = GA["cargo"]["rows"], GA["cargo"]["rowPitch"]
@@ -185,6 +191,8 @@ def tex_plating(name, color, seed, tile_u=8.0, tile_v=4.0, ppm=160, plate_len=4.
         fl = np.exp(-(((X + frame_sp / 2) % frame_sp - frame_sp / 2) / 0.008) ** 2)
         shade = shade * (1 - frame_lines * fl)
     albedo = base[None, None, :] * shade[:, :, None]
+    rough_map = np.full((H, W), 0.56, np.float32)
+    rough_map += (n1 - 0.5) * 0.14 + seam * 0.22
     if rust > 0 or grime > 0:
         streak = np.zeros((H, W), np.float32)
         for _ in range(int(14 * tile_u / 8)):
@@ -205,8 +213,13 @@ def tex_plating(name, color, seed, tile_u=8.0, tile_v=4.0, ppm=160, plate_len=4.
         albedo = albedo * (1 - 0.5 * g)
         rust_seam = (rust * 0.5 * seam * (n2 > 0.55)).clip(0, 1)[:, :, None]
         albedo = albedo * (1 - rust_seam) + rust_c[None, None, :] * rust_seam
+        rough_map = np.clip(rough_map + (rust * streak) * 0.34 + (grime * (n1 - 0.35)).clip(0, 1) * 0.20, 0.22, 0.96)
+    else:
+        rough_map = np.clip(rough_map, 0.28, 0.92)
+    rough_rgb = np.repeat(rough_map[:, :, None], 3, axis=2)
     return (make_image(name + "_albedo", albedo),
-            make_image(name + "_normal", _normal_from_height(hgt, 0.9), non_color=True))
+            make_image(name + "_normal", _normal_from_height(hgt, 0.9), non_color=True),
+            make_image(name + "_rough", rough_rgb, non_color=True))
 
 
 def tex_deck(name, color, seed, tile=4.0, ppm=160, plate=2.0, stiff=0.0, wear=0.15, walkway=None):
@@ -234,8 +247,11 @@ def tex_deck(name, color, seed, tile=4.0, ppm=160, plate=2.0, stiff=0.0, wear=0.
     steel = _lin((0.42, 0.40, 0.38))
     albedo = base[None, None, :] * shade[:, :, None]
     albedo = albedo * (1 - scuff[:, :, None]) + steel[None, None, :] * scuff[:, :, None]
+    rough_map = np.clip(0.76 + (grit - 0.5) * 0.14 - scuff * 0.28 + seam * 0.14, 0.35, 0.95)
+    rough_rgb = np.repeat(rough_map[:, :, None], 3, axis=2)
     return (make_image(name + "_albedo", albedo),
-            make_image(name + "_normal", _normal_from_height(hgt, 1.2), non_color=True))
+            make_image(name + "_normal", _normal_from_height(hgt, 1.2), non_color=True),
+            make_image(name + "_rough", rough_rgb, non_color=True))
 
 
 def tex_paint(name, color, seed, tile=2.0, ppm=192, panel=0.0, grime=0.0, mottle=0.05):
@@ -256,8 +272,11 @@ def tex_paint(name, color, seed, tile=2.0, ppm=192, panel=0.0, grime=0.0, mottle
         streak = fbm(H, W, int(tile * 2), int(tile * 6), 4, rng)
         shade *= 1 - grime * 0.6 * np.clip(streak - 0.45, 0, 1)
     albedo = _lin(color)[None, None, :] * shade[:, :, None]
+    rough_map = np.clip(0.46 + (n1 - 0.5) * 0.12 + grime * 0.24, 0.28, 0.90)
+    rough_rgb = np.repeat(rough_map[:, :, None], 3, axis=2)
     return (make_image(name + "_albedo", albedo),
-            make_image(name + "_normal", _normal_from_height(hgt, 1.0), non_color=True))
+            make_image(name + "_normal", _normal_from_height(hgt, 1.0), non_color=True),
+            make_image(name + "_rough", rough_rgb, non_color=True))
 
 
 def tex_grating(name, color, seed, ppm=256, tile=1.0):
@@ -305,18 +324,25 @@ def make_mat(name, color, rough=0.55, metal=0.1, tex=None, normal_strength=0.6, 
             bsdf.inputs["Emission Color"].default_value = rgba
             bsdf.inputs["Emission Strength"].default_value = emit
     if tex:
-        albedo, normal = tex
+        albedo = tex[0]
+        normal = tex[1] if len(tex) > 1 else None
+        rough_img = tex[2] if len(tex) > 2 else None
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = albedo
         t.location = (-600, 300)
         nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
+        if rough_img is not None:
+            tr = nt.nodes.new("ShaderNodeTexImage")
+            tr.image = rough_img
+            tr.location = (-600, 60)
+            nt.links.new(tr.outputs["Color"], bsdf.inputs["Roughness"])
         if normal is not None:
             tn = nt.nodes.new("ShaderNodeTexImage")
             tn.image = normal
-            tn.location = (-600, -100)
+            tn.location = (-600, -180)
             nm = nt.nodes.new("ShaderNodeNormalMap")
             nm.inputs["Strength"].default_value = normal_strength
-            nm.location = (-300, -100)
+            nm.location = (-300, -180)
             nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
             nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     return m
@@ -568,7 +594,10 @@ class Builder:
             md.width = self.bevel
             md.segments = 2
             md.limit_method = "ANGLE"
+            md.angle_limit = math.radians(32.0)
             md.harden_normals = False
+            wn = obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
+            wn.keep_sharp = True
         return obj
 
 
@@ -1204,7 +1233,7 @@ def build_tanks(ctx):
         ("LubeOil_Sump", -7.1, -5.0, TANKTOP_Z - 0.02, "tank_lube"),
         ("Fuel_HFO_ER", -4.9, -3.05, TANKTOP_Z - 0.02, "tank_fuel"),
         ("Ballast_DB_Hold", -2.95, 10.95, TANKTOP_Z - 0.02, "tank_ballast"),
-        ("FreshWater_DB_Aux", 11.05, 17.15, TANKTOP_Z - 0.02, "tank_water"),
+        ("FreshWater_DB_Aux", 11.05, BULKHEADS[-1] - 0.05, TANKTOP_Z - 0.02, "tank_water"),
     ]
     for name, x0, x1, top, mk in tanks:
         b = Builder(f"Internal_Deck_Bulkhead_Tank_{name}", uv_scale=1.0)
@@ -1430,8 +1459,8 @@ def build_deck_outfit(ctx):
     acc = ctx.mats["accent"]
 
     # --- hatch coamings + covers (top stays below the container bottoms at 1.025) ----------------------
-    hc = Builder("CargoBay_Pad_HatchCovers", uv_scale=1.0)
-    co = Builder("Hatch_Coamings_Cleats", uv_scale=0.5)
+    hc = Builder("CargoBay_Pad_HatchCovers", uv_scale=1.0, bevel=0.012)
+    co = Builder("Hatch_Coamings_Cleats", uv_scale=0.5, bevel=0.008)
     for bx in BAYS:
         x0, x1 = bx - BAY_LEN / 2, bx + BAY_LEN / 2
         co.box_between(x0 - 0.06, x1 + 0.06, -BAY_HW - 0.06, BAY_HW + 0.06, DECK_Z, DECK_Z + 0.055, acc)
@@ -1459,7 +1488,7 @@ def build_deck_outfit(ctx):
     # --- side rails along the open deck (follow the real deck edge) ------------------------------------
     rl = Builder("Deck_Safety_Rails", uv_scale=1.0)
     fc_x = ctx.fc_front[0] if hasattr(ctx, "fc_front") else None
-    xa = HOUSE["x0"] - 2.2
+    xa = HOUSE["x1"] + 0.10
     xb = (fc_x - 0.1) if fc_x else 23.0
     for sgn in (1, -1):
         pts_top, pts_mid = [], []
@@ -1475,11 +1504,14 @@ def build_deck_outfit(ctx):
             x += 0.9
         rl.tube(pts_top, 0.017, rail, n=6)
         rl.tube(pts_mid, 0.012, rail, n=6)
-    # stern rails around the poop
+    # stern rails around the poop (up to the aft corners of the accommodation)
     pts = []
-    for x in np.arange(-19.55, xa + 0.01, 0.6):
+    for x in np.arange(-19.55, HOUSE["x0"] + 0.01, 0.55):
         dz, w = ctx.deck_at(float(x))
         pts.append((float(x), w - 0.12, dz))
+    if pts[-1][0] < HOUSE["x0"] - 0.05:
+        dz, w = ctx.deck_at(HOUSE["x0"])
+        pts.append((HOUSE["x0"], w - 0.12, dz))
     for sgn in (1, -1):
         top = [V(x, sgn * w, dz + 0.34 + 0.14) for (x, w, dz) in pts]
         for (x, w, dz) in pts:
@@ -1544,10 +1576,8 @@ def build_deck_outfit(ctx):
         for dx in (-0.16, 0.16):
             fy = sgn * (max(ctx.hw(ax - 0.07 + dx, az - 0.46 + dz) for dz in (-0.15, 0.0, 0.15)) + 0.055)
             mo.box((ax - 0.07 + dx, fy, az - 0.46), (0.07, 0.10, 0.30), hwm, R=rot_y(math.radians(-14 if dx < 0 else 14)))
-        # bollards + fairleads near the bow and amidships
-        for bx in (14.5 + S, 16.4 + S, 6.0, -1.0 + 0.0, -12.0 - 2.5):
-            if 5.4 < bx < 8.6:
-                continue
+        # bollards + fairleads near the bow and amidships (clear of both port cranes & reefer boards)
+        for bx in (14.5 + S, 16.4 + S, 10.6, 2.2, -10.5):
             bdz, bw = ctx.deck_at(bx)
             bollard(mo, bx, sgn * (bw - 0.42), bdz, hwm)
             mo.box((bx + 0.45, sgn * (bw - 0.14), bdz + 0.09), (0.30, 0.10, 0.16), hwm)
@@ -1572,35 +1602,35 @@ def build_deck_outfit(ctx):
     jx = 18.70 + S
     jdz = ctx.deck_at(jx)[0]
     mo.cyl((jx, 0, jdz), (jx + 0.06, 0, jdz + 0.9), 0.018, rail, n=6)
-    # --- aft mooring winch, stern bollards, ensign staff ----------------------------------------------------
-    awx = -15.25
+    # --- aft mooring winch, stern bollards, fairleads (clear of far-aft house, rescue boat & free-fall ramp) ---
+    awx = -18.75
     adz, aw = ctx.deck_at(awx)
     for sgn in (1, -1):
-        yc = sgn * min(1.75, aw - 0.85)            # one mooring winch per quarter, clear of the free-fall ramp
-        inner, outer = yc - sgn * 0.42, yc + sgn * 0.42
-        mo.box((awx, yc, adz + 0.03), (1.00, 1.00, 0.06), hwm)
-        mo.box((awx, inner, adz + 0.24), (0.46, 0.30, 0.36), hwm)                       # gearbox
-        mo.cyl((awx + 0.22, inner, adz + 0.22), (awx + 0.58, inner, adz + 0.22), 0.13, acc, n=18)   # motor
-        mo.cyl((awx, inner + sgn * 0.15, adz + 0.24), (awx, yc + sgn * 0.28, adz + 0.24), 0.16, hwm, n=20)  # drum
-        for yy in (inner + sgn * 0.16, yc + sgn * 0.28):
-            mo.cyl((awx, yy - 0.015, adz + 0.24), (awx, yy + 0.015, adz + 0.24), 0.24, acc, n=20)
-        mo.cyl((awx, yc + sgn * 0.30, adz + 0.24), (awx, outer, adz + 0.24), 0.10, hwm, r1=0.13, n=18)   # warping head
-        for bx in (-16.4, -18.6):
+        yc = sgn * min(1.92, aw - 0.78)            # one mooring winch per quarter, clear of the free-fall ramp
+        inner, outer = yc - sgn * 0.34, yc + sgn * 0.34
+        mo.box((awx, yc, adz + 0.03), (0.82, 0.82, 0.06), hwm)
+        mo.box((awx, inner, adz + 0.21), (0.38, 0.24, 0.30), hwm)                       # gearbox
+        mo.cyl((awx + 0.18, inner, adz + 0.19), (awx + 0.44, inner, adz + 0.19), 0.10, acc, n=18)   # motor
+        mo.cyl((awx, inner + sgn * 0.12, adz + 0.21), (awx, yc + sgn * 0.22, adz + 0.21), 0.13, hwm, n=20)  # drum
+        for yy in (inner + sgn * 0.13, yc + sgn * 0.22):
+            mo.cyl((awx, yy - 0.015, adz + 0.21), (awx, yy + 0.015, adz + 0.21), 0.19, acc, n=20)
+        mo.cyl((awx, yc + sgn * 0.24, adz + 0.21), (awx, outer, adz + 0.21), 0.08, hwm, r1=0.10, n=18)   # warping head
+        for bx in (-17.55, -19.25):
             bdz, bw = ctx.deck_at(bx)
-            bollard(mo, bx, sgn * (bw - 0.40), bdz, hwm)
-        bdz, bw = ctx.deck_at(-17.2)
-        mo.box((-17.2, sgn * (bw - 0.08), bdz + 0.18), (0.36, 0.12, 0.20), hwm)
+            bollard(mo, bx, sgn * (bw - 0.36), bdz, hwm)
+        bdz, bw = ctx.deck_at(-18.45)
+        mo.box((-18.45, sgn * (bw - 0.08), bdz + 0.18), (0.36, 0.12, 0.20), hwm)
     mo.finish()
     ch.finish()
 
     # --- small deck fittings: vents, air pipes, hydrants, manholes ------------------------------------
     if ctx.has("deck_fittings"):
         fit = Builder("Deck_Fittings_Vents", uv_scale=1.0)
-        slots = [x for x in np.arange(-5.8, 16.0, 1.6) if not (5.0 < x < 8.9)]
+        slots = [x for x in np.arange(-10.4, 16.4, 1.8) if not (-3.2 < x < -1.2) and not (5.8 < x < 9.8)]
         for i, x in enumerate(slots):
             for sgn in (1, -1):
                 dz, w = ctx.deck_at(float(x))
-                y = sgn * (w - 0.55)
+                y = sgn * (w - 0.52)
                 if i % 3 == 0:
                     fit.cyl((x, y, dz), (x, y, dz + 0.26), 0.05, hwm, n=12)
                     fit.cyl((x, y, dz + 0.26), (x, y, dz + 0.32), 0.10, hwm, r1=0.04, n=14)      # mushroom vent
@@ -1615,11 +1645,11 @@ def build_deck_outfit(ctx):
         if ctx.has("fire_main"):
             for sgn in (1, -1):
                 pts = []
-                for x in np.arange(-13.0, 17.0, 0.5):
+                for x in np.arange(-11.2, 17.0, 0.5):
                     dz, w = ctx.deck_at(float(x))
                     pts.append(V(float(x), sgn * (w - 0.24), dz + 0.12))
                 fit.tube(pts, 0.035, ctx.mats["pipe_red"], n=10)
-                for x in np.arange(-12.0, 17.0, 3.0):
+                for x in np.arange(-10.5, 17.0, 3.0):
                     dz, w = ctx.deck_at(float(x))
                     y = sgn * (w - 0.24)
                     fit.box((float(x), y, dz + 0.06), (0.05, 0.10, 0.12), hwm)
@@ -1627,6 +1657,136 @@ def build_deck_outfit(ctx):
                         fit.cyl((float(x), y, dz + 0.12), (float(x), y, dz + 0.36), 0.03, ctx.mats["pipe_red"], n=10)
                         fit.cyl((float(x), y - sgn * 0.04, dz + 0.32), (float(x), y - sgn * 0.12, dz + 0.32), 0.022, hwm, n=8)
         fit.finish()
+
+
+# ==================================================================================================
+# 10B. SIETAS TYPE 168A OPEN-TOP CELLULAR HOLDS & PORT PEDESTAL CRANE
+# ==================================================================================================
+def build_sietas_cargo_and_crane(ctx):
+    """Add Sietas Type 168a open-top cellular container guide towers (Bays 1-4), closed forward
+    Hold 1 pontoon hatch, and the tall aft 45t port-side electro-hydraulic box-boom pedestal crane."""
+    steel = ctx.mats["crane"]
+    hwm = ctx.mats["hardware"]
+    rail = ctx.mats["rail"]
+    glass = ctx.mats["window"]
+    hook_acc = ctx.mats["hook_yellow"]
+
+    # --- 1. Partly open-top cellular container guide stanchion bents (framing Bays 1-4) -----------
+    cg = Builder("Sietas_OpenTop_CellGuides", uv_scale=0.6, bevel=0.010)
+    bent_xs = (-10.25, -6.80, -3.20, -1.35, 2.20, 5.75)
+    post_ys = (-2.76, -1.38, 0.0, 1.38, 2.76)
+    z_top = 3.02
+    for bx in bent_xs:
+        for py in post_ys:
+            # Heavy H-beam cellular stanchion welded into main deck / coaming
+            cg.box_between(bx - 0.055, bx + 0.055, py - 0.065, py + 0.065, DECK_Z - 0.02, z_top, steel)
+            # Base gusset foot
+            cg.box_between(bx - 0.09, bx + 0.09, py - 0.10, py + 0.10, DECK_Z - 0.02, DECK_Z + 0.14, hwm)
+            # Top flared container lead-in guide cone
+            cg.box_between(bx - 0.075, bx + 0.075, py - 0.085, py + 0.085, z_top - 0.08, z_top + 0.06, hwm)
+        # Transverse tie beams at lashing-bridge height (1.72) and top (2.90)
+        for z_beam in (1.72, 2.90):
+            cg.box_between(bx - 0.04, bx + 0.04, -2.80, 2.80, z_beam - 0.05, z_beam + 0.05, hwm)
+        # Diagonal cross-bracing in outer cell bays
+        for sgn in (1, -1):
+            cg.cyl((bx, sgn * 1.38, DECK_Z + 0.10), (bx, sgn * 2.76, 1.70), 0.024, hwm, n=8)
+            cg.cyl((bx, sgn * 2.76, DECK_Z + 0.10), (bx, sgn * 1.38, 1.70), 0.024, hwm, n=8)
+            cg.cyl((bx, sgn * 1.38, 1.74), (bx, sgn * 2.76, 2.88), 0.022, hwm, n=8)
+    # Tall aft cell-guide rack directly ahead of the accommodation forward bulkhead
+    aft_rack_x = -11.20
+    for py in post_ys:
+        cg.box_between(aft_rack_x - 0.05, aft_rack_x + 0.05, py - 0.06, py + 0.06, DECK_Z - 0.02, z_top + 0.15, steel)
+        cg.box_between(aft_rack_x, bent_xs[0], py - 0.04, py + 0.04, 1.68, 1.76, hwm)
+        cg.box_between(aft_rack_x, bent_xs[0], py - 0.04, py + 0.04, 2.86, 2.94, hwm)
+    for z_beam in (1.72, 2.90):
+        cg.box_between(aft_rack_x - 0.04, aft_rack_x + 0.04, -2.80, 2.80, z_beam - 0.05, z_beam + 0.05, hwm)
+    # Longitudinal lashing-bridge side walkways & rails along coamings (split on port for aft crane pedestal)
+    spans_by_side = {
+        -1: [(-11.20, 5.75)],
+        1: [(-11.20, -3.20), (-1.35, 5.75)],
+    }
+    for sgn, spans in spans_by_side.items():
+        yw = sgn * 2.80
+        for (xa, xb) in spans:
+            cg.box_between(xa, xb, yw - 0.12, yw + 0.12, 1.68, 1.74, ctx.mats["grating"])
+            cg.tube([V(xa, yw + sgn * 0.10, 2.06), V(xb, yw + sgn * 0.10, 2.06)], 0.015, rail, n=6)
+            cg.tube([V(xa, yw + sgn * 0.10, 1.90), V(xb, yw + sgn * 0.10, 1.90)], 0.012, rail, n=6)
+            nposts = max(3, int((xb - xa) / 1.2) + 1)
+            for xst in np.linspace(xa, xb, nposts):
+                cg.cyl((float(xst), yw + sgn * 0.10, 1.72), (float(xst), yw + sgn * 0.10, 2.08), 0.012, rail, n=6)
+    cg.finish()
+
+    # --- 1b. Forward Hold 1 closed pontoon hatch cover (ahead of forward crane, behind breakwater) --
+    h1 = Builder("Sietas_Hold1_PontoonHatch", uv_scale=0.8, bevel=0.012)
+    h1_x0, h1_x1 = 10.25, 16.85
+    _, w_fwd = ctx.deck_at(h1_x1)
+    h1_hw = min(BAY_HW - 0.12, w_fwd - 0.65)
+    # Coaming wall welded to Main_Deck
+    h1.box_between(h1_x0 - 0.06, h1_x1 + 0.06, -h1_hw - 0.06, h1_hw + 0.06, DECK_Z - 0.02, DECK_Z + 0.26, hwm)
+    # 4 heavy weathered pontoon panels with transverse grooves & perimeter cleats
+    for k in range(4):
+        px0 = mix(h1_x0, h1_x1, k / 4) + 0.014
+        px1 = mix(h1_x0, h1_x1, (k + 1) / 4) - 0.014
+        h1.box_between(px0, px1, -h1_hw, h1_hw, DECK_Z + 0.24, DECK_Z + 0.36, ctx.mats["hatch"])
+    for xx in np.linspace(h1_x0 + 0.45, h1_x1 - 0.45, 8):
+        for sgn in (1, -1):
+            h1.box((float(xx), sgn * (h1_hw + 0.07), DECK_Z + 0.26), (0.07, 0.06, 0.07), hwm)
+    h1.finish()
+
+    # --- 2. Aft 45t Sietas NMF/Liebherr port-side pedestal crane (+Y = port in Blender) -----------
+    # Matches the tall Sietas 168a reference silhouette: crown reaches ~7.40 (aligned with bridge roof).
+    cr = Builder("Sietas_Port_Crane_Aft", uv_scale=0.6, bevel=0.012)
+    cx = -2.30
+    _, deck_hw = ctx.deck_at(cx)
+    cy = min(2.98, deck_hw - 0.42)
+    # Base mounting flange + tall cylindrical pedestal column welded solidly to Main_Deck
+    cr.cyl((cx, cy, DECK_Z - 0.02), (cx, cy, DECK_Z + 0.18), 0.44, hwm, n=24)
+    cr.cyl((cx, cy, DECK_Z + 0.16), (cx, cy, 4.35), 0.35, steel, r1=0.31, n=24)
+    for z_ring in (2.10, 3.25):
+        cr.cyl((cx, cy, z_ring - 0.02), (cx, cy, z_ring + 0.02), 0.34, hwm, n=24)
+    # Slewing bearing ring
+    cr.cyl((cx, cy, 4.33), (cx, cy, 4.52), 0.39, hwm, n=24)
+    # Tall slim NMF marine crane machinery tower + crown sheave housing
+    cr.box_between(cx - 0.46, cx + 0.40, cy - 0.36, cy + 0.36, 4.50, 7.00, steel)
+    cr.box_between(cx - 0.34, cx + 0.34, cy - 0.28, cy + 0.28, 6.98, 7.42, steel)
+    # Outboard port-side operator cabin with sloped dark glazing
+    cr.box_between(cx - 0.12, cx + 0.46, cy + 0.34, cy + 0.66, 5.08, 5.88, steel)
+    cr.box_between(cx + 0.44, cx + 0.50, cy + 0.39, cy + 0.61, 5.26, 5.76, glass)
+    # Sleek tapered box jib boom stowed forward (+X) onto tall boom-rest crutch at x = 5.75
+    bx0, bz0 = cx + 0.34, 4.94
+    bx1, bz1 = 6.25, 5.42
+    boom_pitch = math.atan2(bz1 - bz0, bx1 - bx0)
+    rings = []
+    for t in (0.0, 0.35, 0.75, 1.0):
+        px = mix(bx0, bx1, t)
+        pz = mix(bz0, bz1, t)
+        hw = mix(0.22, 0.11, t)
+        hh = mix(0.24, 0.13, t)
+        rings.append([
+            V(px, cy - hw, pz - hh),
+            V(px, cy + hw, pz - hh),
+            V(px, cy + hw, pz + hh),
+            V(px, cy - hw, pz + hh),
+        ])
+    cr.loft(rings, steel, cap0=True, cap1=True)
+    # Boom head sheave box
+    cr.box((bx1 + 0.08, cy, bz1), (0.38, 0.28, 0.32), steel, R=rot_y(-boom_pitch))
+    # Tall A-frame boom rest crutch seated solidly on Main_Deck at x = 5.75 (aligned with Bent 6)
+    crutch_x = 5.75
+    crutch_z = mix(bz0, bz1, (crutch_x - bx0) / (bx1 - bx0)) - 0.13
+    cr.cyl((crutch_x - 0.28, cy - 0.16, DECK_Z - 0.02), (crutch_x, cy - 0.09, crutch_z), 0.06, hwm, n=10)
+    cr.cyl((crutch_x + 0.28, cy - 0.16, DECK_Z - 0.02), (crutch_x, cy - 0.09, crutch_z), 0.06, hwm, n=10)
+    cr.cyl((crutch_x - 0.28, cy + 0.16, DECK_Z - 0.02), (crutch_x, cy + 0.09, crutch_z), 0.06, hwm, n=10)
+    cr.cyl((crutch_x + 0.28, cy + 0.16, DECK_Z - 0.02), (crutch_x, cy + 0.09, crutch_z), 0.06, hwm, n=10)
+    cr.box((crutch_x, cy, crutch_z), (0.28, 0.44, 0.14), hwm)
+    # Twin luffing wire ropes from crown sheave head to boom tip
+    for dy in (-0.16, 0.16):
+        cr.cyl((cx + 0.24, cy + dy, 7.34), (bx1 + 0.05, cy + dy * 0.6, bz1 + 0.14), 0.016, hwm, n=6)
+    # Hanging hoist wire & yellow marine hook block
+    hook_drop = 1.05
+    cr.cyl((bx1 + 0.12, cy, bz1 - 0.05), (bx1 + 0.12, cy, bz1 - hook_drop), 0.016, hwm, n=6)
+    cr.box((bx1 + 0.12, cy, bz1 - hook_drop - 0.15), (0.22, 0.17, 0.30), hook_acc)
+    cr.finish()
 
 
 # ==================================================================================================
@@ -1661,138 +1821,151 @@ def build_superstructure(ctx):
     hwm = ctx.mats["hardware"]
     rail = ctx.mats["rail"]
     X0, X1, HW = HOUSE["x0"], HOUSE["x1"], HOUSE["hw"]
-    d1, d2, d3, roof = HOUSE["d1"], HOUSE["d2"], HOUSE["d3"], HOUSE["roof"]
+    decks = HOUSE["decks"]
+    d_bridge = HOUSE["d_bridge"]
+    roof = HOUSE["roof"]
     t = 0.06
 
-    hb = Builder("Accommodation_Block", uv_scale=0.25)
-    # tiers 1-2: four walls (hollow, so the decks and equipment read through the translucent shell)
-    hb.box_between(X0, X1, HW - t, HW, DECK_Z, d3, mh)
-    hb.box_between(X0, X1, -HW, -HW + t, DECK_Z, d3, mh)
-    hb.box_between(X1 - t, X1, -HW + t, HW - t, DECK_Z, d3, mh)
-    hb.box_between(X0, X0 + t, -HW + t, HW - t, DECK_Z, d3, mh)
-    # wheelhouse with raked front
-    wx0, wx1 = -10.2, X1
-    rake = 0.20
+    hb = Builder("Accommodation_Block", uv_scale=0.25, bevel=0.016)
+    # Tall 5-tier Sietas 168a white accommodation tower (hollow so internal decks & equipment show in glass mode)
+    hb.box_between(X0, X1, HW - t, HW, DECK_Z - 0.02, d_bridge, mh)
+    hb.box_between(X0, X1, -HW, -HW + t, DECK_Z - 0.02, d_bridge, mh)
+    hb.box_between(X1 - t, X1, -HW + t, HW - t, DECK_Z - 0.02, d_bridge, mh)
+    hb.box_between(X0, X0 + t, -HW + t, HW - t, DECK_Z - 0.02, d_bridge, mh)
+    # Top 6th-tier Navigation Bridge (slightly overhanging forward with crisp raked bridge front)
+    wx0, wx1 = X0 + 1.55, X1 + 0.16
+    rake = 0.26
     for sgn in (1, -1):
         y = sgn * (HW - t / 2)
-        pts = [V(wx0, y - t / 2, d3), V(wx1, y - t / 2, d3), V(wx1 + rake, y - t / 2, roof), V(wx0, y - t / 2, roof)]
+        pts = [V(wx0, y - t / 2, d_bridge - 0.02), V(wx1, y - t / 2, d_bridge - 0.02),
+               V(wx1 + rake, y - t / 2, roof), V(wx0, y - t / 2, roof)]
         hb.prism(pts, (0, t, 0), mh)
-    hb.box_between(wx0, wx0 + t, -HW, HW, d3, roof, mh)
-    front = [V(wx1 - t, -HW, d3), V(wx1 - t, HW, d3), V(wx1 + rake - t, HW, roof), V(wx1 + rake - t, -HW, roof)]
+    hb.box_between(wx0, wx0 + t, -HW, HW, d_bridge - 0.02, roof, mh)
+    front = [V(wx1 - t, -HW, d_bridge - 0.02), V(wx1 - t, HW, d_bridge - 0.02),
+             V(wx1 + rake - t, HW, roof), V(wx1 + rake - t, -HW, roof)]
     hb.prism(front, (t, 0, 0), mh)
     hb.finish()
 
-    dk = Builder("House_Deck_Levels", uv_scale=0.5)
-    dk.box_between(X0 + t, X1 - t, -HW + t, HW - t, d1 - 0.05, d1, md)
-    dk.box_between(X0 + t, X1 - t, -HW + t, HW - t, d2 - 0.05, d2, md)
-    dk.box_between(X0 - 0.12, X1 + 0.12, -HW - 0.12, HW + 0.12, d3 - 0.06, d3, md)          # bridge deck / tier 2 roof
-    dk.box_between(wx0 - 0.08, wx1 + rake + 0.30, -HW - 0.10, HW + 0.10, roof, roof + 0.06, md)  # wheelhouse roof + visor
-    # bridge wings
-    wing_w = 3.72
+    dk = Builder("House_Deck_Levels", uv_scale=0.5, bevel=0.012)
+    for d in decks[:-1]:
+        dk.box_between(X0 + t, X1 - t, -HW + t, HW - t, d - 0.05, d, md)
+    # Bridge deck slab (extends forward under overhanging wheelhouse)
+    dk.box_between(X0 - 0.12, wx1 + 0.10, -HW - 0.12, HW + 0.12, d_bridge - 0.07, d_bridge, md)
+    # Compass roof + crisp forward sun visor brow
+    dk.box_between(wx0 - 0.10, wx1 + rake + 0.34, -HW - 0.14, HW + 0.14, roof - 0.02, roof + 0.06, md)
+    # Wide cantilevered bridge wings (matching the Sietas 168a full-beam wings in the reference)
+    wing_w = 4.02
+    wing_x0, wing_x1 = wx0 + 0.55, wx1 + 0.12
     for sgn in (1, -1):
-        dk.box_between(-9.7, X1 + 0.05, sgn * HW, sgn * wing_w, d3 - 0.06, d3, md)
+        dk.box_between(wing_x0, wing_x1, sgn * HW, sgn * wing_w, d_bridge - 0.07, d_bridge, md)
     dk.finish()
 
-    # --- glazing -----------------------------------------------------------------------------------------
+    # --- glazing: 4 stacked cabin window tiers + continuous dark wrap-around navigation bridge glazing ---
     gl = Builder("Bridge_Window_Glazing", uv_scale=1.0)
     frames = ctx.has("window_frames")
+    # 4 cabin tiers: d1..d2, d2..d3, d3..d4, d4..d5
+    tier_zs = [(decks[i] + decks[i + 1]) / 2 + 0.06 for i in range(len(decks) - 1)]
     for sgn in (1, -1):
-        for zc in ((d1 + d2) / 2 + 0.12, (d2 + d3) / 2 + 0.10):
-            for x in np.arange(X0 + 0.55, X1 - 0.3, 0.86):
-                if X0 + 0.9 < x < X0 + 1.4:
+        for ti, zc in enumerate(tier_zs):
+            # Paired Sietas-style rectangular cabin porthole windows on port & starboard walls
+            for x in np.arange(X0 + 0.70, X1 - 0.45, 0.96):
+                if ti == 0 and X0 + 0.5 < x < X0 + 1.5:
                     continue
-                gl.box((x, sgn * (HW + 0.006), zc), (0.46, 0.014, 0.30), mw)
+                gl.box((x, sgn * (HW + 0.006), zc), (0.34, 0.014, 0.28), mw)
                 if frames:
-                    gl.box((x, sgn * (HW + 0.012), zc + 0.165), (0.52, 0.02, 0.03), hwm)
-                    gl.box((x, sgn * (HW + 0.012), zc - 0.165), (0.52, 0.02, 0.03), hwm)
-        # wheelhouse side windows
-        for x in np.arange(wx0 + 0.45, wx1 - 0.2, 0.62):
-            gl.box((x, sgn * (HW + 0.006), d3 + 0.62), (0.48, 0.014, 0.46), mw)
-    for zc in ((d1 + d2) / 2 + 0.12, (d2 + d3) / 2 + 0.10):
-        for y in np.arange(-HW + 0.6, HW - 0.4, 0.82):
-            if abs(y) < 0.5:
-                continue
-            gl.box((X1 + 0.006, y, zc), (0.014, 0.50, 0.30), mw)
-    # raked bridge front windows
-    ang = math.atan2(rake, roof - d3)
+                    gl.box((x, sgn * (HW + 0.012), zc + 0.155), (0.40, 0.02, 0.026), hwm)
+                    gl.box((x, sgn * (HW + 0.012), zc - 0.155), (0.40, 0.02, 0.026), hwm)
+        # Bridge side windows
+        for x in np.arange(wx0 + 0.45, wx1 - 0.15, 0.58):
+            gl.box((x, sgn * (HW + 0.006), d_bridge + 0.64), (0.46, 0.014, 0.44), mw)
+    # Forward accommodation face: crisp 4-row paired cabin windows (just like the reference 3/4 view)
+    for zc in tier_zs:
+        for y in (-2.05, -1.55, -0.55, 0.55, 1.55, 2.05):
+            gl.box((X1 + 0.006, y, zc), (0.014, 0.28, 0.28), mw)
+            if frames:
+                gl.box((X1 + 0.012, y, zc + 0.155), (0.02, 0.34, 0.026), hwm)
+                gl.box((X1 + 0.012, y, zc - 0.155), (0.02, 0.34, 0.026), hwm)
+    # Raked navigation bridge front wrap-around windows
+    ang = math.atan2(rake, roof - d_bridge)
     R = rot_y(ang)
-    for y in np.arange(-HW + 0.32, HW - 0.2, 0.52):
-        zc = d3 + 0.66
-        xc = wx1 + rake * (zc - d3) / (roof - d3) + 0.008
-        gl.box((xc, y, zc), (0.014, 0.46, 0.56), mw, R=R)
+    for y in np.arange(-HW + 0.30, HW - 0.18, 0.48):
+        zc = d_bridge + 0.66
+        xc = wx1 + rake * (zc - d_bridge) / (roof - d_bridge) + 0.008
+        gl.box((xc, y, zc), (0.014, 0.42, 0.50), mw, R=R)
         if frames:
-            gl.box((xc + 0.006, y + 0.25, zc), (0.02, 0.035, 0.60), hwm, R=R)
-    # doors
+            gl.box((xc + 0.006, y + 0.23, zc), (0.02, 0.032, 0.54), hwm, R=R)
+    # Exterior watertight doors
     for sgn in (1, -1):
-        gl.box((X0 + 1.15, sgn * (HW + 0.008), d1 + 0.42), (0.40, 0.016, 0.78), hwm)
-        gl.box((-9.0, sgn * (HW + 0.008), d3 + 0.40), (0.40, 0.016, 0.76), hwm)
-    gl.box((X0 - 0.008, 1.6, d1 + 0.42), (0.016, 0.40, 0.78), hwm)
+        gl.box((X0 + 1.05, sgn * (HW + 0.008), decks[0] + 0.42), (0.38, 0.016, 0.76), hwm)
+        gl.box((wx0 + 0.90, sgn * (HW + 0.008), d_bridge + 0.40), (0.38, 0.016, 0.74), hwm)
+    for d in decks[:-1]:
+        gl.box((X0 - 0.008, 0.0, d + 0.40), (0.016, 0.38, 0.74), hwm)
     gl.finish()
 
-    # --- wing bulwarks, consoles, side lights, rails, ladders -------------------------------------------
+    # --- Bridge wings, knee brackets, rails, and aft exterior zig-zag staircases ------------------------
     ou = Builder("House_Outfit_Rails_Ladders", uv_scale=1.0)
     for sgn in (1, -1):
-        ou.box_between(-9.7, X1 + 0.05, sgn * (wing_w - 0.04), sgn * wing_w, d3, d3 + 0.42, mh)
-        ou.box_between(X1, X1 + 0.05, sgn * HW, sgn * wing_w, d3, d3 + 0.42, mh)
-        ou.box((-7.6, sgn * (wing_w - 0.3), d3 + 0.30), (0.40, 0.30, 0.60), hwm)          # wing console
-        ou.box((-7.62, sgn * (wing_w - 0.3), d3 + 0.66), (0.30, 0.22, 0.10), mw)
+        # Solid white bridge-wing bulwarks + dark wing console + hooded sidelight
+        ou.box_between(wing_x0, wing_x1, sgn * (wing_w - 0.05), sgn * wing_w, d_bridge, d_bridge + 0.44, mh)
+        ou.box_between(wing_x1 - 0.05, wing_x1, sgn * HW, sgn * wing_w, d_bridge, d_bridge + 0.44, mh)
+        ou.box_between(wing_x0, wing_x0 + 0.05, sgn * HW, sgn * wing_w, d_bridge, d_bridge + 0.44, mh)
+        ou.box((wing_x1 - 0.42, sgn * (wing_w - 0.32), d_bridge + 0.30), (0.38, 0.30, 0.56), hwm)
+        ou.box((wing_x1 - 0.44, sgn * (wing_w - 0.32), d_bridge + 0.62), (0.28, 0.22, 0.10), mw)
         light = ctx.mats["light_port"] if sgn > 0 else ctx.mats["light_stbd"]
-        ou.box((-8.2, sgn * (wing_w + 0.03), d3 + 0.28), (0.18, 0.06, 0.14), light)       # sidelight on the wing bulwark
-        ou.box((-8.2, sgn * (wing_w + 0.05), d3 + 0.365), (0.24, 0.10, 0.03), hwm)       # its hood
-        # rails on tier-2 roof (aft part of bridge deck)
-        pts = [V(X0 - 0.08, sgn * (HW + 0.06), d3 + 0.34), V(wx0 - 0.1, sgn * (HW + 0.06), d3 + 0.34)]
-        ou.tube(pts, 0.016, rail, n=6)
-        for x in np.arange(X0 - 0.08, wx0 - 0.05, 0.6):
-            ou.cyl((x, sgn * (HW + 0.06), d3), (x, sgn * (HW + 0.06), d3 + 0.34), 0.013, rail, n=6)
-        # deck-2 open walkway along the house side (embarkation / life-raft deck), on brackets
-        wo = sgn * (HW + WALK_W)
-        ou.box_between(X0 - WALK_W, WALK_FWD, sgn * HW, wo, d2 - 0.05, d2, md)
-        for x in np.arange(X0 + 0.25, WALK_FWD, 1.1):          # triangular knee brackets welded to the house side
-            ou.prism([V(x - 0.015, sgn * HW, d2 - 0.05), V(x - 0.015, wo - sgn * 0.03, d2 - 0.05), V(x - 0.015, sgn * HW, d2 - 0.48)], (0.03, 0, 0), hwm)
-        posts = np.arange(X0 - WALK_W + 0.03, WALK_FWD + 0.01, 0.6).tolist() + [WALK_FWD - 0.03]
-        for x in posts:
-            ou.cyl((x, wo - sgn * 0.03, d2), (x, wo - sgn * 0.03, d2 + 0.42), 0.013, rail, n=6)
-        for hgt in (0.21, 0.42):
-            ou.tube([V(X0 - WALK_W + 0.03, wo - sgn * 0.03, d2 + hgt), V(WALK_FWD - 0.03, wo - sgn * 0.03, d2 + hgt)], 0.014, rail, n=6)
-        ou.tube([V(WALK_FWD - 0.03, sgn * HW, d2 + 0.42), V(WALK_FWD - 0.03, sgn * (HW + 0.17), d2 + 0.42)], 0.014, rail, n=6)
-        ou.box((X0 + 1.15, sgn * (HW + 0.008), d2 + 0.40), (0.40, 0.016, 0.76), hwm)      # walkway door
-        # stairs: main deck -> deck-2 walkway (forward end), deck-2 aft strip -> bridge deck
-        stairs(ou, V(WALK_FWD + 1.30, sgn * (HW + 0.40), DECK_Z), V(WALK_FWD, sgn * (HW + 0.40), d2), 0.40, md, rail)
-        stairs(ou, V(X0 - WALK_W / 2, sgn * 2.15, d2), V(X0 - WALK_W / 2, sgn * 0.95, d3), 0.40, md, rail)
-        ou.box_between(X0 - WALK_W, X0 - 0.12, sgn * 0.50, sgn * 0.98, d3 - 0.05, d3, md)  # stair landing
-        # bridge-wing brackets
-        for x in (-9.45, -8.45, -7.45):
-            ou.cyl((x, sgn * HW, d3 - 0.80), (x, sgn * (wing_w - 0.10), d3 - 0.07), 0.035, hwm, n=8)
-    # deck-2 aft strip (joins the two side walkways behind the house) with its rail and a door
-    ou.box_between(X0 - WALK_W, X0, -HW, HW, d2 - 0.05, d2, md)
-    ou.tube([V(X0 - WALK_W + 0.03, -(HW + WALK_W) + 0.03, d2 + 0.42), V(X0 - WALK_W + 0.03, HW + WALK_W - 0.03, d2 + 0.42)], 0.014, rail, n=6)
-    for y in np.arange(-(HW + WALK_W) + 0.03, HW + WALK_W, 0.6):
-        ou.cyl((X0 - WALK_W + 0.03, y, d2), (X0 - WALK_W + 0.03, y, d2 + 0.42), 0.013, rail, n=6)
-    ou.box((X0 - 0.008, 0.0, d2 + 0.40), (0.016, 0.40, 0.76), hwm)
-    for y in (-2.2, -1.1, 1.1, 2.2):                            # knee brackets under the aft strip
-        ou.prism([V(X0, y - 0.015, d2 - 0.05), V(X0 - WALK_W + 0.03, y - 0.015, d2 - 0.05), V(X0, y - 0.015, d2 - 0.48)], (0, 0.03, 0), hwm)
-    # bridge-deck aft edge rail, open at the two stair landings
-    for (ya, yb) in ((-(HW + 0.06), -1.02), (-0.46, 0.46), (1.02, HW + 0.06)):
-        ou.tube([V(X0 - 0.10, ya, d3 + 0.34), V(X0 - 0.10, yb, d3 + 0.34)], 0.014, rail, n=6)
-        for y in np.linspace(ya, yb, max(2, int(abs(yb - ya) / 0.55) + 1)):
-            ou.cyl((X0 - 0.10, float(y), d3), (X0 - 0.10, float(y), d3 + 0.34), 0.012, rail, n=6)
-    # compass deck rails
-    for sgn in (1, -1):
-        ou.tube([V(wx0 - 0.02, sgn * (HW + 0.05), roof + 0.38), V(wx1 + rake + 0.25, sgn * (HW + 0.05), roof + 0.38)], 0.014, rail, n=6)
-        for x in np.arange(wx0, wx1 + rake + 0.3, 0.55):
-            ou.cyl((x, sgn * (HW + 0.05), roof + 0.06), (x, sgn * (HW + 0.05), roof + 0.38), 0.012, rail, n=6)
-    # deck lights + horn
-    for sgn in (1, -1):
-        ou.box((X1 + 0.05, sgn * 2.2, d3 - 0.20), (0.10, 0.16, 0.10), ctx.mats["light_white"])
+        ou.box((wing_x1 - 0.95, sgn * (wing_w + 0.03), d_bridge + 0.28), (0.18, 0.06, 0.14), light)
+        ou.box((wing_x1 - 0.95, sgn * (wing_w + 0.05), d_bridge + 0.365), (0.24, 0.10, 0.03), hwm)
+        # Angled white structural knee brackets under cantilevered bridge wings (signature Sietas 168a look)
+        for x in (wing_x0 + 0.25, (wing_x0 + wing_x1) / 2, wing_x1 - 0.25):
+            ou.prism([
+                V(x - 0.04, sgn * (HW - 0.02), d_bridge - 0.07),
+                V(x - 0.04, sgn * (wing_w - 0.08), d_bridge - 0.07),
+                V(x - 0.04, sgn * (HW - 0.02), d_bridge - 0.98),
+            ], (0.08, 0, 0), mh)
+        # Bridge-deck side rails aft of wheelhouse
+        ou.tube([V(X0 - 0.08, sgn * (HW + 0.06), d_bridge + 0.34), V(wx0 - 0.05, sgn * (HW + 0.06), d_bridge + 0.34)], 0.015, rail, n=6)
+        for x in np.arange(X0 - 0.08, wx0, 0.55):
+            ou.cyl((float(x), sgn * (HW + 0.06), d_bridge), (float(x), sgn * (HW + 0.06), d_bridge + 0.34), 0.012, rail, n=6)
+        # Compass deck side rails
+        ou.tube([V(wx0 - 0.02, sgn * (HW + 0.08), roof + 0.38), V(wx1 + rake + 0.28, sgn * (HW + 0.08), roof + 0.38)], 0.014, rail, n=6)
+        for x in np.arange(wx0, wx1 + rake + 0.30, 0.55):
+            ou.cyl((float(x), sgn * (HW + 0.08), roof + 0.04), (float(x), sgn * (HW + 0.08), roof + 0.38), 0.012, rail, n=6)
+        # Forward floodlights under bridge brow
+        ou.box((X1 + 0.05, sgn * 2.15, d_bridge - 0.20), (0.10, 0.16, 0.10), ctx.mats["light_white"])
+        # Aft exterior zig-zag staircases climbing right up the back of the accommodation (X0 - 0.85 .. X0)
+        sx = X0 - 0.42
+        # Deck 1 -> Deck 2 -> Deck 3 -> Deck 4 -> Bridge Deck 5
+        stair_runs = [
+            (DECK_Z, decks[1], sgn * 2.15, sgn * 1.15),
+            (decks[1], decks[2], sgn * 1.15, sgn * 2.15),
+            (decks[2], decks[3], sgn * 2.15, sgn * 1.15),
+            (decks[3], decks[4], sgn * 1.15, sgn * 2.15),
+        ]
+        for (za, zb, ya, yb) in stair_runs:
+            stairs(ou, V(sx, ya, za), V(sx, yb, zb), 0.38, md, rail)
+    # Aft cantilevered landing balconies at Decks 2, 3, 4 & 5 (firmly welded into X0 + 0.02)
+    aft_w = 0.82
+    for d in decks[1:]:
+        ou.box_between(X0 - aft_w, X0 + 0.02, -HW, HW, d - 0.05, d, md)
+        for y in (-2.2, -1.1, 0.0, 1.1, 2.2):
+            ou.prism([
+                V(X0 + 0.02, y - 0.015, d - 0.05),
+                V(X0 - aft_w + 0.04, y - 0.015, d - 0.05),
+                V(X0 + 0.02, y - 0.015, d - 0.45),
+            ], (0, 0.03, 0), hwm)
+        # Safety railing across aft edge of each balcony (open center on Deck 3 where lifeboat boarding joins)
+        rail_segs = [(-HW, -0.82), (0.82, HW)] if abs(d - decks[2]) < 0.05 else [(-HW, HW)]
+        for (ya, yb) in rail_segs:
+            ou.tube([V(X0 - aft_w + 0.03, ya, d + 0.36), V(X0 - aft_w + 0.03, yb, d + 0.36)], 0.014, rail, n=6)
+            ou.tube([V(X0 - aft_w + 0.03, ya, d + 0.19), V(X0 - aft_w + 0.03, yb, d + 0.19)], 0.011, rail, n=6)
+            for y in np.linspace(ya, yb, max(2, int(abs(yb - ya) / 0.6) + 1)):
+                ou.cyl((X0 - aft_w + 0.03, float(y), d), (X0 - aft_w + 0.03, float(y), d + 0.36), 0.012, rail, n=6)
+        for sgn in (1, -1):
+            ou.tube([V(X0 - aft_w + 0.03, sgn * HW, d + 0.36), V(X0, sgn * HW, d + 0.36)], 0.014, rail, n=6)
     ou.finish()
 
     build_funnel(ctx)
     build_mast(ctx, wx0, wx1, roof)
     build_lifesaving(ctx)
-
-
-WALK_W = 0.65         # deck-2 walkway width outside the house
-WALK_FWD = -9.70      # forward end of the deck-2 side walkways
 
 
 def stairs(b, p0, p1, width, tread_mat, rail_mat):
@@ -1816,17 +1989,19 @@ def build_funnel(ctx):
     mf = ctx.mats["funnel"]
     mb = ctx.mats["funnel_band"]
     hwm = ctx.mats["hardware"]
-    d3 = HOUSE["d3"]
-    fx, fz0, fz1 = -12.25, d3, 5.75
-    rake = math.radians(10)
-    L0, W0 = 1.75, 1.35
+    X0 = HOUSE["x0"]
+    fz0 = HOUSE["decks"][-2] - 0.04      # rises cleanly from Deck 4 through Bridge Deck 5
+    fz1 = HOUSE["roof"] + 1.10           # stands prominently above the bridge roof (8.15), matching reference
+    fx = X0 + 0.92                       # tucked right into the aft half of the upper house
+    rake = math.radians(7.0)
+    L0, W0 = 1.65, 1.32
     fb = Builder("Funnel_Casing", uv_scale=0.5)
     rings = []
     levels = np.linspace(fz0, fz1, 10)
     for z in levels:
         t = (z - fz0) / (fz1 - fz0)
-        L = L0 * (1 - 0.10 * t)
-        W = W0 * (1 - 0.06 * t)
+        L = L0 * (1 - 0.12 * t)
+        W = W0 * (1 - 0.08 * t)
         cx = fx - (z - fz0) * math.tan(rake)
         ring = []
         for i in range(28):
@@ -1838,37 +2013,26 @@ def build_funnel(ctx):
         rings.append(ring)
     fb.loft(rings, mf, cap0=False)
     fb.finish()
+    # Charcoal top rim band (matching the white funnel + dark charcoal crown in the Sietas 168a reference)
     band = Builder("Funnel_Livery_Band", uv_scale=0.5)
-    zb0, zb1 = fz1 - 0.95, fz1 - 0.45
-    for (za, zb_) in ((zb0, zb1),):
-        rr = []
-        for z in (za, zb_):
-            t = (z - fz0) / (fz1 - fz0)
-            L = L0 * (1 - 0.10 * t) + 0.02
-            W = W0 * (1 - 0.06 * t) + 0.02
-            cx = fx - (z - fz0) * math.tan(rake)
-            rr.append([V(cx + math.copysign(abs(math.cos(2 * math.pi * i / 28)) ** 0.45, math.cos(2 * math.pi * i / 28)) * L / 2,
-                         math.copysign(abs(math.sin(2 * math.pi * i / 28)) ** 0.45, math.sin(2 * math.pi * i / 28)) * W / 2, z) for i in range(28)])
-        band.loft(rr, mb, cap0=False, cap1=False)
+    zb0, zb1 = fz1 - 0.44, fz1
+    rr = []
+    for z in (zb0, zb1):
+        t = (z - fz0) / (fz1 - fz0)
+        L = L0 * (1 - 0.12 * t) + 0.02
+        W = W0 * (1 - 0.08 * t) + 0.02
+        cx = fx - (z - fz0) * math.tan(rake)
+        rr.append([V(cx + math.copysign(abs(math.cos(2 * math.pi * i / 28)) ** 0.45, math.cos(2 * math.pi * i / 28)) * L / 2,
+                     math.copysign(abs(math.sin(2 * math.pi * i / 28)) ** 0.45, math.sin(2 * math.pi * i / 28)) * W / 2, z) for i in range(28)])
+    band.loft(rr, mb, cap0=False, cap1=False)
     band.finish()
     top = Builder("Funnel_Top_Uptakes", uv_scale=1.0)
     cx = fx - (fz1 - fz0) * math.tan(rake)
-    top.box((cx, 0, fz1 - 0.04), (L0 * 0.86, W0 * 0.90, 0.08), ctx.mats["soot"])
-    for i, (dx, dy, r) in enumerate([(-0.45, -0.30, 0.09), (-0.45, 0.30, 0.09), (-0.05, -0.30, 0.09), (-0.05, 0.30, 0.09), (0.32, 0.0, 0.07), (0.32, 0.38, 0.05)]):
-        top.cyl((cx + dx, dy, fz1 - 0.6), (cx + dx - 0.05, dy, fz1 + 0.38), r, ctx.mats["soot"], n=14)
-        top.cyl((cx + dx - 0.05, dy, fz1 + 0.34), (cx + dx - 0.055, dy, fz1 + 0.40), r + 0.02, hwm, n=14)
-    if ctx.has("funnel_detail"):
-        # SCR / silencer casings + platform + ladder up the aft face
-        for dy in (-0.32, 0.32):
-            top.cyl((cx + 0.05, dy, fz0), (cx + 0.05, dy, fz0 + 1.2), 0.16, hwm, n=16)      # stands on the casing floor
-        top.box((cx - 0.95, 0, fz1 - 0.35), (0.25, 1.1, 0.04), ctx.mats["grating"])
-        for k in range(14):
-            z = fz0 + 0.2 + k * 0.17
-            if z > fz1 - 0.42:                                      # rungs stop below the platform, within the stiles
-                break
-            top.box((cx - 0.90, 0, z), (0.03, 0.32, 0.015), ctx.mats["rail"])
-        for dy in (-0.16, 0.16):
-            top.cyl((cx - 0.90, dy, fz0 + 0.1), (cx - 0.90, dy, fz1 - 0.3), 0.012, ctx.mats["rail"], n=6)
+    top.box((cx, 0, fz1 - 0.04), (L0 * 0.84, W0 * 0.88, 0.08), ctx.mats["soot"])
+    # Twin prominent raked main exhaust uptakes + auxiliary pipes (matching reference silhouette)
+    for (dx, dy, r, h_ext) in [(-0.22, -0.26, 0.12, 0.56), (-0.22, 0.26, 0.12, 0.56), (0.24, -0.20, 0.08, 0.40), (0.24, 0.20, 0.08, 0.40)]:
+        top.cyl((cx + dx, dy, fz1 - 0.55), (cx + dx - 0.10, dy, fz1 + h_ext), r, ctx.mats["soot"], n=16)
+        top.cyl((cx + dx - 0.09, dy, fz1 + h_ext - 0.05), (cx + dx - 0.105, dy, fz1 + h_ext + 0.02), r + 0.02, hwm, n=16)
     top.finish()
 
 
@@ -1877,57 +2041,49 @@ def build_mast(ctx, wx0, wx1, roof):
     rail = ctx.mats["rail"]
     mh = ctx.mats["house"]
     mm = Builder("Radar_Mast_Antennas", uv_scale=1.0)
-    mx = -8.9
+    mx = (wx0 + wx1) / 2 + 0.20
     if ctx.has("modern_mast"):
-        top = roof + 2.1
-        for (dx, dy) in ((0.55, 0.0), (-0.45, 0.55), (-0.45, -0.55)):
-            mm.cyl((mx + dx, dy, roof + 0.06), (mx + dx * 0.25, dy * 0.25, top), 0.045, mh, n=12)
-        for z in (roof + 0.95, roof + 1.65):
-            mm.box((mx, 0, z), (0.80, 1.80, 0.04), ctx.mats["grating"])
-            mm.tube([V(mx - 0.4, -0.9, z + 0.25), V(mx + 0.4, -0.9, z + 0.25), V(mx + 0.4, 0.9, z + 0.25), V(mx - 0.4, 0.9, z + 0.25)], 0.01, rail, n=5, closed=True)
-            for (px, py) in ((-0.4, -0.9), (0.4, -0.9), (0.4, 0.9), (-0.4, 0.9), (-0.4, 0.0), (0.4, 0.0)):   # guard-rail stanchions
+        top = roof + 2.45
+        for (dx, dy) in ((0.48, 0.0), (-0.42, 0.48), (-0.42, -0.48)):
+            mm.cyl((mx + dx, dy, roof + 0.04), (mx + dx * 0.22, dy * 0.22, top), 0.045, mh, n=12)
+        for z in (roof + 1.05, roof + 1.85):
+            mm.box((mx, 0, z), (0.72, 1.65, 0.04), ctx.mats["grating"])
+            mm.tube([V(mx - 0.36, -0.82, z + 0.25), V(mx + 0.36, -0.82, z + 0.25),
+                     V(mx + 0.36, 0.82, z + 0.25), V(mx - 0.36, 0.82, z + 0.25)], 0.01, rail, n=5, closed=True)
+            for (px, py) in ((-0.36, -0.82), (0.36, -0.82), (0.36, 0.82), (-0.36, 0.82), (-0.36, 0.0), (0.36, 0.0)):
                 mm.cyl((mx + px, py, z + 0.02), (mx + px, py, z + 0.26), 0.009, rail, n=5)
-        # radar scanners
-        mm.cyl((mx + 0.1, 0, roof + 1.69), (mx + 0.1, 0, roof + 1.82), 0.09, hwm, n=12)
-        mm.box((mx + 0.1, 0, roof + 1.86), (0.12, 1.55, 0.09), mh)
-        mm.cyl((-9.7, 0, roof + 0.06), (-9.7, 0, roof + 0.42), 0.10, hwm, n=12)
-        mm.box((-9.7, 0, roof + 0.47), (0.10, 1.25, 0.08), mh)
-        # satcom + VSAT radomes, GPS mushrooms, whips
-        for (x, y, r) in ((-9.9, 1.6, 0.30), (-9.9, -1.6, 0.24)):
-            mm.cyl((x, y, roof + 0.06), (x, y, roof + 0.45), 0.06, hwm, n=10)
-            mm.ellipsoid((x, y, roof + 0.45 + r * 0.8), (r, r, r * 1.05), ctx.mats["radome"], nu=20, nv=10)
-        for (x, y) in ((-8.3, 1.2), (-8.3, -1.2), (-8.6, 1.9), (-8.6, -1.9)):
-            mm.cyl((x, y, roof + 0.06), (x, y, roof + 0.22), 0.02, hwm, n=6)
-            mm.ellipsoid((x, y, roof + 0.25), (0.06, 0.06, 0.04), ctx.mats["radome"], nu=10, nv=6)
-        for (x, y, h) in ((-10.1, 0.6, 1.4), (-10.1, -0.6, 1.4), (-8.1, 2.3, 1.1), (-8.1, -2.3, 1.1)):
-            mm.cyl((x, y, roof + 0.06), (x, y, roof + h), 0.010, rail, n=5, r1=0.005)
-        mm.cyl((mx, 0, top), (mx, 0, top + 0.70), 0.03, rail, n=8)
+        # S-band & X-band radar scanners
+        mm.cyl((mx + 0.08, 0, roof + 1.89), (mx + 0.08, 0, roof + 2.04), 0.09, hwm, n=12)
+        mm.box((mx + 0.08, 0, roof + 2.08), (0.12, 1.55, 0.09), mh)
+        mm.cyl((mx - 0.72, 0, roof + 0.04), (mx - 0.72, 0, roof + 0.42), 0.10, hwm, n=12)
+        mm.box((mx - 0.72, 0, roof + 0.47), (0.10, 1.25, 0.08), mh)
+        # Twin white spherical satcom radomes flanking the mast (signature Sietas 168a reference detail)
+        for (y, r) in ((1.45, 0.28), (-1.45, 0.28)):
+            rx = mx - 0.35
+            mm.cyl((rx, y, roof + 0.04), (rx, y, roof + 0.46), 0.06, hwm, n=10)
+            mm.ellipsoid((rx, y, roof + 0.46 + r * 0.8), (r, r, r * 1.05), ctx.mats["radome"], nu=20, nv=10)
+        for (dx, y) in ((0.60, 1.15), (0.60, -1.15), (0.25, 1.95), (0.25, -1.95)):
+            mm.cyl((mx + dx, y, roof + 0.04), (mx + dx, y, roof + 0.22), 0.02, hwm, n=6)
+            mm.ellipsoid((mx + dx, y, roof + 0.25), (0.06, 0.06, 0.04), ctx.mats["radome"], nu=10, nv=6)
+        for (dx, y, h) in ((-0.95, 0.65, 1.45), (-0.95, -0.65, 1.45), (0.75, 2.25, 1.15), (0.75, -2.25, 1.15)):
+            mm.cyl((mx + dx, y, roof + 0.04), (mx + dx, y, roof + h), 0.010, rail, n=5, r1=0.005)
+        mm.cyl((mx, 0, top), (mx, 0, top + 0.75), 0.03, rail, n=8)
         mm.box((mx + 0.04, 0, top + 0.05), (0.08, 0.08, 0.10), ctx.mats["light_white"])
-        mm.box((mx + 0.04, 0, top + 0.55), (0.08, 0.08, 0.10), ctx.mats["light_white"])
-        yard_t = (1.3 - 0.06) / (top - roof - 0.06)                       # yardarm crosses the forward tripod leg
-        mm.box((mx + 0.55 + (0.55 * 0.25 - 0.55) * yard_t, 0, roof + 1.3), (0.06, 1.2, 0.05), mh)
-        mm.cyl((mx + 0.35, 0.3, roof + 1.0), (mx + 0.55, 0.3, roof + 1.0), 0.07, ctx.mats["accent"], r1=0.12, n=12)  # horn
+        mm.box((mx + 0.04, 0, top + 0.60), (0.08, 0.08, 0.10), ctx.mats["light_white"])
+        yard_t = (1.42 - 0.04) / (top - roof - 0.04)
+        mm.box((mx + 0.48 + (0.48 * 0.22 - 0.48) * yard_t, 0, roof + 1.42), (0.06, 1.30, 0.05), mh)
+        mm.cyl((mx + 0.32, 0.28, roof + 1.10), (mx + 0.52, 0.28, roof + 1.10), 0.07, ctx.mats["accent"], r1=0.12, n=12)
     else:
         top = roof + 1.9
-        mm.cyl((mx, 0, roof + 0.06), (mx, 0, top), 0.06, mh, r1=0.035, n=14)
+        mm.cyl((mx, 0, roof + 0.04), (mx, 0, top), 0.06, mh, r1=0.035, n=14)
         mm.box((mx, 0, roof + 1.2), (0.08, 1.50, 0.06), mh)
-        mm.box((mx + 0.18, 0, roof + 0.92), (0.50, 0.60, 0.04), ctx.mats["grating"])
-        mm.cyl((mx + 0.18, 0, roof + 0.96), (mx + 0.18, 0, roof + 1.06), 0.07, hwm, n=12)
-        mm.box((mx + 0.18, 0, roof + 1.10), (0.12, 1.20, 0.08), mh)
-        mm.cyl((-9.8, 0, roof + 0.06), (-9.8, 0, roof + 0.36), 0.09, hwm, n=12)
-        mm.box((-9.8, 0, roof + 0.41), (0.10, 1.05, 0.08), mh)
-        mm.box((mx + 0.05, 0, top - 0.02), (0.08, 0.08, 0.10), ctx.mats["light_white"])
-        for y in (-0.7, 0.7):
-            mm.cyl((mx, y, roof + 1.23), (mx, y, roof + 1.75), 0.008, rail, n=5)
-        mm.ellipsoid((-9.9, 1.5, roof + 0.40), (0.22, 0.22, 0.24), ctx.mats["radome"], nu=18, nv=9)
-        mm.cyl((-9.9, 1.5, roof + 0.06), (-9.9, 1.5, roof + 0.25), 0.05, hwm, n=10)
     mm.finish()
 
 
-# Free-fall launch arrangement at the stern (shared by the ramp, the boat, the A-frame and the deck outfit).
-FF_ANGLE = math.radians(35.0)
-FF_LOW = V(-19.80, 0.0, 1.55)          # lower (launch) end of the rails, just past the transom
-FF_LEN = 3.20                          # rail length up the ramp
+# Free-fall launch arrangement attached directly to the aft accommodation embarkation deck (Deck 3).
+FF_ANGLE = math.radians(36.0)
+FF_LOW = V(-19.80, 0.0, 1.55)          # lower (launch) end of the rails, overhanging the transom
+FF_LEN = 3.22                          # reaches directly up to x = -17.20, z = 3.44 (Deck 3 aft landing!)
 FF_RAIL_Y = 0.40
 
 
@@ -2004,81 +2160,80 @@ def build_lifesaving(ctx):
     hwm = ctx.mats["hardware"]
     rail = ctx.mats["rail"]
     dark = ctx.mats["window"]
-    X0, HW, d2, d3 = HOUSE["x0"], HOUSE["hw"], HOUSE["d2"], HOUSE["d3"]
+    X0, HW = HOUSE["x0"], HOUSE["hw"]
+    decks = HOUSE["decks"]
+    d2, d3, d4 = decks[1], decks[2], decks[3]
 
-    # --- free-fall lifeboat on a stern ramp (launches bow-first, aft, over the transom) --------------------
+    # --- 1. Free-fall lifeboat ramp connected DIRECTLY into the aft face/embarkation deck of the accommodation ---
+    top_pt = ff_point(FF_LEN)
     for sgn in (1, -1):
         y = sgn * FF_RAIL_Y
-        p0, p1 = ff_point(0) + V(0, y, -0.06), ff_point(FF_LEN) + V(0, y, -0.06)
-        st.box((p0 + p1) * 0.5, (FF_LEN, 0.08, 0.12), hwm, R=rot_y(-FF_ANGLE))     # rail beam
-        for u in (0.45, 1.65, FF_LEN - 0.08):                                          # posts down to the deck
+        p0, p1 = ff_point(0) + V(0, y, -0.06), top_pt + V(0, y, -0.06)
+        st.box((p0 + p1) * 0.5, (FF_LEN, 0.08, 0.12), hwm, R=rot_y(-FF_ANGLE))     # inclined rail beam
+        for u in (0.45, 1.65, FF_LEN - 0.08):                                      # support legs to main deck
             q = ff_point(u) + V(0, y, -0.12)
             dz = ctx.deck_at(q.x)[0]
-            st.box((q.x, y, (q.z + dz) / 2), (0.10, 0.10, q.z - dz), hwm)
+            st.box((q.x, y, (q.z + dz) / 2), (0.10, 0.10, q.z - dz + 0.04), hwm)
         q0, q1 = ff_point(0.45) + V(0, y, -0.12), ff_point(FF_LEN - 0.08) + V(0, y, -0.12)
-        st.cyl(V(q0.x, y, ctx.deck_at(q0.x)[0] + 0.1), V(q1.x, y, q1.z - 0.1), 0.03, hwm, n=8)   # diagonal brace
+        st.cyl(V(q0.x, y, ctx.deck_at(q0.x)[0] + 0.10), V(q1.x, y, q1.z - 0.10), 0.032, hwm, n=8)
+        # Horizontal structural tie-beams welding the ramp frame directly into the accommodation aft bulkhead (X0)
+        st.box_between(q1.x, X0 + 0.04, y - 0.05, y + 0.05, d3 - 0.16, d3 - 0.06, hwm)
+        st.box_between(q1.x, X0 + 0.04, y - 0.05, y + 0.05, d2 - 0.12, d2 - 0.04, hwm)
     for u in (0.45, 1.65, FF_LEN - 0.08):
         q = ff_point(u) + V(0, 0, -0.16)
         st.box(q, (0.10, 2 * FF_RAIL_Y + 0.10, 0.08), hwm)
-    # boat seated in the rails, bow down the ramp
-    BL, BW, BH = 2.60, 0.86, 0.82
+
+    # Free-fall lifeboat seated cleanly in the rails, tucked right against the aft accommodation stairs
+    BL, BW, BH = 2.65, 0.88, 0.84
     n_up = V(-math.sin(FF_ANGLE), 0, math.cos(FF_ANGLE))
-    stern_keel = ff_point(0.22 + BL) - n_up * 0.095   # chines rest on the rails
+    stern_keel = ff_point(0.22 + BL) - n_up * 0.095
     freefall_boat(lb, stern_keel, BL, BW, BH, orange, white, dark)
-    # recovery A-frame over the boat, raked aft, carrying the ensign staff
-    ax_deck, ax_top, az_top = -16.90, -18.25, 4.70
-    for sgn in (1, -1):
-        st.cyl((ax_deck, sgn * 0.98, ctx.deck_at(ax_deck)[0]), (ax_top, sgn * 0.98, az_top), 0.065, hwm, n=12)
-        st.box((ax_deck, sgn * 0.98, ctx.deck_at(ax_deck)[0] + 0.03), (0.30, 0.24, 0.06), hwm)
-    st.box((ax_top, 0, az_top + 0.05), (0.16, 2.12, 0.16), hwm)
-    hook_z = stern_keel.z + 1.35
-    st.cyl((ax_top, 0, az_top - 0.03), (ax_top, 0, hook_z + 0.25), 0.010, hwm, n=4)
-    st.box((ax_top, 0, hook_z + 0.18), (0.10, 0.08, 0.14), ctx.mats["accent"])
-    st.cyl((ax_top + 0.05, 0.75, az_top + 0.12), (ax_top - 0.20, 0.75, az_top + 1.30), 0.020, rail, n=6)
-    # boarding platform at the top of the ramp + vertical ladder from the deck
-    px0, px1 = ff_point(FF_LEN).x - 0.18, ff_point(FF_LEN).x + 0.50
-    pz = ff_point(FF_LEN).z - 0.06
-    st.box_between(px0, px1, -0.80, 0.80, pz - 0.05, pz, ctx.mats["grating"])
-    for sgn in (1, -1):
-        st.tube([V(px0, sgn * 0.78, pz + 0.42), V(px1, sgn * 0.78, pz + 0.42), V(px1, sgn * 0.25, pz + 0.42)], 0.014, rail, n=6)
-        for xx in (px0, (px0 + px1) / 2, px1):
-            st.cyl((xx, sgn * 0.78, pz), (xx, sgn * 0.78, pz + 0.42), 0.012, rail, n=6)
-    lx = px1 + 0.04
-    ldz = ctx.deck_at(lx)[0]
-    for yy in (-0.20, 0.20):
-        st.cyl((lx, yy, ldz), (lx, yy, pz + 0.45), 0.016, rail, n=6)
-    for z in np.arange(ldz + 0.25, pz, 0.25):
-        st.cyl((lx, -0.20, float(z)), (lx, 0.20, float(z)), 0.010, rail, n=5)
 
-    # --- rescue boat in a cradle on the bridge deck (stbd, aft), slewing davit at the deck edge ------------
-    rb = V(-12.40, -1.95, d3 + 0.30)
-    for dx in (-0.42, 0.42):
-        st.box(rb + V(dx, 0, -0.19), (0.10, 0.56, 0.16), hwm)
-    rib_boat(lb, rb, 1.45, 0.62, orange, hwm)
-    dvx, dvy = -11.45, -(HW - 0.18)
-    st.cyl((dvx, dvy, d3), (dvx, dvy, d3 + 1.20), 0.075, hwm, n=14)
-    st.cyl((dvx, dvy, d3 + 1.18), (rb.x, rb.y, d3 + 1.18), 0.055, hwm, n=10)
-    st.cyl((rb.x, rb.y, d3 + 1.15), (rb.x, rb.y, rb.z + 0.12), 0.007, hwm, n=4)
-    st.box((dvx, dvy, d3 + 0.02), (0.36, 0.36, 0.04), hwm)
-
-    # --- life-raft canisters in cradles on the deck-2 walkways ------------------------------------------
+    # Integrated embarkation bridge platform connecting ramp head directly into Deck 3 aft accommodation balcony
+    px0, px1 = top_pt.x - 0.18, X0 + 0.02
+    pz = d3
+    st.box_between(px0, px1, -0.82, 0.82, pz - 0.06, pz, ctx.mats["grating"])
     for sgn in (1, -1):
-        for x in (-11.95, -11.20):
-            y = sgn * (HW + 0.34)
-            st.box((x, y, d2 + 0.03), (0.56, 0.30, 0.05), hwm)
-            for dx in (-0.18, 0.18):
-                st.box((x + dx, y, d2 + 0.09), (0.05, 0.30, 0.10), hwm)
-            lb.ellipsoid((x, y, d2 + 0.24), (0.31, 0.15, 0.15), white, nu=16, nv=8)
-            lb.box((x - 0.33, y, d2 + 0.20), (0.04, 0.06, 0.08), ctx.mats["accent"])   # hydrostatic release
+        st.tube([V(px0, sgn * 0.80, pz + 0.36), V(X0 - 0.78, sgn * 0.80, pz + 0.36)], 0.014, rail, n=6)
+        st.cyl((px0, sgn * 0.80, pz), (px0, sgn * 0.80, pz + 0.36), 0.012, rail, n=6)
 
-    # --- lifebuoys hung on the stern rail and the house walls --------------------------------------------
+    # Compact recovery davit arms cantilevered cleanly from the aft accommodation Deck 4 frame over the boat
+    dv_x0, dv_x1, dv_z = X0 + 0.02, -18.55, d4 - 0.10
     for sgn in (1, -1):
-        x = -18.95
+        st.cyl((dv_x0, sgn * 0.68, dv_z), (dv_x1, sgn * 0.68, dv_z - 0.45), 0.055, hwm, n=10)
+        st.cyl((X0 + 0.02, sgn * 0.68, d3), (dv_x1 + 0.25, sgn * 0.68, dv_z - 0.35), 0.045, hwm, n=10)
+    st.box((dv_x1, 0, dv_z - 0.45), (0.14, 1.48, 0.14), hwm)
+    st.cyl((dv_x1, 0, dv_z - 0.50), (dv_x1, 0, stern_keel.z + 0.25), 0.012, hwm, n=5)
+
+    # --- 2. Rescue boat tucked right at the aft base of the accommodation (port side, under aft stairs) ---
+    rb_dz = ctx.deck_at(-17.40)[0]
+    rb = V(-17.40, 1.72, rb_dz + 0.42)
+    for dx in (-0.38, 0.38):
+        st.box_between(rb.x + dx - 0.05, rb.x + dx + 0.05, rb.y - 0.26, rb.y + 0.26, rb_dz - 0.02, rb.z - 0.08, hwm)
+    rib_boat(lb, rb, 1.38, 0.58, orange, hwm)
+    # Compact slewing rescue-boat davit right beside the aft accommodation corner
+    dvx, dvy = X0 - 0.25, 2.28
+    st.cyl((dvx, dvy, rb_dz - 0.02), (dvx, dvy, rb_dz + 1.25), 0.065, hwm, n=12)
+    st.cyl((dvx, dvy, rb_dz + 1.22), (rb.x, rb.y, rb_dz + 1.22), 0.048, hwm, n=10)
+    st.cyl((rb.x, rb.y, rb_dz + 1.20), (rb.x, rb.y, rb.z + 0.10), 0.008, hwm, n=4)
+
+    # --- 3. Life-raft canisters mounted on the aft Deck 2 balcony (port & starboard quarters) ---
+    for sgn in (1, -1):
+        lx, ly = X0 - 0.42, sgn * 1.95
+        st.box((lx, ly, d2 + 0.03), (0.48, 0.28, 0.05), hwm)
+        for dx in (-0.15, 0.15):
+            st.box((lx + dx, ly, d2 + 0.09), (0.045, 0.28, 0.10), hwm)
+        lb.ellipsoid((lx, ly, d2 + 0.22), (0.28, 0.14, 0.14), white, nu=16, nv=8)
+        lb.box((lx - 0.28, ly, d2 + 0.18), (0.04, 0.06, 0.08), ctx.mats["accent"])
+
+    # --- 4. Lifebuoys hung on the stern rail and the house side walls ---
+    for sgn in (1, -1):
+        x = -19.05
         dz, w = ctx.deck_at(x)
         y = sgn * (w - 0.12 - 0.07)
         lb.torus((x, y, dz + 0.31), (0, 1, 0), 0.17, 0.040, orange, n1=20, n2=8)
         st.box((x, sgn * (w - 0.12 - 0.02), dz + 0.46), (0.06, 0.06, 0.05), hwm)
-        lb.torus((X0 + 0.3, sgn * (HW + 0.05), 1.70), (0, 1, 0), 0.17, 0.040, orange, n1=20, n2=8)
+        lb.torus((X0 + 0.45, sgn * (HW + 0.05), 1.75), (0, 1, 0), 0.17, 0.040, orange, n1=20, n2=8)
     lb.finish()
     st.finish()
 
@@ -2182,13 +2337,13 @@ def build_markings(ctx):
         project_side(ctx, mk, rect2d(-0.006, 0.006, -0.07, 0.15), lx + (-0.43 if side < 0 else 0.43), WL_Z, side, white)
         project_side(ctx, mk, text_geometry("A", 0.10), lx + (-0.22 if side < 0 else 0.22), WL_Z + 0.24, side, white)
         project_side(ctx, mk, text_geometry("C", 0.10), lx + (0.22 if side < 0 else -0.22), WL_Z + 0.24, side, white)
-        # bow thruster sign above the tunnel
-        project_side(ctx, mk, ring2d(0.20, 0.235), BT_X, -0.55, side, white)
+        # bow thruster sign directly above the forward tunnel, just above the white boot-top stripe
+        project_side(ctx, mk, ring2d(0.17, 0.205), BT_X, -0.78, side, white)
         for ang in (45, -45):
-            g = rect2d(-0.19, 0.19, -0.018, 0.018)
+            g = rect2d(-0.16, 0.16, -0.016, 0.016)
             ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
             gv = [(a * ca - bb * sa, a * sa + bb * ca, c) for (a, bb, c) in g[0]]
-            project_side(ctx, mk, (gv, g[1]), BT_X, -0.55, side, white)
+            project_side(ctx, mk, (gv, g[1]), BT_X, -0.78, side, white)
     project_transom(ctx, mk, text_geometry(name, 0.30), 0.0, 0.42, white)
     if port:
         project_transom(ctx, mk, text_geometry(port, 0.17), 0.0, 0.05, white)
@@ -2503,6 +2658,19 @@ def _check_floating(ctx, objs):
 def validate(ctx):
     objs = _mesh_objects()
     problems = _check_slots(ctx) + _check_protrusion(ctx, objs) + _check_clearances(ctx, objs) + _check_floating(ctx, objs)
+    # Blender Asset QA checks (EL4CTEO/blender-skills): verify UVs, materials, and finite coordinates
+    total_verts = 0
+    total_tris = 0
+    for o in objs:
+        me = o.data
+        total_verts += len(me.vertices)
+        me.calc_loop_triangles()
+        total_tris += len(me.loop_triangles)
+        if not me.materials:
+            problems.append(f"asset-qa: {o.name} has no assigned material")
+        if any(not (math.isfinite(v.co.x) and math.isfinite(v.co.y) and math.isfinite(v.co.z)) for v in me.vertices):
+            problems.append(f"asset-qa: {o.name} contains non-finite vertex coordinates")
+    print(f"[hull_lib] asset-qa: {len(objs)} meshes, {total_verts:,} verts, {total_tris:,} tris")
     print("\n[hull_lib] QA:", "OK - slots fit, nothing protrudes or floats, clearances met" if not problems else f"{len(problems)} problem(s)")
     for p in problems:
         print("   !!", p)
@@ -2556,6 +2724,9 @@ def build(cfg):
     m["deck"] = make_mat("Deck_Marine_Slate_NonSkid", P["deck"], 0.75, 0.05, tex_deck("tx_deck", P["deck"], seed + 3, wear=T.get("deck_wear", 0.15)), 0.5)
     m["hatch"] = make_mat("Deck_Marine_Slate_HatchCover", P["hatch"], 0.6, 0.1, tex_deck("tx_hatch", P["hatch"], seed + 4, plate=1.05, stiff=0.6, wear=0.08), 0.6)
     m["deck_house"] = make_mat("Deck_Marine_Slate_HouseDeck", P.get("house_deck", P["deck"]), 0.7, 0.05)
+    m["crane"] = make_mat("Deck_Crane_MarineGrey", P.get("crane", (0.36, 0.39, 0.42)), 0.44, 0.35,
+                          tex_paint("tx_crane", P.get("crane", (0.36, 0.39, 0.42)), seed + 11, tile=2.0, ppm=128, grime=grime * 0.6), 0.35)
+    m["hook_yellow"] = make_mat("Deck_Crane_HookYellow", (0.78, 0.54, 0.06), 0.42, 0.35)
     m["house"] = make_mat("Superstructure_Paint", P["house"], 0.45, 0.05, tex_paint("tx_house", P["house"], seed + 5, tile=4.0, ppm=128, panel=0.8, grime=grime), 0.4)
     m["window"] = make_mat("Bridge_Window_Tint", P["window"], 0.06, 0.3, alpha=0.75)
     m["funnel"] = make_mat("Funnel_Livery_Paint", P["funnel"], 0.45, 0.05, tex_paint("tx_funnel", P["funnel"], seed + 6, grime=grime), 0.4)
@@ -2574,7 +2745,7 @@ def build(cfg):
     m["tank_water"] = make_mat("Internal_Deck_Bulkhead_Tank_FreshWater", (0.22, 0.48, 0.85), 0.4, 0.0, alpha=0.5)
     m["anode"] = make_mat("Hull_Anode_Zinc", (0.62, 0.64, 0.66), 0.6, 0.7)
     m["marking"] = make_mat("Hull_Marking_White", (0.95, 0.95, 0.93), 0.5, 0.0)
-    m["lifeboat"] = make_mat("LifeSaving_Orange", (0.95, 0.38, 0.06), 0.45, 0.0)
+    m["lifeboat"] = make_mat("LifeSaving_Orange", (0.72, 0.12, 0.015), 0.36, 0.02)
     m["radome"] = make_mat("Radome_White", (0.94, 0.95, 0.96), 0.3, 0.0)
     m["pipe_red"] = make_mat("Deck_Hardware_FireMain_Red", (0.70, 0.10, 0.08), 0.45, 0.1)
     m["light_white"] = make_mat("NavLight_White", (1.0, 0.97, 0.85), 0.2, 0.0, emit=3.0)
@@ -2589,6 +2760,8 @@ def build(cfg):
     print("[hull_lib] appendages + outfit ...")
     build_appendages(ctx)
     build_deck_outfit(ctx)
+    if ctx.has("sietas_168a"):
+        build_sietas_cargo_and_crane(ctx)
     build_superstructure(ctx)
     if ctx.has("markings"):
         build_markings(ctx)
