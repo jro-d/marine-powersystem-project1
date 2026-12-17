@@ -4,7 +4,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "build:hull": "node scripts/blender/run-blender.mjs generate_hull.py",
+    "build:hull": "node scripts/blender/run-blender.mjs generate_hull_v8c.py",
     "build:hull:v8c": "node scripts/blender/run-blender.mjs generate_hull_v8c.py",
     "build:prop": "blender --background --python scripts/blender/generate_propeller.py",
     "build:tx": "blender --background --python scripts/blender/generate_transformer.py",

@@ -7,20 +7,6 @@ const port = 9223;
 
 const targets = [
   {
-    name: 'vent_fan_cad_view',
-    url: 'http://localhost:5173/assemblies/3d_marine_vent_fan_assembly.html',
-    prep: `
-      if (typeof animateExplodeTo === 'function') animateExplodeTo(0.65);
-    `
-  },
-  {
-    name: 'bridge_navcom_cad_view',
-    url: 'http://localhost:5173/assemblies/3d_marine_bridge_navcom_assembly.html',
-    prep: `
-      if (typeof animateExplodeTo === 'function') animateExplodeTo(0.65);
-    `
-  },
-  {
     name: 'universal_viewer_ventfan',
     url: 'http://localhost:5173/assemblies/universal_viewer.html?eq=ventFan',
     prep: `

@@ -112,7 +112,7 @@ export function createVessel(): THREE.Group {
   // Container stacks on weather deck
   cargo(ship);
 
-  // Load the Blender ship hull (V8-C by default; ?hull=v7 loads the backup, see hull-style.ts)
+  // Load the Blender ship hull (V8-C; see hull-style.ts)
   const loader = createHullLoader();
   ship.userData.hullLook = 'glass' as HullLook;
   const hullFile = HULL_VARIANTS[selectedHullVariant()].file;
