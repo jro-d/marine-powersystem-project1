@@ -16,22 +16,23 @@ import hull_lib  # noqa: E402
 importlib.reload(hull_lib)
 
 CONFIG = dict(
-    name="V8C Modern Feeder",
+    name="Sietas Type 168a Geared Feeder",
     export="blender-hull-V8C.glb",
     ship_name="ASCEND MARINER",
-    seed=37,
-    form=dict(stretch=6.0, beam_scale=1.15, keel_drop=0.5, bulb=1.12, flare=1.15, stem_rake=1.90,
-              fc_rise=0.25, fc_step=1.0, fc_step_x=18.0, bulwark=0.45),
+    seed=168,
+    form=dict(stretch=6.0, beam_scale=1.15, keel_drop=0.5, bulb=1.16, flare=1.18, stem_rake=1.95,
+              fc_rise=0.28, fc_step=1.0, fc_step_x=18.0, bulwark=0.48),
     palette=dict(
-        # linear colour values (as in Blender's Base Color); textures are encoded to match
-        topsides=(0.012, 0.035, 0.11), bottom=(0.45, 0.05, 0.035), boot=(0.012, 0.012, 0.014), boot_band=(-1.45, -1.08),
-        deck=(0.06, 0.17, 0.09), hatch=(0.05, 0.12, 0.08), house=(0.80, 0.82, 0.82), house_deck=(0.20, 0.22, 0.23),
-        window=(0.01, 0.03, 0.06), funnel=(0.80, 0.80, 0.78), funnel_band=(0.01, 0.06, 0.30), hardware=(0.03, 0.035, 0.04),
-        accent=(0.75, 0.45, 0.02), rail=(0.65, 0.68, 0.65), pad=(0.03, 0.30, 0.42), internal=(0.10, 0.22, 0.28),
-        grating=(0.14, 0.18, 0.20)),
-    textures=dict(rust=0.55, grime=0.35, deck_wear=0.30),
+        # Linear RGB calibrated to the Sietas Type 168a reference renders (slate-navy topsides,
+        # oxide-red antifouling, crisp white boot-top stripe, weathered marine grey decks & cranes)
+        topsides=(0.032, 0.068, 0.115), bottom=(0.24, 0.044, 0.034), boot=(0.86, 0.88, 0.90), boot_band=(-1.31, -1.17),
+        deck=(0.17, 0.20, 0.22), hatch=(0.24, 0.26, 0.28), house=(0.86, 0.88, 0.90), house_deck=(0.21, 0.23, 0.25),
+        window=(0.008, 0.022, 0.040), funnel=(0.86, 0.88, 0.90), funnel_band=(0.055, 0.072, 0.090), hardware=(0.07, 0.08, 0.095),
+        crane=(0.35, 0.38, 0.42), accent=(0.30, 0.33, 0.37), rail=(0.74, 0.77, 0.79), pad=(0.03, 0.30, 0.42),
+        internal=(0.10, 0.22, 0.28), grating=(0.16, 0.19, 0.22)),
+    textures=dict(rust=0.52, grime=0.34, deck_wear=0.28),
     features=["bilge_keels", "anodes", "sea_chests", "markings", "deck_fittings", "fire_main", "window_frames",
-              "modern_mast", "freefall", "funnel_detail", "bulwark_cap"],
+              "modern_mast", "freefall", "funnel_detail", "bulwark_cap", "sietas_168a"],
 )
 
 if __name__ == "__main__":
