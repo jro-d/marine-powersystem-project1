@@ -232,19 +232,16 @@ marine-powersystem-project1/
 │   └── workflows/
 │       └── deploy.yml            # Automated GitHub Actions Pages deployment
 ├── docs/
-│   ├── SKILL.md                  # Marine CAD digital twin builder technical guide
 │   └── TUTORIAL.md               # In-depth maritime electrical training manual
 ├── public/
 │   ├── assemblies/
 │   │   ├── universal_viewer.html # Data-driven Three.js 3D CAD Twin Viewer
-│   │   ├── tutorial.html         # Interactive in-app visual operating guide
-│   │   └── *.html                # Compatibility shims for legacy assembly links
+│   │   └── tutorial.html         # Interactive in-app visual operating guide
 │   ├── draco/                    # Draco decoder (from three/examples/jsm/libs/draco/gltf) for the compressed hull GLB
 │   ├── manifests/
 │   │   └── equipment_catalog.json# Technical catalog metadata for 3D equipment
-│   ├── models/                   # 25 production 3D GLB models (Hull V7, machinery)
+│   ├── models/                   # Production 3D GLB models (Hull V8-C, machinery)
 │   │   ├── blender-hull-V8C.glb  # Default hull (V8-C Modern Feeder), Draco-compressed, ~0.9 MB
-│   │   ├── blender-hull-V7.glb   # Backup hull, load with ?hull=v7
 │   │   ├── marine_propulsion_motor.glb
 │   │   ├── marine_propeller_assembly.glb
 │   │   ├── marine_drive.glb
@@ -277,10 +274,8 @@ marine-powersystem-project1/
 │   └── tutorial/                 # Tutorial screenshot assets & visual figures
 ├── scripts/
 │   ├── blender/                  # Parametric Python geometry generators
-│   │   ├── generate_hull.py      # Container ship hull V7 generator (backup)
 │   │   ├── hull_lib.py           # V8 hull generator: form, textures, structure, outfit
 │   │   ├── generate_hull_v8c.py  # V8-C Modern feeder (default hull)
-│   │   ├── render_hull_preview.py# Headless EEVEE preview stills of any hull GLB
 │   │   ├── run-blender.mjs       # Finds Blender and runs generators (npm run build:hull:v8c)
 │   │   ├── generate_propeller.py
 │   │   ├── generate_propulsion_motor.py

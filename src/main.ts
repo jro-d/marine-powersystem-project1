@@ -1,7 +1,6 @@
 import './style.css';
 import { byId, connections, edgeById, equipment, initialState, powered, connectionState, allSupplyIds, VOLTAGES, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
-import { SOLAS_WATERFALL_STAGES } from './vessel/vessel-layout';
 import { resolveAssemblyUrl, resolveTeardownUrl } from './vessel/assets';
 import { simEngine, LOAD_SPECS } from './core/sim-engine';
 
@@ -165,24 +164,6 @@ app.innerHTML=`
           <button id="schematicReset" type="button" title="Reset zoom">100%</button>
         </div>
       </div>
-      <div class="bottom-hud">
-        <div class="solas-waterfall-hud hidden" id="solasWaterfallHud" aria-label="SOLAS blackout recovery progress"></div>
-        <div class="bus-telemetry-strip" id="busTelemetryStrip" aria-label="Switchboard bus readings"></div>
-        <div class="status-strip">
-          <div class="legend">
-            <span><i class="legend-line live"></i> Energized</span>
-            <span><i class="legend-line dead"></i> De-energized</span>
-            <span><i class="legend-line open"></i> Open</span>
-          </div>
-          <div class="status-count" id="statusCount"></div>
-        </div>
-        <div class="hud-cards-row">
-          <div class="notice-card">
-            <span class="notice-tag">Last event</span>
-            <div class="notice" id="notice" role="status" aria-live="polite"></div>
-          </div>
-        </div>
-      </div>
     </section>
     <aside class="right-panel panel" id="inspector"></aside>
   </main>
@@ -225,7 +206,7 @@ document.querySelector('#secFeeders')?.addEventListener('toggle', (ev) => {
   }
 }, { capture: true });
 
-function setMessage(text:string){message=text;document.querySelector('#notice')!.textContent=text;}
+function setMessage(text:string){message=text;}
 function statusText(id:string){return live.has(id)?'POWERED':'NOT POWERED';}
 function toggleBreaker(id:string){
   const check=simEngine.validateBreakerToggle(id,state,live);
@@ -1915,41 +1896,6 @@ function updateLiveTelemetryDOM(){
     ansi67n.textContent=ansi67nMsg;
   }
 
-  // 3b. Update Phase 3 SOLAS Blackout Recovery 5-Stage Sequential Waterfall HUD Progress Bar
-  const wfHud=document.getElementById('solasWaterfallHud');
-  const wf=simEngine.waterfall;
-  if(wfHud){
-    const showWf=wf.active || wf.completed;
-    wfHud.classList.toggle('hidden',!showWf);
-    if(showWf){
-      const curTitle=wf.currentStage?`Stage ${wf.currentStage.stageNumber}: ${wf.currentStage.shortTitle}`:(wf.completed?'All five stages restored':'Waiting to start');
-      wfHud.innerHTML=`
-        <div class="solas-wf-header">
-          <div class="solas-wf-title">
-            <span class="solas-wf-badge">${wf.active?'SOLAS blackout recovery':'SOLAS recovery complete'}</span>
-            <strong>${curTitle}</strong><span class="solas-wf-badge num">T+${wf.elapsedSec.toFixed(1)} s</span>
-          </div>
-          <span class="solas-wf-pct">${wf.progressPercent}%</span>
-        </div>
-        <div class="solas-wf-bar-track">
-          <div class="solas-wf-bar-fill" style="width:${wf.progressPercent}%"></div>
-        </div>
-        <div class="solas-wf-stages-grid">
-          ${SOLAS_WATERFALL_STAGES.map((st,idx)=>{
-            const isDone=wf.completed || (wf.active && idx<wf.currentStageIndex);
-            const isCur=wf.active && idx===wf.currentStageIndex;
-            return `<div class="solas-wf-stage-pill ${isDone?'done':isCur?'active':'pending'}">
-              <div class="solas-wf-stage-top">
-                <span class="solas-wf-stage-time">${st.timeWindowLabel}</span>
-                <span class="solas-wf-stage-state">${isDone?'done':isCur?'running':'queued'}</span>
-              </div>
-              <strong class="solas-wf-stage-name" title="${st.shortTitle}">${st.stageNumber}. ${st.shortTitle}</strong>
-            </div>`;
-          }).join('')}
-        </div>`;
-    }
-  }
-
   const alarmList=document.getElementById('alarmLogList');
   if(alarmList){
     alarmList.innerHTML=simEngine.alarms.slice(0,8).map(a=>`
@@ -1962,57 +1908,7 @@ function updateLiveTelemetryDOM(){
       </div>`).join('');
   }
 
-  // 4. Update Bottom HUD Bus Telemetry Strip
-  const strip=document.getElementById('busTelemetryStrip');
-  if(strip){
-    const bA=simEngine.buses.busA, bB=simEngine.buses.busB;
-    const lvA=simEngine.buses.lvBusA, lvB=simEngine.buses.lvBusB;
-    const conA=simEngine.buses.consumerA, conB=simEngine.buses.consumerB;
-    const bEm=simEngine.buses.eBus;
-    const txA=simEngine.transformerLoading.txA, txB=simEngine.transformerLoading.txB;
-    const txReeferA=simEngine.transformerLoading.txReeferA, txReeferB=simEngine.transformerLoading.txReeferB;
-    strip.innerHTML=`
-      <button type="button" class="bus-tele-card ${bA.live?'live':'dead'}" data-bus-jump="busA">
-        <span class="bus-tele-title">6.6 kV bus A · ${simEngine.earthingArchitecture}</span>
-        <strong>${bA.live?`${(bA.voltageV/1000).toFixed(2)} kV · ${bA.frequencyHz.toFixed(2)} Hz`:'DEAD BUS'}</strong>
-        <span>${bA.kw} kW · PF ${bA.powerFactor} · THD ${bA.thdPercent}%</span>
-      </button>
-      <button type="button" class="bus-tele-card ${bB.live?'live':'dead'}" data-bus-jump="busB">
-        <span class="bus-tele-title">6.6 kV bus B · ${simEngine.earthingArchitecture}</span>
-        <strong>${bB.live?`${(bB.voltageV/1000).toFixed(2)} kV · ${bB.frequencyHz.toFixed(2)} Hz`:'DEAD BUS'}</strong>
-        <span>${bB.kw} kW · PF ${bB.powerFactor} · THD ${bB.thdPercent}%</span>
-      </button>
-      <button type="button" class="bus-tele-card ${lvA.live?'live':'dead'}" data-bus-jump="lvBusA">
-        <span class="bus-tele-title">440 V bus A · port</span>
-        <strong>${lvA.live?`${Math.round(lvA.voltageV)} V · ${lvA.frequencyHz.toFixed(1)} Hz`:'DEAD BUS'}</strong>
-        <span>${lvA.kw} kW · TxA ${txA.percent}% · RefA ${txReeferA.percent}%</span>
-      </button>
-      <button type="button" class="bus-tele-card ${lvB.live?'live':'dead'}" data-bus-jump="lvBusB">
-        <span class="bus-tele-title">440 V bus B · stbd</span>
-        <strong>${lvB.live?`${Math.round(lvB.voltageV)} V · ${lvB.frequencyHz.toFixed(1)} Hz`:'DEAD BUS'}</strong>
-        <span>${lvB.kw} kW · TxB ${txB.percent}% · RefB ${txReeferB.percent}%</span>
-      </button>
-      <button type="button" class="bus-tele-card ${conA.live||conB.live?'live':'dead'}" data-bus-jump="consumerA">
-        <span class="bus-tele-title">220 V sub-boards</span>
-        <strong>${conA.live||conB.live?`${Math.round(conA.live?conA.voltageV:conB.voltageV)} V · 60 Hz`:'DEAD BUS'}</strong>
-        <span>A ${conA.kw} kW · B ${conB.kw} kW</span>
-      </button>
-      <button type="button" class="bus-tele-card ${bEm.live?'live':'dead'}" data-bus-jump="eBus">
-        <span class="bus-tele-title">440 V emergency</span>
-        <strong>${bEm.live?`${Math.round(bEm.voltageV)} V · ${bEm.frequencyHz.toFixed(1)} Hz`:'STANDBY'}</strong>
-        <span>${bEm.kw} kW · essential</span>
-      </button>
-      <button type="button" class="bus-tele-card ${simEngine.upsMode==='DISCHARGING_BATTERY'?'warn':live.has('nav')?'live':'dead'}" data-bus-jump="nav">
-        <span class="bus-tele-title">SOLAS bridge UPS</span>
-        <strong>${simEngine.upsMode==='DISCHARGING_BATTERY'?'0ms BATTERY ACTIVE':`${simEngine.upsBatterySoc.toFixed(0)}% · FLOAT`}</strong>
-        <span>Nav: ${simEngine.navAbtState}</span>
-      </button>`;
-    strip.querySelectorAll<HTMLButtonElement>('[data-bus-jump]').forEach(btn=>{
-      btn.onclick=()=>select(btn.dataset.busJump!);
-    });
-  }
-
-  // 5. Update Topbar Telemetry Pills
+  // 4. Update Topbar Telemetry Pills
   const topGen=document.querySelector('#topGenCount');
   if(topGen){
     const onlineCnt=['dg1','dg2','dg3','dg4'].filter(id=>state.running[id]&&state.closed[`gb${id.slice(2)}`]).length;
@@ -2062,10 +1958,6 @@ function refresh(){
   renderInspector();
   vessel.update(state,live,selected);
   updateLiveTelemetryDOM();
-  const runningSources=allSupplyIds.filter(id=>state.running[id]).length;
-  const suppliedLoads=equipment.filter(e=>['load','pump','thruster','motor','propeller'].includes(e.kind)&&live.has(e.id)).length;
-  document.querySelector('#statusCount')!.textContent=`${runningSources} sources active · ${suppliedLoads} load groups supplied`;
-  setMessage(message);
 }
 
 document.querySelector('#openTutorialBtn')?.addEventListener('click',()=>{
