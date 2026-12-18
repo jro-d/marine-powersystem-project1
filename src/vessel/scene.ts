@@ -21,6 +21,7 @@ import { createModel, type ModelInstance } from '../assemblies/models';
 import {
   createVessel,
   setVesselHullLook,
+  setVesselHullVisible,
   createVesselEquipment,
   propellerAssembly,
   transformerAssembly,
@@ -774,7 +775,7 @@ export class VesselView {
       }
     }
   }
-  setShell(visible: boolean) { this.hull.visible = visible; }
+  setShell(visible: boolean) { setVesselHullVisible(this.hull, visible); }
   /** Solid: the hull as painted in Blender (hides the machinery); otherwise the translucent glass look. */
   setHullSolid(solid: boolean) { setVesselHullLook(this.hull, solid ? 'solid' : 'glass'); }
   setLabels(visible: boolean) { this.labelsVisible = visible; }

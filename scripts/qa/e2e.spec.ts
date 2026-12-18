@@ -25,11 +25,11 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
     await page.waitForTimeout(800);
 
-    // 1. Verify Blender 5.3 geometry-script wire ducts & bulkhead MCT meshes exist in loaded GLB
+    // 1. Verify Blender 5.3 geometry-script wire ducts & bulkhead MCT meshes exist and remain visible when Hull is toggled off
     const ductNames = await page.evaluate(() => {
-      const root = (window as any).app.vessel.hull.userData.hullRoot;
+      const ductsRoot = (window as any).app.vessel.hull.userData.wireDucts;
       const found: string[] = [];
-      root.traverse((o: any) => {
+      ductsRoot.traverse((o: any) => {
         if (o.isMesh && (o.name.startsWith('CableTray_') || o.name.startsWith('Bulkhead_MCT'))) {
           found.push(o.name.replace(/_\d+$/, ''));
         }
@@ -44,33 +44,73 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       'CableTray_LV_Ducts'
     ]));
 
-    // Capture full-app Glass Cutaway + Wire Ducts + Hybrid BESS screenshot if QA_SHOT_DIR is set
-    if (ARTIFACT_DIR) {
-      await page.evaluate(() => {
-        const v = (window as any).app.vessel;
-        v.setHullSolid(false);
-        v.camera.position.set(22, 11.5, -21);
-        v.controls.target.set(-1.5, 0.2, 0);
-        v.controls.update();
-      });
-      await page.waitForTimeout(500);
-      await snap(cdp, 'phase5_01_wire_ducts_app.png');
+    // Verify turning off Hull view hides hullShell while keeping wireDucts visible
+    await page.locator('#toggleShell').dispatchEvent('click');
+    const hullToggleState = await page.evaluate(() => {
+      const hull = (window as any).app.vessel.hull;
+      return {
+        shellVisible: hull.userData.hullShell.visible,
+        ductsVisible: hull.userData.wireDucts.visible
+      };
+    });
+    expect(hullToggleState.shellVisible).toBe(false);
+    expect(hullToggleState.ductsVisible).toBe(true);
 
-      // Close-up of engine room & bulkhead segregated wire ducts (panels collapsed)
+    if (ARTIFACT_DIR) {
       await page.evaluate(() => {
         (window as any).app.setLeftPanel(false);
         (window as any).app.setRightPanel(false);
         const v = (window as any).app.vessel;
         v.setLabels(false);
-        v.camera.position.set(11, 5.2, -12.5);
-        v.controls.target.set(-4.0, -0.1, 0);
+        v.camera.position.set(10, 5.0, -13.0);
+        v.controls.target.set(-3.5, -0.2, 0);
         v.controls.update();
       });
       await page.waitForTimeout(500);
-      await snap(cdp, 'phase5_02_wire_ducts_closeup.png');
+      await snap(cdp, 'fix_02_hull_off_wireducts_visible.png');
+    }
 
-      // Re-open panels for interactive tests and wait for CSS grid transition
+    // Restore Hull view ON
+    await page.locator('#toggleShell').dispatchEvent('click');
+
+    // Capture glass opacity, funnel top, and rescue boat verification shots if QA_SHOT_DIR is set
+    if (ARTIFACT_DIR) {
       await page.evaluate(() => {
+        const v = (window as any).app.vessel;
+        v.setHullSolid(false);
+        v.camera.position.set(16, 7.5, -18);
+        v.controls.target.set(-3.5, 1.0, 0);
+        v.controls.update();
+      });
+      await page.waitForTimeout(500);
+      await snap(cdp, 'fix_01_glass_uniform_opacity.png');
+
+      // Funnel exhaust top close-up in solid mode
+      await page.evaluate(() => {
+        const v = (window as any).app.vessel;
+        v.setHullSolid(true);
+        v.camera.position.set(-14.2, 10.6, 2.2);
+        v.controls.target.set(-16.1, 8.2, 0);
+        v.controls.update();
+      });
+      await page.waitForTimeout(500);
+      await snap(cdp, 'fix_03_funnel_top_clean.png');
+
+      // Aft stairs & relocated port-side rescue boat close-up in solid mode
+      await page.evaluate(() => {
+        const v = (window as any).app.vessel;
+        v.camera.position.set(-18.5, 4.2, -7.8);
+        v.controls.target.set(-15.5, 1.5, -1.8);
+        v.controls.update();
+      });
+      await page.waitForTimeout(500);
+      await snap(cdp, 'fix_04_rescue_boat_moved.png');
+
+      // Restore glass mode and panels for interactive tests
+      await page.evaluate(() => {
+        const v = (window as any).app.vessel;
+        v.setHullSolid(false);
+        v.setLabels(true);
         (window as any).app.setLeftPanel(true);
         (window as any).app.setRightPanel(true);
       });
