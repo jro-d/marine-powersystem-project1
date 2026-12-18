@@ -36,6 +36,7 @@ let leftPanelExpanded=false;
 let rightPanelOpen=true;
 let feedersDropdownOpen=false;
 const openFeederGroups=new Set<string>(['hv']);
+const openPmsGroups=new Set<string>(['pms','earthing','faults','alarms']);
 
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`
@@ -78,7 +79,7 @@ app.innerHTML=`
       </div>
       <section class="control-section" id="secGenerators"><div class="section-heading"><h3>Generation and shore</h3><span class="subtle">${VOLTAGES.hv} · auto-sync</span></div><div id="generators"></div></section>
       <section class="control-section" id="secThrottle"><div class="section-heading"><h3>Propulsion load</h3><span class="subtle">VFD order</span></div><div id="throttleSection"></div></section>
-      <section class="control-section" id="secPms"><div class="section-heading"><h3>PMS, earthing and faults</h3><span class="subtle">ANSI 67N</span></div><div id="pmsSection"></div></section>
+      <section class="control-section" id="secPms"><div class="section-heading"><h3>PMS, earthing &amp; faults</h3><span class="subtle">ANSI / IMD</span></div><div id="pmsSection"></div></section>
       <section class="control-section" id="secTie"><div class="section-heading"><h3>Bus ties</h3><span class="subtle">A ↔ B</span></div><div id="tieControl"></div></section>
       <section class="control-section" id="secEmergency"><div class="section-heading"><h3>Emergency supply</h3><span class="subtle">SOLAS 440 V</span></div><div id="emergencyControls"></div></section>
       <section class="control-section" id="secFeeders">
@@ -207,6 +208,15 @@ document.querySelector('#secFeeders')?.addEventListener('toggle', (ev) => {
   }
 }, { capture: true });
 
+document.querySelector('#secPms')?.addEventListener('toggle', (ev) => {
+  const target = ev.target;
+  if (!(target instanceof HTMLDetailsElement)) return;
+  if (target.dataset.pmsGroup) {
+    if (target.open) openPmsGroups.add(target.dataset.pmsGroup);
+    else openPmsGroups.delete(target.dataset.pmsGroup);
+  }
+}, { capture: true });
+
 function setMessage(text:string){message=text;}
 function statusText(id:string){return live.has(id)?'POWERED':'NOT POWERED';}
 function toggleBreaker(id:string){
@@ -328,66 +338,90 @@ function renderControls(){
       </div>
     </div>`;
 
-  // PMS, HRE & Fault Switchboard
+  // PMS, Earthing & Fault Switchboard (grouped collapsible sub-cards)
   const earthing=simEngine.hvEarthing;
   const ansi67nMsg=earthing.ansi67nActive?`ANSI 67N Directional Earth Fault Alarm · ${earthing.faultedPhase||'Phase A-Earth'} (V_N = ${earthing.neutralDisplacementV} V, I_ef = ${earthing.groundFaultCurrentAmps.toFixed(1)} A)`:'ANSI 67N Directional Earth Fault Relay: Normal';
+  const activeEarthFaults=(simEngine.earthFaultHv?1:0)+(simEngine.earthFaultLv?1:0);
+  const dg1FieldLoss=Boolean(simEngine.generators.dg1?.relays?.fieldLossInjected);
+  const activeFaultCount=(simEngine.dgGovernorFaults.dg1?1:0)+(dg1FieldLoss?1:0);
+  const unackAlarms=simEngine.alarms.filter(a=>!a.acknowledged).length;
   document.querySelector('#pmsSection')!.innerHTML=`
     <div class="pms-card">
-      <div class="pms-toggles-row">
-        <button type="button" class="mini-toggle ${simEngine.pmsAutoStandby?'closed':''}" id="btnPmsStandby" aria-pressed="${simEngine.pmsAutoStandby}">Auto standby &gt;82%</button>
-        <button type="button" class="mini-toggle ${simEngine.pmsAutoLoadShed?'closed':''}" id="btnPmsLoadShed" aria-pressed="${simEngine.pmsAutoLoadShed}">Preferential trip &gt;94%</button>
-      </div>
-      <div class="pms-toggles-row">
-        <button type="button" class="mini-toggle ${simEngine.pmsIsochronousMode?'closed':''}" id="btnPmsIsoch" aria-pressed="${simEngine.pmsIsochronousMode}">${simEngine.pmsIsochronousMode?'Isochronous 60.0 Hz':'Speed Droop 4%'}</button>
-        <button type="button" class="mini-toggle ${simEngine.dgGovernorFaults.dg1?'fault-active':''}" id="btnDg1GovFault" aria-pressed="${!!simEngine.dgGovernorFaults.dg1}">DG1 Gov Fault (ANSI 32)</button>
-      </div>
-      <div class="pms-fault-row">
-        <button type="button" class="mini-toggle fault-trigger" id="btnAnsi50Fault">ANSI 50 Short-Circuit</button>
-        <button type="button" class="mini-toggle fault-trigger" id="btnAnsi87Fault">ANSI 87T TX A Diff</button>
-      </div>
-      <div class="pms-action-grid">
-        <button type="button" class="button button-danger" id="btnTriggerBlackout">Simulate blackout</button>
-        <button type="button" class="button button-primary" id="btnStartRecovery">Run SOLAS recovery</button>
-      </div>
-      <div class="pms-recovery-banner ${simEngine.recoveryStage?'':'hidden'}" id="pmsRecoveryBanner">${simEngine.recoveryStage||''}</div>
-      <div class="earthing-arch-box">
-        <div class="earthing-arch-label">6.6 kV busbar earthing</div>
-        <div class="earthing-arch-toggle" role="group" aria-label="Busbar earthing architecture">
-          <button type="button" class="earthing-arch-btn ${simEngine.earthingArchitecture==='IT'?'active':''}" data-earthing-arch="IT">Unearthed (IT)</button>
-          <button type="button" class="earthing-arch-btn ${simEngine.earthingArchitecture==='HRE'?'active':''}" data-earthing-arch="HRE">High-resistance earthed (HRE)</button>
+      <details class="pms-subcard" data-pms-group="pms" ${openPmsGroups.has('pms')?'open':''}>
+        <summary class="pms-subcard-summary">
+          <span>PMS &amp; governor</span>
+          <span class="pms-subcard-meta">${simEngine.pmsIsochronousMode?'Isoch 60 Hz':'4% Droop'}</span>
+        </summary>
+        <div class="pms-subcard-body">
+          <div class="pms-toggles-row">
+            <button type="button" class="mini-toggle ${simEngine.pmsAutoStandby?'closed':''}" id="btnPmsStandby" aria-pressed="${simEngine.pmsAutoStandby}">Auto standby &gt;82%</button>
+            <button type="button" class="mini-toggle ${simEngine.pmsAutoLoadShed?'closed':''}" id="btnPmsLoadShed" aria-pressed="${simEngine.pmsAutoLoadShed}">Preferential trip &gt;94%</button>
+          </div>
+          <div class="pms-single-row">
+            <button type="button" class="mini-toggle ${simEngine.pmsIsochronousMode?'closed':''}" id="btnPmsIsoch" aria-pressed="${simEngine.pmsIsochronousMode}">${simEngine.pmsIsochronousMode?'Isochronous 60.0 Hz':'Speed Droop 4%'}</button>
+          </div>
+          <div class="pms-action-grid">
+            <button type="button" class="button button-danger" id="btnTriggerBlackout">Simulate blackout</button>
+            <button type="button" class="button button-primary" id="btnStartRecovery">Run SOLAS recovery</button>
+          </div>
+          <div class="pms-recovery-banner ${simEngine.recoveryStage?'':'hidden'}" id="pmsRecoveryBanner">${simEngine.recoveryStage||''}</div>
         </div>
-        <div class="hre-telemetry-grid" id="hreTelemetryBox">
-          <div><span>Neutral displacement V<sub>N</sub></span><strong id="hreVnVal">${earthing.neutralDisplacementV.toLocaleString()} V</strong></div>
-          <div><span>Earth-fault current I<sub>ef</sub></span><strong id="hreIefVal">${earthing.groundFaultCurrentAmps.toFixed(2)} A ${simEngine.earthingArchitecture==='HRE'?'(381 Ω NER)':'(Capacitive)'}</strong></div>
+      </details>
+
+      <details class="pms-subcard" data-pms-group="earthing" ${openPmsGroups.has('earthing')?'open':''}>
+        <summary class="pms-subcard-summary">
+          <span>Earthing &amp; insulation (IMD)</span>
+          <span class="pms-subcard-meta ${activeEarthFaults?'is-fault':''}">${activeEarthFaults?`${simEngine.earthingArchitecture} · FAULT`:`${simEngine.earthingArchitecture} · OK`}</span>
+        </summary>
+        <div class="pms-subcard-body">
+          <div class="earthing-arch-toggle" role="group" aria-label="6.6 kV busbar earthing architecture">
+            <button type="button" class="earthing-arch-btn ${simEngine.earthingArchitecture==='IT'?'active':''}" data-earthing-arch="IT">Unearthed (IT)</button>
+            <button type="button" class="earthing-arch-btn ${simEngine.earthingArchitecture==='HRE'?'active':''}" data-earthing-arch="HRE">High-resistance earthed (HRE)</button>
+          </div>
+          <div class="hre-telemetry-grid" id="hreTelemetryBox">
+            <div><span>Neutral displacement V<sub>N</sub></span><strong id="hreVnVal">${earthing.neutralDisplacementV.toLocaleString()} V</strong></div>
+            <div><span>Earth-fault current I<sub>ef</sub></span><strong id="hreIefVal">${earthing.groundFaultCurrentAmps.toFixed(2)} A ${simEngine.earthingArchitecture==='HRE'?'(381 Ω NER)':'(Capacitive)'}</strong></div>
+          </div>
+          <div class="ansi67n-alarm-badge ${earthing.ansi67nActive?'active':'hidden'}" id="ansi67nBadge">
+            ${ansi67nMsg}
+          </div>
+          <div class="pms-fault-row">
+            <button type="button" class="mini-toggle ${simEngine.earthFaultHv?'fault-active':''}" id="btnFaultHv" aria-pressed="${simEngine.earthFaultHv}">6.6 kV earth fault</button>
+            <button type="button" class="mini-toggle ${simEngine.earthFaultLv?'fault-active':''}" id="btnFaultLv" aria-pressed="${simEngine.earthFaultLv}">440 V earth fault</button>
+          </div>
         </div>
-        <div class="ansi67n-alarm-badge ${earthing.ansi67nActive?'active':'hidden'}" id="ansi67nBadge">
-          ${ansi67nMsg}
+      </details>
+
+      <details class="pms-subcard" data-pms-group="faults" ${openPmsGroups.has('faults')?'open':''}>
+        <summary class="pms-subcard-summary">
+          <span>Fault injection</span>
+          <span class="pms-subcard-meta ${activeFaultCount?'is-fault':''}">${activeFaultCount?`${activeFaultCount} ARMED`:'ANSI 32/40/50/87T'}</span>
+        </summary>
+        <div class="pms-subcard-body">
+          <div class="pms-fault-row">
+            <button type="button" class="mini-toggle ${simEngine.dgGovernorFaults.dg1?'fault-active':''}" id="btnDg1GovFault" aria-pressed="${!!simEngine.dgGovernorFaults.dg1}">DG1 Gov Fault (ANSI 32)</button>
+            <button type="button" class="mini-toggle ${dg1FieldLoss?'fault-active':''}" id="btnDg1FieldLoss" aria-pressed="${dg1FieldLoss}">DG1 Field Loss (ANSI 40)</button>
+          </div>
+          <div class="pms-fault-row">
+            <button type="button" class="mini-toggle fault-trigger" id="btnAnsi50Fault">ANSI 50 Short-Circuit</button>
+            <button type="button" class="mini-toggle fault-trigger" id="btnAnsi87Fault">ANSI 87T TX A Diff</button>
+          </div>
         </div>
-      </div>
-      <div class="galley-shunt-box">
-        <div class="galley-shunt-header">
-          <span class="galley-shunt-title">Galley remote shunt trip</span>
-          <span class="galley-shunt-pill ${simEngine.galleyShuntTripped?'tripped':'armed'}">${simEngine.galleyShuntTripped?'TRIPPED':'ARMED'}</span>
-        </div>
-        <p class="micro-copy">
-          The trip station outside the galley de-energizes the 440 V galley board and its ventilation in a galley fire (SOLAS II-2).
-        </p>
-        <div class="galley-shunt-actions">
-          <button type="button" class="button button-danger" id="btnGalleyShuntTrip">Trip</button>
-          <button type="button" class="button button-secondary" id="btnGalleyShuntReset" ${simEngine.galleyShuntTripped?'':'disabled'}>Reset</button>
-        </div>
-      </div>
-      <div class="pms-fault-row">
-        <button type="button" class="mini-toggle ${simEngine.earthFaultHv?'fault-active':''}" id="btnFaultHv">6.6 kV earth fault</button>
-        <button type="button" class="mini-toggle ${simEngine.earthFaultLv?'fault-active':''}" id="btnFaultLv">440 V earth fault</button>
-      </div>
-      <div class="alarm-log-wrap">
-        <div class="alarm-log-header">
+      </details>
+
+      <details class="pms-subcard" data-pms-group="alarms" ${openPmsGroups.has('alarms')?'open':''}>
+        <summary class="pms-subcard-summary">
           <span>Alarm log</span>
-          <button type="button" class="ack-btn" id="btnAckAlarms">Acknowledge all</button>
+          <span class="pms-subcard-meta ${unackAlarms?'is-fault':''}" id="alarmUnackCount">${unackAlarms?`${unackAlarms} new`:`${simEngine.alarms.length} total`}</span>
+        </summary>
+        <div class="pms-subcard-body">
+          <div class="alarm-log-header">
+            <span class="subtle">Recent switchboard events</span>
+            <button type="button" class="ack-btn" id="btnAckAlarms">Acknowledge all</button>
+          </div>
+          <div class="alarm-log-list" id="alarmLogList"></div>
         </div>
-        <div class="alarm-log-list" id="alarmLogList"></div>
-      </div>
+      </details>
     </div>`;
 
   document.querySelector('#tieControl')!.innerHTML=`
@@ -466,14 +500,6 @@ function renderControls(){
   document.querySelector('#tieSwitch')!.addEventListener('click',()=>toggleBreaker('tie'));
   document.querySelector('#lvTieSwitch')?.addEventListener('click',()=>toggleBreaker('lvTie'));
   document.querySelector('#consumerTieSwitch')?.addEventListener('click',()=>toggleBreaker('consumerTie'));
-  document.querySelector<HTMLButtonElement>('#btnGalleyShuntTrip')?.addEventListener('click',()=>{
-    setMessage(simEngine.tripGalleyShunt(state));
-    refresh();
-  });
-  document.querySelector<HTMLButtonElement>('#btnGalleyShuntReset')?.addEventListener('click',()=>{
-    setMessage(simEngine.resetGalleyShunt());
-    refresh();
-  });
   document.querySelectorAll<HTMLButtonElement>('[data-source]').forEach(b=>b.onclick=()=>toggleSource(b.dataset.source!));
   document.querySelectorAll<HTMLButtonElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
   document.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
@@ -520,6 +546,11 @@ function renderControls(){
   document.querySelector<HTMLButtonElement>('#btnDg1GovFault')?.addEventListener('click',()=>{
     setMessage(simEngine.toggleGovernorFault('dg1'));
     renderControls();
+  });
+  document.querySelector<HTMLButtonElement>('#btnDg1FieldLoss')?.addEventListener('click',()=>{
+    setMessage(simEngine.toggleFieldLossFault('dg1'));
+    renderControls();
+    renderInspector();
   });
   document.querySelector<HTMLButtonElement>('#btnAnsi50Fault')?.addEventListener('click',()=>{
     const targetBrk=state.closed.bowFeed?'bowFeed':state.closed.craneFeed?'craneFeed':'propFeed';
@@ -1610,6 +1641,12 @@ function closeAssemblyModal() {
 
 document.querySelector('#assemblyClose')?.addEventListener('click', closeAssemblyModal);
 document.querySelector('#assemblyBackdrop')?.addEventListener('click', closeAssemblyModal);
+window.addEventListener('message', (ev) => {
+  if (ev.origin !== window.location.origin) return;
+  if (ev.data && ev.data.type === 'close-assembly-modal') {
+    closeAssemblyModal();
+  }
+});
 
 function modelForSelection():ModelType|undefined {return byId[selected]?.model||edgeById[selected]?.model;}
 
@@ -1974,6 +2011,12 @@ function updateLiveTelemetryDOM(){
         </div>
         <div class="alarm-msg">${a.message}</div>
       </div>`).join('');
+  }
+  const alarmUnack=document.getElementById('alarmUnackCount');
+  if(alarmUnack){
+    const unack=simEngine.alarms.filter(a=>!a.acknowledged).length;
+    alarmUnack.textContent=unack?`${unack} new`:`${simEngine.alarms.length} total`;
+    alarmUnack.className=`pms-subcard-meta${unack?' is-fault':''}`;
   }
 
   // 4. Update Topbar Telemetry Pills

@@ -1904,6 +1904,20 @@ export class MarinePowerSimEngine {
   }
 
   /**
+   * Toggle AVR / field excitation loss on a main generator to trigger ANSI 40 Loss of Field protection.
+   */
+  public toggleFieldLossFault(genId: 'dg1' | 'dg2' | 'dg3' | 'dg4'): string {
+    const gen = this.generators[genId];
+    gen.relays.fieldLossInjected = !gen.relays.fieldLossInjected;
+    const active = gen.relays.fieldLossInjected;
+    const msg = active
+      ? `Excitation field loss injected on ${byId[genId].short} — absorbing negative kVAr & sagging bus voltage (ANSI 40 armed).`
+      : `Excitation field loss cleared on ${byId[genId].short}.`;
+    this.pushAlarm(active ? 'WARNING' : 'INFO', 'FIELD-LOSS', msg);
+    return msg;
+  }
+
+  /**
    * Instantaneous ANSI 50 Short-Circuit trip on a feeder/busbreaker + 3D arc-flash burst.
    */
   public injectAnsi50ShortCircuit(breakerId: string, state: SimState): string {
