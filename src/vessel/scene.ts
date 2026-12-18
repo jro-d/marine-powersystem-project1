@@ -316,18 +316,33 @@ function renderer(host: HTMLElement): THREE.WebGLRenderer {
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.04;
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.shadowMap.autoUpdate = false;
   host.appendChild(r.domElement);
   return r;
 }
-function lights(scene: THREE.Scene) {
-  // Visualize Engine A 3-point CAD studio rig (balanced with RoomEnvironment PMREM IBL)
-  scene.add(new THREE.HemisphereLight(0xf6faff, 0x8a9aa8, 1.35));
-  const key = new THREE.DirectionalLight(0xfffcf5, 1.9);
+function lights(scene: THREE.Scene): { key: THREE.DirectionalLight; hemi: THREE.HemisphereLight; rim: THREE.DirectionalLight } {
+  // Visualize Engine A 3-point CAD studio rig + soft solid-mode shadow key (balanced with RoomEnvironment PMREM IBL)
+  const hemi = new THREE.HemisphereLight(0xf6faff, 0x8a9aa8, 1.35);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xfffaf0, 1.9);
   key.position.set(16, 28, -18);
+  key.castShadow = false;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 6;
+  key.shadow.camera.far = 85;
+  key.shadow.camera.left = -28;
+  key.shadow.camera.right = 28;
+  key.shadow.camera.top = 18;
+  key.shadow.camera.bottom = -18;
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.025;
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xd2e4f6, 0.9);
   rim.position.set(-18, 14, 18);
   scene.add(rim);
+  return { key, hemi, rim };
 }
 function lineBetween(a: THREE.Vector3, b: THREE.Vector3, radius = .012, auraColor = 0xff3b3b): THREE.Mesh {
   const diff = b.clone().sub(a);
@@ -449,6 +464,10 @@ export class VesselView {
   private focusedNodes = new Set<string>();
   private phase = 0;
   private floor = createNetFloor();
+  private shadowPlane: THREE.Mesh;
+  private keyLight: THREE.DirectionalLight;
+  private hemiLight: THREE.HemisphereLight;
+  private rimLight: THREE.DirectionalLight;
   private lastTime = 0;
   private vfxBatch = new BatchedRenderer();
   private exhaustSystem?: ParticleSystem;
@@ -465,7 +484,22 @@ export class VesselView {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.85;
     pmrem.dispose();
-    lights(this.scene);
+    const rig = lights(this.scene);
+    this.keyLight = rig.key;
+    this.hemiLight = rig.hemi;
+    this.rimLight = rig.rim;
+    // Soft grounded shadow-catcher plane shown only in Solid view
+    const shadowGeo = new THREE.PlaneGeometry(110, 56);
+    shadowGeo.rotateX(-Math.PI / 2);
+    this.shadowPlane = new THREE.Mesh(
+      shadowGeo,
+      new THREE.ShadowMaterial({ color: 0x1e293b, opacity: 0.16, depthWrite: false })
+    );
+    this.shadowPlane.position.y = SHIP.keel - 0.042;
+    this.shadowPlane.receiveShadow = true;
+    this.shadowPlane.visible = false;
+    this.shadowPlane.renderOrder = -90;
+    this.scene.add(this.shadowPlane);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, .5, 0);
     this.controls.enableDamping = true;
@@ -776,8 +810,27 @@ export class VesselView {
     }
   }
   setShell(visible: boolean) { setVesselHullVisible(this.hull, visible); }
-  /** Solid: the hull as painted in Blender (hides the machinery); otherwise the translucent glass look. */
-  setHullSolid(solid: boolean) { setVesselHullLook(this.hull, solid ? 'solid' : 'glass'); }
+  /** Solid: the hull as painted in Blender with soft grounded shadows & crisp sunlit PBR contrast; otherwise translucent glass look. */
+  setHullSolid(solid: boolean) {
+    setVesselHullLook(this.hull, solid ? 'solid' : 'glass');
+    this.shadowPlane.visible = solid;
+    this.keyLight.castShadow = solid;
+    this.keyLight.intensity = solid ? 2.15 : 1.9;
+    this.hemiLight.intensity = solid ? 1.15 : 1.35;
+    this.rimLight.intensity = solid ? 0.95 : 0.9;
+    this.scene.environmentIntensity = solid ? 0.95 : 0.85;
+    // Cast crisp shadows from forward crane & deck gear in solid mode only
+    for (const id of ['crane', 'bess', 'reeferUnitA', 'reeferUnitB']) {
+      this.objects.get(id)?.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.castShadow = solid;
+          o.receiveShadow = solid;
+        }
+      });
+    }
+    this.renderer.shadowMap.autoUpdate = solid;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
   setLabels(visible: boolean) { this.labelsVisible = visible; }
   setFlowFilter(mode: FlowFilterMode) {
     this.flowFilter = mode;
