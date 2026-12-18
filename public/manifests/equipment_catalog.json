@@ -4,24 +4,30 @@
   "lastUpdated": "2026-10-20T19:46:32.879Z",
   "canonicalList": [
     "generator",
-    "bowThruster",
-    "propeller",
-    "propulsionMotor",
-    "propulsionDrive",
+    "bess",
+    "shore",
+    "edg",
+    "mvSwitchboard",
+    "lvSwitchboard",
     "transformer",
+    "eBus",
+    "propulsionDrive",
+    "propulsionMotor",
+    "propeller",
+    "bowThruster",
     "steeringGear",
+    "reefer",
+    "reeferContainer",
+    "deckCrane",
     "coolingPump",
     "firePump",
     "ballastPump",
     "bilgePump",
-    "reefer",
-    "ventFan",
-    "navBridge",
-    "eBus",
-    "battery",
     "airCompressor",
+    "ventFan",
     "galley440",
-    "shore"
+    "navBridge",
+    "battery"
   ],
   "equipment": {
     "bowThruster": {
@@ -305,7 +311,9 @@
           },
           "description": "440 V / 6.6 kV vertical-flange induction motor mounted on top of the thruster well, delivering high starting torque."
         }
-      }
+      },
+      "category": "Propulsion & Steering",
+      "teardownUrl": "../teardowns/bow_thruster.html"
     },
     "propeller": {
       "id": "propeller",
@@ -567,7 +575,9 @@
           },
           "description": "Fitted-bolt rigid flange coupling connecting the tailshaft to the electric propulsion motor shaft."
         }
-      }
+      },
+      "category": "Propulsion & Steering",
+      "teardownUrl": "../teardowns/prop_shaft.html"
     },
     "propulsionMotor": {
       "id": "propulsionMotor",
@@ -826,7 +836,9 @@
           },
           "description": "Rigid cast base feet with machined shimming surfaces bolted directly to vessel engine bearers."
         }
-      }
+      },
+      "category": "Propulsion & Steering",
+      "teardownUrl": "../teardowns/prop_motor.html"
     },
     "propulsionDrive": {
       "id": "propulsionDrive",
@@ -1013,7 +1025,9 @@
           },
           "description": "Heavy copper output terminals feeding screened 3-core 6.6 kV cables running to the propulsion motor."
         }
-      }
+      },
+      "category": "Propulsion & Steering",
+      "teardownUrl": "../teardowns/propulsion_vfd.html"
     },
     "transformer": {
       "id": "transformer",
@@ -1244,7 +1258,9 @@
           },
           "description": "Rigid channel iron base skid bolted through marine anti-vibration shock mounts to the ship deck."
         }
-      }
+      },
+      "category": "Switchgear & Power",
+      "teardownUrl": "../teardowns/tx.html"
     },
     "steeringGear": {
       "id": "steeringGear",
@@ -1455,7 +1471,9 @@
           },
           "description": "Variable-displacement axial piston pump with swashplate delivering proportional hydraulic flow."
         }
-      }
+      },
+      "category": "Propulsion & Steering",
+      "teardownUrl": "../teardowns/steering_gear.html"
     },
     "reefer": {
       "id": "reefer",
@@ -1640,7 +1658,9 @@
           },
           "description": "Solid electrolytic copper busbar providing low-impedance equipotential hull grounding."
         }
-      }
+      },
+      "category": "Cargo & Deck",
+      "teardownUrl": "../teardowns/reefer_board.html"
     },
     "coolingPump": {
       "id": "coolingPump",
@@ -1839,7 +1859,9 @@
           ],
           "description": "Radial discharge connection feeding auxiliary sea water mains to primary heat exchangers."
         }
-      }
+      },
+      "category": "Auxiliary Machinery",
+      "teardownUrl": "../teardowns/centrifugal_pump.html"
     },
     "firePump": {
       "id": "firePump",
@@ -2038,7 +2060,9 @@
           "Pump_Shaft",
           "Shaft_Coupling"
         ]
-      }
+      },
+      "category": "Auxiliary Machinery",
+      "teardownUrl": "../teardowns/centrifugal_pump.html"
     },
     "ballastPump": {
       "id": "ballastPump",
@@ -2197,7 +2221,9 @@
           ],
           "description": "Integrated PLC panel sequencing backwash cycles, level sensors, and pneumatic overboard discharge valves."
         }
-      }
+      },
+      "category": "Auxiliary Machinery",
+      "teardownUrl": "../teardowns/ballast_ows_pump.html"
     },
     "bilgePump": {
       "id": "bilgePump",
@@ -2396,7 +2422,9 @@
           "Pump_Shaft",
           "Shaft_Coupling"
         ]
-      }
+      },
+      "category": "Auxiliary Machinery",
+      "teardownUrl": "../teardowns/ballast_ows_pump.html"
     },
     "ventFan": {
       "id": "ventFan",
@@ -2536,7 +2564,9 @@
           ],
           "description": "Local DOL starter cabinet with bridge remote telemetry, emergency trip, and forward/exhaust reversing contactors."
         }
-      }
+      },
+      "category": "Auxiliary Machinery",
+      "teardownUrl": "../teardowns/vent_fan.html"
     },
     "navBridge": {
       "id": "navBridge",
@@ -2676,14 +2706,16 @@
           ],
           "description": "High-resolution S-band (3 GHz) slotted waveguide antenna penetrating heavy rain and sea clutter for target tracking."
         }
-      }
+      },
+      "category": "Bridge & SOLAS",
+      "teardownUrl": "../teardowns/nav_bridge.html"
     },
     "eBus": {
       "id": "eBus",
       "title": "440 V Emergency Switchboard (ESB) Cubicle",
       "subtitle": "SOLAS Chapter II-1 Reg 42/43 · Automatic Bus Transfer · Tie Breaker to Main 440 V Board",
       "glb": "/models/esb_cubicle.glb",
-      "teardownUrl": "/teardowns/vcb.html",
+      "teardownUrl": "../teardowns/esb.html",
       "electrical": {
         "voltage": "440 V",
         "ratedKw": 250,
@@ -2834,7 +2866,8 @@
           ],
           "description": "Flame-retardant control cable harness interconnecting auto bus transfer relays and trip coils."
         }
-      }
+      },
+      "category": "Switchgear & Power"
     },
     "battery": {
       "id": "battery",
@@ -2991,7 +3024,9 @@
           ],
           "description": "Bi-directional center-zero ammeter showing immediate net charge or discharge current into the DC distribution bus."
         }
-      }
+      },
+      "category": "Bridge & SOLAS",
+      "teardownUrl": "../teardowns/battery_24v.html"
     },
     "airCompressor": {
       "id": "airCompressor",
@@ -3150,7 +3185,9 @@
           ],
           "description": "Class certified high-pressure reservoir storing compressed air for consecutive diesel engine cold starts."
         }
-      }
+      },
+      "category": "Auxiliary Machinery",
+      "teardownUrl": "../teardowns/air_compressor.html"
     },
     "galley440": {
       "id": "galley440",
@@ -3288,7 +3325,9 @@
           ],
           "description": "Flip-up protective guard preventing accidental shutdown caused by crew motion during heavy sea roll."
         }
-      }
+      },
+      "category": "Auxiliary Machinery",
+      "teardownUrl": "../teardowns/galley.html"
     },
     "shore": {
       "id": "shore",
@@ -3448,7 +3487,9 @@
           ],
           "description": "Heavy knife-blade earthing switch bonding incoming shore cable screens directly to the vessel hull."
         }
-      }
+      },
+      "category": "Generation & Storage",
+      "teardownUrl": "../teardowns/shore_power.html"
     },
     "bow": {
       "id": "bowThruster",
@@ -6081,10 +6122,10 @@
       "id": "generator",
       "title": "Marine Diesel Generating Set (DG 1-4)",
       "subtitle": "2,500 kVA / 6.6 kV / 60 Hz · 4-Stroke Medium-Speed · IEC 60092 & SOLAS Digital Twin",
-      "teardownUrl": "/teardowns/dg.html",
+      "teardownUrl": "../teardowns/dg.html",
       "electrical": {
         "voltage": "6.6 kV",
-        "ratedKw": 2000,
+        "ratedKw": 3500,
         "powerFactor": 0.8,
         "frequency": "60 Hz",
         "poles": 8,
@@ -6111,7 +6152,7 @@
           "label": "01 · Fabricated Steel Bedplate & Sump",
           "shortLabel": "BEDPLATE & SUMP",
           "material": "Structural Steel + Resilient Chocks",
-          "teardownUrl": "/teardowns/dg.html",
+          "teardownUrl": "../teardowns/dg.html",
           "description": "Rigid common bedplate carrying the engine block and alternator, with deep lube oil sump and 16 anti-vibration rubber chocks."
         },
         "crankcase": {
@@ -6120,7 +6161,7 @@
           "label": "02 · Monobloc Engine Block & Wet Liners",
           "shortLabel": "ENGINE BLOCK & LINERS",
           "material": "Nodular Cast Iron GGG-40 / Alloy Iron",
-          "teardownUrl": "/teardowns/dg.html",
+          "teardownUrl": "../teardowns/dg.html",
           "description": "Engine crankcase housing 6 centrifugally cast wet cylinder liners (bore 320 mm, stroke 400 mm) with explosion relief valves."
         },
         "running_gear": {
@@ -6129,7 +6170,7 @@
           "label": "03 · Forged Crankshaft, Conrods & Pistons",
           "shortLabel": "RUNNING GEAR",
           "material": "Forged Cr-Mo Alloy Steel / Aluminium Skirt",
-          "teardownUrl": "/teardowns/dg.html",
+          "teardownUrl": "../teardowns/dg.html",
           "description": "Forged crankshaft with balance counterweights, 720 mm drop-forged H-section connecting rods, and oil-cooled trunk pistons with 4 compression rings."
         },
         "cylinder_heads": {
@@ -6138,7 +6179,7 @@
           "label": "04 · Cylinder Heads, Valves & Fuel Injector",
           "shortLabel": "CYLINDER HEADS & VALVES",
           "material": "Bore-Cooled Cast Iron / Stellite Seats",
-          "teardownUrl": "/teardowns/dg.html",
+          "teardownUrl": "../teardowns/dg.html",
           "description": "6 modular heads with twin intake/exhaust valves, rocker arms, pushrods, and central 1,800 bar high-pressure fuel injector."
         },
         "turbocharger": {
@@ -6147,7 +6188,7 @@
           "label": "05 · Exhaust Gas Turbocharger & Intercooler",
           "shortLabel": "TURBOCHARGER & COOLER",
           "material": "Heat-Resistant Alloy / Aluminium / Cu-Ni",
-          "teardownUrl": "/teardowns/dg.html",
+          "teardownUrl": "../teardowns/dg.html",
           "description": "Radial exhaust gas turbine and centrifugal compressor linked to a plate-fin charge-air cooler delivering 2.4 bar boost."
         },
         "alternator_stator": {
@@ -6156,7 +6197,7 @@
           "label": "06 · 6.6 kV Alternator Stator & Terminal Box",
           "shortLabel": "ALTERNATOR STATOR",
           "material": "Silicon Steel Core / Class H Nomex Copper Windings",
-          "teardownUrl": "/teardowns/dg.html",
+          "teardownUrl": "../teardowns/dg.html",
           "description": "Brushless synchronous stator, form-wound 6.6 kV windings, and top-mounted terminal cubicle with digital AVR and porcelain bushings."
         },
         "rotor_exciter": {
@@ -6165,10 +6206,11 @@
           "label": "07 · Salient 8-Pole Rotor & Brushless Exciter",
           "shortLabel": "ROTOR & BRUSHLESS EXCITER",
           "material": "Forged Steel Shaft / Laminated Poles / Copper Coils",
-          "teardownUrl": "/teardowns/dg.html",
+          "teardownUrl": "../teardowns/dg.html",
           "description": "Salient 8-pole rotor with amortisseur damper cage, turning gear flywheel, brushless 3-phase exciter armature, and rotating 6-diode rectifier."
         }
-      }
+      },
+      "category": "Generation & Storage"
     },
     "dg1": {
       "id": "dg1",
@@ -6634,6 +6676,489 @@
           "description": "Salient 8-pole rotor with amortisseur damper cage, turning gear flywheel, brushless 3-phase exciter armature, and rotating 6-diode rectifier."
         }
       }
+    },
+    "bess": {
+      "id": "bess",
+      "category": "Generation & Storage",
+      "title": "Hybrid Battery ESS (1.2 MW / 1.5 MWh LiFePO4)",
+      "subtitle": "6.6 kV Bi-Directional SiC Inverter · Peak Shaving & Spinning Reserve · Liquid-Cooled ISO 20-ft Container",
+      "procedural": "bess",
+      "electrical": {
+        "voltage": "6.6 kV",
+        "ratedKw": 1200,
+        "capacityKwh": 1500,
+        "powerFactor": 0.99,
+        "breakerId": "bessBreaker",
+        "busId": "busB",
+        "priority": "essential",
+        "startingMethod": "Bi-Directional AFE Inverter",
+        "inrushMultiplier": 1
+      },
+      "kinematics": {
+        "axis": "y",
+        "pivotY": 0.5,
+        "rpm": 0,
+        "rotatingPrefixes": []
+      },
+      "parts": {
+        "BESS_Base_Skid": {
+          "category": "Structure",
+          "code": "BES-01",
+          "label": "01 · ISO 20-ft Marine Skid & Corner Castings",
+          "shortLabel": "ISO BASE SKID",
+          "material": "Corten-A Marine Steel (DNV Certified)",
+          "axisName": "-Y Down (-0.9m)",
+          "explode": [
+            0,
+            -0.9,
+            0
+          ],
+          "labelAnchorOffset": [
+            0,
+            0.25,
+            0
+          ],
+          "description": "Reinforced structural container floor and twist-lock corner castings rated for weather-deck marine acceleration loads."
+        },
+        "BESS_Enclosure": {
+          "category": "Enclosure",
+          "code": "BES-02",
+          "label": "02 · A-60 Insulated Weatherproof Shell & Deflagration Roof",
+          "shortLabel": "A-60 ENCLOSURE",
+          "material": "Insulated Steel / Relief Panels",
+          "axisName": "+Y Up (+1.6m)",
+          "explode": [
+            0,
+            1.6,
+            0
+          ],
+          "labelAnchorOffset": [
+            0,
+            1.85,
+            0
+          ],
+          "description": "A-60 fire-rated thermal shell with overpressure vent panels and marine salt-mist filtration louvers."
+        },
+        "BESS_Cell_Racks": {
+          "category": "Storage",
+          "code": "BES-03",
+          "label": "03 · 6× Modular LiFePO4 Battery Racks (1.5 MWh)",
+          "shortLabel": "LIFEPO4 RACKS",
+          "material": "Prismatic LiFePO4 Cells / Busbars",
+          "axisName": "-Z Port (-1.4m)",
+          "explode": [
+            0,
+            0,
+            -1.4
+          ],
+          "labelAnchorOffset": [
+            -0.8,
+            0.9,
+            -0.6
+          ],
+          "description": "Six series-parallel lithium iron phosphate racks with rack-level BMS contactors, cell-voltage monitoring, and thermal runaway barriers."
+        },
+        "BESS_PCS_Inverter": {
+          "category": "Power Electronics",
+          "code": "BES-04",
+          "label": "04 · 1.2 MW Bi-Directional SiC PCS Inverter",
+          "shortLabel": "1.2 MW PCS",
+          "material": "SiC IGBT Modules / Laminated DC Bus",
+          "axisName": "+Z Starboard (+1.35m)",
+          "explode": [
+            0,
+            0,
+            1.35
+          ],
+          "labelAnchorOffset": [
+            0.95,
+            0.9,
+            0.6
+          ],
+          "description": "Four-quadrant active front-end power conversion system supporting grid-following peak shaving and sub-20 ms spinning reserve response."
+        },
+        "BESS_Coupling_TX": {
+          "category": "Magnetics",
+          "code": "BES-05",
+          "label": "05 · 6.6 kV Step-Up Coupling Transformer & VCB Bay",
+          "shortLabel": "6.6 kV COUPLING TX",
+          "material": "Cast-Resin Copper / Vacuum Interrupter",
+          "axisName": "+X Forward (+1.5m)",
+          "explode": [
+            1.5,
+            0,
+            0
+          ],
+          "labelAnchorOffset": [
+            1.65,
+            0.9,
+            0
+          ],
+          "description": "Galvanically isolates the 690 V AC inverter output from Ship 6.6 kV Bus B with integrated vacuum breaker and ANSI 50/51/87 protection."
+        },
+        "BESS_Thermal_HVAC": {
+          "category": "Thermal",
+          "code": "BES-06",
+          "label": "06 · Roof Glycol Liquid-Cooling Chiller & HVAC",
+          "shortLabel": "GLYCOL CHILLER",
+          "material": "Marine Cu-Ni Coil / Variable Fan",
+          "axisName": "+Y Up (+2.4m)",
+          "explode": [
+            0,
+            2.4,
+            0
+          ],
+          "labelAnchorOffset": [
+            0.3,
+            2.1,
+            0
+          ],
+          "description": "Closed-loop liquid cooling maintains LiFePO4 cell temperatures between 20°C and 28°C during high-rate 1C peak shaving."
+        },
+        "BESS_Fire_Suppression": {
+          "category": "Safety",
+          "code": "BES-07",
+          "label": "07 · Novec 1230 Clean-Agent Fire Suppression & Gas Detection",
+          "shortLabel": "NOVEC 1230 SYSTEM",
+          "material": "Pressurized Cylinders / H2 & CO Sensors",
+          "axisName": "-X Aft (-1.45m)",
+          "explode": [
+            -1.45,
+            0.2,
+            0
+          ],
+          "labelAnchorOffset": [
+            -1.55,
+            1,
+            0
+          ],
+          "description": "Multi-stage off-gas detector, automatic rack disconnection, and total-flood clean-agent nozzles compliant with SOLAS & DNV Battery Power rules."
+        }
+      }
+    },
+    "edg": {
+      "id": "edg",
+      "category": "Generation & Storage",
+      "title": "SOLAS Emergency Diesel Generator (EDG)",
+      "subtitle": "440 V / 600 kW (750 kVA) · High-Speed V12 Diesel · Radiator Cooled · Auto-Start < 10 s",
+      "teardownUrl": "../teardowns/edg.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 600,
+        "powerFactor": 0.8,
+        "breakerId": "egBreaker",
+        "busId": "eBus",
+        "priority": "emergency",
+        "startingMethod": "Dual Electric / Hydraulic",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "mvSwitchboard": {
+      "id": "mvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "6.6 kV Main Switchboard & Withdrawable VCB",
+      "subtitle": "IEC 62271-200 Form 4b · 1250 A / 31.5 kA · Vacuum Interrupter, Auto Shutters & Racking Truck",
+      "teardownUrl": "../teardowns/vcb.html",
+      "electrical": {
+        "voltage": "6.6 kV",
+        "ratedKw": 7000,
+        "powerFactor": 0.89,
+        "breakerId": "tie",
+        "busId": "busA",
+        "priority": "essential",
+        "startingMethod": "Spring-Charged VCB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "lvSwitchboard": {
+      "id": "lvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "440 V Main LV Switchboard & Withdrawable ACB",
+      "subtitle": "IEC 61439-2 Form 4b · 3200 A / 65 kA · Drawout Air Circuit Breaker, De-Ion Arc Chutes & ETU",
+      "teardownUrl": "../teardowns/lv_acb.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 2500,
+        "powerFactor": 0.86,
+        "breakerId": "lvTie",
+        "busId": "lvBusA",
+        "priority": "essential",
+        "startingMethod": "Motorized Drawout ACB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "deckCrane": {
+      "id": "deckCrane",
+      "category": "Cargo & Deck",
+      "title": "40-Ton SWL Electro-Hydraulic Deck Cargo Crane",
+      "subtitle": "440 V Internal HPU · 3-Row Slewing Ring · Luffing Cylinders · Hoist Winch & Cabin",
+      "teardownUrl": "../teardowns/deck_crane.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 280,
+        "powerFactor": 0.82,
+        "breakerId": "craneFeed",
+        "busId": "lvBusA",
+        "priority": "non-essential",
+        "startingMethod": "Soft-Starter / HPU",
+        "inrushMultiplier": 3.1
+      },
+      "parts": {}
+    },
+    "reeferContainer": {
+      "id": "reeferContainer",
+      "category": "Cargo & Deck",
+      "title": "40-Foot High-Cube ISO Reefer Container",
+      "subtitle": "440 V / 32 A CEE Plug · Semi-Hermetic Compressor · Evaporator Blowers · -25°C Cargo",
+      "teardownUrl": "../teardowns/reefer_container.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 36,
+        "powerFactor": 0.82,
+        "breakerId": "reeferAFeed",
+        "busId": "reeferA",
+        "priority": "non-essential",
+        "startingMethod": "DOL Compressor",
+        "inrushMultiplier": 3.2
+      },
+      "parts": {}
+    },
+    "eg": {
+      "id": "edg",
+      "category": "Generation & Storage",
+      "title": "SOLAS Emergency Diesel Generator (EDG)",
+      "subtitle": "440 V / 600 kW (750 kVA) · High-Speed V12 Diesel · Radiator Cooled · Auto-Start < 10 s",
+      "teardownUrl": "../teardowns/edg.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 600,
+        "powerFactor": 0.8,
+        "breakerId": "egBreaker",
+        "busId": "eBus",
+        "priority": "emergency",
+        "startingMethod": "Dual Electric / Hydraulic",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "vcb": {
+      "id": "mvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "6.6 kV Main Switchboard & Withdrawable VCB",
+      "subtitle": "IEC 62271-200 Form 4b · 1250 A / 31.5 kA · Vacuum Interrupter, Auto Shutters & Racking Truck",
+      "teardownUrl": "../teardowns/vcb.html",
+      "electrical": {
+        "voltage": "6.6 kV",
+        "ratedKw": 7000,
+        "powerFactor": 0.89,
+        "breakerId": "tie",
+        "busId": "busA",
+        "priority": "essential",
+        "startingMethod": "Spring-Charged VCB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "busA": {
+      "id": "mvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "6.6 kV Main Switchboard & Withdrawable VCB",
+      "subtitle": "IEC 62271-200 Form 4b · 1250 A / 31.5 kA · Vacuum Interrupter, Auto Shutters & Racking Truck",
+      "teardownUrl": "../teardowns/vcb.html",
+      "electrical": {
+        "voltage": "6.6 kV",
+        "ratedKw": 7000,
+        "powerFactor": 0.89,
+        "breakerId": "tie",
+        "busId": "busA",
+        "priority": "essential",
+        "startingMethod": "Spring-Charged VCB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "busB": {
+      "id": "mvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "6.6 kV Main Switchboard & Withdrawable VCB",
+      "subtitle": "IEC 62271-200 Form 4b · 1250 A / 31.5 kA · Vacuum Interrupter, Auto Shutters & Racking Truck",
+      "teardownUrl": "../teardowns/vcb.html",
+      "electrical": {
+        "voltage": "6.6 kV",
+        "ratedKw": 7000,
+        "powerFactor": 0.89,
+        "breakerId": "tie",
+        "busId": "busA",
+        "priority": "essential",
+        "startingMethod": "Spring-Charged VCB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "lv_acb": {
+      "id": "lvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "440 V Main LV Switchboard & Withdrawable ACB",
+      "subtitle": "IEC 61439-2 Form 4b · 3200 A / 65 kA · Drawout Air Circuit Breaker, De-Ion Arc Chutes & ETU",
+      "teardownUrl": "../teardowns/lv_acb.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 2500,
+        "powerFactor": 0.86,
+        "breakerId": "lvTie",
+        "busId": "lvBusA",
+        "priority": "essential",
+        "startingMethod": "Motorized Drawout ACB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "lvAcb": {
+      "id": "lvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "440 V Main LV Switchboard & Withdrawable ACB",
+      "subtitle": "IEC 61439-2 Form 4b · 3200 A / 65 kA · Drawout Air Circuit Breaker, De-Ion Arc Chutes & ETU",
+      "teardownUrl": "../teardowns/lv_acb.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 2500,
+        "powerFactor": 0.86,
+        "breakerId": "lvTie",
+        "busId": "lvBusA",
+        "priority": "essential",
+        "startingMethod": "Motorized Drawout ACB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "lvBusA": {
+      "id": "lvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "440 V Main LV Switchboard & Withdrawable ACB",
+      "subtitle": "IEC 61439-2 Form 4b · 3200 A / 65 kA · Drawout Air Circuit Breaker, De-Ion Arc Chutes & ETU",
+      "teardownUrl": "../teardowns/lv_acb.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 2500,
+        "powerFactor": 0.86,
+        "breakerId": "lvTie",
+        "busId": "lvBusA",
+        "priority": "essential",
+        "startingMethod": "Motorized Drawout ACB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "lvBusB": {
+      "id": "lvSwitchboard",
+      "category": "Switchgear & Power",
+      "title": "440 V Main LV Switchboard & Withdrawable ACB",
+      "subtitle": "IEC 61439-2 Form 4b · 3200 A / 65 kA · Drawout Air Circuit Breaker, De-Ion Arc Chutes & ETU",
+      "teardownUrl": "../teardowns/lv_acb.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 2500,
+        "powerFactor": 0.86,
+        "breakerId": "lvTie",
+        "busId": "lvBusA",
+        "priority": "essential",
+        "startingMethod": "Motorized Drawout ACB",
+        "inrushMultiplier": 1
+      },
+      "parts": {}
+    },
+    "crane": {
+      "id": "deckCrane",
+      "category": "Cargo & Deck",
+      "title": "40-Ton SWL Electro-Hydraulic Deck Cargo Crane",
+      "subtitle": "440 V Internal HPU · 3-Row Slewing Ring · Luffing Cylinders · Hoist Winch & Cabin",
+      "teardownUrl": "../teardowns/deck_crane.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 280,
+        "powerFactor": 0.82,
+        "breakerId": "craneFeed",
+        "busId": "lvBusA",
+        "priority": "non-essential",
+        "startingMethod": "Soft-Starter / HPU",
+        "inrushMultiplier": 3.1
+      },
+      "parts": {}
+    },
+    "deck_crane": {
+      "id": "deckCrane",
+      "category": "Cargo & Deck",
+      "title": "40-Ton SWL Electro-Hydraulic Deck Cargo Crane",
+      "subtitle": "440 V Internal HPU · 3-Row Slewing Ring · Luffing Cylinders · Hoist Winch & Cabin",
+      "teardownUrl": "../teardowns/deck_crane.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 280,
+        "powerFactor": 0.82,
+        "breakerId": "craneFeed",
+        "busId": "lvBusA",
+        "priority": "non-essential",
+        "startingMethod": "Soft-Starter / HPU",
+        "inrushMultiplier": 3.1
+      },
+      "parts": {}
+    },
+    "reeferUnitA": {
+      "id": "reeferContainer",
+      "category": "Cargo & Deck",
+      "title": "40-Foot High-Cube ISO Reefer Container",
+      "subtitle": "440 V / 32 A CEE Plug · Semi-Hermetic Compressor · Evaporator Blowers · -25°C Cargo",
+      "teardownUrl": "../teardowns/reefer_container.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 36,
+        "powerFactor": 0.82,
+        "breakerId": "reeferAFeed",
+        "busId": "reeferA",
+        "priority": "non-essential",
+        "startingMethod": "DOL Compressor",
+        "inrushMultiplier": 3.2
+      },
+      "parts": {}
+    },
+    "reeferUnitB": {
+      "id": "reeferContainer",
+      "category": "Cargo & Deck",
+      "title": "40-Foot High-Cube ISO Reefer Container",
+      "subtitle": "440 V / 32 A CEE Plug · Semi-Hermetic Compressor · Evaporator Blowers · -25°C Cargo",
+      "teardownUrl": "../teardowns/reefer_container.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 36,
+        "powerFactor": 0.82,
+        "breakerId": "reeferAFeed",
+        "busId": "reeferA",
+        "priority": "non-essential",
+        "startingMethod": "DOL Compressor",
+        "inrushMultiplier": 3.2
+      },
+      "parts": {}
+    },
+    "reefer_container": {
+      "id": "reeferContainer",
+      "category": "Cargo & Deck",
+      "title": "40-Foot High-Cube ISO Reefer Container",
+      "subtitle": "440 V / 32 A CEE Plug · Semi-Hermetic Compressor · Evaporator Blowers · -25°C Cargo",
+      "teardownUrl": "../teardowns/reefer_container.html",
+      "electrical": {
+        "voltage": "440 V",
+        "ratedKw": 36,
+        "powerFactor": 0.82,
+        "breakerId": "reeferAFeed",
+        "busId": "reeferA",
+        "priority": "non-essential",
+        "startingMethod": "DOL Compressor",
+        "inrushMultiplier": 3.2
+      },
+      "parts": {}
     }
   }
 }

@@ -291,10 +291,11 @@
 
   <!-- Top-Left Floating Navigation Pill Bar -->
   <div class="fixed top-4 left-[276px] z-20 flex items-center gap-2">
-    <button id="btn-vessel-view" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-medium border border-slate-200/90 shadow-sm transition flex items-center gap-1.5">
+    <button id="btn-vessel-view" data-back-to-vessel class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-medium border border-slate-200/90 shadow-sm transition flex items-center gap-1.5">
       <span>←</span>
       <span>Vessel view</span>
     </button>
+    <script>(function(){if(window.self!==window.top){var el=document.querySelector('[data-back-to-vessel]');if(el){el.style.display='none';el.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();try{window.top.postMessage({type:'close-assembly-modal'},window.location.origin);}catch(_){}},true);}}})();</script>
     <button id="btn-math-proof" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-medium border border-slate-200/90 shadow-sm transition flex items-center gap-1.5">
       <span>Kinematic proof</span>
     </button>
