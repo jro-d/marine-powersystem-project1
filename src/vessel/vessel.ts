@@ -167,7 +167,7 @@ export function createVessel(): THREE.Group {
   const loader = createHullLoader();
   ship.userData.hullLook = 'glass' as HullLook;
   const hullFile = HULL_VARIANTS[selectedHullVariant()].file;
-  const modelUrl = `${resolvePublicAsset(hullFile)}?v=3`;
+  const modelUrl = `${resolvePublicAsset(hullFile)}?v=4`;
 
   loader.load(
     modelUrl,
@@ -187,6 +187,15 @@ export function createVessel(): THREE.Group {
       for (const node of ductNodes) {
         wireDucts.attach(node);
       }
+
+      // Sync shadow casting/receiving to current look (enabled in solid mode, off in glass mode)
+      const isSolid = ship.userData.hullLook === 'solid';
+      gltf.scene.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.castShadow = isSolid;
+          o.receiveShadow = isSolid;
+        }
+      });
 
       ship.userData.hullRoot = gltf.scene;
       hullShell.visible = ship.userData.hullVisible !== false;
@@ -213,13 +222,29 @@ export function setVesselHullVisible(ship: THREE.Group, visible: boolean) {
 /** Switch the loaded hull between the translucent 'glass' look and its solid painted look (applied on load if called earlier). */
 export function setVesselHullLook(ship: THREE.Group, look: HullLook) {
   ship.userData.hullLook = look;
-  if (ship.userData.hullRoot) setHullLook(ship.userData.hullRoot, look);
+  const isSolid = look === 'solid';
+  if (ship.userData.hullRoot) {
+    setHullLook(ship.userData.hullRoot, look);
+    (ship.userData.hullRoot as THREE.Object3D).traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.castShadow = isSolid;
+        o.receiveShadow = isSolid;
+      }
+    });
+  }
   const cMat = ship.userData.cargoContainerMaterial as THREE.MeshStandardMaterial | undefined;
   if (cMat) {
     cMat.transparent = look === 'glass';
     cMat.opacity = look === 'glass' ? 0.10 : 1.0;
     cMat.depthWrite = look !== 'glass';
     cMat.needsUpdate = true;
+    const hullShell = ship.userData.hullShell as THREE.Group | undefined;
+    hullShell?.traverse((o) => {
+      if (o instanceof THREE.InstancedMesh) {
+        o.castShadow = isSolid;
+        o.receiveShadow = isSolid;
+      }
+    });
   }
   const cEdges = ship.userData.cargoContainerEdges as THREE.LineSegments | undefined;
   if (cEdges) cEdges.visible = look === 'glass';
@@ -305,57 +330,118 @@ function addCompartmentEnclosures(parent: THREE.Group, ship: THREE.Group) {
 
 
 /**
- * Tall 1:1 Sietas Type 168a 45t NMF/Liebherr port-side pedestal deck crane.
+ * High-detail 1:1 Sietas Type 168a 45t NMF/Liebherr port-side pedestal deck crane (matched to Blender Sietas_Port_Crane_Aft).
  * Pedestal base sits at local (0, 0, 0) on Main_Deck (y = 0.90), boom points forward (+x) over Hold 1,
- * matching Sietas_Port_Crane_Aft in height (~7.42 world Y) and proportions.
+ * matching Sietas_Port_Crane_Aft in height (~7.42 world Y), bolted flange, inspection platform, caged ladder,
+ * louvered machinery house, mullioned cab with wiper/AC/catwalk, stiffened boom, and forged C-hook block.
  */
 function craneModel(g:THREE.Group){
-  const bodyGrey=0x969fa8,dark=0x37414b,mid=0x58636e,chrome=0xc3ced4,glass=0x162634,rope=0x20272d,hookYellow=0xd69a24;
+  const bodyGrey=0x969fa8,dark=0x37414b,mid=0x58636e,chrome=0xd2dbe0,railCol=0xd6dce0,glass=0x162634,rope=0x20272d,hookYellow=0xd69a24,rub=0x181c20;
   const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
-  // 1. Flanged mounting ring + tall cylindrical pedestal (world y = 0.90 .. 4.35 -> local y = 0 .. 3.45)
-  cylinder(g,.44,.18,[0,.09,0],dark);
-  const pedestal=new THREE.Mesh(new THREE.CylinderGeometry(.31,.35,3.29,24),material(bodyGrey));
-  pedestal.position.set(0,1.805,0);g.add(pedestal);
-  for(const y of [1.20,2.35])cylinder(g,.34,.04,[0,y,0],dark);
-  // 2. Slewing bearing ring (local y = 3.43 .. 3.62 -> world y = 4.33 .. 4.52)
-  cylinder(g,.39,.19,[0,3.525,0],dark);
-  // 3. Tall slim NMF crane machinery tower + crown sheave housing (local y = 3.60 .. 6.52 -> world y = 4.50 .. 7.42)
-  box(g,[.86,2.50,.72],[-.03,4.85,0],bodyGrey);
-  box(g,[.68,.44,.56],[0,6.30,0],bodyGrey);
-  for(const z of [-.365,.365])for(let i=0;i<4;i++)box(g,[.46,.04,.014],[-.08,3.95+i*.16,z],dark);
-  // 4. Outboard port-side (-Z in Three.js) operator cabin with dark sloped glazing (world |z| <= 3.64 < 3.85)
-  box(g,[.58,.80,.32],[.17,4.58,-.50],bodyGrey);
-  box(g,[.04,.50,.22],[.46,4.61,-.50],glass,.85);
-  box(g,[.62,.05,.36],[.17,5.00,-.50],mid);
-  // 5. Sleek tapered box jib boom stowed forward (+X) over Hold 1 (world x = 8.94 .. 17.05)
+  const louverMat=new THREE.MeshStandardMaterial({color:0x2b343e,roughness:0.65,metalness:0.35});
+  const lightMat=new THREE.MeshStandardMaterial({color:0xfff7dc,emissive:0xffeeb0,emissiveIntensity:0.9,roughness:0.2});
+  // 1. Bolted base mounting flange + 16 hex anchor bolts + 8 gusset fins + tapered pedestal column
+  cylinder(g,.48,.14,[0,.07,0],dark);
+  cylinder(g,.41,.12,[0,.18,0],bodyGrey);
+  for(let k=0;k<16;k++){const a=k*Math.PI*2/16;cylinder(g,.016,.045,[.44*Math.cos(a),.152,.44*Math.sin(a)],chrome);}
+  for(let k=0;k<8;k++){const a=k*Math.PI*2/8,fin=box(g,[.12,.24,.026],[.39*Math.cos(a),.26,.39*Math.sin(a)],dark);fin.rotation.y=-a;}
+  const pedestal=new THREE.Mesh(new THREE.CylinderGeometry(.31,.35,3.23,28),material(bodyGrey));
+  pedestal.position.set(0,1.835,0);g.add(pedestal);
+  for(const y of [1.20,2.35,3.02])cylinder(g,.345,.05,[0,y,0],dark);
+  // Watertight base access door on aft pedestal wall
+  box(g,[.04,.72,.32],[-.32,.68,0],dark);
+  box(g,[.025,.66,.26],[-.34,.68,0],mid);
+  cylinder(g,.018,.025,[-.36,.68,-.09],chrome,'x');
+  // Inspection service platform + safety rail ring just under slew bearing (local y = 3.12 -> world y = 4.02)
+  cylinder(g,.56,.05,[0,3.145,0],mid);
+  const platRing=new THREE.Mesh(new THREE.TorusGeometry(.55,.012,6,24),material(railCol));
+  platRing.rotation.x=Math.PI/2;platRing.position.set(0,3.46,0);g.add(platRing);
+  for(let k=0;k<5;k++){const a=k*Math.PI*2/5;cylinder(g,.011,.31,[.55*Math.cos(a),3.315,.55*Math.sin(a)],railCol);}
+  // Caged vertical access ladder climbing up aft pedestal face
+  for(const dz of [-.11,.11])cylinder(g,.012,3.14,[-.39,1.71,dz],railCol);
+  for(let y=0.36;y<=3.15;y+=0.20)cylinder(g,.009,.22,[-.39,y,0],railCol,'z');
+  for(const y of [1.45,2.15,2.85]){const hoop=new THREE.Mesh(new THREE.TorusGeometry(.16,.009,6,14),material(railCol));hoop.rotation.x=Math.PI/2;hoop.position.set(-.52,y,0);g.add(hoop);}
+  // 2. Stepped slewing bearing ring & grease seal collar (local y = 3.43 .. 3.62)
+  cylinder(g,.40,.19,[0,3.525,0],dark);
+  cylinder(g,.43,.04,[0,3.53,0],chrome);
+  // 3. Tall slim NMF crane machinery tower + winch bay bulge + cooling louvers + exhaust stub + crown rails
+  box(g,[.90,2.50,.74],[-.03,4.85,0],bodyGrey);
+  box(g,[.08,1.00,.56],[-.50,4.80,0],dark);
+  for(const z of [-.375,.375]){
+    const lv1=new THREE.Mesh(new THREE.BoxGeometry(.52,.62,.025),louverMat);lv1.position.set(-.06,4.45,z);g.add(lv1);
+    const lv2=new THREE.Mesh(new THREE.BoxGeometry(.48,.34,.025),louverMat);lv2.position.set(-.06,5.42,z);g.add(lv2);
+  }
+  cylinder(g,.042,.24,[-.32,6.20,.18],dark);
+  box(g,[.72,.44,.60],[0,6.30,0],bodyGrey);
+  for(const z of [-.16,.16])cylinder(g,.12,.07,[.28,6.44,z],dark,'z');
+  // Crown maintenance guardrail + work floodlights
+  const cyR=6.74;
+  for(const [a,b] of [
+    [V(-.34,cyR,-.28),V(.34,cyR,-.28)],[V(.34,cyR,-.28),V(.34,cyR,.28)],
+    [V(.34,cyR,.28),V(-.34,cyR,.28)],[V(-.34,cyR,.28),V(-.34,cyR,-.28)]
+  ])strut(g,a,b,.011,railCol);
+  for(const x of [-.34,.34])for(const z of [-.28,.28])cylinder(g,.010,.24,[x,6.63,z],railCol);
+  for(const z of [-.28,.28]){
+    box(g,[.08,.08,.11],[.44,5.94,z],dark);
+    const fl=new THREE.Mesh(new THREE.BoxGeometry(.02,.05,.08),lightMat);fl.position.set(.485,5.94,z);g.add(fl);
+  }
+  // 4. Outboard port-side (-Z) operator cabin with mullioned dark glass, wiper, brow visor, AC box & catwalk
+  box(g,[.62,.84,.33],[.17,4.58,-.515],bodyGrey);
+  box(g,[.05,.52,.25],[.485,4.60,-.515],glass,.85);
+  box(g,[.024,.56,.016],[.506,4.60,-.515],dark);
+  box(g,[.10,.06,.29],[.51,4.91,-.515],dark);
+  strut(g,V(.515,4.86,-.515),V(.515,4.54,-.43),.009,dark);
+  box(g,[.32,.12,.21],[.12,5.06,-.515],dark);
+  box(g,[.28,.05,.29],[-.28,4.165,-.515],mid);
+  strut(g,V(-.42,4.50,-.65),V(-.14,4.50,-.65),.011,railCol);
+  cylinder(g,.010,.33,[-.42,4.34,-.65],railCol);
+  // 5. Boom root hinge clevis + tapered box jib boom with weld stiffener bands & hydraulic pipe
   const bx0=0.34,by0=4.04,bx1=8.45,by1=4.52;
+  cylinder(g,.055,.58,[bx0-.04,by0,0],chrome,'z');
+  for(const z of [-.25,.25])box(g,[.28,.30,.06],[bx0-.08,by0,z],dark);
   const L=Math.hypot(bx1-bx0,by1-by0);
   const pitch=Math.atan2(by1-by0,bx1-bx0);
   const boomGeo=new THREE.CylinderGeometry(.155,.30,L,4);
   boomGeo.rotateY(Math.PI/4);boomGeo.rotateZ(-Math.PI/2);boomGeo.translate(L/2,0,0);
   const boomMesh=new THREE.Mesh(boomGeo,material(bodyGrey));
   boomMesh.position.set(bx0,by0,0);boomMesh.rotation.z=pitch;g.add(boomMesh);
-  // Boom head sheave box
-  const head=box(g,[.38,.32,.28],[bx1+.08,by1,0],bodyGrey);head.rotation.z=pitch;
-  for(const z of [-.08,.08])cylinder(g,.09,.04,[bx1+.14,by1+.02,z],chrome,'z');
-  // 6. Tall A-frame boom rest crutch at local x = 7.95 (world x = 16.55, ahead of Hold 1)
+  for(const t of [.22,.46,.70,.90]){
+    const px=bx0+(bx1-bx0)*t,py=by0+(by1-by0)*t,hw=(.22+(.11-.22)*t+.012)*2,hh=(.24+(.13-.24)*t+.012)*2;
+    const band=box(g,[.05,hh,hw],[px,py,0],dark);band.rotation.z=pitch;
+  }
+  strut(g,V(bx0+.1,by0,.24),V(bx1-.1,by1,.13),.018,dark);
+  // Boom head sheave box + cheek pulleys
+  const head=box(g,[.42,.34,.30],[bx1+.08,by1,0],bodyGrey);head.rotation.z=pitch;
+  for(const z of [-.09,.09])cylinder(g,.11,.05,[bx1+.14,by1+.03,z],chrome,'z');
+  // 6. Gusseted A-frame boom rest crutch with cross braces & rubber cushion saddle
   const crutchX=7.95;
-  const crutchY=by0+(by1-by0)*((crutchX-bx0)/(bx1-bx0))-.15;
-  for(const dz of [-.14,.14]){
-    strut(g,V(crutchX-.26,0,dz),V(crutchX,crutchY,dz*.6),.055,dark);
-    strut(g,V(crutchX+.26,0,dz),V(crutchX,crutchY,dz*.6),.055,dark);
+  const crutchY=by0+(by1-by0)*((crutchX-bx0)/(bx1-bx0))-.13;
+  for(const dz of [-.17,.17]){
+    strut(g,V(crutchX-.30,0,dz),V(crutchX,crutchY,dz*.53),.062,dark);
+    strut(g,V(crutchX+.30,0,dz),V(crutchX,crutchY,dz*.53),.062,dark);
   }
-  box(g,[.28,.14,.42],[crutchX,crutchY,0],dark);
-  // 7. Twin luffing wire ropes from tower crown to boom head
+  for(const dx of [-.30,.30])box(g,[.14,.04,.44],[crutchX+dx,.02,0],dark);
+  for(const yb of [1.3,2.7]){
+    const u=yb/Math.max(.2,crutchY),dx=.30*(1-u);
+    strut(g,V(crutchX-dx,yb,-.14),V(crutchX+dx,yb,-.14),.032,dark);
+    strut(g,V(crutchX-dx,yb,.14),V(crutchX+dx,yb,.14),.032,dark);
+  }
+  box(g,[.30,.14,.46],[crutchX,crutchY,0],dark);
+  box(g,[.26,.04,.38],[crutchX,crutchY+.075,0],rub);
+  // 7. Multi-part luffing wire falls from crown sheaves to boom head
   for(const z of [-.16,.16]){
-    strut(g,V(.24,6.44,z),V(bx1+.05,by1+.14,z*.6),.016,rope);
+    strut(g,V(.26,6.46,z),V(bx1+.04,by1+.15,z*.65),.015,rope);
+    strut(g,V(.26,6.38,z*.72),V(bx1+.04,by1+.11,z*.42),.012,rope);
   }
-  // 8. Hanging hoist wire & yellow marine hook block
-  const hookDrop=1.05;
-  strut(g,V(bx1+.12,by1-.05,0),V(bx1+.12,by1-hookDrop,0),.016,rope);
-  box(g,[.22,.30,.17],[bx1+.12,by1-hookDrop-.15,0],hookYellow);
-  const hook=new THREE.Mesh(new THREE.TorusGeometry(.08,.022,8,16,Math.PI*1.5),material(dark));
-  hook.position.set(bx1+.12,by1-hookDrop-.36,0);hook.rotation.z=Math.PI*.75;g.add(hook);
+  // 8. Multi-part hoist wires + weighted yellow/dark sheave block + forged C-hook
+  const hookDrop=1.05,hyBlk=by1-hookDrop-.16;
+  for(const dx of [-.045,.045])strut(g,V(bx1+.12+dx,by1-.04,0),V(bx1+.12+dx,hyBlk+.14,0),.014,rope);
+  box(g,[.26,.32,.18],[bx1+.12,hyBlk,0],hookYellow);
+  box(g,[.28,.05,.19],[bx1+.12,hyBlk+.09,0],dark);
+  box(g,[.28,.05,.19],[bx1+.12,hyBlk-.09,0],dark);
+  cylinder(g,.042,.08,[bx1+.12,hyBlk-.20,0],dark);
+  const hook=new THREE.Mesh(new THREE.TorusGeometry(.088,.025,8,16,Math.PI*1.45),material(dark));
+  hook.position.set(bx1+.12,hyBlk-.34,0);hook.rotation.z=Math.PI*.75;g.add(hook);
 }
 
 /** Forty-foot refrigerated container. The refrigeration end faces +x; its fan spins when powered. */

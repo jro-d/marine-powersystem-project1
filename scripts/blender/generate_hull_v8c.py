@@ -30,7 +30,7 @@ CONFIG = dict(
         window=(0.008, 0.022, 0.040), funnel=(0.86, 0.88, 0.90), funnel_band=(0.055, 0.072, 0.090), hardware=(0.07, 0.08, 0.095),
         crane=(0.35, 0.38, 0.42), accent=(0.30, 0.33, 0.37), rail=(0.74, 0.77, 0.79), pad=(0.03, 0.30, 0.42),
         internal=(0.10, 0.22, 0.28), grating=(0.16, 0.19, 0.22)),
-    textures=dict(rust=0.52, grime=0.34, deck_wear=0.28),
+    textures=dict(rust=0.10, grime=0.09, deck_wear=0.10, frame_lines=0.04),
     features=["bilge_keels", "anodes", "sea_chests", "markings", "deck_fittings", "fire_main", "window_frames",
               "modern_mast", "freefall", "funnel_detail", "bulwark_cap", "sietas_168a"],
 )
