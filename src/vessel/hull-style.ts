@@ -41,7 +41,6 @@ const EDGE_OVERLAY_TARGETS = [
   'Accommodation_Block',
   'House_Deck_Levels',
   'Funnel_Casing',
-  'Sietas_OpenTop_CellGuides',
   'Sietas_Port_Crane_Aft',
   'Sietas_Hold1_PontoonHatch',
   'CargoBay_Pad_HatchCovers'
@@ -52,7 +51,7 @@ function ensureArchitecturalEdges(root: THREE.Object3D): THREE.LineSegments[] {
   const edgeMat = new THREE.LineBasicMaterial({
     color: 0x2b4358,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.13,
     depthWrite: false
   });
   const created: THREE.LineSegments[] = [];
@@ -115,30 +114,19 @@ export function applyAppHullStyle(root: THREE.Object3D): void {
       if ('transmission' in mat) (mat as THREE.MeshPhysicalMaterial).transmission = 0;
       const matName = mat.name || '';
       const meshName = child.name || '';
-      const ghost = (opacity: number, order: number, doubleSide = true) => {
+      // Uniform low-opacity glass look across all angles:
+      // - Closed 3D volumes use FrontSide so back faces never double-blend or spike opacity when orbiting/panning.
+      // - Single-sided flat plates (Main_Deck, TankTop, Bulkheads) use DoubleSide so they remain visible from both sides without double-blending.
+      const ghost = (opacity: number, order: number, doubleSide = false) => {
         mat.transparent = true;
         mat.opacity = opacity;
         mat.depthWrite = false;
-        if (doubleSide) mat.side = THREE.DoubleSide;
+        mat.side = doubleSide ? THREE.DoubleSide : THREE.FrontSide;
         child.renderOrder = order;
       };
 
-      // 1. Translucent hull plating (underwater, topsides, rudder blade, bossings)
+      // 1. Equipment foundation pads & 3D segregated cable trays / bulkhead MCT transits (always solid & crisp)
       if (
-        matName.includes('Hull_Under') ||
-        matName.includes('Hull_Topsides') ||
-        matName.includes('Topsides') ||
-        (meshName === 'ShipHull' && (matName.includes('RedOxide') || matName.includes('NavyCyan'))) ||
-        meshName.includes('Bossing') ||
-        meshName.includes('Boss_Fairing') ||
-        meshName === 'SemiBalanced_Rudder'
-      ) ghost(0.32, 3);
-      // 2. Waterline / boot-top band
-      else if (matName.includes('Waterline')) ghost(0.40, 3);
-      // 3. Superstructure & accommodation house (translucent so interior switchboards/generators are visible)
-      else if (matName.includes('Superstructure') || meshName.includes('Accommodation')) ghost(0.32, 3);
-      // 4. Equipment foundation pads & 3D segregated cable trays / bulkhead MCT transits (solid & clearly legible)
-      else if (
         matName.includes('Equipment_Foundation_Pad') ||
         meshName.startsWith('Pad_') ||
         matName.includes('CableTray') ||
@@ -151,23 +139,33 @@ export function applyAppHullStyle(root: THREE.Object3D): void {
         mat.depthWrite = true;
         child.renderOrder = 2;
       }
-      // 5. Decks and cargo bay pads
-      else if (matName.includes('Deck_Marine_Slate') || meshName.includes('CargoBay_Pad') || meshName.includes('House_Deck')) ghost(0.40, 1);
-      // 6. Internal deck flats, structure, tanks and watertight bulkheads
+      // 2. Single-sided flat structural plates (Main_Deck, TankTop, Watertight Bulkheads, Mezzanine flats)
       else if (
-        matName.includes('Internal_Deck_Bulkhead') ||
+        meshName === 'Main_Deck' ||
         meshName.includes('TankTop') ||
-        meshName.includes('Mezzanine') ||
-        meshName.includes('Bulkhead')
-      ) ghost(0.35, 1);
-      // 7. Windows
-      else if (matName.includes('Window') || meshName.includes('Window')) ghost(0.35, 3, false);
-      // 8. Funnel casing & accents
-      else if (matName.includes('Funnel') || meshName.includes('Funnel')) ghost(0.40, 3);
-      // 9. Sietas open-top cell guides, Hold 1 pontoon hatch & aft crane (crisp translucent framing in glass mode)
-      else if (meshName.includes('Sietas_OpenTop') || meshName.includes('Sietas_Port_Crane') || meshName.includes('Sietas_Hold1')) ghost(0.42, 4, false);
-      // 10. Deck hardware, winches, bollards, rails, markings & thruster grates
-      else ghost(matName.includes('Rail') ? 0.45 : 0.55, 4, false);
+        meshName.includes('Watertight_Bulkhead') ||
+        meshName.includes('Mezzanine')
+      ) ghost(0.18, 1, true);
+      // 3. Outer hull plating, waterline, superstructure, decks, funnel, windows, cell guides, cranes & deck hardware
+      //    All locked to a uniform low opacity + FrontSide so panning/orbiting never creates dark opaque patches.
+      else if (
+        matName.includes('Hull_Under') ||
+        matName.includes('Hull_Topsides') ||
+        matName.includes('Topsides') ||
+        matName.includes('Waterline') ||
+        meshName === 'ShipHull' ||
+        meshName.includes('Bossing') ||
+        meshName.includes('Boss_Fairing') ||
+        meshName === 'SemiBalanced_Rudder'
+      ) ghost(0.18, 3, false);
+      else if (
+        matName.includes('Superstructure') ||
+        meshName.includes('Accommodation') ||
+        meshName.includes('House_Deck') ||
+        matName.includes('Deck_Marine_Slate') ||
+        meshName.includes('CargoBay_Pad')
+      ) ghost(0.18, 3, false);
+      else ghost(0.18, 4, false);
     });
   });
 }

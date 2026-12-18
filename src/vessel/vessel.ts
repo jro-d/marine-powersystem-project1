@@ -102,8 +102,8 @@ function cargo(parent: THREE.Group) {
   const colors = [0x3d5c76, 0x8e3e36, 0x5d766b, 0x7e858c, 0x8e6e4b];
   for (let b = 0; b < bays.length; b++) {
     const hatch: [number, number, number] = [GA.cargo.hatchLength, 0.09, 2 * GA.cargo.hatchHalfWidth];
-    box(parent, hatch, [bays[b], 0.955, 0], 0x7b99a8, 0.16);
-    outlineBox(parent, hatch, [bays[b], 0.955, 0], 0x5c7c8c, 0.30);
+    box(parent, hatch, [bays[b], 0.955, 0], 0x7b99a8, 0.08);
+    outlineBox(parent, hatch, [bays[b], 0.955, 0], 0x5c7c8c, 0.14);
     for (let row = 0; row < CARGO.rows; row++) for (let tier = 0; tier < (b === 3 ? 2 : 3); tier++) {
       // Dedicated slots for Port (reeferUnitA, row 0) and Starboard (reeferUnitB, row 7) reefer containers
       if (b === 3 && (row === 0 || row === 7) && tier === 0) continue;
@@ -117,7 +117,8 @@ function cargo(parent: THREE.Group) {
     metalness: 0.22,
     roughness: 0.68,
     transparent: true,
-    opacity: 0.30,
+    opacity: 0.10,
+    side: THREE.FrontSide,
     depthWrite: false
   });
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(CARGO.length, CARGO.height, CARGO.width), containerMaterial, instances.length);
@@ -136,30 +137,59 @@ function cargo(parent: THREE.Group) {
   }
   parent.add(mesh);
   const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position',new THREE.Float32BufferAttribute(edges,3));
-  const edgeLines = new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x3d6978,transparent:true,opacity:0.42}));
+  const edgeLines = new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x3d6978,transparent:true,opacity:0.15}));
   parent.add(edgeLines);
   parent.userData.cargoContainerMaterial = containerMaterial;
   parent.userData.cargoContainerEdges = edgeLines;
 }
 
+const isWireDuctObject = (o: THREE.Object3D): boolean =>
+  o.name.startsWith('CableTray_') || o.name.startsWith('Bulkhead_MCT');
+
 export function createVessel(): THREE.Group {
   const ship = new THREE.Group();
+  const hullShell = new THREE.Group();
+  hullShell.name = 'VesselHullShell';
+  const wireDucts = new THREE.Group();
+  wireDucts.name = 'VesselWireDucts';
+  ship.add(hullShell);
+  ship.add(wireDucts);
+  ship.userData.hullShell = hullShell;
+  ship.userData.wireDucts = wireDucts;
+  ship.userData.hullVisible = true;
 
-  // Container stacks on weather deck
-  cargo(ship);
+  // Container stacks on weather deck (part of hullShell so toggling Hull hides cargo cleanly)
+  cargo(hullShell);
+  ship.userData.cargoContainerMaterial = hullShell.userData.cargoContainerMaterial;
+  ship.userData.cargoContainerEdges = hullShell.userData.cargoContainerEdges;
 
-  // Load the Blender ship hull (V8-C; see hull-style.ts)
+  // Load the Blender ship hull (V8-C; see hull-style.ts) with cache-busting revision tag
   const loader = createHullLoader();
   ship.userData.hullLook = 'glass' as HullLook;
   const hullFile = HULL_VARIANTS[selectedHullVariant()].file;
-  const modelUrl = resolvePublicAsset(hullFile);
+  const modelUrl = `${resolvePublicAsset(hullFile)}?v=3`;
 
   loader.load(
     modelUrl,
     (gltf) => {
       setHullLook(gltf.scene, ship.userData.hullLook);
+      hullShell.add(gltf.scene);
+      ship.updateMatrixWorld(true);
+
+      // Detach segregated 3D cable trays & bulkhead MCT transits into wireDucts so they remain visible when Hull is toggled off
+      const ductNodes: THREE.Object3D[] = [];
+      gltf.scene.traverse((obj) => {
+        if (obj === gltf.scene) return;
+        if (isWireDuctObject(obj) && !(obj.parent && isWireDuctObject(obj.parent))) {
+          ductNodes.push(obj);
+        }
+      });
+      for (const node of ductNodes) {
+        wireDucts.attach(node);
+      }
+
       ship.userData.hullRoot = gltf.scene;
-      ship.add(gltf.scene);
+      hullShell.visible = ship.userData.hullVisible !== false;
     },
     undefined,
     (error) => {
@@ -168,9 +198,16 @@ export function createVessel(): THREE.Group {
   );
 
   // 3D SOLAS Compartments, Fire Bulkheads, and Arc Relief Duct (Phase 5)
-  addCompartmentEnclosures(ship);
+  addCompartmentEnclosures(hullShell);
 
   return ship;
+}
+
+/** Show or hide the vessel hull & cargo while keeping the 3D segregated wire ducts and bulkhead MCT transits visible. */
+export function setVesselHullVisible(ship: THREE.Group, visible: boolean) {
+  ship.userData.hullVisible = visible;
+  const hullShell = ship.userData.hullShell as THREE.Group | undefined;
+  if (hullShell) hullShell.visible = visible;
 }
 
 /** Switch the loaded hull between the translucent 'glass' look and its solid painted look (applied on load if called earlier). */
@@ -180,7 +217,7 @@ export function setVesselHullLook(ship: THREE.Group, look: HullLook) {
   const cMat = ship.userData.cargoContainerMaterial as THREE.MeshStandardMaterial | undefined;
   if (cMat) {
     cMat.transparent = look === 'glass';
-    cMat.opacity = look === 'glass' ? 0.30 : 1.0;
+    cMat.opacity = look === 'glass' ? 0.10 : 1.0;
     cMat.depthWrite = look !== 'glass';
     cMat.needsUpdate = true;
   }

@@ -2011,7 +2011,7 @@ def build_funnel(ctx):
             py = math.copysign(abs(sa) ** 0.45, sa) * W / 2
             ring.append(V(cx + px, py, z))
         rings.append(ring)
-    fb.loft(rings, mf, cap0=False)
+    fb.loft(rings, mf, cap0=False, cap1=False)
     fb.finish()
     # Charcoal top rim band (matching the white funnel + dark charcoal crown in the Sietas 168a reference)
     band = Builder("Funnel_Livery_Band", uv_scale=0.5)
@@ -2028,7 +2028,29 @@ def build_funnel(ctx):
     band.finish()
     top = Builder("Funnel_Top_Uptakes", uv_scale=1.0)
     cx = fx - (fz1 - fz0) * math.tan(rake)
-    top.box((cx, 0, fz1 - 0.04), (L0 * 0.84, W0 * 0.88, 0.08), ctx.mats["soot"])
+    # Recessed rounded superellipse soot deck + inner lip (matches casing contour exactly, zero corners poking out or Z-fighting)
+    L_top = L0 * 0.88
+    W_top = W0 * 0.92
+    ring_outer_top = [
+        V(cx + math.copysign(abs(math.cos(2 * math.pi * i / 28)) ** 0.45, math.cos(2 * math.pi * i / 28)) * (L_top + 0.02) / 2,
+          math.copysign(abs(math.sin(2 * math.pi * i / 28)) ** 0.45, math.sin(2 * math.pi * i / 28)) * (W_top + 0.02) / 2,
+          fz1)
+        for i in range(28)
+    ]
+    ring_inner_rim = [
+        V(cx + math.copysign(abs(math.cos(2 * math.pi * i / 28)) ** 0.45, math.cos(2 * math.pi * i / 28)) * (L_top * 0.90) / 2,
+          math.copysign(abs(math.sin(2 * math.pi * i / 28)) ** 0.45, math.sin(2 * math.pi * i / 28)) * (W_top * 0.90) / 2,
+          fz1)
+        for i in range(28)
+    ]
+    ring_inner_floor = [
+        V(cx + math.copysign(abs(math.cos(2 * math.pi * i / 28)) ** 0.45, math.cos(2 * math.pi * i / 28)) * (L_top * 0.90) / 2,
+          math.copysign(abs(math.sin(2 * math.pi * i / 28)) ** 0.45, math.sin(2 * math.pi * i / 28)) * (W_top * 0.90) / 2,
+          fz1 - 0.08)
+        for i in range(28)
+    ]
+    top.loft([ring_outer_top, ring_inner_rim], mb, cap0=False, cap1=False)
+    top.loft([ring_inner_rim, ring_inner_floor], ctx.mats["soot"], cap0=False, cap1=True)
     # Twin prominent raked main exhaust uptakes + auxiliary pipes (matching reference silhouette)
     for (dx, dy, r, h_ext) in [(-0.22, -0.26, 0.12, 0.56), (-0.22, 0.26, 0.12, 0.56), (0.24, -0.20, 0.08, 0.40), (0.24, 0.20, 0.08, 0.40)]:
         top.cyl((cx + dx, dy, fz1 - 0.55), (cx + dx - 0.10, dy, fz1 + h_ext), r, ctx.mats["soot"], n=16)
@@ -2205,17 +2227,19 @@ def build_lifesaving(ctx):
     st.box((dv_x1, 0, dv_z - 0.45), (0.14, 1.48, 0.14), hwm)
     st.cyl((dv_x1, 0, dv_z - 0.50), (dv_x1, 0, stern_keel.z + 0.25), 0.012, hwm, n=5)
 
-    # --- 2. Rescue boat tucked right at the aft base of the accommodation (port side, under aft stairs) ---
-    rb_dz = ctx.deck_at(-17.40)[0]
-    rb = V(-17.40, 1.72, rb_dz + 0.42)
+    # --- 2. Rescue boat mounted cleanly on the port side deck beside the accommodation (clear of aft stairs & doors) ---
+    rb_x = -13.65
+    rb_dz = ctx.deck_at(rb_x)[0]
+    rb = V(rb_x, 3.10, rb_dz + 0.42)
     for dx in (-0.38, 0.38):
-        st.box_between(rb.x + dx - 0.05, rb.x + dx + 0.05, rb.y - 0.26, rb.y + 0.26, rb_dz - 0.02, rb.z - 0.08, hwm)
-    rib_boat(lb, rb, 1.38, 0.58, orange, hwm)
-    # Compact slewing rescue-boat davit right beside the aft accommodation corner
-    dvx, dvy = X0 - 0.25, 2.28
-    st.cyl((dvx, dvy, rb_dz - 0.02), (dvx, dvy, rb_dz + 1.25), 0.065, hwm, n=12)
-    st.cyl((dvx, dvy, rb_dz + 1.22), (rb.x, rb.y, rb_dz + 1.22), 0.048, hwm, n=10)
-    st.cyl((rb.x, rb.y, rb_dz + 1.20), (rb.x, rb.y, rb.z + 0.10), 0.008, hwm, n=4)
+        st.box_between(rb.x + dx - 0.05, rb.x + dx + 0.05, rb.y - 0.22, rb.y + 0.22, rb_dz - 0.02, rb.z - 0.08, hwm)
+    rib_boat(lb, rb, 1.38, 0.52, orange, hwm)
+    # Compact slewing rescue-boat davit immediately aft of the boat cradle on the port side deck
+    dvx, dvy = rb_x - 0.98, 2.98
+    dv_dz = ctx.deck_at(dvx)[0]
+    st.cyl((dvx, dvy, dv_dz - 0.02), (dvx, dvy, dv_dz + 1.25), 0.065, hwm, n=12)
+    st.cyl((dvx, dvy, dv_dz + 1.22), (rb.x, rb.y, dv_dz + 1.22), 0.048, hwm, n=10)
+    st.cyl((rb.x, rb.y, dv_dz + 1.20), (rb.x, rb.y, rb.z + 0.10), 0.008, hwm, n=4)
 
     # --- 3. Life-raft canisters mounted on the aft Deck 2 balcony (port & starboard quarters) ---
     for sgn in (1, -1):
