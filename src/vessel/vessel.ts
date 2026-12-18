@@ -197,8 +197,8 @@ export function createVessel(): THREE.Group {
     }
   );
 
-  // 3D SOLAS Compartments, Fire Bulkheads, and Arc Relief Duct (Phase 5)
-  addCompartmentEnclosures(hullShell);
+  // 3D IEC 62271-200 6.6 kV Switchgear Arc Pressure Relief Duct (connected to Bus A & Bus B -> Port side deck vent)
+  addCompartmentEnclosures(hullShell, ship);
 
   return ship;
 }
@@ -223,20 +223,84 @@ export function setVesselHullLook(ship: THREE.Group, look: HullLook) {
   }
   const cEdges = ship.userData.cargoContainerEdges as THREE.LineSegments | undefined;
   if (cEdges) cEdges.visible = look === 'glass';
+  const arcMats = ship.userData.arcDuctMaterials as THREE.MeshStandardMaterial[] | undefined;
+  if (arcMats) {
+    for (const m of arcMats) {
+      m.transparent = look === 'glass';
+      m.opacity = look === 'glass' ? 0.22 : 1.0;
+      m.depthWrite = look !== 'glass';
+      m.side = THREE.FrontSide;
+      m.needsUpdate = true;
+    }
+  }
+  const arcEdges = ship.userData.arcDuctEdges as THREE.LineSegments[] | undefined;
+  if (arcEdges) {
+    for (const e of arcEdges) e.visible = look === 'glass';
+  }
 }
 
-function addCompartmentEnclosures(parent: THREE.Group) {
-  // 1. [ARC PRESSURE RELIEF DUCT] → OPEN AIR (tucked inside forward end of aft accommodation)
+function addCompartmentEnclosures(parent: THREE.Group, ship: THREE.Group) {
+  // IEC 62271-200 6.6 kV Switchgear Arc Pressure Relief Duct:
+  // Twin plenums seated directly atop 6.6 kV Bus A (-8.7, 0.345, -0.7) & Bus B (-6.8, 0.345, +0.7),
+  // joined by an under-deck collector header (y = 0.76, above HV/LV trays and below Main Deck y = 0.90)
+  // venting to a compact louvered exhaust hood on the Port weather-deck side passage (x = -7.75, z = -3.18).
   const arcDuct = new THREE.Group();
-  arcDuct.renderOrder = 2;
-  // Vertical duct rising from 6.6 kV switchgear (y = 0.4) up through aft house lower trunk
-  box(arcDuct, [0.55, 2.05, 0.55], [-11.85, 1.42, 0], 0x334155, 0.85);
-  outlineBox(arcDuct, [0.55, 2.05, 0.55], [-11.85, 1.42, 0], 0x94a3b8, 0.75);
-  // Exhaust hood / louvers
-  box(arcDuct, [0.72, 0.24, 0.72], [-11.85, 2.52, 0], 0x1e293b, 0.95);
-  // Arc warning plaque (yellow/black band)
-  box(arcDuct, [0.57, 0.14, 0.57], [-11.85, 2.25, 0], 0xfacc15, 0.95);
+  arcDuct.name = 'ArcPressureReliefDuct';
+  arcDuct.renderOrder = 3;
+
+  const makeArcMat = (color: number) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      metalness: 0.32,
+      roughness: 0.55,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.FrontSide
+    });
+
+  const bodyMat = makeArcMat(0x475569);
+  const hoodMat = makeArcMat(0x1e293b);
+  const warnMat = makeArcMat(0xeab308);
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.22, depthWrite: false });
+  const arcEdges: THREE.LineSegments[] = [];
+
+  const addDuctPart = (size: [number, number, number], at: [number, number, number], mat: THREE.MeshStandardMaterial, outlined = true) => {
+    const geo = new THREE.BoxGeometry(...size);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(...at);
+    m.renderOrder = 3;
+    arcDuct.add(m);
+    if (outlined) {
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat);
+      e.position.set(...at);
+      e.renderOrder = 4;
+      arcDuct.add(e);
+      arcEdges.push(e);
+    }
+  };
+
+  // Bus A (Port) top plenum + riser + longitudinal branch into transverse collector
+  addDuctPart([0.86, 0.22, 0.34], [-8.70, 0.45, -0.70], bodyMat);
+  addDuctPart([0.24, 0.20, 0.24], [-8.70, 0.65, -0.70], bodyMat);
+  addDuctPart([1.19, 0.14, 0.22], [-8.225, 0.76, -0.70], bodyMat);
+
+  // Bus B (Starboard) top plenum + riser + longitudinal branch into transverse collector
+  addDuctPart([0.86, 0.22, 0.34], [-6.80, 0.45, 0.70], bodyMat);
+  addDuctPart([0.24, 0.20, 0.24], [-6.80, 0.65, 0.70], bodyMat);
+  addDuctPart([1.19, 0.14, 0.22], [-7.275, 0.76, 0.70], bodyMat);
+
+  // Under-deck transverse collector trunk (y = 0.76, clears HV trays at 0.56 & stays below Main Deck at 0.90)
+  addDuctPart([0.24, 0.14, 4.10], [-7.75, 0.76, -1.24], bodyMat);
+
+  // Port weather-deck open-air relief stack & louvered hood (clear of Bay 1 cell guides & deck fittings)
+  addDuctPart([0.28, 0.86, 0.28], [-7.75, 1.15, -3.18], bodyMat);
+  addDuctPart([0.30, 0.08, 0.30], [-7.75, 1.44, -3.18], warnMat, false);
+  addDuctPart([0.38, 0.12, 0.38], [-7.75, 1.62, -3.18], hoodMat);
+
   parent.add(arcDuct);
+  ship.userData.arcDuctMaterials = [bodyMat, hoodMat, warnMat];
+  ship.userData.arcDuctEdges = arcEdges;
 }
 
 
