@@ -708,7 +708,8 @@ class HullForm:
         return mix(11.2, self.stem_x(z), math.sin(th))
 
     def flat_at(self, u):
-        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.71, 0.86, u))
+        # Ease out the flat-of-bottom smoothly ahead of midships so the bow bilge fairs cleanly (no boxy cheekbone)
+        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.58, 0.78, u))
 
     def mid_half(self, u, z):
         fl = self.flat_at(u)
@@ -720,10 +721,10 @@ class HullForm:
 
     def bow_w(self, z):
         bulb_v = clamp01(1 - ((z + 1.92) / (0.74 * math.sqrt(self.bulb))) ** 2)
-        w_bulb = 0.88 * self.bulb * math.sqrt(bulb_v)
+        w_bulb = 0.76 * self.bulb * math.sqrt(bulb_v)
         ft = smoothstep(-1.45, 1.58, z)
-        w_flare = 0.38 + 2.55 * (ft ** (0.82 / self.flare))
-        return mix(w_bulb, w_flare, smoothstep(-1.55, -0.95, z))
+        w_flare = 0.36 + 2.48 * (ft ** (0.88 / self.flare))
+        return mix(w_bulb, w_flare, smoothstep(-1.60, -0.82, z))
 
     def stern_w(self, z):
         skeg = 0.22 + 0.16 * math.exp(-((z + 2.22) / 0.28) ** 2)
@@ -747,13 +748,10 @@ class HullForm:
         else:
             tb = (u - 0.70) / 0.30
             th = tb * math.pi / 2
-            wc = mix(w_mid, self.bow_w(z), smoothstep(0, 0.55, tb))
-            p = mix(0.72, 1.08, math.exp(-((z + 1.05) / 0.55) ** 2))
+            wc = mix(w_mid, self.bow_w(z), smoothstep(0.0, 0.78, tb))
+            # Higher entrance exponent (1.10-1.32) eliminates the blunt cheekbone shoulder and fairs smoothly into the bulb
+            p = mix(1.10, 1.32, math.exp(-((z + 1.05) / 0.58) ** 2))
             y = wc * (math.cos(th) ** p)
-        x = self.x_at(u, z)
-        r2 = ((x - 16.85) / 0.55) ** 2 + ((z - 0.55) / 0.32) ** 2
-        if r2 < 1:
-            y += 0.16 * (1 - r2) ** 2
         return max(0.0, y)
 
     def P(self, u, shift, z):
@@ -1556,62 +1554,94 @@ def chain_links(b, p0, p1, mat, link=0.10, r=0.014):
 
 
 def stockless_anchor(b, ctx, pocket, aw, anchor_x, az, sgn, hwm, chrome_mat):
-    """Sculpted stockless Hall anchor with flush bolted bolster bezel, D-shackle, tapered shank,
-    hinged crown block, and twin flared triangular flukes hugging the bow plating."""
+    """Realistic cast-steel stockless Hall anchor stowed snugly into a curved, flush hawse bolster:
+    contoured oval hawse bezel + recessed dark throat, forged swivel/D-shackle, tapered chamfered shank,
+    rounded hinged crown with tripping palms, and swept curved-blade flukes with central spine ribs."""
     hit_p = ctx.bvh.find_nearest(pocket)
     nrm_p = hit_p[1] if hit_p[1].y * sgn > 0 else -hit_p[1]
     t_x = (V(1, 0, 0) - nrm_p * nrm_p.x).normalized()
     t_z = t_x.cross(nrm_p)
-    Rp = Matrix((t_x, nrm_p, t_z)).transposed()
 
-    # Flush curved hawse-pipe bolster plate & bolted oval bezel ring against flared bow plating
-    b.box(hit_p[0] + nrm_p * 0.016, (0.46, 0.036, 0.52), hwm, R=Rp)
-    b.torus(hit_p[0] + nrm_p * 0.036, nrm_p, 0.165, 0.042, hwm, n1=18, n2=8)
-    for k in range(8):
-        ang = 2 * math.pi * k / 8
-        bp = hit_p[0] + t_x * (0.20 * math.cos(ang)) + t_z * (0.22 * math.sin(ang)) + nrm_p * 0.036
-        b.cyl(bp - nrm_p * 0.025, bp + nrm_p * 0.014, 0.012, chrome_mat, n=6)
+    # Flush contoured oval hawse-pipe bolster & recessed dark throat (each ring vertex projected onto real shell!)
+    def proj(pt, off):
+        h = ctx.bvh.find_nearest(pt)
+        n = h[1] if h[1].y * sgn > 0 else -h[1]
+        return h[0] + n * off
 
-    # Shackle eye exiting hawse pocket
-    shackle_c = hit_p[0] + nrm_p * 0.085 + V(0, 0, -0.05)
-    b.torus(shackle_c, t_x, 0.055, 0.018, hwm, n1=12, n2=6)
+    n_seg = 24
+    throat_in, throat_out, lip_in, lip_out, flange_out = [], [], [], [], []
+    for k in range(n_seg):
+        a = 2 * math.pi * k / n_seg
+        ca, sa = math.cos(a), math.sin(a)
+        base = hit_p[0] + t_x * (ca * 0.17) + t_z * (sa * 0.21)
+        throat_in.append(proj(base - t_x * (ca * 0.03) - t_z * (sa * 0.035), -0.025))
+        throat_out.append(proj(base, 0.032))
+        lip_in.append(proj(base + t_x * (ca * 0.025) + t_z * (sa * 0.030), 0.042))
+        lip_out.append(proj(base + t_x * (ca * 0.065) + t_z * (sa * 0.075), 0.022))
+        flange_out.append(proj(base + t_x * (ca * 0.095) + t_z * (sa * 0.110), 0.004))
+    b.loft([throat_in, throat_out, lip_in, lip_out, flange_out], hwm, cap0=True, cap1=False)
 
-    # Anchor shank leaning down cleanly along the hull flare
-    az_crown = az - 0.62
-    crown_y = sgn * (max(ctx.hw(anchor_x - 0.07 + dx, az_crown + dz) for dx in (-0.12, 0.12) for dz in (-0.06, 0.06)) + 0.072)
-    shank_top = shackle_c + V(0, 0, -0.03)
-    shank_bot = V(anchor_x - 0.07, crown_y, az_crown)
-    shank_d = shank_bot - shank_top
-    sa, sb, sdn = _basis(shank_d)
-    # Tapered rectangular cast-steel shank
-    r0 = [shank_top + sa * x + sb * y for (x, y) in ((-0.038, -0.032), (0.038, -0.032), (0.038, 0.032), (-0.038, 0.032))]
-    r1 = [shank_bot + sa * x + sb * y for (x, y) in ((-0.058, -0.044), (0.058, -0.044), (0.058, 0.044), (-0.058, 0.044))]
-    b.loft([r0, r1], hwm, cap0=True, cap1=True)
+    # Recessed dark bolster bolts following curved shell contour
+    for k in range(0, n_seg, 3):
+        a = 2 * math.pi * k / n_seg
+        bp = proj(hit_p[0] + t_x * (0.245 * math.cos(a)) + t_z * (0.295 * math.sin(a)), 0.008)
+        b.cyl(bp - nrm_p * 0.012, bp + nrm_p * 0.014, 0.010, chrome_mat, n=6)
 
-    # Hinged curved crown block + trunnion hinge pin
-    hit_c = ctx.bvh.find_nearest(shank_bot)
+    # Forged D-shackle & swivel pin exiting the hawse throat
+    swivel_c = proj(hit_p[0] + V(0, 0, -0.04), 0.068)
+    b.torus(swivel_c, t_x, 0.052, 0.018, hwm, n1=14, n2=6)
+    b.cyl(swivel_c - t_z * 0.04, swivel_c - t_z * 0.09, 0.024, chrome_mat, n=10)
+
+    # Smooth tapered chamfered shank leaning naturally along the hull flare
+    az_crown = az - 0.66
+    crown_raw = V(anchor_x - 0.06, sgn * max(0.2, ctx.hw(anchor_x - 0.06, az_crown)), az_crown)
+    hit_c = ctx.bvh.find_nearest(crown_raw)
     nc = hit_c[1] if hit_c[1].y * sgn > 0 else -hit_c[1]
     tc = (V(1, 0, 0) - nc * nc.x).normalized()
-    Rc = Matrix((tc, nc, tc.cross(nc))).transposed()
-    b.box(shank_bot, (0.38, 0.11, 0.13), hwm, R=Rc)
-    b.cyl(shank_bot - tc * 0.22, shank_bot + tc * 0.22, 0.032, chrome_mat, n=10)
-    # Crown tripping palms
-    for dx in (-0.14, 0.14):
-        b.box(shank_bot + tc * dx + V(0, 0, -0.06), (0.08, 0.16, 0.07), hwm, R=Rc)
+    tzc = tc.cross(nc)
+    Rc = Matrix((tc, nc, tzc)).transposed()
 
-    # Twin tapered triangular flukes hugging the plating with realistic rake angle
-    for dx in (-0.175, 0.175):
-        f_base = shank_bot + tc * dx + V(0, 0, 0.02)
-        fy_tip = sgn * (max(ctx.hw(f_base.x + dx * 0.15, az_crown + 0.34) for _ in (0,)) + 0.065)
-        fluke_dir = (V(f_base.x + dx * 0.08, fy_tip, az_crown + 0.34) - f_base)
-        u_f = tc
-        v_f = nc
-        p_a = f_base - u_f * 0.065 - v_f * 0.038
-        p_b = f_base + u_f * 0.065 - v_f * 0.038
-        p_c = f_base + fluke_dir - v_f * 0.026
-        b.prism([p_a, p_b, p_c], v_f * 0.074, hwm)
-        # Fluke tip bill bevel
-        b.box(f_base + fluke_dir * 0.92, (0.065, 0.055, 0.07), hwm, R=Rc @ rot_y(math.radians(-12 if dx < 0 else 12)))
+    shank_top = swivel_c - t_z * 0.075
+    shank_bot = hit_c[0] + nc * 0.072
+    shank_rings = []
+    for i, (u, hw_s, hd_s) in enumerate(((0.0, 0.036, 0.030), (0.35, 0.046, 0.036), (0.75, 0.058, 0.044), (1.0, 0.072, 0.052))):
+        c_u = shank_top.lerp(shank_bot, u)
+        # Keep slight outward curve clearance from plating
+        c_u = proj(c_u, mix(0.068, 0.072, u))
+        shank_d = (shank_bot - shank_top).normalized()
+        sa, sb, _ = _basis(shank_d)
+        pts8 = []
+        for (px, py) in ((-hw_s, -hd_s * 0.7), (-hw_s * 0.7, -hd_s), (hw_s * 0.7, -hd_s), (hw_s, -hd_s * 0.7),
+                        (hw_s, hd_s * 0.7), (hw_s * 0.7, hd_s), (-hw_s * 0.7, hd_s), (-hw_s, hd_s * 0.7)):
+            pts8.append(c_u + sa * px + sb * py)
+        shank_rings.append(pts8)
+    b.loft(shank_rings, hwm, cap0=True, cap1=True)
+
+    # Rounded hinged crown block (ellipsoid + shoulder cheeks + trunnion hinge pin)
+    b.ellipsoid(shank_bot - tzc * 0.02, (0.22, 0.075, 0.088), hwm, R=Rc, nu=16, nv=8)
+    b.cyl(shank_bot - tc * 0.25, shank_bot + tc * 0.25, 0.030, chrome_mat, n=12)
+    # Curved tripping palms at crown heel
+    for sx in (-0.14, 0.14):
+        p_palm = proj(shank_bot + tc * sx - tzc * 0.055, 0.048)
+        b.ellipsoid(p_palm, (0.068, 0.062, 0.048), hwm, R=Rc, nu=12, nv=6)
+
+    # Twin swept spade-shaped Hall flukes with central raised spine rib & sharp chamfered bills
+    for sx in (-1.0, 1.0):
+        f_root = shank_bot + tc * (sx * 0.17) + tzc * 0.02
+        f_rings = []
+        for t, w_f, th_f in ((0.0, 0.072, 0.038), (0.35, 0.095, 0.042), (0.70, 0.068, 0.030), (0.94, 0.026, 0.018)):
+            fc = proj(f_root + tzc * (t * 0.40) + tc * (sx * t * 0.03), 0.056 + t * 0.012)
+            # Diamond/hex cross-section creates a crisp central spine ridge like a real cast Hall fluke
+            f_rings.append([
+                fc - tc * w_f,
+                fc + nc * th_f,
+                fc + tc * w_f,
+                fc - nc * (th_f * 0.85),
+            ])
+        b.loft(f_rings, hwm, cap0=True, cap1=True)
+        # Fluke tip bill point
+        f_tip = proj(f_root + tzc * 0.44 + tc * (sx * 0.035), 0.070)
+        b.ellipsoid(f_tip, (0.022, 0.024, 0.038), hwm, R=Rc, nu=8, nv=5)
 
 
 def build_deck_outfit(ctx):
@@ -1663,10 +1693,10 @@ def build_deck_outfit(ctx):
     hc.finish()
     co.finish()
 
-    # --- side rails along open deck (stanchion baseplates, 3-bar rail, toe-board kickplate) -----------
+    # --- side rails along open deck AND continuous past the accommodation (no gap along Deck 1!) ------
     rl = Builder("Deck_Safety_Rails", uv_scale=1.0)
     fc_x = ctx.fc_front[0] if hasattr(ctx, "fc_front") else None
-    xa = HOUSE["x1"] + 0.10
+    xa = HOUSE["x0"]
     xb = (fc_x - 0.1) if fc_x else 23.0
     for sgn in (1, -1):
         pts_top, pts_mid, pts_low, pts_toe = [], [], [], []
@@ -2252,7 +2282,7 @@ def build_superstructure(ctx):
     for sgn in (1, -1):
         for ti, zc in enumerate(tier_zs):
             for x in np.arange(X0 + 0.70, X1 - 0.45, 0.96):
-                if ti == 0 and X0 + 0.5 < x < X0 + 1.5:
+                if ti == 0 and (X0 + 0.5 < x < X0 + 1.5 or abs(x - (X0 + 2.35)) < 0.62 or abs(x - (X0 + 3.65)) < 0.62):
                     continue
                 wy = sgn * (HW + 0.006)
                 gl.box((x, wy, zc), (0.34, 0.016, 0.28), mw)
@@ -2270,11 +2300,13 @@ def build_superstructure(ctx):
             if frames:
                 gl.box((x + 0.255, sgn * (HW + 0.014), d_bridge + 0.64), (0.028, 0.024, 0.50), hwm)
                 gl.box((x, sgn * (HW + 0.018), d_bridge + 0.405), (0.52, 0.030, 0.026), hwm)
-        # Lower engine-room ventilation / HVAC louver banks on port & starboard walls
+        # Lower engine-room ventilation / HVAC louver banks on port & starboard walls (fully framed, zero gap)
         for lx in (X0 + 2.35, X0 + 3.65):
-            gl.box((lx, sgn * (HW + 0.018), decks[0] + 0.62), (0.72, 0.032, 0.48), louver_m)
-            gl.box((lx, sgn * (HW + 0.030), decks[0] + 0.87), (0.78, 0.045, 0.032), hwm)
-            gl.box((lx, sgn * (HW + 0.030), decks[0] + 0.37), (0.78, 0.045, 0.032), hwm)
+            gl.box((lx, sgn * (HW + 0.014), decks[0] + 0.62), (0.72, 0.028, 0.48), louver_m)
+            gl.box((lx, sgn * (HW + 0.026), decks[0] + 0.865), (0.79, 0.048, 0.036), hwm)
+            gl.box((lx, sgn * (HW + 0.026), decks[0] + 0.375), (0.79, 0.048, 0.036), hwm)
+            gl.box((lx - 0.375, sgn * (HW + 0.026), decks[0] + 0.62), (0.038, 0.048, 0.52), hwm)
+            gl.box((lx + 0.375, sgn * (HW + 0.026), decks[0] + 0.62), (0.038, 0.048, 0.52), hwm)
         # Red Deck 1 exterior fire-hose cabinet & vertical cable conduit pipe
         gl.box((X1 - 0.48, sgn * (HW + 0.055), decks[0] + 0.42), (0.28, 0.11, 0.36), fire_r)
         gl.box((X1 - 0.48, sgn * (HW + 0.114), decks[0] + 0.42), (0.22, 0.012, 0.28), ctx.mats["marking"])
