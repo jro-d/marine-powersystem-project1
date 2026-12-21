@@ -22,6 +22,7 @@ import {
   createVessel,
   setVesselHullLook,
   setVesselHullVisible,
+  setVesselTanksVisible,
   createVesselEquipment,
   propellerAssembly,
   transformerAssembly,
@@ -534,6 +535,7 @@ export class VesselView {
       });
       this.host.appendChild(label); this.labels.set(e.id, label);
     }
+    this.setHullSolid(false);
     for (const c of connections) {
       const a = this.endpoint(c.from), b = this.endpoint(c.to);
       const tier = getConnectionTier(c);
@@ -810,6 +812,7 @@ export class VesselView {
     }
   }
   setShell(visible: boolean) { setVesselHullVisible(this.hull, visible); }
+  setTanks(visible: boolean) { setVesselTanksVisible(this.hull, visible); }
   /** Solid: the hull as painted in Blender with soft grounded shadows & crisp sunlit PBR contrast; otherwise translucent glass look. */
   setHullSolid(solid: boolean) {
     setVesselHullLook(this.hull, solid ? 'solid' : 'glass');
@@ -819,8 +822,29 @@ export class VesselView {
     this.hemiLight.intensity = solid ? 1.15 : 1.35;
     this.rimLight.intensity = solid ? 0.95 : 0.9;
     this.scene.environmentIntensity = solid ? 0.95 : 0.85;
-    // Cast crisp shadows from forward crane & deck gear in solid mode only
-    for (const id of ['crane', 'bess', 'reeferUnitA', 'reeferUnitB']) {
+    // Sync forward Three.js deck crane look to match aft Blender crane (glass in glass mode, solid in solid mode)
+    const fwdCrane = this.objects.get('crane');
+    if (fwdCrane) {
+      fwdCrane.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || o.userData.halo) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (!m.userData.craneLooks) {
+            m.userData.craneLooks = {
+              solid: { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, side: m.side },
+              glass: { transparent: true, opacity: 0.20, depthWrite: false, side: THREE.FrontSide }
+            };
+          }
+          Object.assign(m, m.userData.craneLooks[solid ? 'solid' : 'glass']);
+          m.needsUpdate = true;
+        }
+        o.castShadow = solid;
+        o.receiveShadow = solid;
+        o.renderOrder = solid ? 0 : 4;
+      });
+    }
+    // Cast crisp shadows from deck gear in solid mode only
+    for (const id of ['bess', 'reeferUnitA', 'reeferUnitB']) {
       this.objects.get(id)?.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.castShadow = solid;

@@ -32,7 +32,7 @@ CONFIG = dict(
         internal=(0.10, 0.22, 0.28), grating=(0.16, 0.19, 0.22)),
     textures=dict(rust=0.10, grime=0.09, deck_wear=0.10, frame_lines=0.04),
     features=["bilge_keels", "anodes", "sea_chests", "markings", "deck_fittings", "fire_main", "window_frames",
-              "modern_mast", "freefall", "funnel_detail", "bulwark_cap", "sietas_168a"],
+              "modern_mast", "freefall", "funnel_detail", "bulwark_cap", "sietas_168a", "tanks"],
 )
 
 if __name__ == "__main__":

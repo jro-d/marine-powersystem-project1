@@ -708,7 +708,8 @@ class HullForm:
         return mix(11.2, self.stem_x(z), math.sin(th))
 
     def flat_at(self, u):
-        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.71, 0.86, u))
+        # Ease out the flat-of-bottom smoothly ahead of midships so the bow bilge fairs cleanly (no boxy cheekbone)
+        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.58, 0.78, u))
 
     def mid_half(self, u, z):
         fl = self.flat_at(u)
@@ -720,10 +721,10 @@ class HullForm:
 
     def bow_w(self, z):
         bulb_v = clamp01(1 - ((z + 1.92) / (0.74 * math.sqrt(self.bulb))) ** 2)
-        w_bulb = 0.88 * self.bulb * math.sqrt(bulb_v)
+        w_bulb = 0.76 * self.bulb * math.sqrt(bulb_v)
         ft = smoothstep(-1.45, 1.58, z)
-        w_flare = 0.38 + 2.55 * (ft ** (0.82 / self.flare))
-        return mix(w_bulb, w_flare, smoothstep(-1.55, -0.95, z))
+        w_flare = 0.36 + 2.48 * (ft ** (0.88 / self.flare))
+        return mix(w_bulb, w_flare, smoothstep(-1.60, -0.82, z))
 
     def stern_w(self, z):
         skeg = 0.22 + 0.16 * math.exp(-((z + 2.22) / 0.28) ** 2)
@@ -747,13 +748,10 @@ class HullForm:
         else:
             tb = (u - 0.70) / 0.30
             th = tb * math.pi / 2
-            wc = mix(w_mid, self.bow_w(z), smoothstep(0, 0.55, tb))
-            p = mix(0.72, 1.08, math.exp(-((z + 1.05) / 0.55) ** 2))
+            wc = mix(w_mid, self.bow_w(z), smoothstep(0.0, 0.78, tb))
+            # Higher entrance exponent (1.10-1.32) eliminates the blunt cheekbone shoulder and fairs smoothly into the bulb
+            p = mix(1.10, 1.32, math.exp(-((z + 1.05) / 0.58) ** 2))
             y = wc * (math.cos(th) ** p)
-        x = self.x_at(u, z)
-        r2 = ((x - 16.85) / 0.55) ** 2 + ((z - 0.55) / 0.32) ** 2
-        if r2 < 1:
-            y += 0.16 * (1 - r2) ** 2
         return max(0.0, y)
 
     def P(self, u, shift, z):
@@ -1074,6 +1072,7 @@ def build_internal(ctx):
 
     if ctx.has("structure"):
         build_structure(ctx)
+    build_solas_rooms(ctx)
     if ctx.has("tanks"):
         build_tanks(ctx)
 
@@ -1131,7 +1130,7 @@ def build_platforms(ctx, items):
     for e in items:
         if clusters:
             c = clusters[-1]
-            if abs(c[0]["z0"] - e["z0"]) < 0.08 and e["x0"] - max(i["x1"] for i in c) < 1.5 and _compartment(e["cx"]) == _compartment(c[0]["cx"]):
+            if abs(c[0]["z0"] - e["z0"]) < 0.08 and e["x0"] - max(i["x1"] for i in c) < 2.25 and _compartment(e["cx"]) == _compartment(c[0]["cx"]):
                 c.append(e)
                 continue
         clusters.append([e])
@@ -1274,28 +1273,114 @@ def build_structure(ctx):
     lon.finish()
 
 
-def build_tanks(ctx):
-    tanks = [
-        ("Ballast_AftPeak", -19.0, -15.25, STEER_FLAT_Z - 0.06, "tank_ballast"),   # under the steering flat
-        ("Fuel_MGO_ER", -12.4, -7.2, TANKTOP_Z - 0.02, "tank_fuel"),
-        ("LubeOil_Sump", -7.1, -5.0, TANKTOP_Z - 0.02, "tank_lube"),
-        ("Fuel_HFO_ER", -4.9, -3.05, TANKTOP_Z - 0.02, "tank_fuel"),
-        ("Ballast_DB_Hold", -2.95, 10.95, TANKTOP_Z - 0.02, "tank_ballast"),
-        ("FreshWater_DB_Aux", 11.05, BULKHEADS[-1] - 0.05, TANKTOP_Z - 0.02, "tank_water"),
-    ]
-    for name, x0, x1, top, mk in tanks:
-        b = Builder(f"Internal_Deck_Bulkhead_Tank_{name}", uv_scale=1.0)
-        rings = []
-        for x in np.linspace(x0, x1, max(3, int((x1 - x0) / 0.5) + 1)):
-            t = top if top is not None else -0.9
-            pts = section_outline(ctx, float(x), t, n=14, inset=0.035)
-            if len(pts) < 3:
+def build_solas_rooms(ctx):
+    """Real feeder ship internal enclosures:
+    - Engine Control Room (ECR) & switchboard acoustic room on ER Tween Deck
+    - Dedicated SOLAS II-1 A-60 Emergency Generator (EDG) Room on House Deck 2
+    - Dedicated SOLAS II-2 Emergency Fire Pump Room forward of cargo hold (x=11.06..12.65)
+    - Twin starting air receiver bottles beside airCompressor on ER Tween Deck"""
+    mi = ctx.mats["internal"]
+    hwm = ctx.mats["hardware"]
+    rail = ctx.mats["rail"]
+    lvl = -0.333  # ER Tween Deck top surface
+
+    # 1. ECR & Switchboard acoustic enclosure framing busA/busB/lvBusA/lvBusB
+    ecr = Builder("Internal_ECR_Enclosure", uv_scale=0.5)
+    ex0, ex1, ey0, ey1, ez1 = -9.60, -3.55, -1.62, 1.62, DECK_Z - 0.04
+    for (x, y) in ((ex0, ey0), (ex0, ey1), (ex1, ey0), (ex1, ey1), (-6.6, ey0), (-6.6, ey1)):
+        ecr.box((x, y, (lvl + ez1) * 0.5), (0.06, 0.06, ez1 - lvl), hwm)
+    for z_rail in (lvl + 0.04, ez1 - 0.04):
+        ecr.box_between(ex0, ex1, ey0 - 0.025, ey0 + 0.025, z_rail - 0.025, z_rail + 0.025, hwm)
+        ecr.box_between(ex0, ex1, ey1 - 0.025, ey1 + 0.025, z_rail - 0.025, z_rail + 0.025, hwm)
+        ecr.box_between(ex0 - 0.025, ex0 + 0.025, ey0, ey1, z_rail - 0.025, z_rail + 0.025, hwm)
+        ecr.box_between(ex1 - 0.025, ex1 + 0.025, ey0, ey1, z_rail - 0.025, z_rail + 0.025, hwm)
+    # Translucent acoustic glazed upper walls
+    ecr.box_between(ex0, ex1, ey0 - 0.008, ey0 + 0.008, lvl + 0.04, ez1 - 0.04, mi)
+    ecr.box_between(ex0, ex1, ey1 - 0.008, ey1 + 0.008, lvl + 0.04, ez1 - 0.04, mi)
+    # Twin vertical compressed starting air receiver bottles beside airCompressor (x=1.85, three.z=-1.75 -> Blender y=+1.75)
+    for by in (1.42, 1.98):
+        ecr.cyl((2.46, by, lvl), (2.46, by, lvl + 0.05), 0.14, hwm, n=14)
+        ecr.cyl((2.46, by, lvl + 0.04), (2.46, by, lvl + 0.72), 0.115, ctx.mats["accent"], n=16)
+        ecr.ellipsoid((2.46, by, lvl + 0.72), (0.115, 0.115, 0.085), ctx.mats["accent"], nu=14, nv=6)
+    ecr.finish()
+
+    # 2. SOLAS II-1 A-60 Emergency Generator (EDG) Room on House Deck 2 (around eg + eBus)
+    edg = Builder("Internal_EDG_Room", uv_scale=0.5)
+    d2, d3 = HOUSE["decks"][1], HOUSE["decks"][2]
+    gx0, gx1, gy0, gy1 = -16.25, -12.85, 0.58, 2.20
+    edg.box_between(gx0, gx1, gy0 - 0.02, gy0 + 0.02, d2, d3 - 0.05, mi)
+    edg.box_between(gx0, gx1, gy1 - 0.02, gy1 + 0.02, d2, d3 - 0.05, mi)
+    edg.box_between(gx0 - 0.02, gx0 + 0.02, gy0, gy1, d2, d3 - 0.05, mi)
+    edg.box_between(gx1 - 0.02, gx1 + 0.02, gy0, gy1, d2, d3 - 0.05, mi)
+    for (x, y) in ((gx0, gy0), (gx0, gy1), (gx1, gy0), (gx1, gy1)):
+        edg.box((x, y, (d2 + d3 - 0.05) * 0.5), (0.055, 0.055, d3 - 0.05 - d2), hwm)
+    edg.finish()
+
+    # 3. SOLAS II-2 Emergency Fire Pump Room forward of cargo hold (enclosing eFire, outside ER)
+    ef = Builder("Internal_EFire_Room", uv_scale=0.5)
+    fx0, fx1, fy0, fy1 = 11.06, 12.62, -1.62, -0.26
+    ef.box_between(fx0, fx1, fy0 - 0.02, fy0 + 0.02, TANKTOP_Z, DECK_Z - 0.02, mi)
+    ef.box_between(fx0, fx1, fy1 - 0.02, fy1 + 0.02, TANKTOP_Z, DECK_Z - 0.02, mi)
+    ef.box_between(fx1 - 0.02, fx1 + 0.02, fy0, fy1, TANKTOP_Z, DECK_Z - 0.02, mi)
+    for (x, y) in ((fx1, fy0), (fx1, fy1), (fx0, fy0), (fx0, fy1)):
+        ef.box((x, y, (TANKTOP_Z + DECK_Z - 0.02) * 0.5), (0.055, 0.055, DECK_Z - 0.02 - TANKTOP_Z), hwm)
+    # Vertical escape trunk ladder to Main Deck
+    for dy_l in (-0.14, 0.14):
+        ef.cyl((12.48, -0.94 + dy_l, TANKTOP_Z), (12.48, -0.94 + dy_l, DECK_Z - 0.02), 0.014, rail, n=6)
+    for zr in np.arange(TANKTOP_Z + 0.24, DECK_Z - 0.08, 0.26):
+        ef.cyl((12.48, -1.08, float(zr)), (12.48, -0.80, float(zr)), 0.010, rail, n=5)
+    ef.finish()
+
+
+def _loft_tank_slice(ctx, name, x0, x1, top, mat_key, y_min=None, y_max=None):
+    b = Builder(f"Internal_Deck_Bulkhead_Tank_{name}", uv_scale=1.0)
+    rings = []
+    for x in np.linspace(x0, x1, max(3, int((x1 - x0) / 0.5) + 1)):
+        pts = section_outline(ctx, float(x), top, n=14, inset=0.045)
+        if len(pts) < 3:
+            continue
+        full = [V(x, -w, z) for (w, z) in pts] + [V(x, w, z) for (w, z) in reversed(pts)]
+        if y_min is not None or y_max is not None:
+            lo = y_min if y_min is not None else -10.0
+            hi = y_max if y_max is not None else 10.0
+            clipped = [V(p.x, max(lo, min(hi, p.y)), p.z) for p in full]
+            # Collapse check: skip slices with negligible Y width
+            ys = [p.y for p in clipped]
+            if max(ys) - min(ys) < 0.08:
                 continue
-            ring = [V(x, -w, z) for (w, z) in pts] + [V(x, w, z) for (w, z) in reversed(pts)]
-            rings.append(ring)
-        if len(rings) >= 2:
-            b.loft(rings, ctx.mats[mk])
-        b.finish()
+            rings.append(clipped)
+        else:
+            rings.append(full)
+    if len(rings) >= 2:
+        b.loft(rings, ctx.mats[mat_key])
+    b.finish()
+
+
+def build_tanks(ctx):
+    """Real Sietas Type 168a tank plan (approx. 4,000 t Ballast, 850 t VLSFO, 105 t MGO, 125 t FW, LO/Sludge)."""
+    # Water Ballast: Aft Peak + Port/Stbd Double-Bottom Hold Tanks + Fore Peak (aft of bow thruster tunnel)
+    _loft_tank_slice(ctx, "Ballast_AftPeak", -19.0, -15.26, STEER_FLAT_Z - 0.06, "tank_ballast")
+    _loft_tank_slice(ctx, "Ballast_DB_Hold_Port", 3.26, 10.94, TANKTOP_Z - 0.025, "tank_ballast", y_min=0.06)
+    _loft_tank_slice(ctx, "Ballast_DB_Hold_Stbd", 3.26, 10.94, TANKTOP_Z - 0.025, "tank_ballast", y_max=-0.06)
+    _loft_tank_slice(ctx, "Ballast_ForePeak", 19.66, 20.82, TANKTOP_Z - 0.025, "tank_ballast")
+
+    # Heavy Fuel / VLSFO Bunker Tanks flanking the ER LO drain sump + MGO storage tank
+    _loft_tank_slice(ctx, "Fuel_VLSFO_ER_Port", -11.4, -4.85, TANKTOP_Z - 0.025, "tank_fuel", y_min=0.68)
+    _loft_tank_slice(ctx, "Fuel_VLSFO_ER_Stbd", -11.4, -4.85, TANKTOP_Z - 0.025, "tank_fuel", y_max=-0.68)
+    _loft_tank_slice(ctx, "Fuel_MGO_ER", -4.75, -3.05, TANKTOP_Z - 0.025, "tank_fuel")
+
+    # Lube Oil Drain Sump directly under DG 1-4 + Sludge / Bilge Holding Tank under ER pumps
+    _loft_tank_slice(ctx, "LubeOil_Sump_DG", -10.5, -5.0, TANKTOP_Z - 0.025, "tank_lube", y_min=-0.62, y_max=0.62)
+    _loft_tank_slice(ctx, "Sludge_Bilge_ER", -2.95, 3.14, TANKTOP_Z - 0.025, "tank_lube")
+
+    # Fresh / Potable Water double-bottom tank under Emergency Fire Pump room / forward compartment
+    _loft_tank_slice(ctx, "FreshWater_DB_Aux", 11.06, 19.54, TANKTOP_Z - 0.025, "tank_water")
+
+    # Dedicated EDG MGO Day Tank inside A-60 Emergency Generator Room (House Deck 2)
+    dt = Builder("Internal_Deck_Bulkhead_Tank_Fuel_MGO_Day_EDG", uv_scale=1.0)
+    d2 = HOUSE["decks"][1]
+    dt.box_between(-16.12, -15.72, 1.82, 2.12, d2 + 0.02, d2 + 0.56, ctx.mats["tank_fuel"])
+    dt.finish()
 
 
 # ==================================================================================================
@@ -1556,62 +1641,94 @@ def chain_links(b, p0, p1, mat, link=0.10, r=0.014):
 
 
 def stockless_anchor(b, ctx, pocket, aw, anchor_x, az, sgn, hwm, chrome_mat):
-    """Sculpted stockless Hall anchor with flush bolted bolster bezel, D-shackle, tapered shank,
-    hinged crown block, and twin flared triangular flukes hugging the bow plating."""
+    """Realistic cast-steel stockless Hall anchor stowed snugly into a curved, flush hawse bolster:
+    contoured oval hawse bezel + recessed dark throat, forged swivel/D-shackle, tapered chamfered shank,
+    rounded hinged crown with tripping palms, and swept curved-blade flukes with central spine ribs."""
     hit_p = ctx.bvh.find_nearest(pocket)
     nrm_p = hit_p[1] if hit_p[1].y * sgn > 0 else -hit_p[1]
     t_x = (V(1, 0, 0) - nrm_p * nrm_p.x).normalized()
     t_z = t_x.cross(nrm_p)
-    Rp = Matrix((t_x, nrm_p, t_z)).transposed()
 
-    # Flush curved hawse-pipe bolster plate & bolted oval bezel ring against flared bow plating
-    b.box(hit_p[0] + nrm_p * 0.016, (0.46, 0.036, 0.52), hwm, R=Rp)
-    b.torus(hit_p[0] + nrm_p * 0.036, nrm_p, 0.165, 0.042, hwm, n1=18, n2=8)
-    for k in range(8):
-        ang = 2 * math.pi * k / 8
-        bp = hit_p[0] + t_x * (0.20 * math.cos(ang)) + t_z * (0.22 * math.sin(ang)) + nrm_p * 0.036
-        b.cyl(bp - nrm_p * 0.025, bp + nrm_p * 0.014, 0.012, chrome_mat, n=6)
+    # Flush contoured oval hawse-pipe bolster & recessed dark throat (each ring vertex projected onto real shell!)
+    def proj(pt, off):
+        h = ctx.bvh.find_nearest(pt)
+        n = h[1] if h[1].y * sgn > 0 else -h[1]
+        return h[0] + n * off
 
-    # Shackle eye exiting hawse pocket
-    shackle_c = hit_p[0] + nrm_p * 0.085 + V(0, 0, -0.05)
-    b.torus(shackle_c, t_x, 0.055, 0.018, hwm, n1=12, n2=6)
+    n_seg = 24
+    throat_in, throat_out, lip_in, lip_out, flange_out = [], [], [], [], []
+    for k in range(n_seg):
+        a = 2 * math.pi * k / n_seg
+        ca, sa = math.cos(a), math.sin(a)
+        base = hit_p[0] + t_x * (ca * 0.17) + t_z * (sa * 0.21)
+        throat_in.append(proj(base - t_x * (ca * 0.03) - t_z * (sa * 0.035), -0.025))
+        throat_out.append(proj(base, 0.032))
+        lip_in.append(proj(base + t_x * (ca * 0.025) + t_z * (sa * 0.030), 0.042))
+        lip_out.append(proj(base + t_x * (ca * 0.065) + t_z * (sa * 0.075), 0.022))
+        flange_out.append(proj(base + t_x * (ca * 0.095) + t_z * (sa * 0.110), 0.004))
+    b.loft([throat_in, throat_out, lip_in, lip_out, flange_out], hwm, cap0=True, cap1=False)
 
-    # Anchor shank leaning down cleanly along the hull flare
-    az_crown = az - 0.62
-    crown_y = sgn * (max(ctx.hw(anchor_x - 0.07 + dx, az_crown + dz) for dx in (-0.12, 0.12) for dz in (-0.06, 0.06)) + 0.072)
-    shank_top = shackle_c + V(0, 0, -0.03)
-    shank_bot = V(anchor_x - 0.07, crown_y, az_crown)
-    shank_d = shank_bot - shank_top
-    sa, sb, sdn = _basis(shank_d)
-    # Tapered rectangular cast-steel shank
-    r0 = [shank_top + sa * x + sb * y for (x, y) in ((-0.038, -0.032), (0.038, -0.032), (0.038, 0.032), (-0.038, 0.032))]
-    r1 = [shank_bot + sa * x + sb * y for (x, y) in ((-0.058, -0.044), (0.058, -0.044), (0.058, 0.044), (-0.058, 0.044))]
-    b.loft([r0, r1], hwm, cap0=True, cap1=True)
+    # Recessed dark bolster bolts following curved shell contour
+    for k in range(0, n_seg, 3):
+        a = 2 * math.pi * k / n_seg
+        bp = proj(hit_p[0] + t_x * (0.245 * math.cos(a)) + t_z * (0.295 * math.sin(a)), 0.008)
+        b.cyl(bp - nrm_p * 0.012, bp + nrm_p * 0.014, 0.010, chrome_mat, n=6)
 
-    # Hinged curved crown block + trunnion hinge pin
-    hit_c = ctx.bvh.find_nearest(shank_bot)
+    # Forged D-shackle & swivel pin exiting the hawse throat
+    swivel_c = proj(hit_p[0] + V(0, 0, -0.04), 0.068)
+    b.torus(swivel_c, t_x, 0.052, 0.018, hwm, n1=14, n2=6)
+    b.cyl(swivel_c - t_z * 0.04, swivel_c - t_z * 0.09, 0.024, chrome_mat, n=10)
+
+    # Smooth tapered chamfered shank leaning naturally along the hull flare
+    az_crown = az - 0.66
+    crown_raw = V(anchor_x - 0.06, sgn * max(0.2, ctx.hw(anchor_x - 0.06, az_crown)), az_crown)
+    hit_c = ctx.bvh.find_nearest(crown_raw)
     nc = hit_c[1] if hit_c[1].y * sgn > 0 else -hit_c[1]
     tc = (V(1, 0, 0) - nc * nc.x).normalized()
-    Rc = Matrix((tc, nc, tc.cross(nc))).transposed()
-    b.box(shank_bot, (0.38, 0.11, 0.13), hwm, R=Rc)
-    b.cyl(shank_bot - tc * 0.22, shank_bot + tc * 0.22, 0.032, chrome_mat, n=10)
-    # Crown tripping palms
-    for dx in (-0.14, 0.14):
-        b.box(shank_bot + tc * dx + V(0, 0, -0.06), (0.08, 0.16, 0.07), hwm, R=Rc)
+    tzc = tc.cross(nc)
+    Rc = Matrix((tc, nc, tzc)).transposed()
 
-    # Twin tapered triangular flukes hugging the plating with realistic rake angle
-    for dx in (-0.175, 0.175):
-        f_base = shank_bot + tc * dx + V(0, 0, 0.02)
-        fy_tip = sgn * (max(ctx.hw(f_base.x + dx * 0.15, az_crown + 0.34) for _ in (0,)) + 0.065)
-        fluke_dir = (V(f_base.x + dx * 0.08, fy_tip, az_crown + 0.34) - f_base)
-        u_f = tc
-        v_f = nc
-        p_a = f_base - u_f * 0.065 - v_f * 0.038
-        p_b = f_base + u_f * 0.065 - v_f * 0.038
-        p_c = f_base + fluke_dir - v_f * 0.026
-        b.prism([p_a, p_b, p_c], v_f * 0.074, hwm)
-        # Fluke tip bill bevel
-        b.box(f_base + fluke_dir * 0.92, (0.065, 0.055, 0.07), hwm, R=Rc @ rot_y(math.radians(-12 if dx < 0 else 12)))
+    shank_top = swivel_c - t_z * 0.075
+    shank_bot = hit_c[0] + nc * 0.072
+    shank_rings = []
+    for i, (u, hw_s, hd_s) in enumerate(((0.0, 0.036, 0.030), (0.35, 0.046, 0.036), (0.75, 0.058, 0.044), (1.0, 0.072, 0.052))):
+        c_u = shank_top.lerp(shank_bot, u)
+        # Keep slight outward curve clearance from plating
+        c_u = proj(c_u, mix(0.068, 0.072, u))
+        shank_d = (shank_bot - shank_top).normalized()
+        sa, sb, _ = _basis(shank_d)
+        pts8 = []
+        for (px, py) in ((-hw_s, -hd_s * 0.7), (-hw_s * 0.7, -hd_s), (hw_s * 0.7, -hd_s), (hw_s, -hd_s * 0.7),
+                        (hw_s, hd_s * 0.7), (hw_s * 0.7, hd_s), (-hw_s * 0.7, hd_s), (-hw_s, hd_s * 0.7)):
+            pts8.append(c_u + sa * px + sb * py)
+        shank_rings.append(pts8)
+    b.loft(shank_rings, hwm, cap0=True, cap1=True)
+
+    # Rounded hinged crown block (ellipsoid + shoulder cheeks + trunnion hinge pin)
+    b.ellipsoid(shank_bot - tzc * 0.02, (0.22, 0.075, 0.088), hwm, R=Rc, nu=16, nv=8)
+    b.cyl(shank_bot - tc * 0.25, shank_bot + tc * 0.25, 0.030, chrome_mat, n=12)
+    # Curved tripping palms at crown heel
+    for sx in (-0.14, 0.14):
+        p_palm = proj(shank_bot + tc * sx - tzc * 0.055, 0.048)
+        b.ellipsoid(p_palm, (0.068, 0.062, 0.048), hwm, R=Rc, nu=12, nv=6)
+
+    # Twin swept spade-shaped Hall flukes with central raised spine rib & sharp chamfered bills
+    for sx in (-1.0, 1.0):
+        f_root = shank_bot + tc * (sx * 0.17) + tzc * 0.02
+        f_rings = []
+        for t, w_f, th_f in ((0.0, 0.072, 0.038), (0.35, 0.095, 0.042), (0.70, 0.068, 0.030), (0.94, 0.026, 0.018)):
+            fc = proj(f_root + tzc * (t * 0.40) + tc * (sx * t * 0.03), 0.056 + t * 0.012)
+            # Diamond/hex cross-section creates a crisp central spine ridge like a real cast Hall fluke
+            f_rings.append([
+                fc - tc * w_f,
+                fc + nc * th_f,
+                fc + tc * w_f,
+                fc - nc * (th_f * 0.85),
+            ])
+        b.loft(f_rings, hwm, cap0=True, cap1=True)
+        # Fluke tip bill point
+        f_tip = proj(f_root + tzc * 0.44 + tc * (sx * 0.035), 0.070)
+        b.ellipsoid(f_tip, (0.022, 0.024, 0.038), hwm, R=Rc, nu=8, nv=5)
 
 
 def build_deck_outfit(ctx):
@@ -1663,10 +1780,10 @@ def build_deck_outfit(ctx):
     hc.finish()
     co.finish()
 
-    # --- side rails along open deck (stanchion baseplates, 3-bar rail, toe-board kickplate) -----------
+    # --- side rails along open deck AND continuous past the accommodation (no gap along Deck 1!) ------
     rl = Builder("Deck_Safety_Rails", uv_scale=1.0)
     fc_x = ctx.fc_front[0] if hasattr(ctx, "fc_front") else None
-    xa = HOUSE["x1"] + 0.10
+    xa = HOUSE["x0"]
     xb = (fc_x - 0.1) if fc_x else 23.0
     for sgn in (1, -1):
         pts_top, pts_mid, pts_low, pts_toe = [], [], [], []
@@ -2252,7 +2369,7 @@ def build_superstructure(ctx):
     for sgn in (1, -1):
         for ti, zc in enumerate(tier_zs):
             for x in np.arange(X0 + 0.70, X1 - 0.45, 0.96):
-                if ti == 0 and X0 + 0.5 < x < X0 + 1.5:
+                if ti == 0 and (X0 + 0.5 < x < X0 + 1.5 or abs(x - (X0 + 2.35)) < 0.62 or abs(x - (X0 + 3.65)) < 0.62):
                     continue
                 wy = sgn * (HW + 0.006)
                 gl.box((x, wy, zc), (0.34, 0.016, 0.28), mw)
@@ -2270,11 +2387,13 @@ def build_superstructure(ctx):
             if frames:
                 gl.box((x + 0.255, sgn * (HW + 0.014), d_bridge + 0.64), (0.028, 0.024, 0.50), hwm)
                 gl.box((x, sgn * (HW + 0.018), d_bridge + 0.405), (0.52, 0.030, 0.026), hwm)
-        # Lower engine-room ventilation / HVAC louver banks on port & starboard walls
+        # Lower engine-room ventilation / HVAC louver banks on port & starboard walls (fully framed, zero gap)
         for lx in (X0 + 2.35, X0 + 3.65):
-            gl.box((lx, sgn * (HW + 0.018), decks[0] + 0.62), (0.72, 0.032, 0.48), louver_m)
-            gl.box((lx, sgn * (HW + 0.030), decks[0] + 0.87), (0.78, 0.045, 0.032), hwm)
-            gl.box((lx, sgn * (HW + 0.030), decks[0] + 0.37), (0.78, 0.045, 0.032), hwm)
+            gl.box((lx, sgn * (HW + 0.014), decks[0] + 0.62), (0.72, 0.028, 0.48), louver_m)
+            gl.box((lx, sgn * (HW + 0.026), decks[0] + 0.865), (0.79, 0.048, 0.036), hwm)
+            gl.box((lx, sgn * (HW + 0.026), decks[0] + 0.375), (0.79, 0.048, 0.036), hwm)
+            gl.box((lx - 0.375, sgn * (HW + 0.026), decks[0] + 0.62), (0.038, 0.048, 0.52), hwm)
+            gl.box((lx + 0.375, sgn * (HW + 0.026), decks[0] + 0.62), (0.038, 0.048, 0.52), hwm)
         # Red Deck 1 exterior fire-hose cabinet & vertical cable conduit pipe
         gl.box((X1 - 0.48, sgn * (HW + 0.055), decks[0] + 0.42), (0.28, 0.11, 0.36), fire_r)
         gl.box((X1 - 0.48, sgn * (HW + 0.114), decks[0] + 0.42), (0.22, 0.012, 0.28), ctx.mats["marking"])
@@ -3415,10 +3534,10 @@ def build(cfg):
     m["internal"] = make_mat("Internal_Deck_Bulkhead", P["internal"], 0.55, 0.15, tex_paint("tx_internal", P["internal"], seed + 8, tile=2.0, ppm=128, panel=0.6), 0.4)
     m["grating"] = make_mat("Internal_Deck_Bulkhead_Grating", P["grating"], 0.5, 0.5, tex_grating("tx_grating", P["grating"], seed + 9), 0.8)
     m["frame"] = make_mat("Internal_Deck_Bulkhead_Frames", P.get("frame", P["internal"]), 0.5, 0.2)
-    m["tank_ballast"] = make_mat("Internal_Deck_Bulkhead_Tank_Ballast", (0.20, 0.62, 0.42), 0.4, 0.0, alpha=0.5)
-    m["tank_fuel"] = make_mat("Internal_Deck_Bulkhead_Tank_Fuel", (0.55, 0.36, 0.12), 0.4, 0.0, alpha=0.5)
-    m["tank_lube"] = make_mat("Internal_Deck_Bulkhead_Tank_LubeOil", (0.85, 0.70, 0.18), 0.4, 0.0, alpha=0.5)
-    m["tank_water"] = make_mat("Internal_Deck_Bulkhead_Tank_FreshWater", (0.22, 0.48, 0.85), 0.4, 0.0, alpha=0.5)
+    m["tank_ballast"] = make_mat("Internal_Deck_Bulkhead_Tank_Ballast", (0.12, 0.54, 0.78), 0.35, 0.0, alpha=0.45)
+    m["tank_fuel"] = make_mat("Internal_Deck_Bulkhead_Tank_Fuel", (0.76, 0.42, 0.06), 0.35, 0.0, alpha=0.45)
+    m["tank_lube"] = make_mat("Internal_Deck_Bulkhead_Tank_LubeOil", (0.72, 0.60, 0.14), 0.35, 0.0, alpha=0.45)
+    m["tank_water"] = make_mat("Internal_Deck_Bulkhead_Tank_FreshWater", (0.16, 0.74, 0.88), 0.35, 0.0, alpha=0.45)
     m["anode"] = make_mat("Hull_Anode_Zinc", (0.62, 0.64, 0.66), 0.55, 0.72)
     m["marking"] = make_mat("Hull_Marking_White", (0.95, 0.95, 0.93), 0.48, 0.0)
     m["lifeboat"] = make_mat("LifeSaving_Orange", (0.76, 0.14, 0.018), 0.30, 0.04)
