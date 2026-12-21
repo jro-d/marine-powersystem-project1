@@ -141,11 +141,11 @@
     {
       "id": "lv_port_pumps",
       "tier": "lv",
-      "label": "440 V Port Lower Pump Header Tray",
+      "label": "440 V Port Lower Pump Header Tray (inside ER)",
       "mount": "tanktop",
       "points": [
         [-4.25, -1.12, -2.25],
-        [1.15, -1.12, -2.25]
+        [-0.15, -1.12, -2.25]
       ]
     },
     {
@@ -256,8 +256,8 @@
     {
       "id": "mct_bhd2_hv_port",
       "tier": "hv",
-      "bulkheadX": -3.0,
-      "position": [-3.0, 0.56, -2.15],
+      "bulkheadX": 3.2,
+      "position": [3.2, 0.56, -2.15],
       "width": 0.34,
       "height": 0.16,
       "label": "MCT-HV-P2 (ER Fwd Bulkhead Port 6.6 kV)"
@@ -265,8 +265,8 @@
     {
       "id": "mct_bhd2_hv_stbd",
       "tier": "hv",
-      "bulkheadX": -3.0,
-      "position": [-3.0, 0.56, 2.15],
+      "bulkheadX": 3.2,
+      "position": [3.2, 0.56, 2.15],
       "width": 0.34,
       "height": 0.16,
       "label": "MCT-HV-S2 (ER Fwd Bulkhead Stbd 6.6 kV)"
@@ -301,8 +301,8 @@
     {
       "id": "mct_bhd2_lv_port",
       "tier": "lv",
-      "bulkheadX": -3.0,
-      "position": [-3.0, 0.28, -2.55],
+      "bulkheadX": 3.2,
+      "position": [3.2, 0.28, -2.55],
       "width": 0.3,
       "height": 0.14,
       "label": "MCT-LV-P2 (ER Fwd Bulkhead Port 440 V Upper)"
@@ -310,29 +310,11 @@
     {
       "id": "mct_bhd2_lv_stbd",
       "tier": "lv",
-      "bulkheadX": -3.0,
-      "position": [-3.0, 0.28, 2.55],
+      "bulkheadX": 3.2,
+      "position": [3.2, 0.28, 2.55],
       "width": 0.3,
       "height": 0.14,
       "label": "MCT-LV-S2 (ER Fwd Bulkhead Stbd 440 V Upper)"
-    },
-    {
-      "id": "mct_bhd2_lv_pump_p",
-      "tier": "lv",
-      "bulkheadX": -3.0,
-      "position": [-3.0, -1.12, -2.25],
-      "width": 0.28,
-      "height": 0.14,
-      "label": "MCT-LV-PP2 (ER Fwd Bulkhead Port Pumps 440 V)"
-    },
-    {
-      "id": "mct_bhd2_lv_pump_s",
-      "tier": "lv",
-      "bulkheadX": -3.0,
-      "position": [-3.0, -1.12, 2.25],
-      "width": 0.28,
-      "height": 0.14,
-      "label": "MCT-LV-PS2 (ER Fwd Bulkhead Stbd Pumps 440 V)"
     },
     {
       "id": "mct_bhd1_em_steer",
@@ -346,8 +328,8 @@
     {
       "id": "mct_bhd2_em_fire",
       "tier": "emergency",
-      "bulkheadX": -3.0,
-      "position": [-3.0, 0.72, 2.88],
+      "bulkheadX": 3.2,
+      "position": [3.2, 0.72, 2.88],
       "width": 0.26,
       "height": 0.14,
       "label": "MCT-EM-2 (ER Fwd Bulkhead SOLAS Fire Wing)"
@@ -401,32 +383,32 @@
     "propFeed": {
       "tier": "hv",
       "ratedAmps": 360,
-      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [-11.3, 0.56, -2.15], [-11.3, -1.05, -2.15], [-11.3, -1.05, -1.25]]
+      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [-11.3, 0.56, -2.15], [-11.3, 0.56, -1.25]]
     },
     "driveMotor": {
       "tier": "hv",
       "ratedAmps": 360,
-      "waypoints": [[-11.3, -1.55, -1.25], [-13.5, -1.55, -0.55], [-13.5, -2.22, -0.55]]
+      "waypoints": [[-11.3, 0.56, -1.25], [-11.3, -1.05, -2.15], [-11.3, -1.55, -1.25], [-13.5, -1.55, -0.55], [-13.5, -2.22, -0.55]]
     },
     "txAFeed": {
       "tier": "hv",
       "ratedAmps": 240,
-      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [-4.0, 0.56, -2.15], [-4.0, 0.56, -1.25]]
+      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [-2.25, 0.56, -2.15], [-2.25, 0.56, -1.25]]
     },
     "txBFeed": {
       "tier": "hv",
       "ratedAmps": 240,
-      "waypoints": [[-6.8, 0.56, 0.7], [-6.8, 0.56, 2.15], [-4.0, 0.56, 2.15], [-4.0, 0.56, 1.25]]
+      "waypoints": [[-6.8, 0.56, 0.7], [-6.8, 0.56, 2.15], [-2.25, 0.56, 2.15], [-2.25, 0.56, 1.25]]
     },
     "reeferAFeed": {
       "tier": "hv",
       "ratedAmps": 160,
-      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [3.5, 0.56, -2.15], [3.5, 0.56, -1.25]]
+      "waypoints": [[-8.7, 0.56, -0.7], [-8.7, 0.56, -2.15], [0.15, 0.56, -2.15], [0.15, 0.56, -1.25]]
     },
     "reeferBFeed": {
       "tier": "hv",
       "ratedAmps": 160,
-      "waypoints": [[-6.8, 0.56, 0.7], [-6.8, 0.56, 2.15], [3.5, 0.56, 2.15], [3.5, 0.56, 1.25]]
+      "waypoints": [[-6.8, 0.56, 0.7], [-6.8, 0.56, 2.15], [0.15, 0.56, 2.15], [0.15, 0.56, 1.25]]
     },
     "bowFeed": {
       "tier": "hv",
@@ -441,22 +423,22 @@
     "txAOut": {
       "tier": "lv",
       "ratedAmps": 520,
-      "waypoints": [[-4.0, 0.28, -1.25], [-4.25, 0.28, -1.25], [-4.25, 0.28, -0.9]]
+      "waypoints": [[-2.25, 0.28, -1.25], [-2.25, 0.28, -2.55], [-4.25, 0.28, -2.55], [-4.25, 0.28, -0.9]]
     },
     "txBOut": {
       "tier": "lv",
       "ratedAmps": 520,
-      "waypoints": [[-4.0, 0.28, 1.25], [-4.25, 0.28, 1.25], [-4.25, 0.28, 0.9]]
+      "waypoints": [[-2.25, 0.28, 1.25], [-2.25, 0.28, 2.55], [-4.25, 0.28, 2.55], [-4.25, 0.28, 0.9]]
     },
     "txReeferAOut": {
       "tier": "lv",
       "ratedAmps": 450,
-      "waypoints": [[3.5, 0.28, -2.55], [6.45, 0.28, -2.55], [6.45, 0.28, -2.25]]
+      "waypoints": [[0.15, 0.28, -1.25], [0.15, 0.28, -2.55], [6.45, 0.28, -2.55], [6.45, 0.28, -2.25]]
     },
     "txReeferBOut": {
       "tier": "lv",
       "ratedAmps": 450,
-      "waypoints": [[3.5, 0.28, 2.55], [6.45, 0.28, 2.55], [6.45, 0.28, 2.25]]
+      "waypoints": [[0.15, 0.28, 1.25], [0.15, 0.28, 2.55], [6.45, 0.28, 2.55], [6.45, 0.28, 2.25]]
     },
     "craneFeed": {
       "tier": "lv",
@@ -496,7 +478,7 @@
     "airCompFeed": {
       "tier": "lv",
       "ratedAmps": 140,
-      "waypoints": [[-4.25, -1.12, -2.25], [1.15, -1.12, -2.25], [1.15, -1.12, -1.8]]
+      "waypoints": [[-4.25, 0.28, -2.55], [1.85, 0.28, -2.55], [1.85, 0.28, -1.75]]
     },
     "fire2Feed": {
       "tier": "lv",

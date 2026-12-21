@@ -146,17 +146,26 @@ function cargo(parent: THREE.Group) {
 const isWireDuctObject = (o: THREE.Object3D): boolean =>
   o.name.startsWith('CableTray_') || o.name.startsWith('Bulkhead_MCT');
 
+const isTankObject = (o: THREE.Object3D): boolean =>
+  o.name.startsWith('Internal_Deck_Bulkhead_Tank_');
+
 export function createVessel(): THREE.Group {
   const ship = new THREE.Group();
   const hullShell = new THREE.Group();
   hullShell.name = 'VesselHullShell';
   const wireDucts = new THREE.Group();
   wireDucts.name = 'VesselWireDucts';
+  const tanksGroup = new THREE.Group();
+  tanksGroup.name = 'VesselTanks';
+  tanksGroup.visible = false;
   ship.add(hullShell);
   ship.add(wireDucts);
+  ship.add(tanksGroup);
   ship.userData.hullShell = hullShell;
   ship.userData.wireDucts = wireDucts;
+  ship.userData.tanksGroup = tanksGroup;
   ship.userData.hullVisible = true;
+  ship.userData.tanksVisible = false;
 
   // Container stacks on weather deck (part of hullShell so toggling Hull hides cargo cleanly)
   cargo(hullShell);
@@ -167,7 +176,7 @@ export function createVessel(): THREE.Group {
   const loader = createHullLoader();
   ship.userData.hullLook = 'glass' as HullLook;
   const hullFile = HULL_VARIANTS[selectedHullVariant()].file;
-  const modelUrl = `${resolvePublicAsset(hullFile)}?v=5`;
+  const modelUrl = `${resolvePublicAsset(hullFile)}?v=6`;
 
   loader.load(
     modelUrl,
@@ -178,15 +187,22 @@ export function createVessel(): THREE.Group {
 
       // Detach segregated 3D cable trays & bulkhead MCT transits into wireDucts so they remain visible when Hull is toggled off
       const ductNodes: THREE.Object3D[] = [];
+      const tankNodes: THREE.Object3D[] = [];
       gltf.scene.traverse((obj) => {
         if (obj === gltf.scene) return;
         if (isWireDuctObject(obj) && !(obj.parent && isWireDuctObject(obj.parent))) {
           ductNodes.push(obj);
+        } else if (isTankObject(obj) && !(obj.parent && isTankObject(obj.parent))) {
+          tankNodes.push(obj);
         }
       });
       for (const node of ductNodes) {
         wireDucts.attach(node);
       }
+      for (const node of tankNodes) {
+        tanksGroup.attach(node);
+      }
+      tanksGroup.visible = Boolean(ship.userData.tanksVisible);
 
       // Sync shadow casting/receiving to current look (enabled in solid mode, off in glass mode)
       const isSolid = ship.userData.hullLook === 'solid';
@@ -217,6 +233,13 @@ export function setVesselHullVisible(ship: THREE.Group, visible: boolean) {
   ship.userData.hullVisible = visible;
   const hullShell = ship.userData.hullShell as THREE.Group | undefined;
   if (hullShell) hullShell.visible = visible;
+}
+
+/** Show or hide the translucent color-coded ballast, fuel, fresh water, lube oil, and sludge tanks. */
+export function setVesselTanksVisible(ship: THREE.Group, visible: boolean) {
+  ship.userData.tanksVisible = visible;
+  const tanksGroup = ship.userData.tanksGroup as THREE.Group | undefined;
+  if (tanksGroup) tanksGroup.visible = visible;
 }
 
 /** Switch the loaded hull between the translucent 'glass' look and its solid painted look (applied on load if called earlier). */

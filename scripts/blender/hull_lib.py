@@ -1072,6 +1072,7 @@ def build_internal(ctx):
 
     if ctx.has("structure"):
         build_structure(ctx)
+    build_solas_rooms(ctx)
     if ctx.has("tanks"):
         build_tanks(ctx)
 
@@ -1129,7 +1130,7 @@ def build_platforms(ctx, items):
     for e in items:
         if clusters:
             c = clusters[-1]
-            if abs(c[0]["z0"] - e["z0"]) < 0.08 and e["x0"] - max(i["x1"] for i in c) < 1.5 and _compartment(e["cx"]) == _compartment(c[0]["cx"]):
+            if abs(c[0]["z0"] - e["z0"]) < 0.08 and e["x0"] - max(i["x1"] for i in c) < 2.25 and _compartment(e["cx"]) == _compartment(c[0]["cx"]):
                 c.append(e)
                 continue
         clusters.append([e])
@@ -1272,28 +1273,114 @@ def build_structure(ctx):
     lon.finish()
 
 
-def build_tanks(ctx):
-    tanks = [
-        ("Ballast_AftPeak", -19.0, -15.25, STEER_FLAT_Z - 0.06, "tank_ballast"),   # under the steering flat
-        ("Fuel_MGO_ER", -12.4, -7.2, TANKTOP_Z - 0.02, "tank_fuel"),
-        ("LubeOil_Sump", -7.1, -5.0, TANKTOP_Z - 0.02, "tank_lube"),
-        ("Fuel_HFO_ER", -4.9, -3.05, TANKTOP_Z - 0.02, "tank_fuel"),
-        ("Ballast_DB_Hold", -2.95, 10.95, TANKTOP_Z - 0.02, "tank_ballast"),
-        ("FreshWater_DB_Aux", 11.05, BULKHEADS[-1] - 0.05, TANKTOP_Z - 0.02, "tank_water"),
-    ]
-    for name, x0, x1, top, mk in tanks:
-        b = Builder(f"Internal_Deck_Bulkhead_Tank_{name}", uv_scale=1.0)
-        rings = []
-        for x in np.linspace(x0, x1, max(3, int((x1 - x0) / 0.5) + 1)):
-            t = top if top is not None else -0.9
-            pts = section_outline(ctx, float(x), t, n=14, inset=0.035)
-            if len(pts) < 3:
+def build_solas_rooms(ctx):
+    """Real feeder ship internal enclosures:
+    - Engine Control Room (ECR) & switchboard acoustic room on ER Tween Deck
+    - Dedicated SOLAS II-1 A-60 Emergency Generator (EDG) Room on House Deck 2
+    - Dedicated SOLAS II-2 Emergency Fire Pump Room forward of cargo hold (x=11.06..12.65)
+    - Twin starting air receiver bottles beside airCompressor on ER Tween Deck"""
+    mi = ctx.mats["internal"]
+    hwm = ctx.mats["hardware"]
+    rail = ctx.mats["rail"]
+    lvl = -0.333  # ER Tween Deck top surface
+
+    # 1. ECR & Switchboard acoustic enclosure framing busA/busB/lvBusA/lvBusB
+    ecr = Builder("Internal_ECR_Enclosure", uv_scale=0.5)
+    ex0, ex1, ey0, ey1, ez1 = -9.60, -3.55, -1.62, 1.62, DECK_Z - 0.04
+    for (x, y) in ((ex0, ey0), (ex0, ey1), (ex1, ey0), (ex1, ey1), (-6.6, ey0), (-6.6, ey1)):
+        ecr.box((x, y, (lvl + ez1) * 0.5), (0.06, 0.06, ez1 - lvl), hwm)
+    for z_rail in (lvl + 0.04, ez1 - 0.04):
+        ecr.box_between(ex0, ex1, ey0 - 0.025, ey0 + 0.025, z_rail - 0.025, z_rail + 0.025, hwm)
+        ecr.box_between(ex0, ex1, ey1 - 0.025, ey1 + 0.025, z_rail - 0.025, z_rail + 0.025, hwm)
+        ecr.box_between(ex0 - 0.025, ex0 + 0.025, ey0, ey1, z_rail - 0.025, z_rail + 0.025, hwm)
+        ecr.box_between(ex1 - 0.025, ex1 + 0.025, ey0, ey1, z_rail - 0.025, z_rail + 0.025, hwm)
+    # Translucent acoustic glazed upper walls
+    ecr.box_between(ex0, ex1, ey0 - 0.008, ey0 + 0.008, lvl + 0.04, ez1 - 0.04, mi)
+    ecr.box_between(ex0, ex1, ey1 - 0.008, ey1 + 0.008, lvl + 0.04, ez1 - 0.04, mi)
+    # Twin vertical compressed starting air receiver bottles beside airCompressor (x=1.85, three.z=-1.75 -> Blender y=+1.75)
+    for by in (1.42, 1.98):
+        ecr.cyl((2.46, by, lvl), (2.46, by, lvl + 0.05), 0.14, hwm, n=14)
+        ecr.cyl((2.46, by, lvl + 0.04), (2.46, by, lvl + 0.72), 0.115, ctx.mats["accent"], n=16)
+        ecr.ellipsoid((2.46, by, lvl + 0.72), (0.115, 0.115, 0.085), ctx.mats["accent"], nu=14, nv=6)
+    ecr.finish()
+
+    # 2. SOLAS II-1 A-60 Emergency Generator (EDG) Room on House Deck 2 (around eg + eBus)
+    edg = Builder("Internal_EDG_Room", uv_scale=0.5)
+    d2, d3 = HOUSE["decks"][1], HOUSE["decks"][2]
+    gx0, gx1, gy0, gy1 = -16.25, -12.85, 0.58, 2.20
+    edg.box_between(gx0, gx1, gy0 - 0.02, gy0 + 0.02, d2, d3 - 0.05, mi)
+    edg.box_between(gx0, gx1, gy1 - 0.02, gy1 + 0.02, d2, d3 - 0.05, mi)
+    edg.box_between(gx0 - 0.02, gx0 + 0.02, gy0, gy1, d2, d3 - 0.05, mi)
+    edg.box_between(gx1 - 0.02, gx1 + 0.02, gy0, gy1, d2, d3 - 0.05, mi)
+    for (x, y) in ((gx0, gy0), (gx0, gy1), (gx1, gy0), (gx1, gy1)):
+        edg.box((x, y, (d2 + d3 - 0.05) * 0.5), (0.055, 0.055, d3 - 0.05 - d2), hwm)
+    edg.finish()
+
+    # 3. SOLAS II-2 Emergency Fire Pump Room forward of cargo hold (enclosing eFire, outside ER)
+    ef = Builder("Internal_EFire_Room", uv_scale=0.5)
+    fx0, fx1, fy0, fy1 = 11.06, 12.62, -1.62, -0.26
+    ef.box_between(fx0, fx1, fy0 - 0.02, fy0 + 0.02, TANKTOP_Z, DECK_Z - 0.02, mi)
+    ef.box_between(fx0, fx1, fy1 - 0.02, fy1 + 0.02, TANKTOP_Z, DECK_Z - 0.02, mi)
+    ef.box_between(fx1 - 0.02, fx1 + 0.02, fy0, fy1, TANKTOP_Z, DECK_Z - 0.02, mi)
+    for (x, y) in ((fx1, fy0), (fx1, fy1), (fx0, fy0), (fx0, fy1)):
+        ef.box((x, y, (TANKTOP_Z + DECK_Z - 0.02) * 0.5), (0.055, 0.055, DECK_Z - 0.02 - TANKTOP_Z), hwm)
+    # Vertical escape trunk ladder to Main Deck
+    for dy_l in (-0.14, 0.14):
+        ef.cyl((12.48, -0.94 + dy_l, TANKTOP_Z), (12.48, -0.94 + dy_l, DECK_Z - 0.02), 0.014, rail, n=6)
+    for zr in np.arange(TANKTOP_Z + 0.24, DECK_Z - 0.08, 0.26):
+        ef.cyl((12.48, -1.08, float(zr)), (12.48, -0.80, float(zr)), 0.010, rail, n=5)
+    ef.finish()
+
+
+def _loft_tank_slice(ctx, name, x0, x1, top, mat_key, y_min=None, y_max=None):
+    b = Builder(f"Internal_Deck_Bulkhead_Tank_{name}", uv_scale=1.0)
+    rings = []
+    for x in np.linspace(x0, x1, max(3, int((x1 - x0) / 0.5) + 1)):
+        pts = section_outline(ctx, float(x), top, n=14, inset=0.045)
+        if len(pts) < 3:
+            continue
+        full = [V(x, -w, z) for (w, z) in pts] + [V(x, w, z) for (w, z) in reversed(pts)]
+        if y_min is not None or y_max is not None:
+            lo = y_min if y_min is not None else -10.0
+            hi = y_max if y_max is not None else 10.0
+            clipped = [V(p.x, max(lo, min(hi, p.y)), p.z) for p in full]
+            # Collapse check: skip slices with negligible Y width
+            ys = [p.y for p in clipped]
+            if max(ys) - min(ys) < 0.08:
                 continue
-            ring = [V(x, -w, z) for (w, z) in pts] + [V(x, w, z) for (w, z) in reversed(pts)]
-            rings.append(ring)
-        if len(rings) >= 2:
-            b.loft(rings, ctx.mats[mk])
-        b.finish()
+            rings.append(clipped)
+        else:
+            rings.append(full)
+    if len(rings) >= 2:
+        b.loft(rings, ctx.mats[mat_key])
+    b.finish()
+
+
+def build_tanks(ctx):
+    """Real Sietas Type 168a tank plan (approx. 4,000 t Ballast, 850 t VLSFO, 105 t MGO, 125 t FW, LO/Sludge)."""
+    # Water Ballast: Aft Peak + Port/Stbd Double-Bottom Hold Tanks + Fore Peak (aft of bow thruster tunnel)
+    _loft_tank_slice(ctx, "Ballast_AftPeak", -19.0, -15.26, STEER_FLAT_Z - 0.06, "tank_ballast")
+    _loft_tank_slice(ctx, "Ballast_DB_Hold_Port", 3.26, 10.94, TANKTOP_Z - 0.025, "tank_ballast", y_min=0.06)
+    _loft_tank_slice(ctx, "Ballast_DB_Hold_Stbd", 3.26, 10.94, TANKTOP_Z - 0.025, "tank_ballast", y_max=-0.06)
+    _loft_tank_slice(ctx, "Ballast_ForePeak", 19.66, 20.82, TANKTOP_Z - 0.025, "tank_ballast")
+
+    # Heavy Fuel / VLSFO Bunker Tanks flanking the ER LO drain sump + MGO storage tank
+    _loft_tank_slice(ctx, "Fuel_VLSFO_ER_Port", -11.4, -4.85, TANKTOP_Z - 0.025, "tank_fuel", y_min=0.68)
+    _loft_tank_slice(ctx, "Fuel_VLSFO_ER_Stbd", -11.4, -4.85, TANKTOP_Z - 0.025, "tank_fuel", y_max=-0.68)
+    _loft_tank_slice(ctx, "Fuel_MGO_ER", -4.75, -3.05, TANKTOP_Z - 0.025, "tank_fuel")
+
+    # Lube Oil Drain Sump directly under DG 1-4 + Sludge / Bilge Holding Tank under ER pumps
+    _loft_tank_slice(ctx, "LubeOil_Sump_DG", -10.5, -5.0, TANKTOP_Z - 0.025, "tank_lube", y_min=-0.62, y_max=0.62)
+    _loft_tank_slice(ctx, "Sludge_Bilge_ER", -2.95, 3.14, TANKTOP_Z - 0.025, "tank_lube")
+
+    # Fresh / Potable Water double-bottom tank under Emergency Fire Pump room / forward compartment
+    _loft_tank_slice(ctx, "FreshWater_DB_Aux", 11.06, 19.54, TANKTOP_Z - 0.025, "tank_water")
+
+    # Dedicated EDG MGO Day Tank inside A-60 Emergency Generator Room (House Deck 2)
+    dt = Builder("Internal_Deck_Bulkhead_Tank_Fuel_MGO_Day_EDG", uv_scale=1.0)
+    d2 = HOUSE["decks"][1]
+    dt.box_between(-16.12, -15.72, 1.82, 2.12, d2 + 0.02, d2 + 0.56, ctx.mats["tank_fuel"])
+    dt.finish()
 
 
 # ==================================================================================================
@@ -3447,10 +3534,10 @@ def build(cfg):
     m["internal"] = make_mat("Internal_Deck_Bulkhead", P["internal"], 0.55, 0.15, tex_paint("tx_internal", P["internal"], seed + 8, tile=2.0, ppm=128, panel=0.6), 0.4)
     m["grating"] = make_mat("Internal_Deck_Bulkhead_Grating", P["grating"], 0.5, 0.5, tex_grating("tx_grating", P["grating"], seed + 9), 0.8)
     m["frame"] = make_mat("Internal_Deck_Bulkhead_Frames", P.get("frame", P["internal"]), 0.5, 0.2)
-    m["tank_ballast"] = make_mat("Internal_Deck_Bulkhead_Tank_Ballast", (0.20, 0.62, 0.42), 0.4, 0.0, alpha=0.5)
-    m["tank_fuel"] = make_mat("Internal_Deck_Bulkhead_Tank_Fuel", (0.55, 0.36, 0.12), 0.4, 0.0, alpha=0.5)
-    m["tank_lube"] = make_mat("Internal_Deck_Bulkhead_Tank_LubeOil", (0.85, 0.70, 0.18), 0.4, 0.0, alpha=0.5)
-    m["tank_water"] = make_mat("Internal_Deck_Bulkhead_Tank_FreshWater", (0.22, 0.48, 0.85), 0.4, 0.0, alpha=0.5)
+    m["tank_ballast"] = make_mat("Internal_Deck_Bulkhead_Tank_Ballast", (0.12, 0.54, 0.78), 0.35, 0.0, alpha=0.45)
+    m["tank_fuel"] = make_mat("Internal_Deck_Bulkhead_Tank_Fuel", (0.76, 0.42, 0.06), 0.35, 0.0, alpha=0.45)
+    m["tank_lube"] = make_mat("Internal_Deck_Bulkhead_Tank_LubeOil", (0.72, 0.60, 0.14), 0.35, 0.0, alpha=0.45)
+    m["tank_water"] = make_mat("Internal_Deck_Bulkhead_Tank_FreshWater", (0.16, 0.74, 0.88), 0.35, 0.0, alpha=0.45)
     m["anode"] = make_mat("Hull_Anode_Zinc", (0.62, 0.64, 0.66), 0.55, 0.72)
     m["marking"] = make_mat("Hull_Marking_White", (0.95, 0.95, 0.93), 0.48, 0.0)
     m["lifeboat"] = make_mat("LifeSaving_Orange", (0.76, 0.14, 0.018), 0.30, 0.04)

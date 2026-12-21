@@ -22,6 +22,7 @@ import {
   createVessel,
   setVesselHullLook,
   setVesselHullVisible,
+  setVesselTanksVisible,
   createVesselEquipment,
   propellerAssembly,
   transformerAssembly,
@@ -811,6 +812,7 @@ export class VesselView {
     }
   }
   setShell(visible: boolean) { setVesselHullVisible(this.hull, visible); }
+  setTanks(visible: boolean) { setVesselTanksVisible(this.hull, visible); }
   /** Solid: the hull as painted in Blender with soft grounded shadows & crisp sunlit PBR contrast; otherwise translucent glass look. */
   setHullSolid(solid: boolean) {
     setVesselHullLook(this.hull, solid ? 'solid' : 'glass');

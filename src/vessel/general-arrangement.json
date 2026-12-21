@@ -13,7 +13,7 @@
       "name": "Aft peak"
     },
     {
-      "x": -3.0,
+      "x": 3.2,
       "name": "Engine room forward"
     },
     {
@@ -30,9 +30,9 @@
     "order": ["steeringGear", "engineRoom", "hold", "auxMachinery", "forePeak"],
     "names": {
       "steeringGear": "Steering gear room (flat over the aft peak tank)",
-      "engineRoom": "Engine room",
-      "hold": "Hold (pumps on the tank top at its aft end)",
-      "auxMachinery": "Auxiliary machinery room (emergency fire pump)",
+      "engineRoom": "Engine room (Tank Top machinery + Tween Deck ECR/switchboards)",
+      "hold": "Cargo hold (container bays over double-bottom ballast tanks)",
+      "auxMachinery": "Emergency fire pump room (outside ER, SOLAS II-2)",
       "forePeak": "Fore peak / bow thruster room"
     }
   },
@@ -126,12 +126,12 @@
       "group": "6.6 kV main switchboards (engine room mezzanine)"
     },
     "drive": {
-      "position": [-11.3, -1.7, -1.25],
+      "position": [-11.3, -0.3, -1.25],
       "size": [1.4, 1.15, 0.65],
       "rotationDeg": 180.0,
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Propulsion VFD"
+      "group": "Propulsion VFD (Engine room Tween Deck / operating flat)"
     },
     "motor": {
       "position": [-13.5, -2.599, 0],
@@ -156,32 +156,32 @@
       "group": "Bow thruster: impeller hub on the hull tunnel axis (bowThruster.x / bowThruster.y)"
     },
     "txA": {
-      "position": [-4, -1.72, -1.25],
+      "position": [-2.25, -0.3, -1.25],
       "size": [1.08, 1, 0.85],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Symmetrical Dual Main Step-Down Transformers (6.6 kV / 440 V, 2.5 MVA) Port machinery flat (Bus A) & Starboard machinery flat (Bus B)"
+      "group": "Symmetrical Dual Main Step-Down Transformers (6.6 kV / 440 V, 2.5 MVA) ER Tween Deck (Bus A / Bus B)"
     },
     "txB": {
-      "position": [-4, -1.72, 1.25],
+      "position": [-2.25, -0.3, 1.25],
       "size": [1.08, 1, 0.85],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Symmetrical Dual Main Step-Down Transformers (6.6 kV / 440 V, 2.5 MVA) Port machinery flat (Bus A) & Starboard machinery flat (Bus B)"
+      "group": "Symmetrical Dual Main Step-Down Transformers (6.6 kV / 440 V, 2.5 MVA) ER Tween Deck (Bus A / Bus B)"
     },
     "txReeferA": {
-      "position": [3.5, -0.3, -1.25],
+      "position": [0.15, -0.3, -1.25],
       "size": [1, 0.95, 0.8],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Symmetrical Dual Reefer Distribution Transformers (6.6 kV / 440 V, 1.5 MVA)"
+      "compartment": "engineRoom",
+      "group": "Symmetrical Dual Reefer Distribution Transformers (6.6 kV / 440 V, 1.5 MVA) ER Tween Deck"
     },
     "txReeferB": {
-      "position": [3.5, -0.3, 1.25],
+      "position": [0.15, -0.3, 1.25],
       "size": [1, 0.95, 0.8],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Symmetrical Dual Reefer Distribution Transformers (6.6 kV / 440 V, 1.5 MVA)"
+      "compartment": "engineRoom",
+      "group": "Symmetrical Dual Reefer Distribution Transformers (6.6 kV / 440 V, 1.5 MVA) ER Tween Deck"
     },
     "lvBusA": {
       "position": [-4.25, -0.3, -0.9],
@@ -259,22 +259,22 @@
       "position": [-1.85, -1.72, -1.8],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Auxiliary machinery on the tank top (pump room, forward of the engine room)"
+      "compartment": "engineRoom",
+      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
     },
     "cooling1": {
       "position": [-0.15, -1.72, -1.8],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Auxiliary machinery on the tank top (pump room, forward of the engine room)"
+      "compartment": "engineRoom",
+      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
     },
     "airCompressor": {
-      "position": [1.15, -1.72, -1.8],
+      "position": [1.85, -0.3, -1.75],
       "size": [0.66, 0.46, 0.42],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Auxiliary machinery on the tank top (pump room, forward of the engine room)"
+      "compartment": "engineRoom",
+      "group": "Starting air compressor on ER Tween Deck"
     },
     "crane": {
       "position": [8.6, 0.9, -2.98],
@@ -286,29 +286,29 @@
       "position": [-1.85, -1.72, 1.8],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Auxiliary machinery on the tank top (pump room, forward of the engine room)"
+      "compartment": "engineRoom",
+      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
     },
     "cooling2": {
       "position": [-0.15, -1.72, 1.8],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Auxiliary machinery on the tank top (pump room, forward of the engine room)"
+      "compartment": "engineRoom",
+      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
     },
     "ballast": {
       "position": [1.15, -1.72, 1.8],
       "size": [0.66, 0.46, 0.42],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Auxiliary machinery on the tank top (pump room, forward of the engine room)"
+      "compartment": "engineRoom",
+      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
     },
     "bilge": {
       "position": [2.45, -1.72, 1.8],
       "size": [0.61, 0.42, 0.4],
       "space": "hull",
-      "compartment": "hold",
-      "group": "Auxiliary machinery on the tank top (pump room, forward of the engine room)"
+      "compartment": "engineRoom",
+      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
     },
     "lightsA": {
       "position": [-14.2, 4.45, -1],
@@ -358,7 +358,7 @@
       "size": [0.67, 0.48, 0.43],
       "space": "hull",
       "compartment": "auxMachinery",
-      "group": "440 V SOLAS Emergency Switchboard & Emergency Loads (Located above bulkhead deck)"
+      "group": "SOLAS Emergency Fire Pump Room (outside ER, independent sea chest & escape trunk)"
     },
     "eLights": {
       "position": [-15.3, 4.45, 0.2],

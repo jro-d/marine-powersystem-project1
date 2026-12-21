@@ -146,6 +146,14 @@ export function applyAppHullStyle(root: THREE.Object3D): void {
         meshName.includes('Watertight_Bulkhead') ||
         meshName.includes('Mezzanine')
       ) ghost(0.18, 1, true);
+      // 2b. Color-coded double-bottom & peak tanks (ballast, fuel, fresh water, LO/sludge)
+      else if (matName.includes('Internal_Deck_Bulkhead_Tank_') || meshName.includes('Internal_Deck_Bulkhead_Tank_')) {
+        ghost(0.42, 0, false);
+      }
+      // 2c. Acoustic ECR & SOLAS room enclosures (subtle translucent box-in-box framing in glass mode)
+      else if (meshName.includes('Internal_ECR_Enclosure') || meshName.includes('Internal_EDG_Room') || meshName.includes('Internal_EFire_Room')) {
+        ghost(0.13, 2, false);
+      }
       // 3. Outer hull plating, waterline, superstructure, decks, funnel, windows, cell guides, cranes & deck hardware
       //    All locked to a uniform low opacity + FrontSide so panning/orbiting never creates dark opaque patches.
       else if (
