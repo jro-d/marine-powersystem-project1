@@ -176,7 +176,7 @@ export function createVessel(): THREE.Group {
   const loader = createHullLoader();
   ship.userData.hullLook = 'glass' as HullLook;
   const hullFile = HULL_VARIANTS[selectedHullVariant()].file;
-  const modelUrl = `${resolvePublicAsset(hullFile)}?v=6`;
+  const modelUrl = `${resolvePublicAsset(hullFile)}?v=7`;
 
   loader.load(
     modelUrl,

@@ -708,8 +708,8 @@ class HullForm:
         return mix(11.2, self.stem_x(z), math.sin(th))
 
     def flat_at(self, u):
-        # Ease out the flat-of-bottom smoothly ahead of midships so the bow bilge fairs cleanly (no boxy cheekbone)
-        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.58, 0.78, u))
+        # Hold the parallel midbody straight until u=0.68, then round out smoothly across 0.68..0.86
+        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.68, 0.86, u))
 
     def mid_half(self, u, z):
         fl = self.flat_at(u)
@@ -721,10 +721,10 @@ class HullForm:
 
     def bow_w(self, z):
         bulb_v = clamp01(1 - ((z + 1.92) / (0.74 * math.sqrt(self.bulb))) ** 2)
-        w_bulb = 0.76 * self.bulb * math.sqrt(bulb_v)
+        w_bulb = 0.78 * self.bulb * math.sqrt(bulb_v)
         ft = smoothstep(-1.45, 1.58, z)
-        w_flare = 0.36 + 2.48 * (ft ** (0.88 / self.flare))
-        return mix(w_bulb, w_flare, smoothstep(-1.60, -0.82, z))
+        w_flare = 0.40 + 2.50 * (ft ** (0.85 / self.flare))
+        return mix(w_bulb, w_flare, smoothstep(-1.66, -0.78, z))
 
     def stern_w(self, z):
         skeg = 0.22 + 0.16 * math.exp(-((z + 2.22) / 0.28) ** 2)
@@ -748,9 +748,9 @@ class HullForm:
         else:
             tb = (u - 0.70) / 0.30
             th = tb * math.pi / 2
-            wc = mix(w_mid, self.bow_w(z), smoothstep(0.0, 0.78, tb))
-            # Higher entrance exponent (1.10-1.32) eliminates the blunt cheekbone shoulder and fairs smoothly into the bulb
-            p = mix(1.10, 1.32, math.exp(-((z + 1.05) / 0.58) ** 2))
+            # Smooth monotonic blend across the full bow entrance (no pinched waist, no sudden barge widening)
+            wc = mix(w_mid, self.bow_w(z), tb * tb * (3 - 2 * tb))
+            p = mix(0.84, 0.96, math.exp(-((z + 1.05) / 0.65) ** 2))
             y = wc * (math.cos(th) ** p)
         return max(0.0, y)
 
