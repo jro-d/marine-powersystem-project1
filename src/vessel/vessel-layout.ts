@@ -1,26 +1,24 @@
 import GA from './general-arrangement.json';
 
-/** Display dimensions, in consistent scene units (approximately four metres each).
+/** Display dimensions in scene units of four metres.
  * These are illustrative proportions, not a dimensional ship design.
- * Coordinates: X = stern to bow, Y = height, Z = port to starboard.
+ * Coordinates: X = stern to bow (0 amidships), Y = height (0 at the waterline), Z = port to starboard.
  *
- * Positions, decks, bulkheads, cargo bays and equipment slots come from general-arrangement.json, which the
- * Blender hull generator (scripts/blender/hull_lib.py) reads as well. Edit that file, not the constants here.
+ * Positions, decks, bulkheads, cargo bays and equipment slots come from general-arrangement.json, which the hull
+ * builder (twin-island/ship.ts) reads as well. Edit that file, not the constants here.
  */
 export interface VesselPlacement {
   position: [number, number, number]; // Centre in plan, bottom of equipment in height.
   size: [number, number, number]; // Maximum assembled width, height, depth.
   rotation?: number;
-  // 'cargo' equipment is a container that sits inside a stack of the cargo bays.
-  space: 'hull' | 'house' | 'deck' | 'external' | 'cargo';
+  // 'house' is the forward island, 'casing' the aft one; 'cargo' equipment is a container inside a bay's stack.
+  space: 'hull' | 'house' | 'casing' | 'deck' | 'external' | 'cargo';
 }
 
-/** The general-arrangement spec shared with the Blender hull generator. */
+/** The general-arrangement spec shared with the hull builder. */
 export const GENERAL_ARRANGEMENT = GA;
 
-/** Reference heights and the accommodation envelope. The hull shape itself is not tabulated here: the Blender build
- * exports the real shell's half-breadths to public/models/<hull>.sections.json, and scripts/qa/check-layout.mjs
- * checks the equipment against that. */
+/** Reference heights and the accommodation envelope. The shell itself is `shell` in twin-island/ship.ts. */
 export const SHIP = {
   mainDeck: GA.hull.mainDeck,
   keel: GA.hull.keel,
@@ -28,12 +26,9 @@ export const SHIP = {
   house: { minX: GA.house.minX, maxX: GA.house.maxX, halfWidth: GA.house.halfWidth, roof: GA.house.roofLimit }
 };
 
-export const CARGO = {
-  bays: GA.cargo.bays, length: GA.cargo.length, width: GA.cargo.width, height: GA.cargo.height,
-  rowPitch: GA.cargo.rowPitch, rows: GA.cargo.rows
-};
+export const CARGO = GA.cargo;
 
-/** Display scale applied to an equipment model's slot size (0.75 by default, see equipmentScale in the spec). */
+/** Display scale applied to an equipment model's slot size (see equipmentScale in the spec). */
 export function equipmentScale(id: string): number {
   return (GA.equipmentScale.overrides as Record<string, number>)[id] ?? GA.equipmentScale.default;
 }

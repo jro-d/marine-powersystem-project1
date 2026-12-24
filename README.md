@@ -237,11 +237,11 @@ marine-powersystem-project1/
 │   ├── assemblies/
 │   │   ├── universal_viewer.html # Data-driven Three.js 3D CAD Twin Viewer
 │   │   └── tutorial.html         # Interactive in-app visual operating guide
-│   ├── draco/                    # Draco decoder (from three/examples/jsm/libs/draco/gltf) for the compressed hull GLB
+│   ├── draco/                    # Draco decoder (from three/examples/jsm/libs/draco/gltf) for compressed GLBs
 │   ├── manifests/
 │   │   └── equipment_catalog.json# Technical catalog metadata for 3D equipment
-│   ├── models/                   # Production 3D GLB models (Hull V8-C, machinery)
-│   │   ├── blender-hull-V8C.glb  # Default hull (V8-C Modern Feeder), Draco-compressed, ~0.9 MB
+│   ├── models/                   # Production 3D GLB models (machinery)
+│   │   ├── blender-hull-V8C.glb  # Previous hull (V8-C feeder), no longer loaded by the app
 │   │   ├── marine_propulsion_motor.glb
 │   │   ├── marine_propeller_assembly.glb
 │   │   ├── marine_drive.glb
@@ -274,8 +274,8 @@ marine-powersystem-project1/
 │   └── tutorial/                 # Tutorial screenshot assets & visual figures
 ├── scripts/
 │   ├── blender/                  # Parametric Python geometry generators
-│   │   ├── hull_lib.py           # V8 hull generator: form, textures, structure, outfit
-│   │   ├── generate_hull_v8c.py  # V8-C Modern feeder (default hull)
+│   │   ├── hull_lib.py           # Previous V8 hull generator (reads the frozen v8c-*.json specs)
+│   │   ├── generate_hull_v8c.py  # Previous V8-C feeder hull
 │   │   ├── run-blender.mjs       # Finds Blender and runs generators (npm run build:hull:v8c)
 │   │   ├── generate_propeller.py
 │   │   ├── generate_propulsion_motor.py
@@ -284,7 +284,7 @@ marine-powersystem-project1/
 │   │   ├── generate_pumps.py
 │   │   ├── generate_all_consumers.py
 │   │   └── kit.py                # Reusable Blender geometry & material kit
-│   └── qa/                       # Layout check against the real hull sections, screenshot utilities
+│   └── qa/                       # Layout check against the hull surface, screenshot utilities
 ├── src/
 │   ├── core/
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
@@ -292,8 +292,10 @@ marine-powersystem-project1/
 │   ├── vessel/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
 │   │   ├── vessel.ts             # 3D hull, machinery foundations & animations
-│   │   ├── gltf-loader.ts        # Hull GLB loader with the Draco decoder
-│   │   ├── general-arrangement.json # Single GA spec: decks, bulkheads, house, bays, equipment slots (app + Blender)
+│   │   ├── gltf-loader.ts        # GLB loader with the Draco decoder
+│   │   ├── twin-island/          # 400 m twin-island ship: hull form, painted/translucent looks, tanks
+│   │   ├── cable-trays.json      # Cable trays, bulkhead transits and feeder routes
+│   │   ├── general-arrangement.json # Single GA spec: decks, bulkheads, house, bays, equipment slots
 │   │   ├── vessel-layout.ts      # Spatial coordinates & equipment placement
 │   │   └── assets.ts             # Dynamic URL resolution for Pages hosting
 │   ├── assemblies/               # Procedural assembly models & LOTO managers
@@ -336,11 +338,9 @@ marine-powersystem-project1/
    ```bash
    npm run check:layout
    ```
-   It checks every equipment model against the real shell of the default hull, read from
-   `public/models/blender-hull-V8C.sections.json`, and that each machinery item stands in the compartment
-   `src/vessel/general-arrangement.json` names for it, clear of the bulkheads. `npm run build:hull:v8c` rewrites that file and runs its own
-   geometry QA (parts poking through the shell, floating parts, propeller/rudder/thruster clearances); it fails on
-   any problem unless `HULL_QA=warn` is set.
+   It checks every equipment model against the hull surface the app draws (`src/vessel/twin-island/hull-form.ts`), that each
+   machinery item stands in the compartment `src/vessel/general-arrangement.json` names for it, clear of the bulkheads, and
+   that every cable route in `src/vessel/cable-trays.json` stays inside the ship and crosses bulkheads only at a transit.
 
 5. **Compile for production**:
    ```bash

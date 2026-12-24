@@ -40,7 +40,8 @@ import {
   shorePowerAssembly,
   bridgeNavComAssembly
 } from './vessel';
-import { vesselLayout, SHIP } from './vessel-layout';
+import { equipmentScale, vesselLayout, SHIP } from './vessel-layout';
+import { FUNNEL_TOPS, shell } from './twin-island/ship';
 import CABLE_TRAYS from './cable-trays.json';
 
 export type ConnectionTier = 'hv' | 'lv' | 'consumer' | 'emergency' | 'mechanical';
@@ -51,11 +52,11 @@ const BG = { vessel: 0xf8fafc, exploded: 0xeceef0 };
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 const TIER_STYLE: Record<ConnectionTier, { live: number; aura: number; pulse: number; pulseHalo: number; radius: number }> = {
-  hv:         { live: 0xdc2626, aura: 0xef4444, pulse: 0xfef08a, pulseHalo: 0xfacc15, radius: 0.015 },
-  lv:         { live: 0x2563eb, aura: 0x3b82f6, pulse: 0xe0f2fe, pulseHalo: 0x38bdf8, radius: 0.011 },
-  consumer:   { live: 0x16a34a, aura: 0x22c55e, pulse: 0xdcfce7, pulseHalo: 0x4ade80, radius: 0.0095 },
-  emergency:  { live: 0xea580c, aura: 0xf97316, pulse: 0xfef3c7, pulseHalo: 0xfbbf24, radius: 0.012 },
-  mechanical: { live: 0x5f7a8b, aura: 0x5f7a8b, pulse: 0x5f7a8b, pulseHalo: 0x5f7a8b, radius: 0.045 }
+  hv:         { live: 0xdc2626, aura: 0xef4444, pulse: 0xfef08a, pulseHalo: 0xfacc15, radius: 0.034 },
+  lv:         { live: 0x2563eb, aura: 0x3b82f6, pulse: 0xe0f2fe, pulseHalo: 0x38bdf8, radius: 0.026 },
+  consumer:   { live: 0x16a34a, aura: 0x22c55e, pulse: 0xdcfce7, pulseHalo: 0x4ade80, radius: 0.022 },
+  emergency:  { live: 0xea580c, aura: 0xf97316, pulse: 0xfef3c7, pulseHalo: 0xfbbf24, radius: 0.028 },
+  mechanical: { live: 0x5f7a8b, aura: 0x5f7a8b, pulse: 0x5f7a8b, pulseHalo: 0x5f7a8b, radius: 0.13 }
 };
 
 const HV_CONN_IDS = new Set([
@@ -86,141 +87,24 @@ export function getEquipmentTier(id: string): ConnectionTier {
 }
 
 /**
- * Segregated 3D shipboard cable trunk router.
- * Routes Port and Starboard equipment along dedicated side cable trays, pump headers,
- * and vertical superstructure risers instead of collapsing all paths onto Z = 0.
+ * Cable route between two pieces of equipment: up from one, along its trays in cable-trays.json, and down to the other.
+ * Connections without a tray route (the shaft, the emergency generator breaker, the reefer plugs) run directly.
  */
 function buildCableWaypoints(c: Connection, a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[] {
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const specRoute = (CABLE_TRAYS.routes as Record<string, { waypoints: number[][] }>)[c.id];
-  if (specRoute && specRoute.waypoints.length > 0) {
-    const pts: THREE.Vector3[] = [a];
-    const first = specRoute.waypoints[0];
-    // Clean orthogonal stub from equipment terminal up/over into the exact 3D wire-duct centerline
-    if (Math.abs(a.x - first[0]) > 0.04 || Math.abs(a.z - first[2]) > 0.04) {
-      pts.push(V(a.x, first[1], a.z));
-    }
-    for (const wp of specRoute.waypoints) {
-      pts.push(V(wp[0], wp[1], wp[2]));
-    }
-    const last = specRoute.waypoints[specRoute.waypoints.length - 1];
-    if (Math.abs(b.x - last[0]) > 0.04 || Math.abs(b.z - last[2]) > 0.04) {
-      pts.push(V(b.x, last[1], b.z));
-    }
-    pts.push(b);
-    return pts;
+  const route = (CABLE_TRAYS.routes as Record<string, { waypoints: number[][] }>)[c.id]?.waypoints;
+  if (route?.length) {
+    const offset = (p: THREE.Vector3, wp: number[]) => Math.abs(p.x - wp[0]) > .04 || Math.abs(p.z - wp[2]) > .04;
+    const first = route[0], last = route[route.length - 1];
+    return [
+      a, ...(offset(a, first) ? [V(a.x, first[1], a.z)] : []),
+      ...route.map(wp => V(wp[0], wp[1], wp[2])),
+      ...(offset(b, last) ? [V(b.x, last[1], b.z)] : []), b
+    ];
   }
-  switch (c.id) {
-    // Direct single-segment links
-    case 'shaft':
-    case 'lvTie':
-    case 'consumerTie':
-    case 'txConAOut':
-    case 'txConBOut':
-    case 'egBreaker':
-      return [a, b];
-
-    // Flexible reefer container plug loops
-    case 'reeferPlug':
-    case 'reeferPlugA':
-    case 'reeferPlugB':
-      return [a, V((a.x + b.x) / 2, Math.min(a.y, b.y) - 0.08, (a.z + b.z) / 2), b];
-
-    // 6.6 kV Bus Tie across Engine Control Room
-    case 'tie':
-      return [a, V(a.x, a.y + 0.12, 0), V(b.x, b.y + 0.12, 0), b];
-
-    // 6.6 kV Generators & Shore Connection
-    case 'gb1':
-    case 'gb4':
-      return [a, V(a.x, b.y, a.z), V(b.x, b.y, a.z), b];
-    case 'gb2':
-      return [a, V(a.x, -0.08, -1.05), V(b.x, -0.08, -1.05), V(b.x, b.y, -1.05), b];
-    case 'gb3':
-      return [a, V(a.x, -0.08, 1.05), V(b.x, -0.08, 1.05), V(b.x, b.y, 1.05), b];
-    case 'shoreBreaker':
-      return [a, V(a.x, 0.82, -2.45), V(b.x, 0.82, -2.45), V(b.x, b.y, -1.05), b];
-
-    // 6.6 kV Propulsion & Bow Thruster Trunks
-    case 'propFeed':
-      return [a, V(a.x, -0.18, -0.95), V(b.x, -0.18, -0.95), V(b.x, b.y, b.z), b];
-    case 'driveMotor':
-      return [a, V(a.x, b.y, a.z), V(b.x, b.y, a.z), b];
-    case 'bowFeed':
-      return [a, V(a.x, -0.58, 0.68), V(b.x, -0.58, 0.68), V(b.x, b.y, 0), b];
-
-    // 6.6 kV Transformer Primary Feeders
-    case 'txAFeed':
-      return [a, V(a.x, -0.22, -0.72), V(b.x, -0.22, -0.72), V(b.x, -0.22, b.z), b];
-    case 'txBFeed':
-      return [a, V(a.x, -0.22, 0.72), V(b.x, -0.22, 0.72), V(b.x, -0.22, b.z), b];
-    case 'reeferAFeed':
-      return [a, V(a.x, b.y, -1.12), V(b.x, b.y, -1.12), b];
-    case 'reeferBFeed':
-      return [a, V(a.x, b.y, 1.12), V(b.x, b.y, 1.12), b];
-
-    // 440 V Transformer Secondary Incomers
-    case 'txAOut':
-    case 'txBOut':
-      return [a, V(a.x, b.y, a.z), V(b.x, b.y, a.z), b];
-    case 'txReeferAOut':
-      return [a, V(a.x, 0.88, -2.15), V(b.x, 0.88, -2.15), V(b.x, b.y, b.z), b];
-    case 'txReeferBOut':
-      return [a, V(a.x, 0.88, 2.15), V(b.x, 0.88, 2.15), V(b.x, b.y, b.z), b];
-
-    // 440 V Port Engine Room Pump Header Tray (z = -1.65, y = -1.12)
-    case 'fire1Feed':
-    case 'cooling1Feed':
-    case 'airCompFeed':
-      return [a, V(a.x, -1.12, -1.65), V(b.x, -1.12, -1.65), V(b.x, b.y, b.z), b];
-
-    // 440 V Starboard Engine Room Pump Header Tray (z = +1.65, y = -1.12)
-    case 'fire2Feed':
-    case 'cooling2Feed':
-    case 'ballastFeed':
-    case 'bilgeFeed':
-      return [a, V(a.x, -1.12, 1.65), V(b.x, -1.12, 1.65), V(b.x, b.y, b.z), b];
-
-    // 440 V Deck & Superstructure Feeders
-    case 'craneFeed':
-      return [a, V(a.x, 0.82, b.z), V(b.x, 0.82, b.z), b];
-    case 'galley440Feed':
-      return [a, V(a.x, 0.92, -0.85), V(b.x, 0.92, -0.85), b];
-    case 'conAAcb':
-      return [a, V(a.x, 0.96, -1.45), V(b.x, 0.96, -1.45), b];
-    case 'conBAcb':
-      return [a, V(a.x, 0.96, 1.45), V(b.x, 0.96, 1.45), b];
-    case 'ventFanFeed':
-      return [a, V(a.x, 0.96, 1.15), V(b.x, 0.96, 1.15), b];
-
-    // 220 V Domestic & Bridge Risers
-    case 'lightAFeed':
-      return [a, V(b.x, a.y, a.z), V(b.x, b.y, a.z), b];
-    case 'galleySmallFeed':
-      return [a, V(b.x, b.y, a.z), b];
-    case 'navFeed':
-      return [a, V(b.x, a.y, a.z), V(b.x, b.y, a.z), V(b.x, b.y, 0), b];
-
-    // SOLAS 440 V / 24 V DC Emergency Trunks
-    case 'esbTieFeed':
-      return [a, V(a.x, a.y, -1.35), V(b.x, a.y, -1.35), b];
-    case 'eSteerFeed':
-      // down through the house, aft under the main deck, then down to the steering gear on the rudder stock
-      return [a, V(a.x, .72, a.z), V(b.x, .72, a.z), V(b.x, b.y, a.z), b];
-    case 'eFireFeed':
-      return [a, V(a.x, -1.55, -1.35), V(a.x, -1.55, 0.95), V(b.x, -1.55, 0.95), b];
-    case 'eLightFeed':
-      return [a, V(a.x, b.y, -1.35), V(b.x, b.y, -1.35), b];
-    case 'eRadioFeed':
-      return [a, V(b.x, b.y, -1.35), V(b.x, b.y, 1.25), b];
-    case 'navEmFeed':
-      return [a, V(b.x, b.y, -1.35), V(b.x, b.y, 0), b];
-
-    default: {
-      const sideZ = Math.abs(a.z) > 0.1 ? a.z : b.z;
-      return [a, V(a.x, a.y, sideZ), V(b.x, a.y, sideZ), V(b.x, b.y, sideZ), b];
-    }
-  }
+  // Flexible plug lead to a reefer container
+  if (c.id.startsWith('reeferPlug')) return [a, V(b.x, a.y, a.z), V(b.x, a.y, b.z), b];
+  return [a, b];
 }
 
 /**
@@ -328,17 +212,17 @@ function lights(scene: THREE.Scene): { key: THREE.DirectionalLight; hemi: THREE.
   const hemi = new THREE.HemisphereLight(0xf6faff, 0x8a9aa8, 1.35);
   scene.add(hemi);
   const key = new THREE.DirectionalLight(0xfffaf0, 1.9);
-  key.position.set(16, 28, -18);
+  key.position.set(35, 62, -40);
   key.castShadow = false;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(4096, 4096);
   key.shadow.camera.near = 6;
-  key.shadow.camera.far = 85;
-  key.shadow.camera.left = -28;
-  key.shadow.camera.right = 28;
-  key.shadow.camera.top = 18;
-  key.shadow.camera.bottom = -18;
+  key.shadow.camera.far = 170;
+  key.shadow.camera.left = -58;
+  key.shadow.camera.right = 58;
+  key.shadow.camera.top = 40;
+  key.shadow.camera.bottom = -40;
   key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.025;
+  key.shadow.normalBias = 0.05;
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xd2e4f6, 0.9);
   rim.position.set(-18, 14, 18);
@@ -395,7 +279,7 @@ function createNetFloor(): THREE.Mesh {
       void main() {
         vec2 p = vWorld.xz;
 
-        // Net grid lines: 1m fine net mesh and 5m primary net cords
+        // Net grid lines every unit (4 m) and every five units (20 m)
         vec2 gridFine = abs(fract(p - 0.5) - 0.5) / fwidth(p);
         float lineFine = 1.0 - min(min(gridFine.x, gridFine.y), 1.0);
 
@@ -411,12 +295,12 @@ function createNetFloor(): THREE.Mesh {
 
         // Soft radial fade so the floor blends seamlessly into the light horizon
         float dist = length(p);
-        float fade = smoothstep(80.0, 24.0, dist);
+        float fade = smoothstep(190.0, 60.0, dist);
 
         // Pure white ocean floor base transitioning gently toward studio horizon
         vec3 coreWhite = vec3(1.0, 1.0, 1.0);       // #ffffff
         vec3 outerWhite = vec3(0.973, 0.980, 0.988); // #f8fafc
-        vec3 floorBase = mix(coreWhite, outerWhite, smoothstep(8.0, 55.0, dist));
+        vec3 floorBase = mix(coreWhite, outerWhite, smoothstep(20.0, 130.0, dist));
 
         // Crisp, subtle architectural slate grid lines on white
         vec3 netFineColor = vec3(0.886, 0.910, 0.941);  // #e2e8f0
@@ -435,7 +319,7 @@ function createNetFloor(): THREE.Mesh {
     `
   });
 
-  const geometry = new THREE.PlaneGeometry(180, 180);
+  const geometry = new THREE.PlaneGeometry(400, 400);
   geometry.rotateX(-Math.PI / 2);
   const floor = new THREE.Mesh(geometry, material);
   floor.position.y = SHIP.keel - 0.05;
@@ -447,7 +331,7 @@ function createNetFloor(): THREE.Mesh {
 export class VesselView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(43, 1, .1, 160);
+  private camera = new THREE.PerspectiveCamera(43, 1, .2, 500);
   private controls: OrbitControls;
   private hull = createVessel();
   private objects = new Map<string, THREE.Group>();
@@ -471,7 +355,7 @@ export class VesselView {
   private rimLight: THREE.DirectionalLight;
   private lastTime = 0;
   private vfxBatch = new BatchedRenderer();
-  private exhaustSystem?: ParticleSystem;
+  private exhaustSystems: ParticleSystem[] = [];
   private activeBursts: { system: ParticleSystem; ttl: number }[] = [];
   private sparkTexture: THREE.Texture | null = null;
   private smokeTexture: THREE.Texture | null = null;
@@ -490,7 +374,7 @@ export class VesselView {
     this.hemiLight = rig.hemi;
     this.rimLight = rig.rim;
     // Soft grounded shadow-catcher plane shown only in Solid view
-    const shadowGeo = new THREE.PlaneGeometry(110, 56);
+    const shadowGeo = new THREE.PlaneGeometry(200, 120);
     shadowGeo.rotateX(-Math.PI / 2);
     this.shadowPlane = new THREE.Mesh(
       shadowGeo,
@@ -502,10 +386,10 @@ export class VesselView {
     this.shadowPlane.renderOrder = -90;
     this.scene.add(this.shadowPlane);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, .5, 0);
+    this.controls.target.set(0, 3, 0);
     this.controls.enableDamping = true;
     this.controls.minDistance = 3;
-    this.controls.maxDistance = 95;
+    this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
     this.scene.add(this.floor);
@@ -514,11 +398,9 @@ export class VesselView {
     for (const e of equipment) {
       const group = createVesselEquipment(e);
       const placement = vesselLayout[e.id];
-      const isReefer = e.id === 'reeferUnit' || e.id === 'reeferUnitA' || e.id === 'reeferUnitB';
-      const eqScale = (isReefer || e.id === 'bess' || e.id === 'crane') ? 1.0 : (e.id === 'prop' ? 0.75 * 1.20 : 0.75);
-      const size = placement.size.map(v => v * eqScale), inContainer = placement.space === 'cargo';
+      const size = placement.size.map(v => v * equipmentScale(e.id)), inContainer = placement.space === 'cargo';
       const radius = e.id === 'crane' ? .58 : inContainer ? .22 : Math.max(.12, Math.max(size[0], size[2]) / 2 + .04);
-      const halo = new THREE.Mesh(new THREE.RingGeometry(radius, radius + .022, 32), new THREE.MeshBasicMaterial({ color: C.dead, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
+      const halo = new THREE.Mesh(new THREE.RingGeometry(radius, radius + .04, 48), new THREE.MeshBasicMaterial({ color: C.dead, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
       halo.rotation.x = -Math.PI / 2; halo.position.y = .012; halo.userData.halo = true;
       // A container's ring sits just outside its refrigeration end, which faces -x when the container is rotated half a turn.
       if (inContainer) halo.position.x = (placement.rotation === Math.PI ? -1 : 1) * (size[0] / 2 + .15);
@@ -549,8 +431,9 @@ export class VesselView {
         group.add(lineBetween(points[i - 1], points[i], style.radius, style.aura));
       }
       const routeLen = route.getLength();
-      const pulseOffsets = routeLen < 1.3 ? [0] : routeLen < 3.6 ? [0, 0.5] : [0, 0.33, 0.66];
-      const pulseLen = Math.min(0.20, Math.max(0.08, routeLen * 0.14));
+      const pulseCount = THREE.MathUtils.clamp(Math.round(routeLen / 3), 1, 12);
+      const pulseOffsets = Array.from({ length: pulseCount }, (_, i) => i / pulseCount);
+      const pulseLen = Math.min(0.42, Math.max(0.16, routeLen * 0.14));
       const pulseRad = style.radius * 1.18;
       for (const offset of pulseOffsets) {
         // Tapered directional pulse capsule oriented along the cable tangent
@@ -572,9 +455,10 @@ export class VesselView {
         pulse.userData.pulse = true;
         pulse.userData.route = route;
         pulse.userData.offset = offset;
+        pulse.userData.rate = Math.min(.38, 3 / routeLen);
         group.add(pulse);
       }
-      const gap = new THREE.Mesh(new THREE.TorusGeometry(.042, .009, 6, 14), new THREE.MeshBasicMaterial({ color: C.open, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+      const gap = new THREE.Mesh(new THREE.TorusGeometry(.09, .02, 6, 16), new THREE.MeshBasicMaterial({ color: C.open, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
       if (route.curves.length > 0) gap.position.copy(route.getPoint(.45));
       gap.userData.gap = true; group.add(gap);
       this.paths.set(c.id, group); this.scene.add(group);
@@ -653,39 +537,41 @@ export class VesselView {
     this.sparkTexture = this.makeRadialParticleTexture('rgba(255,252,220,1)', 'rgba(255,140,25,0.65)');
     this.smokeTexture = this.makeRadialParticleTexture('rgba(160,174,192,0.38)', 'rgba(148,163,184,0.12)');
     if (!this.smokeTexture) return;
-    // Subtle batched diesel exhaust wisps atop the Sietas Type 168a funnel uptakes (active when main DGs run)
-    const exhaust = new ParticleSystem({
-      duration: 4,
-      looping: true,
-      startLife: new IntervalValue(2.2, 3.8),
-      startSpeed: new IntervalValue(0.45, 0.95),
-      startSize: new IntervalValue(0.28, 0.58),
-      startColor: new ConstantColor(new QuarksVector4(0.68, 0.73, 0.78, 0.24)),
-      emissionOverTime: new ConstantValue(8),
-      shape: new ConeEmitter({ radius: 0.22, angle: 0.35 }),
-      material: new THREE.MeshBasicMaterial({
-        map: this.smokeTexture,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.NormalBlending
-      }),
-      renderMode: RenderMode.BillBoard,
-      behaviors: [new SizeOverLife(new PiecewiseBezier([[new Bezier(0.4, 1.0, 1.8, 2.5), 0]]))]
+    // Diesel exhaust above each funnel, active while the main generators run
+    this.exhaustSystems = FUNNEL_TOPS.map((top) => {
+      const exhaust = new ParticleSystem({
+        duration: 4,
+        looping: true,
+        startLife: new IntervalValue(2.2, 3.8),
+        startSpeed: new IntervalValue(0.9, 1.7),
+        startSize: new IntervalValue(0.6, 1.2),
+        startColor: new ConstantColor(new QuarksVector4(0.68, 0.73, 0.78, 0.24)),
+        emissionOverTime: new ConstantValue(8),
+        shape: new ConeEmitter({ radius: 0.22, angle: 0.35 }),
+        material: new THREE.MeshBasicMaterial({
+          map: this.smokeTexture,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.NormalBlending
+        }),
+        renderMode: RenderMode.BillBoard,
+        behaviors: [new SizeOverLife(new PiecewiseBezier([[new Bezier(0.4, 1.0, 1.8, 2.5), 0]]))]
+      });
+      // Upward and slightly aft
+      exhaust.emitter.position.copy(top);
+      exhaust.emitter.rotation.x = -Math.PI / 2;
+      exhaust.emitter.rotation.z = 0.25;
+      this.scene.add(exhaust.emitter);
+      this.vfxBatch.addSystem(exhaust);
+      return exhaust;
     });
-    // Point emitter slightly upward & aft (-X) from the raked funnel uptakes at (-16.1, 8.65, 0)
-    exhaust.emitter.position.set(-16.15, 8.65, 0);
-    exhaust.emitter.rotation.x = -Math.PI / 2;
-    exhaust.emitter.rotation.z = 0.25;
-    this.scene.add(exhaust.emitter);
-    this.vfxBatch.addSystem(exhaust);
-    this.exhaustSystem = exhaust;
   }
 
   /** Trigger a dramatic batched three.quarks arc-flash spark burst at a faulted 3D equipment unit. */
   triggerFaultBurst(eqId: string) {
     if (!this.sparkTexture) return;
     const target = this.objects.get(eqId);
-    const origin = target ? target.position.clone().add(new THREE.Vector3(0, (target.userData.height || 0.6) * 0.5, 0)) : new THREE.Vector3(-8.7, 0.1, 0);
+    const origin = target ? target.position.clone().add(new THREE.Vector3(0, (target.userData.height || 0.6) * 0.5, 0)) : new THREE.Vector3(...vesselLayout.busA.position);
     const burst = new ParticleSystem({
       duration: 0.85,
       looping: false,
@@ -813,19 +699,20 @@ export class VesselView {
   }
   setShell(visible: boolean) { setVesselHullVisible(this.hull, visible); }
   setTanks(visible: boolean) { setVesselTanksVisible(this.hull, visible); }
-  /** Solid: the hull as painted in Blender with soft grounded shadows & crisp sunlit PBR contrast; otherwise translucent glass look. */
+  /** Solid: the painted hull with soft grounded shadows & crisp sunlit PBR contrast; otherwise translucent glass look. */
   setHullSolid(solid: boolean) {
     setVesselHullLook(this.hull, solid ? 'solid' : 'glass');
     this.shadowPlane.visible = solid;
     this.keyLight.castShadow = solid;
-    this.keyLight.intensity = solid ? 2.15 : 1.9;
-    this.hemiLight.intensity = solid ? 1.15 : 1.35;
-    this.rimLight.intensity = solid ? 0.95 : 0.9;
-    this.scene.environmentIntensity = solid ? 0.95 : 0.85;
-    // Sync forward Three.js deck crane look to match aft Blender crane (glass in glass mode, solid in solid mode)
-    const fwdCrane = this.objects.get('crane');
-    if (fwdCrane) {
-      fwdCrane.traverse((o) => {
+    // Rebalance solid-mode ambient toward RoomEnvironment IBL so baked Cycles contact AO carves crisp crevices.
+    this.keyLight.intensity = solid ? 2.10 : 1.9;
+    this.hemiLight.intensity = solid ? 0.38 : 1.35;
+    this.rimLight.intensity = solid ? 0.48 : 0.9;
+    this.scene.environmentIntensity = solid ? 1.48 : 0.85;
+    // The deck crane follows the hull's look
+    const crane = this.objects.get('crane');
+    if (crane) {
+      crane.traverse((o) => {
         if (!(o instanceof THREE.Mesh) || o.userData.halo) return;
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) {
@@ -852,7 +739,7 @@ export class VesselView {
         }
       });
     }
-    this.renderer.shadowMap.autoUpdate = solid;
+    // The ship does not move, so its shadows are drawn once per change of look instead of every frame.
     this.renderer.shadowMap.needsUpdate = true;
   }
   setLabels(visible: boolean) { this.labelsVisible = visible; }
@@ -871,9 +758,17 @@ export class VesselView {
     this.controls.target.copy(target); this.camera.position.copy(target).addScaledVector(direction, distance); this.controls.update();
   }
   resetCamera() {
-    const distance = Math.max(19.5 / (Math.max(.6, this.camera.aspect) * Math.tan(THREE.MathUtils.degToRad(21.5))), 29);
-    this.controls.target.set(0, .5, 0);
-    this.camera.position.copy(new THREE.Vector3(-.55, .70, 1).normalize().multiplyScalar(distance).add(this.controls.target));
+    // From the port quarter, where the machinery is: the closest view that keeps the whole ship in frame.
+    const direction = new THREE.Vector3(-.45, .5, -1).normalize(), target = new THREE.Vector3(-6, 3, 0);
+    const right = new THREE.Vector3().crossVectors(UP_AXIS, direction).normalize(), up = new THREE.Vector3().crossVectors(direction, right);
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * .93, tanH = tanV * this.camera.aspect;
+    let distance = 0;
+    for (const x of [shell.xMin, shell.xMax]) for (const y of [SHIP.keel, FUNNEL_TOPS[0].y]) for (const z of [-shell.halfBeam, shell.halfBeam]) {
+      const p = new THREE.Vector3(x, y, z).sub(target);
+      distance = Math.max(distance, p.dot(direction) + Math.max(Math.abs(p.dot(right)) / tanH, Math.abs(p.dot(up)) / tanV));
+    }
+    this.controls.target.copy(target);
+    this.camera.position.copy(target).addScaledVector(direction, Math.min(distance, this.controls.maxDistance));
     this.controls.update();
   }
   private updateLabels() {
@@ -987,7 +882,7 @@ export class VesselView {
       for (const child of this.paths.get(c.id)!.children) if (child.userData.pulse && child.visible) {
         const route = child.userData.route as THREE.CurvePath<THREE.Vector3>;
         const offset = child.userData.offset || 0;
-        const t = (this.phase * .38 + offset) % 1;
+        const t = (this.phase * child.userData.rate + offset) % 1;
         child.position.copy(route.getPoint(t));
         const tangent = route.getTangent(t);
         if (tangent && tangent.lengthSq() > 0.0001) {
@@ -996,9 +891,9 @@ export class VesselView {
       }
     }
     // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)
-    if (this.exhaustSystem && this.state) {
+    if (this.state) {
       const anyDgRunning = ['dg1', 'dg2', 'dg3', 'dg4'].some(id => !!this.state.running[id]);
-      this.exhaustSystem.emissionOverTime = new ConstantValue(anyDgRunning ? 8 : 0);
+      for (const system of this.exhaustSystems) system.emissionOverTime = new ConstantValue(anyDgRunning ? 8 : 0);
     }
     for (let i = this.activeBursts.length - 1; i >= 0; i--) {
       this.activeBursts[i].ttl -= dt;

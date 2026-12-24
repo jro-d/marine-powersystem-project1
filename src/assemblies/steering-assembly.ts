@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface SteeringComponentMeta {
@@ -110,7 +110,7 @@ export class SteeringExplodedAssembly {
   }
 
   public async loadModel(url = '/marine_steering_gear.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     const cleanUrl = resolvePublicAsset(url);
 
     try {
@@ -160,7 +160,8 @@ export class SteeringExplodedAssembly {
       roughness: 0.5,
       metalness: 0.6,
       transparent: true,
-      opacity: 0.0 // invisible once model loads, gives synchronous layout bounds immediately
+      opacity: 0.0, // invisible once model loads, gives synchronous layout bounds immediately
+      depthWrite: false
     });
     const proxyMesh = new THREE.Mesh(proxyGeom, proxyMat);
     proxyMesh.position.set(0, targetSize[1] / 2, 0);

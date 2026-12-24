@@ -11,7 +11,7 @@ async function snap(cdp: any, filename: string) {
 }
 
 test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA', () => {
-  test('loads 3D Sietas 168a hull with 4 segregated wire-duct tiers, 12 MCTs, Hybrid BESS, and zero runtime errors', async ({ page }) => {
+  test('loads the 3D twin-island hull with 4 segregated wire-duct tiers, bulkhead transits, Hybrid BESS, and zero runtime errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => {
@@ -25,7 +25,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
     await page.waitForTimeout(800);
 
-    // 1. Verify Blender 5.3 geometry-script wire ducts & bulkhead MCT meshes exist and remain visible when Hull is toggled off
+    // 1. Verify wire ducts & bulkhead MCT meshes exist and remain visible when Hull is toggled off
     const ductNames = await page.evaluate(() => {
       const ductsRoot = (window as any).app.vessel.hull.userData.wireDucts;
       const found: string[] = [];
@@ -62,8 +62,8 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
         (window as any).app.setRightPanel(false);
         const v = (window as any).app.vessel;
         v.setLabels(false);
-        v.camera.position.set(10, 5.0, -13.0);
-        v.controls.target.set(-3.5, -0.2, 0);
+        v.camera.position.set(-33, 8, -17);
+        v.controls.target.set(-23.5, 0.5, 0);
         v.controls.update();
       });
       await page.waitForTimeout(500);
@@ -78,8 +78,8 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       await page.evaluate(() => {
         const v = (window as any).app.vessel;
         v.setHullSolid(false);
-        v.camera.position.set(16, 7.5, -18);
-        v.controls.target.set(-3.5, 1.0, 0);
+        v.camera.position.set(-40, 14, -62);
+        v.controls.target.set(0, 1, 0);
         v.controls.update();
       });
       await page.waitForTimeout(500);
@@ -89,22 +89,22 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       await page.evaluate(() => {
         const v = (window as any).app.vessel;
         v.setHullSolid(true);
-        v.camera.position.set(-14.2, 10.6, 2.2);
-        v.controls.target.set(-16.1, 8.2, 0);
+        v.camera.position.set(-38, 20, -12);
+        v.controls.target.set(-26.6, 12, 0);
         v.controls.update();
       });
       await page.waitForTimeout(500);
       await snap(cdp, 'fix_03_funnel_top_clean.png');
 
-      // Aft stairs & relocated port-side rescue boat close-up in solid mode
+      // Port lifeboat on the forward island in solid mode
       await page.evaluate(() => {
         const v = (window as any).app.vessel;
-        v.camera.position.set(-18.5, 4.2, -7.8);
-        v.controls.target.set(-15.5, 1.5, -1.8);
+        v.camera.position.set(12, 11, -20);
+        v.controls.target.set(19.4, 6, -6);
         v.controls.update();
       });
       await page.waitForTimeout(500);
-      await snap(cdp, 'fix_04_rescue_boat_moved.png');
+      await snap(cdp, 'fix_04_lifeboat.png');
 
       // Restore glass mode and panels for interactive tests
       await page.evaluate(() => {

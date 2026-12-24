@@ -23,10 +23,11 @@ export function selectedHullVariant(): HullVariant {
 
 export type HullLook = 'glass' | 'solid';
 
-type MaterialLook = { transparent: boolean; opacity: number; depthWrite: boolean; side: THREE.Side; transmission?: number };
+type MaterialLook = { transparent: boolean; opacity: number; depthWrite: boolean; side: THREE.Side; transmission?: number; aoMapIntensity?: number };
 const lookOf = (m: THREE.Material): MaterialLook => {
   const look: MaterialLook = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, side: m.side };
   if ('transmission' in m) look.transmission = (m as THREE.MeshPhysicalMaterial).transmission;
+  if ('aoMapIntensity' in m) look.aoMapIntensity = (m as THREE.MeshStandardMaterial).aoMapIntensity;
   return look;
 };
 const meshesOf = (root: THREE.Object3D) => {
@@ -78,7 +79,13 @@ export function setHullLook(root: THREE.Object3D, look: HullLook): void {
   if (!root.userData.hullLooks) {
     for (const mesh of meshesOf(root)) {
       mesh.userData.renderOrders = { solid: mesh.renderOrder };
-      for (const m of materialsOf(mesh)) m.userData.looks ??= { solid: lookOf(m) };
+      for (const m of materialsOf(mesh)) {
+        // Full-strength baked contact AO in Solid mode (driven mainly by RoomEnvironment IBL).
+        if ('aoMap' in m && (m as THREE.MeshStandardMaterial).aoMap) {
+          (m as THREE.MeshStandardMaterial).aoMapIntensity = 1.0;
+        }
+        m.userData.looks ??= { solid: lookOf(m) };
+      }
     }
     applyAppHullStyle(root);
     for (const mesh of meshesOf(root)) {
@@ -112,6 +119,8 @@ export function applyAppHullStyle(root: THREE.Object3D): void {
     materials.forEach((mat) => {
       // Disable transmission if present so standard alpha blending works reliably
       if ('transmission' in mat) (mat as THREE.MeshPhysicalMaterial).transmission = 0;
+      // Disable baked AO in glass mode so translucent opacity stays uniform from every camera angle
+      if ('aoMapIntensity' in mat) (mat as THREE.MeshStandardMaterial).aoMapIntensity = 0;
       const matName = mat.name || '';
       const meshName = child.name || '';
       // Uniform low-opacity glass look across all angles:

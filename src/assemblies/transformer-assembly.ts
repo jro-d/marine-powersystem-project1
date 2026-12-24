@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface TransformerComponentMeta {
@@ -471,7 +471,7 @@ export class TransformerExplodedAssembly {
    * Asynchronously loads the 3D GLB model and sets up the master template
    */
   public async loadModel(url = '/marine_transformer.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     const cleanUrl = resolvePublicAsset(url);
 
     try {

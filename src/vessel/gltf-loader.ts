@@ -17,3 +17,6 @@ export function createHullLoader(): GLTFLoader {
   }
   return new GLTFLoader().setDRACOLoader(draco);
 }
+
+/** Shared Draco-enabled GLTF loader for vessel hull and all equipment teardown GLBs. */
+export const createModelLoader = createHullLoader;
