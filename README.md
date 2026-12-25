@@ -44,7 +44,9 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 ### 2. Equipment Viewer (34 Models)
 Select any machine and press **View parts in 3D**, or open **Catalog**. The viewer (`equipment.html`) does two things:
 * **Exploded view**: drag the slider, or press Assembled / Exploded, to pull a machine apart. Models have 12 to 39 named parts, each with a short explanation.
-* **Focus view**: click a part, or pick it from the list. It stays solid while the rest turns translucent. Previous and Next step through the parts.
+* **Focus view**: click a part, its number, or its name in the list. It stays solid while the rest turns translucent. Previous and Next step through the parts.
+
+Numbers on the exploded model match the parts list. The assembled model shows its real length, width and height, with a person beside the larger machines for scale. **Labels** turns both off.
 
 ### 3. Dynamic Vector Single-Line Diagram (SLD)
 * **Real-Time Electrical Topology**: Displays 6.6 kV primary generation, 440 V essential distribution, 220 V hotel/domestic circuits, and isolated 440 V / 24 V DC SOLAS emergency systems.
@@ -90,9 +92,10 @@ The models are generic, not copies of a brand. They are drawn by Python scripts 
 ```bash
 npm run build:equipment                      # all models
 npm run build:equipment -- cooling_pump      # one model
+node scripts/qa/equipment-pictures.mjs http://localhost:5173/equipment.html   # pictures for the list, with the dev server running
 ```
 
-Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view.
+Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view. The deck gear (anchors, windlasses, winches, fairleads, lifeboats) is in `deck.py` and only drawn on the ship.
 
 ---
 

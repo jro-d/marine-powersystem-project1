@@ -34,7 +34,7 @@ tune('diesel_generator', tris=22000)
 RAYS = [V((math.cos(a) * r, math.sin(a) * r, z)) for i in range(72) for z in [1 - 1.3 * (i + .5) / 72] for r in [math.sqrt(1 - z * z)] for a in [i * 2.39996]]
 
 def build(name, fn, out):
-    o = MODELS[name]; kit.begin(); S.detail = .42; fn()
+    o = MODELS[name]; kit.begin(); S.detail = o.get('detail', .42); fn()
     if 'extra' in o: o['extra']()
     S.detail = 1; turn = Matrix.Rotation(math.radians(o.get('turn', 0)), 3, 'Z')
     parts = [p for p in S.parts if not ('hide' in o and re.match(o['hide'], p.label))]

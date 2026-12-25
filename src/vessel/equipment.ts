@@ -65,6 +65,13 @@ function bake(mesh: THREE.Mesh, frame: THREE.Matrix4, look?: THREE.MeshStandardM
   return g.applyMatrix4(frame);
 }
 
+export { body as bodyMaterial };
+/** Plain geometry in one colour, ready to be merged with parts of the models. */
+export const bodyGeometry = (geometry: THREE.BufferGeometry, color: number, roughness: number) =>
+  bake(new THREE.Mesh(geometry), new THREE.Matrix4(), new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 }));
+/** A model without moving parts, as one geometry in metres. */
+export const loadBody = (model: string) => load(model).then((t) => t.parts.find((p) => p.material === body)!.geometry);
+
 /** Merge a model by node and material. */
 function compile(source: THREE.Object3D): Template {
   source.updateMatrixWorld(true);
@@ -84,7 +91,7 @@ function compile(source: THREE.Object3D): Template {
 }
 
 const templates = new Map<string, Promise<Template>>();
-function load(model: ModelId): Promise<Template> {
+function load(model: string): Promise<Template> {
   if (!templates.has(model)) templates.set(model, createModelLoader().loadAsync(resolvePublicAsset(`models/ship/${model}.glb`)).then(({ scene }) => compile(scene)));
   return templates.get(model)!;
 }

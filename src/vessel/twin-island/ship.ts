@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import GA from '../general-arrangement.json';
 import { makeHull, lerp } from './hull-form';
-import { Ship, paintDecal } from './kit';
+import { Ship, paintDecal, type Openings } from './kit';
 
 const M = GA.hull.metresPerUnit;
 const LENGTH = 400, DRAUGHT = -GA.hull.keel * M, DEPTH = (GA.hull.mainDeck - GA.hull.keel) * M;
@@ -17,6 +17,22 @@ export const hull = makeHull({
   transomY: 1, transomW: 0.88, riseX: 84, risePower: 1.25, aftBilge: 10, entLow: 0.34, entHigh: 0.21,
   fp: 387, forefoot: 13, stemRake: 12.5, rise: 5.2, riseFrom: 364, riseTo: 374, bulb: { x: 381, len: 10.5, y: 8.2, h: 7, w: 4.3 }
 });
+
+// Bow: the forecastle deck lies 1.3 m below the top of the bulwark. x from the stern; hawse: mouth of the starboard anchor pipe.
+const BOW_DECK = DEPTH + hull.rise - 1.3;
+export const BOW = {
+  deck: BOW_DECK, windlassX: 378, chainZ: 6.5, chocks: [379, 389.5, 397.5, 401.5],
+  hawse: [386, 27, hull.halfBreadth(386, 27)] as [number, number, number]
+};
+const TUNNEL_R = GA.bowThruster.diameter * M / 2, TUNNELS = GA.bowThruster.x.map(mx), TUNNEL_Y = my(GA.bowThruster.y);
+/** Everything cut through the plating. The hawse pipes and fairleads are cut on both sides. */
+const OPENINGS: Openings = {
+  holes: [[...BOW.hawse, 0.95], ...BOW.chocks.map((x): [number, number, number, number] => [x, BOW_DECK + 0.66, hull.halfBreadth(x, BOW_DECK + 0.66), 0.46])],
+  tunnels: TUNNELS.map((x) => [x, TUNNEL_Y, TUNNEL_R]),
+  window: [(TUNNELS[0] + TUNNELS[1]) / 2, 8, 10.6, 5.6]
+};
+/** Where the starboard lifeboat stands, on a platform beside the first deck of the forward island. */
+export const BOAT_DECK = { x: mx(GA.house.minX) + 7.5, y: my(GA.house.firstDeck) + GA.house.deckHeight * M, z: GA.house.halfWidth * M + 3.5 };
 
 /** The shell in scene units, for placing and checking equipment. */
 export const shell = {
@@ -83,12 +99,17 @@ function buildHull(s: Ship) {
   }
   paintMarks(s);
 
+  // Rails, open where the mooring lines go over the side
+  const sx = h.xStart(D) + 0.3, sb = h.halfBreadth(sx, D) - 0.25;
   for (const z of [1, -1]) {
-    const pts: [number, number, number][] = [];
-    for (let i = 0; i <= 90; i++) { const x = lerp(h.xStart(D) + 0.3, h.riseFrom + 3, i / 90); pts.push([x, D, z * (h.halfBreadth(x, D) - 0.25)]); }
-    s.rail(pts, 1.2, 3);
+    for (const [a, b] of [[sx, 1.6], [3.4, 12.1], [13.9, h.riseFrom + 3]]) {
+      const n = Math.ceil((b - a) / 4), pts: [number, number, number][] = [];
+      for (let i = 0; i <= n; i++) { const x = lerp(a, b, i / n); pts.push([x, D, z * (h.halfBreadth(x, D) - 0.25)]); }
+      s.rail(pts, 1.2, 3);
+    }
+    for (const [a, b] of [[7.3, 9.1], [10.8, 18.1], [19.8, sb]]) s.rail([[sx, D, z * a], [sx, D, z * b]]);
   }
-  const sx = h.xStart(D) + 0.3, sb = h.halfBreadth(sx, D) - 0.25; s.rail([[sx, D, -sb], [sx, D, sb]]);
+  s.rail([[sx, D, -5.6], [sx, D, 5.6]]);
 
   // Translucent view: the lines plan and the structure the machinery stands on
   s.lines(h.linesPlan(), 0.1);
@@ -106,10 +127,21 @@ function buildHull(s: Ship) {
     for (const [a, b] of flat.x) s.box('platform', (mx(a) + mx(b)) / 2, my(GA.switchboardFlat.y) - 0.1, z * (flat.zInner + flat.zOuter) / 2 * M, (b - a) * M, 0.2, (flat.zOuter - flat.zInner) * M, { edge: true });
   }
   // Bow thruster tunnels through the hull
-  for (const x of GA.bowThruster.x) {
-    const tx = mx(x), ty = my(GA.bowThruster.y), tz = h.halfBreadth(tx, ty), r = GA.bowThruster.diameter * M / 2;
-    s.mesh('steel', new THREE.CylinderGeometry(r, r, tz * 2, 40, 1, true).rotateX(Math.PI / 2).translate(tx, ty, 0));
+  const r = TUNNEL_R, ty = TUNNEL_Y;
+  for (const tx of TUNNELS) {
+    // Ends follow the plating; the rim is faired and the grid keeps driftwood out
+    const tube = new THREE.CylinderGeometry(r, r, 2, 48, 8, true).rotateX(Math.PI / 2), p = tube.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = tx + p.getX(i), y = ty + p.getY(i); p.setXYZ(i, x, y, p.getZ(i) * h.halfBreadth(x, y)); }
+    tube.computeVertexNormals(); s.mesh('tunnel', tube, { receive: false });
+    for (const side of [1, -1]) {
+      const on = (a: number, k = 1) => new THREE.Vector3(tx + r * k * Math.cos(a), ty + r * k * Math.sin(a), side * (h.halfBreadth(tx + r * k * Math.cos(a), ty + r * k * Math.sin(a)) + 0.02));
+      s.mesh('stripe', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => on(i / 40 * Math.PI * 2, 1.04)), true), 80, 0.11, 8, true));
+      for (const k of [-0.5, 0, 0.5]) { const a = Math.acos(k), top = on(a), low = on(-a); s.tube('steel', [top.x, top.y, top.z - side * 0.12], [low.x, low.y, low.z - side * 0.12], 0.045); }
+    }
   }
+  // The thruster room, seen through the cutaway
+  const [wx, wy, hw, hh] = OPENINGS.window, floor = wy - hh - 0.3, ceiling = wy + hh + 0.3, a = wx - hw - 0.4, b = wx + hw + 0.4;
+  for (const g of [h.bulkhead(a, floor, ceiling), h.bulkhead(b, floor, ceiling), h.flat(floor, a, b, 0.15), h.flat(ceiling, a, b, 0.15)]) s.mesh('room', g, { receive: false, cutaway: true });
 }
 
 function paintMarks(s: Ship) {
@@ -117,43 +149,19 @@ function paintMarks(s: Ship) {
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = `${weight} ${hh * 0.8}px Archivo, Arial, sans-serif`; g.fillText(t, w / 2, hh * 0.54, w * 0.96);
   };
-  const grille = (g: CanvasRenderingContext2D, w: number) => {
-    const c = w / 2, R = w * 0.47;
-    g.fillStyle = '#20262a'; g.beginPath(); g.arc(c, c, R, 0, 7); g.fill();
-    g.strokeStyle = '#8d969b'; g.lineWidth = w * 0.035;
-    for (let i = 1; i < 6; i++) { const y = w * i / 6, r = Math.sqrt(Math.max(0, 0.45 ** 2 - (i / 6 - 0.5) ** 2)) * w; g.beginPath(); g.moveTo(c - r, y); g.lineTo(c + r, y); g.stroke(); }
-    g.strokeStyle = '#e9ecec'; g.beginPath(); g.arc(c, c, R, 0, 7); g.stroke();
-  };
   const draughts = (g: CanvasRenderingContext2D, w: number, hh: number) => {
     g.fillStyle = '#fff'; g.font = `700 ${hh / 22}px Arial`; g.textAlign = 'center';
     for (let i = 0; i < 11; i++) g.fillText(String(Math.round(DRAUGHT + 1) - i), w / 2, hh * (i + 0.8) / 11);
   };
-  const anchor = (g: CanvasRenderingContext2D, w: number, hh: number) => {
-    g.fillStyle = 'rgba(12,18,22,.75)'; g.beginPath(); g.roundRect(w * 0.12, hh * 0.05, w * 0.76, hh * 0.9, w * 0.2); g.fill();
-    g.strokeStyle = '#c4cbce'; g.lineWidth = w * 0.09; g.lineCap = 'round'; g.beginPath();
-    g.moveTo(w / 2, hh * 0.16); g.lineTo(w / 2, hh * 0.78); g.moveTo(w * 0.27, hh * 0.52);
-    g.quadraticCurveTo(w * 0.28, hh * 0.8, w / 2, hh * 0.8); g.quadraticCurveTo(w * 0.72, hh * 0.8, w * 0.73, hh * 0.52); g.stroke();
-  };
-  const ty = my(GA.bowThruster.y), td = GA.bowThruster.diameter * M;
   for (const side of [1, -1]) {
     paintDecal(s, hull.decal(368, 29, 27, 27 / 11, side), 1408, 128, text('ASCEND MARINER', 800));
     paintDecal(s, hull.decal(190, 24.5, 84, 12, side, 80, 10), 1792, 256, text('ASCEND', 900), 0.2);
-    for (const x of GA.bowThruster.x) paintDecal(s, hull.decal(mx(x), ty, td, td, side, 24, 24), 256, 256, grille, 0.35);
     for (const x of [50, 200, 366]) paintDecal(s, hull.decal(x, DRAUGHT - 4, 1.4, 11, side, 4, 30), 64, 512, draughts);
-    paintDecal(s, hull.decal(374, 23.5, 4.2, 5.6, side, 16, 20), 192, 256, anchor);
   }
 }
 
-function winch(s: Ship, x: number, y: number, z: number) {
-  s.tube('steel', [x, y + 1.3, z - 1.8], [x, y + 1.3, z + 1.8], 0.75); s.box('dark', x, y + 0.35, z, 2.4, 0.7, 4.6);
-  for (const d of [-1.9, 0, 1.9]) s.tube('steel', [x, y + 1.3, z + d - 0.08], [x, y + 1.3, z + d + 0.08], 1.15);
-  s.box('accent', x + 0.2, y + 1.1, z + 3, 1.4, 1.4, 1.3);
-}
-function mooringDecks(s: Ship) {
-  const aftB = hull.halfBreadth(6, D) - 5; for (const z of [-aftB, -aftB * 0.35, aftB * 0.35, aftB]) winch(s, 6, D, z);
-  const x = 381, y = D + hull.rise - 1.3, mast = x - 7;
-  const bollards = (bx: number, z: number) => { for (const d of [-0.8, 0.8]) s.tube('dark', [bx + d, y, z], [bx + d, y + 1.1, z], 0.32); };
-  for (const z of [-5.5, 5.5]) { winch(s, x, y, z); bollards(x + 9, z * 0.9); bollards(x - 7, z * 1.7); }
+function foremast(s: Ship) {
+  const y = BOW.deck, mast = 374;
   s.tube('house', [mast, y, 0], [mast, y + 15, 0], 0.5); s.tube('house', [mast, y + 11, -2.4], [mast, y + 11, 2.4], 0.16);
   s.box('house', mast + 0.5, y + 11.2, 0, 1.6, 0.2, 2.4); s.ball('accent', mast, y + 15.2, 0, 0.35);
 }
@@ -167,10 +175,12 @@ function windowsOn(s: Ship, x0: number, x1: number, w: number, y: number, { ends
   for (let i = 0; i <= nx; i++) { const x = (x0 + x1) / 2 + (i - nx / 2) * pitch; for (const z of [-1, 1]) s.box('window', x, y, z * (w / 2 + 0.03), 1, 0.95, 0.1); }
 }
 
-function lifeboat(s: Ship, x: number, y: number, z: number) {
-  s.ball('boat', x, y, z, 4.6, 1.55, 1.6); s.box('boat', x - 1.2, y + 1.2, z, 2.6, 1.1, 1.7); s.box('window', x - 1.2, y + 1.35, z, 2.65, 0.4, 1.75);
-  const i = Math.sign(z);
-  for (const d of [-3, 3]) { s.tube('steel', [x + d, y - 2.1, z - i * 1.4], [x + d, y + 2.6, z - i * 0.6], 0.2); s.tube('steel', [x + d, y + 2.6, z - i * 0.6], [x + d, y + 2.4, z + i * 0.5], 0.17); }
+/** Platform the lifeboat and its davit stand on (the boat itself is a model, see fittings.ts). */
+function boatPlatform(s: Ship, side: number) {
+  const { x, y, z } = BOAT_DECK, w = GA.house.halfWidth * M, outer = z + 2.1, l = 11.6;
+  s.box('house', x, y - 0.11, side * (w + outer) / 2, l, 0.22, outer - w, { edge: true });
+  for (const d of [-l / 2 + 0.4, 0, l / 2 - 0.4]) { s.tube('house', [x + d, D, side * (outer - 0.4)], [x + d, y - 0.2, side * (outer - 0.4)], 0.17); s.box('house', x + d, y - 0.42, side * (w + outer) / 2, 0.2, 0.4, outer - w); }
+  for (const d of [-l / 2, l / 2]) s.rail([[x + d, y, side * w], [x + d, y, side * outer]]);
 }
 
 /** Feet of the two radar scanners on the mast platforms, in scene units (see createRadars in equipment.ts). */
@@ -210,7 +220,7 @@ function forwardIsland(s: Ship) {
   for (const z of [-1, 1]) {
     s.ball('house', m - 2.5, y + 2.4, z * w * 0.26, 1.35); s.tube('house', [m - 2.5, y, z * w * 0.26], [m - 2.5, y + 1.4, z * w * 0.26], 0.35);
     s.ball('house', m + 3, y + 1.6, z * w * 0.3, 0.7);
-    lifeboat(s, (x0 + x1) / 2 - 1, y0 + dh + 2.1, z * (w / 2 + 2.6));
+    boatPlatform(s, z);
   }
 }
 
@@ -264,9 +274,9 @@ function cargo(s: Ship) {
 const toScene = (g: THREE.Object3D) => { g.scale.setScalar(1 / M); g.position.set(ux(0), uy(0), 0); g.updateMatrixWorld(true); return g; };
 
 export function createTwinIsland(): Ship {
-  const s = new Ship();
+  const s = new Ship(OPENINGS);
   s.group.name = 'TwinIslandHull';
-  buildHull(s); cargo(s); aftIsland(s); forwardIsland(s); mooringDecks(s);
+  buildHull(s); cargo(s); aftIsland(s); forwardIsland(s); foremast(s);
   toScene(s.finish().group);
   return s;
 }

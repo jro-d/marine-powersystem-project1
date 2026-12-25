@@ -24,6 +24,18 @@ for (const half of [0, 1]) test(`every equipment model opens, comes apart and fo
   expect(errors).toEqual([]);
 });
 
+test('numbers, sizes and search work on the equipment page', async ({ page }) => {
+  const errors = await start(page);
+  await page.evaluate(() => (window as any).review.open('fire_pump')); await expect(page.locator('#notes .size path').first()).toBeVisible(); await expect(page.locator('#notes .part').first()).toBeHidden();
+  await page.evaluate(() => (window as any).review.step(1)); await expect(page.locator('#notes .part')).toHaveCount(26); await expect(page.locator('#notes .size path').first()).toBeHidden();
+  await page.locator('#notes .part').nth(4).locator('text').click(); await expect(page.locator('#partNumber')).toHaveText('5'); await expect(page.locator('#parts button').nth(4)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape'); await page.locator('#labels').uncheck(); await expect(page.locator('#notes .part').first()).toBeHidden();
+  await page.locator('#search').fill('steam'); await expect(page.locator('nav button:visible')).toHaveCount(1); await page.keyboard.press('Enter'); await page.waitForFunction(() => document.querySelector('canvas')!.dataset.ready === 'boiler');
+  await page.locator('#search').fill('zzz'); await expect(page.locator('#none')).toBeVisible();
+  const missing = await page.$$eval('nav img', (l) => Promise.all(l.map(async (i) => (await fetch((i as HTMLImageElement).src)).headers.get('content-type')?.startsWith('image') ? '' : (i as HTMLImageElement).src)).then((r) => r.filter(Boolean))); expect(missing).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('buttons, list, slider and keyboard work on the equipment page', async ({ page }) => {
   const errors = await start(page);
   await page.getByRole('button', { name: 'Fire pump' }).click(); await page.waitForFunction(() => document.querySelector('canvas')!.dataset.ready === 'fire_pump');

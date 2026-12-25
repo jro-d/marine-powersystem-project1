@@ -124,7 +124,7 @@ export function surface(source: THREE.MeshStandardMaterial): THREE.Material {
 
 /** What the other parts look like while one is in focus: clear in the middle, a soft outline at the edges. */
 export const ghost = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color(0x3c5a70) } },
+  transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color(0xc4e2f2) } },
   vertexShader: 'varying vec3 n, v; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }',
   fragmentShader: 'uniform vec3 color; varying vec3 n, v; void main(){ float e = 1. - abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(color, .022 + .2 * e * e * e); }'
 });
