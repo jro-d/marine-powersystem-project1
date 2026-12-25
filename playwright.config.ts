@@ -11,12 +11,10 @@ export default defineConfig({
     headless: true,
     viewport: { width: 1500, height: 860 },
     launchOptions: {
-      args: [
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-webgl',
-        '--ignore-gpu-blocklist'
-      ]
+      // Software WebGL (SwiftShader) saturates every CPU core, so only CI, which has no GPU, uses it.
+      args: process.env.CI
+        ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
+        : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
     }
   },
   webServer: {

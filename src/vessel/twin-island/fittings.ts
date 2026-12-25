@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bodyGeometry, bodyMaterial, loadBody } from '../equipment';
-import { BOAT_DECK, BOW, hull } from './ship';
+import { COLOR } from './brand';
+import { BOAT_DECK } from './islands';
+import { BOW, hull } from './ship';
 import type { Ship } from './kit';
 
 type P3 = [number, number, number];
@@ -79,10 +81,16 @@ function rope({ points, eye }: Line): THREE.BufferGeometry[] {
   return out;
 }
 
+/** The winches' green would vanish on the green deck, so on this ship they are ochre. */
+function repaint(model: Fitting, g: THREE.BufferGeometry) {
+  const c = g.attributes.tint; if (model === 'lifeboat') return g;
+  const o = COLOR.ochre; for (let i = 0; i < c.count; i++) if (c.getY(i) > c.getX(i) * 1.3 && c.getY(i) > c.getZ(i) * 1.1) c.setXYZ(i, (o >> 16) / 255, (o >> 8 & 255) / 255, (o & 255) / 255);
+  return g;
+}
 async function build(area: Area, extra: Extra[] = [], pipe?: THREE.BufferGeometry): Promise<THREE.BufferGeometry> {
   const parts: THREE.BufferGeometry[] = [], UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
   const placed = [...area.items.map(({ model, at, turn = 0 }) => ({ model, matrix: new THREE.Matrix4().compose(v3(at), new THREE.Quaternion().setFromAxisAngle(UP, turn), ONE) })), ...extra];
-  for (const { model, matrix } of placed) parts.push((await loadBody(model)).clone().applyMatrix4(matrix));
+  for (const { model, matrix } of placed) parts.push(repaint(model, (await loadBody(model)).clone()).applyMatrix4(matrix));
   for (const g of area.lines.flatMap(rope)) parts.push(bodyGeometry(g, ROPE, 0.9));
   if (pipe) parts.push(bodyGeometry(pipe, 0x2a3034, 0.7));
   // The port side is the mirror image, with its triangles turned the right way out again

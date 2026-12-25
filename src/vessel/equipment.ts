@@ -186,10 +186,13 @@ export function createRadars(positions: THREE.Vector3[]): THREE.Group {
 }
 
 let helmTime = 0;
+/** Rudder angle in radians, as the steering gear holds it. */
+export let rudderAngle = 0;
 /** Turn everything that moves: supplied machines at their display speed, each shaft line at its own engine's speed. */
 export function animateEquipment(dt: number, live: Set<string>, shaftRpm: Record<ShaftKey, number>) {
   helmTime += dt;
   const helm = Math.sin(helmTime * .5) * Math.PI / 9, steering = live.has('steer1') || live.has('eSteer');
+  if (steering) rudderAngle = helm;
   for (const { id, node, motion } of moving) {
     if (motion.drive === 'helm') { if (steering) node.rotation.y = helm; }
     else if (motion.drive === 'ram') { if (steering) node.position.x = motion.sign! * Math.tan(helm); }

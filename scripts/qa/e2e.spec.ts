@@ -291,6 +291,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
   });
 
   test('tanks show their levels, and pumps, engines and the fuel changeover move them', async ({ page }) => {
+    test.setTimeout(150_000); // slow without a graphics card
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
@@ -329,6 +330,31 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.evaluate(() => (window as any).app.select('purifier')); await inspector.getByRole('button', { name: 'Sludge tank' }).click(); await expect(inspector.locator('h2')).toHaveText('Sludge tank');
     await inspector.locator('.tank-links [data-select="purifier"]').click(); await expect(inspector.locator('h2')).toHaveText('Fuel and Lube Oil Purifiers');
     await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
+  });
+
+  test('the ship floats in moving water, with crew, flag, working rudders and a harbour', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
+    const read = () => page.evaluate(() => {
+      const v = (window as any).app.vessel, find = (n: string) => v.scene.getObjectByName(n), box = (n: string) => { const o = find(n); o.geometry.computeBoundingBox(); return o.geometry.boundingBox; };
+      const water = find('Water').geometry.attributes.position; let inside = 0;
+      for (let i = 0; i < water.count; i++) if (Math.abs(water.getX(i) - 200) < 60 && Math.abs(water.getZ(i)) < 30) inside++;
+      const crew = box('Seafarers');
+      return { water: find('Water').material.uniforms.time.value, flag: find('Flags').material.uniforms.time.value, rudder: find('Rudder').rotation.y, inside, crew: [crew.min.x, crew.max.x], harbour: find('Harbour').children.length };
+    });
+    const before = await read(); await expect.poll(async () => (await read()).water, { timeout: 30_000 }).toBeGreaterThan(before.water + 0.1); const after = await read();
+    expect(after.flag).toBeGreaterThan(before.flag); expect(after.rudder).not.toBe(before.rudder);
+    expect(after.inside).toBe(0); // no water inside the hull
+    // Switching the hull off and on again in the solid look must bring back the ship's own shadow, not only that of the deck gear
+    const shadows = await page.evaluate(() => {
+      const { vessel: v } = (window as any).app; v.setHullSolid(false); v.setShell(false); v.setHullSolid(true); v.renderer.shadowMap.needsUpdate = false; v.setShell(true);
+      return { redrawn: v.renderer.shadowMap.needsUpdate, boat: Boolean(v.scene.getObjectByName('PilotBoat')), bow: ['BowWave', 'BowSpray'].every((n) => v.scene.getObjectByName(n)?.visible) };
+    });
+    expect(shadows).toEqual({ redrawn: true, boat: true, bow: true });
+    expect(after.crew[0]).toBeLessThan(5); expect(after.crew[1]).toBeGreaterThan(390); expect(after.harbour).toBeLessThanOrEqual(4);
+    expect(errors).toEqual([]);
   });
 
   test('grouped PMS sub-cards, ANSI 40 fault injection, and the equipment viewer', async ({ page }) => {

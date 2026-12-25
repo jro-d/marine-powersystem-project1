@@ -26,7 +26,7 @@
 
 When you launch the simulator at **[https://jro-d.github.io/marine-powersystem-project1/](https://jro-d.github.io/marine-powersystem-project1/)**, you enter the **3D Vessel Overview** alongside the **Switchboard Controls** panel (left) and the **Equipment Inspector** (right).
 
-1. **Machinery Compartment Visibility:** The hull's translucent outer shell (enhanced +20% opacity with dual-face depth sorting) and maritime navy blue net reference floor allow direct visual tracing of internal equipment without visual obstruction or disappearing angles.
+1. **Machinery Compartment Visibility:** The hull's translucent outer shell (enhanced +20% opacity with dual-face depth sorting) and the see-through water around it allow direct visual tracing of internal equipment without visual obstruction or disappearing angles.
 2. **Propulsion and Reefer Bays:** The ship has two shaft lines, port and starboard, each with a 30 MW main engine, a shaft generator and a four-blade propeller. Four reefer substations stand in the holds beside the containers they feed.
 3. **Trace Energized Feeders:** Live cables are coloured by voltage (red 6.6 kV, blue 440 V, green 220 V, orange emergency), and pulses travel in the direction of the power. A shaft generator's cable reverses in PTI. Click **Real wires** to see the physical cables on their ladders instead of the power flow.
    - **Tanks:** Press **Tanks** to see the ship's tanks, their levels and pipes. Moving bands on a pipe show the direction of flow. Click a tank, in the ship or in the list, for its volume and purpose. On a ballast tank, press **Fill** or **Empty**; the ballast pump breaker must be closed. **Fuel in use** changes the engines over to diesel, and **Tank time** speeds up the tanks only.

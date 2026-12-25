@@ -4,6 +4,7 @@ import CABLE_TRAYS from './cable-trays.json';
 import { ladderWidth, RUNG_TOP } from './cables';
 import { createTwinIsland } from './twin-island/ship';
 import { TankView } from './twin-island/tanks';
+import { addDeckLife } from './twin-island/deck-life';
 import { addFittings } from './twin-island/fittings';
 import type { Ship } from './twin-island/kit';
 
@@ -59,7 +60,7 @@ export function createVessel(onLoad?: () => void): THREE.Group {
   const tanks = new TankView();
   const twinIsland = createTwinIsland();
   hullShell.add(twinIsland.group);
-  if (typeof window !== 'undefined') addFittings(twinIsland, onLoad);
+  if (typeof window !== 'undefined') { addFittings(twinIsland, onLoad); ship.userData.waveFlag = addDeckLife(twinIsland); }
   ship.add(hullShell, wireDucts, tanks.group);
   Object.assign(ship.userData, { hullShell, wireDucts, tanks, twinIsland, hullRoot: twinIsland.group });
   addArcReliefDuct(hullShell, ship);
