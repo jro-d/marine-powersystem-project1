@@ -7,7 +7,9 @@ const port = 9223;
 const chrome = spawn(chromePath, [
   `--remote-debugging-port=${port}`,
   '--headless=new',
-  '--disable-gpu',
+  '--use-angle=d3d11',
+  '--enable-gpu',
+  '--ignore-gpu-blocklist',
   '--no-first-run',
   '--no-default-browser-check',
   '--window-size=1600,1050',
