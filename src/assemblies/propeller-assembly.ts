@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface PropellerComponentMeta {
@@ -426,7 +426,7 @@ export class PropellerExplodedAssembly {
    * Asynchronously loads the 3D GLB model and sets up materials and groups
    */
   public async loadModel(url = 'marine_propeller_assembly.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     const cleanUrl = resolvePublicAsset(url);
 
     const gltf = await loader.loadAsync(cleanUrl);

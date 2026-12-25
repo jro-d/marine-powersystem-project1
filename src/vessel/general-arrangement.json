@@ -1,388 +1,410 @@
 {
-  "$comment": "General arrangement: the single source of truth for where things are on the ship. Read by src/vessel/vessel-layout.ts (app) and scripts/blender/hull_lib.py (hull GLB). Coordinates are three.js scene units: x stern->bow, y up, z port(-)/starboard(+). Equipment position = centre in plan, bottom in height; size = max assembled extent before equipmentScale.",
+  "$comment": "General arrangement of the 400 m twin-island container ship: the single source of truth for where things are on the ship. Read by src/vessel/vessel-layout.ts, the hull builder (src/vessel/twin-island) and scripts/qa/check-layout.mjs. Scene units, 1 unit = 4 m: x stern->bow (0 = amidships), y up (0 = waterline), z port(-)/starboard(+). Equipment position = centre in plan, bottom in height; size = nominal extent before equipmentScale.",
   "hull": {
-    "mainDeck": 0.9,
-    "waterline": -1.25,
-    "keel": -3.15,
-    "transomX": -19.7,
-    "tankTop": -1.76
+    "metresPerUnit": 4,
+    "mainDeck": 4.425,
+    "waterline": 0,
+    "keel": -3.875,
+    "transomX": -50,
+    "tankTop": -3.325
   },
   "bulkheads": [
-    {
-      "x": -15.2,
-      "name": "Aft peak"
-    },
-    {
-      "x": 3.2,
-      "name": "Engine room forward"
-    },
-    {
-      "x": 11.0,
-      "name": "Hold forward / aux machinery aft"
-    },
-    {
-      "x": 19.6,
-      "name": "Collision"
-    }
+    {"x": -44.5, "name": "Aft peak"},
+    {"x": -33.0, "name": "Engine room aft"},
+    {"x": -17.0, "name": "Engine room forward"},
+    {"x": 15.5, "name": "Midship holds forward"},
+    {"x": 22.5, "name": "Forward auxiliary room forward"},
+    {"x": 34.0, "name": "Bow thruster room aft"},
+    {"x": 40.5, "name": "Collision"}
   ],
   "compartments": {
     "$comment": "Spaces between the transom, the bulkheads above (in order) and the stem. Every 'hull' equipment slot names the compartment it stands in, and check:layout keeps it clear of the bulkheads.",
-    "order": ["steeringGear", "engineRoom", "hold", "auxMachinery", "forePeak"],
+    "order": ["steeringGear", "shaftTunnel", "engineRoom", "midHolds", "forwardAux", "foreHold", "thrusterRoom", "forePeak"],
     "names": {
-      "steeringGear": "Steering gear room (flat over the aft peak tank)",
-      "engineRoom": "Engine room (Tank Top machinery + Tween Deck ECR/switchboards)",
-      "hold": "Cargo hold (container bays over double-bottom ballast tanks)",
-      "auxMachinery": "Emergency fire pump room (outside ER, SOLAS II-2)",
-      "forePeak": "Fore peak / bow thruster room"
+      "steeringGear": "Steering gear room",
+      "shaftTunnel": "Shaft tunnel and aft holds",
+      "engineRoom": "Engine room (machinery on tank top, switchboard flat above)",
+      "midHolds": "Midship cargo holds",
+      "forwardAux": "Forward auxiliary room (outside ER, SOLAS II-2)",
+      "foreHold": "Fore hold",
+      "thrusterRoom": "Bow thruster room",
+      "forePeak": "Fore peak"
     }
   },
+  "switchboardFlat": {
+    "$comment": "Deck in the engine room carrying the switchboards, transformers and propulsion drive.",
+    "y": 1.625
+  },
   "house": {
-    "minX": -16.8,
-    "maxX": -11.4,
-    "halfWidth": 2.65,
-    "decks": [1.0, 2.22, 3.44, 4.66, 5.88],
-    "wheelhouseRoof": 7.05,
-    "roofLimit": 7.35
+    "$comment": "Forward island: accommodation, emergency power and navigation bridge.",
+    "minX": 17.5,
+    "maxX": 21.65,
+    "halfWidth": 6,
+    "firstDeck": 4.425,
+    "deckHeight": 1,
+    "deckCount": 8,
+    "roofLimit": 13.475
+  },
+  "casing": {
+    "$comment": "Aft island: engine casing and funnels.",
+    "minX": -29.5,
+    "maxX": -22.75,
+    "halfWidth": 4.25,
+    "top": 9.675
   },
   "cargo": {
-    "bays": [-8.6, -5.0, 0.4, 4.0],
-    "length": 3.04,
+    "$comment": "On-deck container bays (centre x), with stack height per bay. baseY is the top of the hatch covers.",
+    "bays": [-44.0, -40.35, -36.7, -33.05, -20.0, -16.35, -12.7, -9.05, -5.4, -1.75, 1.9, 5.55, 9.2, 12.85, 24.75, 28.4, 32.05, 35.7, 39.35],
+    "tiers": [7, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 7, 7, 6, 5],
+    "length": 3.0475,
     "width": 0.61,
     "height": 0.65,
-    "rowPitch": 0.66,
-    "rows": 8,
-    "hatchLength": 3.14,
-    "hatchHalfWidth": 2.725
+    "rowPitch": 0.63,
+    "rows": 24,
+    "baseY": 5.0
   },
   "propulsion": {
-    "propellerX": -17.38,
-    "shaftY": -2.22,
-    "rudderStockX": -18.12,
-    "propellerDiameter": 0.9,
-    "propellerLength": 0.58
+    "propellerX": -46.2,
+    "shaftY": -2.375,
+    "rudderStockX": -47.575,
+    "propellerDiameter": 2.6,
+    "propellerLength": 1.68
   },
   "steeringGear": {
-    "$comment": "Steering gear room aft of the aft-peak bulkhead: a flat over the aft peak tank, with the gear standing on the rudder stock (propulsion.rudderStockX). flatY is the top of the flat; the eSteer slot stands 0.033 above it. accessX is the ladder and deck scuttle, just aft of the bulkhead.",
-    "flatY": -0.383,
-    "accessX": -15.45
+    "$comment": "flatY is the top of the steering flat; the eSteer slot stands 0.033 above it, on the rudder stock (propulsion.rudderStockX). accessX is the ladder, just aft of the bulkhead.",
+    "flatY": 0.625,
+    "accessX": -44.875
   },
   "bowThruster": {
-    "x": 21.45,
-    "y": -2.3,
-    "diameter": 0.9
+    "x": 36.5,
+    "y": -2.25,
+    "diameter": 0.95
   },
   "equipmentScale": {
-    "default": 0.75,
+    "default": 1.7,
     "overrides": {
-      "reeferUnit": 1.0,
-      "reeferUnitA": 1.0,
-      "reeferUnitB": 1.0,
-      "crane": 1.0,
-      "bess": 1.0,
-      "prop": 0.9
+      "txConA": 1.25,
+      "txConB": 1.25,
+      "consumerA": 1.25,
+      "consumerB": 1.25,
+      "galley440": 1.25,
+      "lightsA": 1.25,
+      "galleySmall": 1.25,
+      "nav": 1.25,
+      "eg": 1.25,
+      "eBus": 1.25,
+      "eLights": 1.25,
+      "eRadio": 1.25,
+      "reeferUnitA": 1,
+      "reeferUnitB": 1,
+      "crane": 0.5,
+      "bess": 1.5,
+      "prop": 2.6,
+      "motor": 2.4,
+      "bow": 0.8
     }
   },
   "equipment": {
     "dg1": {
-      "position": [-8.8, -1.72, -1.25],
+      "position": [-24.5, -3.245, -2.2],
       "size": [2.05, 1.12, 0.98],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)"
     },
     "dg2": {
-      "position": [-5.9, -1.72, -1.25],
+      "position": [-20.3, -3.245, -2.2],
       "size": [2.05, 1.12, 0.98],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)"
     },
     "dg3": {
-      "position": [-8.8, -1.72, 1.25],
+      "position": [-24.5, -3.245, 2.2],
       "size": [2.05, 1.12, 0.98],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)"
     },
     "dg4": {
-      "position": [-5.9, -1.72, 1.25],
+      "position": [-20.3, -3.245, 2.2],
       "size": [2.05, 1.12, 0.98],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)"
     },
     "busA": {
-      "position": [-8.7, -0.3, -0.7],
+      "position": [-26.6, 1.705, -1.5],
       "size": [1.35, 0.86, 0.58],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "6.6 kV main switchboards (engine room mezzanine)"
+      "group": "6.6 kV main switchboards (switchboard flat)"
     },
     "busB": {
-      "position": [-6.8, -0.3, 0.7],
+      "position": [-26.6, 1.705, 1.5],
       "size": [1.35, 0.86, 0.58],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "6.6 kV main switchboards (engine room mezzanine)"
+      "group": "6.6 kV main switchboards (switchboard flat)"
     },
     "drive": {
-      "position": [-11.3, -0.3, -1.25],
+      "position": [-30.2, 1.705, -2.2],
       "size": [1.4, 1.15, 0.65],
       "rotationDeg": 180.0,
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Propulsion VFD (Engine room Tween Deck / operating flat)"
+      "group": "Propulsion VFD (switchboard flat, above the motor)"
     },
     "motor": {
-      "position": [-13.5, -2.599, 0],
+      "position": [-30, -3.3, 0],
       "size": [1.55, 0.85, 0.8],
       "rotationDeg": 180.0,
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Propulsion motor (in the tank-top well)"
+      "group": "Propulsion motor (on the shaft line)"
     },
     "prop": {
-      "position": [-17.38, -2.22, 0],
+      "position": [-46.2, -2.375, 0],
       "size": [0.65, 1, 1],
       "space": "external",
       "group": "Propeller (outside the hull, on the shaft line)"
     },
     "bow": {
-      "position": [21.45, -2.55, 0],
+      "position": [36.5, -2.517, 0],
       "size": [0.9, 1.65, 2.2],
       "rotationDeg": 90.0,
       "space": "hull",
-      "compartment": "forePeak",
+      "compartment": "thrusterRoom",
       "group": "Bow thruster: impeller hub on the hull tunnel axis (bowThruster.x / bowThruster.y)"
     },
     "txA": {
-      "position": [-2.25, -0.3, -1.25],
+      "position": [-23.4, 1.705, -4.2],
       "size": [1.08, 1, 0.85],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Symmetrical Dual Main Step-Down Transformers (6.6 kV / 440 V, 2.5 MVA) ER Tween Deck (Bus A / Bus B)"
+      "group": "Main 6.6 kV / 440 V transformers (switchboard flat)"
     },
     "txB": {
-      "position": [-2.25, -0.3, 1.25],
+      "position": [-23.4, 1.705, 4.2],
       "size": [1.08, 1, 0.85],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Symmetrical Dual Main Step-Down Transformers (6.6 kV / 440 V, 2.5 MVA) ER Tween Deck (Bus A / Bus B)"
+      "group": "Main 6.6 kV / 440 V transformers (switchboard flat)"
     },
     "txReeferA": {
-      "position": [0.15, -0.3, -1.25],
+      "position": [-18.9, 1.705, -4.2],
       "size": [1, 0.95, 0.8],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Symmetrical Dual Reefer Distribution Transformers (6.6 kV / 440 V, 1.5 MVA) ER Tween Deck"
+      "group": "Reefer 6.6 kV / 440 V transformers (switchboard flat)"
     },
     "txReeferB": {
-      "position": [0.15, -0.3, 1.25],
+      "position": [-18.9, 1.705, 4.2],
       "size": [1, 0.95, 0.8],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Symmetrical Dual Reefer Distribution Transformers (6.6 kV / 440 V, 1.5 MVA) ER Tween Deck"
+      "group": "Reefer 6.6 kV / 440 V transformers (switchboard flat)"
     },
     "lvBusA": {
-      "position": [-4.25, -0.3, -0.9],
+      "position": [-21.4, 1.705, -1.5],
       "size": [1.35, 0.86, 0.58],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Dual 440 V Main Switchboards"
+      "group": "440 V main switchboards (switchboard flat)"
     },
     "lvBusB": {
-      "position": [-4.25, -0.3, 0.9],
+      "position": [-21.4, 1.705, 1.5],
       "size": [1.35, 0.86, 0.58],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Dual 440 V Main Switchboards"
+      "group": "440 V main switchboards (switchboard flat)"
     },
     "reeferA": {
-      "position": [6.45, 0.94, -2.25],
+      "position": [-22.3, 4.505, -7.2],
       "size": [0.62, 0.67, 0.39],
       "rotationDeg": 0.0,
       "space": "deck",
-      "group": "Dual Reefer Distribution Boards"
+      "group": "Reefer distribution boards (main deck, between the casing and the first midship bay)"
     },
     "reeferB": {
-      "position": [6.45, 0.94, 2.25],
+      "position": [-22.3, 4.505, 7.2],
       "size": [0.62, 0.67, 0.39],
       "rotationDeg": 0.0,
       "space": "deck",
-      "group": "Dual Reefer Distribution Boards"
+      "group": "Reefer distribution boards (main deck, between the casing and the first midship bay)"
     },
     "reeferUnitA": {
-      "position": [4.0, 1.025, -2.31],
+      "position": [-20, 5.0, -7.245],
       "size": [3.04, 0.65, 0.61],
-      "rotationDeg": 0.0,
+      "rotationDeg": 180.0,
       "space": "cargo",
-      "group": "Reefer Container Loads (Bay 4, 40-foot integral refrigerated units) Port container faces forward toward Reefer Board A; Starboard container faces forward toward Reefer Board B"
+      "group": "Reefer container loads: outboard bottom slots of the first midship bay, plug end facing the boards"
     },
     "reeferUnitB": {
-      "position": [4.0, 1.025, 2.31],
+      "position": [-20, 5.0, 7.245],
       "size": [3.04, 0.65, 0.61],
-      "rotationDeg": 0.0,
+      "rotationDeg": 180.0,
       "space": "cargo",
-      "group": "Reefer Container Loads (Bay 4, 40-foot integral refrigerated units) Port container faces forward toward Reefer Board A; Starboard container faces forward toward Reefer Board B"
+      "group": "Reefer container loads: outboard bottom slots of the first midship bay, plug end facing the boards"
     },
     "txConA": {
-      "position": [-14.6, 1.02, -1.45],
+      "position": [18.3, 5.485, -2.2],
       "size": [0.56, 0.55, 0.4],
       "space": "house",
-      "group": "Dual Auxiliary / Control Transformers (440 V / 220 V, 500 kVA)"
+      "group": "Control transformers and 220 V sub-boards (house deck 2)"
     },
     "txConB": {
-      "position": [-14.6, 1.02, 1.45],
+      "position": [18.3, 5.485, 2.2],
       "size": [0.56, 0.55, 0.4],
       "space": "house",
-      "group": "Dual Auxiliary / Control Transformers (440 V / 220 V, 500 kVA)"
+      "group": "Control transformers and 220 V sub-boards (house deck 2)"
     },
     "consumerA": {
-      "position": [-13.2, 1.02, -1.45],
+      "position": [19.9, 5.485, -2.2],
       "size": [0.72, 0.63, 0.34],
       "space": "house",
-      "group": "Dual 220 V Sub-Boards"
+      "group": "Control transformers and 220 V sub-boards (house deck 2)"
     },
     "consumerB": {
-      "position": [-13.2, 1.02, 1.45],
+      "position": [19.9, 5.485, 2.2],
       "size": [0.72, 0.63, 0.34],
       "space": "house",
-      "group": "Dual 220 V Sub-Boards"
+      "group": "Control transformers and 220 V sub-boards (house deck 2)"
     },
     "galley440": {
-      "position": [-15.8, 1.02, -0.95],
+      "position": [18.6, 6.485, -1.3],
       "size": [0.76, 0.62, 0.38],
       "space": "house",
-      "group": "440 V Galley Primary Board"
+      "group": "Galley (house deck 3)"
     },
     "fire1": {
-      "position": [-1.85, -1.72, -1.8],
+      "position": [-21.9, -3.245, -4.3],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
+      "group": "Engine room pumps (tank top)"
     },
     "cooling1": {
-      "position": [-0.15, -1.72, -1.8],
+      "position": [-20.3, -3.245, -4.3],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
+      "group": "Engine room pumps (tank top)"
     },
     "airCompressor": {
-      "position": [1.85, -0.3, -1.75],
+      "position": [-18.7, 1.705, -1.4],
       "size": [0.66, 0.46, 0.42],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Starting air compressor on ER Tween Deck"
+      "group": "Air compressor (switchboard flat)"
     },
     "crane": {
-      "position": [8.6, 0.9, -2.98],
+      "position": [-28.5, 4.425, -5.5],
       "size": [9.2, 6.5, 1.2],
       "space": "deck",
-      "group": "Forward 45t port-side electro-hydraulic pedestal deck crane (Sietas Type 168a)"
+      "group": "Deck crane for stores and engine parts, beside the casing (port)"
     },
     "fire2": {
-      "position": [-1.85, -1.72, 1.8],
+      "position": [-21.9, -3.245, 4.15],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
+      "group": "Engine room pumps (tank top)"
     },
     "cooling2": {
-      "position": [-0.15, -1.72, 1.8],
+      "position": [-20.48, -3.245, 4.3],
       "size": [0.7, 0.48, 0.45],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
+      "group": "Engine room pumps (tank top)"
     },
     "ballast": {
-      "position": [1.15, -1.72, 1.8],
+      "position": [-19.1, -3.245, 4.3],
       "size": [0.66, 0.46, 0.42],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
+      "group": "Engine room pumps (tank top)"
     },
     "bilge": {
-      "position": [2.45, -1.72, 1.8],
+      "position": [-17.75, -3.245, 4.3],
       "size": [0.61, 0.42, 0.4],
       "space": "hull",
       "compartment": "engineRoom",
-      "group": "Main engine room pumps on tank top (fire, cooling, ballast, bilge)"
+      "group": "Engine room pumps (tank top)"
     },
     "lightsA": {
-      "position": [-14.2, 4.45, -1],
+      "position": [19.4, 9.165, -1.6],
       "size": [1.6, 0.16, 0.18],
       "space": "house",
-      "group": "220 V Domestic & Service Loads"
+      "group": "Accommodation lighting (house deck 5)"
     },
     "galleySmall": {
-      "position": [-15.8, 1.02, 0.85],
+      "position": [18.6, 6.485, 1.3],
       "size": [0.65, 0.45, 0.45],
       "space": "house",
-      "group": "220 V Domestic & Service Loads"
+      "group": "Galley (house deck 3)"
     },
     "nav": {
-      "position": [-12.6, 5.9, 0],
+      "position": [20.2, 12.485, 0],
       "size": [0.76, 0.48, 0.48],
       "space": "house",
-      "group": "220 V Domestic & Service Loads"
+      "group": "Navigation bridge"
     },
     "eg": {
-      "position": [-15.4, 2.24, -1.35],
+      "position": [18.6, 4.485, -4],
       "size": [1.34, 0.68, 0.65],
       "space": "house",
-      "group": "440 V SOLAS Emergency Switchboard & Emergency Loads (Located above bulkhead deck)"
+      "group": "Emergency generator and switchboard (upper deck, forward island)"
     },
     "eBus": {
-      "position": [-13.5, 2.24, -1.35],
+      "position": [20.2, 4.485, -4],
       "size": [0.72, 0.63, 0.34],
       "space": "house",
-      "group": "440 V SOLAS Emergency Switchboard & Emergency Loads (Located above bulkhead deck)"
+      "group": "Emergency generator and switchboard (upper deck, forward island)"
     },
     "ventFan": {
-      "position": [-12.6, 2.24, 1.15],
+      "position": [-25, 4.505, 2],
       "size": [0.54, 0.48, 0.42],
-      "space": "house",
-      "group": "440 V SOLAS Emergency Switchboard & Emergency Loads (Located above bulkhead deck)"
+      "space": "casing",
+      "group": "Engine room vent fan in the casing"
     },
     "eSteer": {
-      "position": [-18.12, -0.35, 0],
+      "position": [-47.575, 0.658, 0],
       "size": [0.85, 0.55, 0.6],
       "space": "hull",
       "compartment": "steeringGear",
-      "group": "Emergency steering gear: on the rudder stock in the steering gear room (fed from the emergency switchboard)"
+      "group": "Steering gear on the rudder stock"
     },
     "eFire": {
-      "position": [11.75, -1.72, 0.95],
+      "position": [19, -3.245, 2],
       "size": [0.67, 0.48, 0.43],
       "space": "hull",
-      "compartment": "auxMachinery",
-      "group": "SOLAS Emergency Fire Pump Room (outside ER, independent sea chest & escape trunk)"
+      "compartment": "forwardAux",
+      "group": "Emergency fire pump (forward auxiliary room)"
     },
     "eLights": {
-      "position": [-15.3, 4.45, 0.2],
+      "position": [19.4, 9.165, 1.6],
       "size": [0.58, 0.13, 0.16],
       "space": "house",
-      "group": "440 V SOLAS Emergency Switchboard & Emergency Loads (Located above bulkhead deck)"
+      "group": "Accommodation lighting (house deck 5)"
     },
     "eRadio": {
-      "position": [-13.2, 5.9, 1.25],
+      "position": [19.2, 12.485, 2],
       "size": [0.64, 0.46, 0.38],
       "space": "house",
-      "group": "440 V SOLAS Emergency Switchboard & Emergency Loads (Located above bulkhead deck)"
+      "group": "Navigation bridge"
     },
     "shore": {
-      "position": [7.25, 0.94, -2.35],
+      "position": [-25, 4.505, -7.1],
       "size": [0.58, 0.5, 0.36],
       "space": "deck",
-      "group": "Shore power connection"
+      "group": "Shore power connection, port side beside the casing"
     },
     "bess": {
-      "position": [8.45, 0.92, 2.52],
+      "position": [-26, 4.505, 6.2],
       "size": [2.1, 0.88, 0.96],
       "space": "deck",
-      "group": "Hybrid Battery Energy Storage System (1.2 MW / 1.5 MWh LiFePO4 container, Starboard deck)"
+      "group": "Battery container, starboard side beside the casing"
     }
   }
 }

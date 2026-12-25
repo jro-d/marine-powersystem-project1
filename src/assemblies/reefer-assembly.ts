@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface ReeferComponentMeta {
@@ -137,7 +137,7 @@ export class ReeferExplodedAssembly {
   }
 
   public async loadModel(url = '/reefer_distribution.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     const cleanUrl = resolvePublicAsset(url);
 
     try {
@@ -187,7 +187,8 @@ export class ReeferExplodedAssembly {
       roughness: 0.5,
       metalness: 0.5,
       transparent: true,
-      opacity: 0.0 // invisible once model loads, provides synchronous layout bounds
+      opacity: 0.0, // invisible once model loads, provides synchronous layout bounds
+      depthWrite: false
     });
     const proxyMesh = new THREE.Mesh(proxyGeom, proxyMat);
     proxyMesh.position.set(0, targetSize[1] / 2, 0);

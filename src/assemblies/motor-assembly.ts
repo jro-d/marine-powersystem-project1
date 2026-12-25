@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface MotorComponentMeta {
@@ -152,7 +152,7 @@ export class MotorExplodedAssembly {
   }
 
   public async loadModel(url = '/marine_propulsion_motor.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     const cleanUrl = resolvePublicAsset(url);
 
     try {
@@ -202,7 +202,8 @@ export class MotorExplodedAssembly {
       roughness: 0.5,
       metalness: 0.6,
       transparent: true,
-      opacity: 0.0 // invisible once model loads, but gives bounds immediately
+      opacity: 0.0, // invisible once model loads, but gives bounds immediately
+      depthWrite: false
     });
     const proxyMesh = new THREE.Mesh(proxyGeom, proxyMat);
     proxyMesh.position.set(0, targetSize[1] / 2, 0);

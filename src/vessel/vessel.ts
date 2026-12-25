@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARGO, GENERAL_ARRANGEMENT as GA, equipmentScale, vesselLayout } from './vessel-layout';
+import { GENERAL_ARRANGEMENT as GA, equipmentScale, vesselLayout } from './vessel-layout';
 import { createModel } from '../assemblies/models';
 import type { Equipment } from '../core/network';
 import { propellerAssembly } from '../assemblies/propeller-assembly';
@@ -19,9 +19,9 @@ import {
   shorePowerAssembly,
   bridgeNavComAssembly
 } from '../assemblies/consumer-assemblies';
-import { resolvePublicAsset } from './assets';
-import { HULL_VARIANTS, selectedHullVariant, setHullLook, type HullLook } from './hull-style';
-import { createHullLoader } from './gltf-loader';
+import CABLE_TRAYS from './cable-trays.json';
+import { createTanks, createTwinIsland } from './twin-island/ship';
+import type { Ship } from './twin-island/kit';
 export { propellerAssembly } from '../assemblies/propeller-assembly';
 export { transformerAssembly } from '../assemblies/transformer-assembly';
 export { driveAssembly } from '../assemblies/drive-assembly';
@@ -70,207 +70,64 @@ function strut(parent: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, radiu
   parent.add(mesh); return mesh;
 }
 
-function createCorrugatedContainerMap(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.fillStyle = '#e5e9ed';
-  ctx.fillRect(0, 0, 512, 128);
-  for (let x = 14; x < 498; x += 14) {
-    ctx.fillStyle = 'rgba(0,0,0,0.20)';
-    ctx.fillRect(x, 10, 4, 108);
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(x + 4, 10, 3, 108);
+export type HullLook = 'glass' | 'solid';
+
+type Tier = keyof typeof CABLE_TRAYS.tiers;
+/** Cable ladders and bulkhead transits, drawn from the same file that routes the cables. */
+function createWireDucts(): THREE.Group {
+  const group = new THREE.Group(); group.name = 'VesselWireDucts';
+  const unit = new THREE.BoxGeometry(1, 1, 1), AXIS = new THREE.Vector3(1, 0, 0);
+  const batch = (name: string, color: string | number, opacity: number, parts: THREE.Matrix4[]) => {
+    const mesh = new THREE.InstancedMesh(unit, new THREE.MeshStandardMaterial({ color, roughness: .6, metalness: .3, transparent: true, opacity, depthWrite: false }), parts.length);
+    parts.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.name = name; mesh.frustumCulled = false; mesh.renderOrder = 2; group.add(mesh);
+  };
+  for (const tier of Object.keys(CABLE_TRAYS.tiers) as Tier[]) {
+    const { trayWidth: w, trayDepth: d, color } = CABLE_TRAYS.tiers[tier], parts: THREE.Matrix4[] = [];
+    for (const tray of CABLE_TRAYS.trays) if (tray.tier === tier) for (let i = 1; i < tray.points.length; i++) {
+      const a = new THREE.Vector3(...tray.points[i - 1] as [number, number, number]), b = new THREE.Vector3(...tray.points[i] as [number, number, number]);
+      const dir = b.clone().sub(a), len = dir.length(), q = new THREE.Quaternion().setFromUnitVectors(AXIS, dir.normalize());
+      const part = (along: number, across: number, sx: number, sz: number) => parts.push(new THREE.Matrix4().compose(
+        new THREE.Vector3(along, -d, across).applyQuaternion(q).add(a), q, new THREE.Vector3(sx, d, sz)));
+      for (const side of [-1, 1]) part(len / 2, side * w / 2, len + w, .02);
+      const rungs = Math.max(1, Math.round(len / .4)); for (let r = 0; r <= rungs; r++) part(len * r / rungs, 0, .035, w);
+    }
+    batch(`CableTray_${tier.toUpperCase()}_Ducts`, color, .42, parts);
   }
-  ctx.fillStyle = 'rgba(30,36,42,0.22)';
-  ctx.fillRect(0, 0, 512, 10);
-  ctx.fillRect(0, 118, 512, 10);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+  batch('Bulkhead_MCT_Transits', 0x334155, .8, CABLE_TRAYS.mctTransits.map((t) => new THREE.Matrix4().compose(
+    new THREE.Vector3(...t.position as [number, number, number]), new THREE.Quaternion(), new THREE.Vector3(.1, t.height, t.width))));
+  return group;
 }
-
-function cargo(parent: THREE.Group) {
-  // Forty-foot containers use one shared geometry and instancing, switching cleanly between
-  // translucent glass mode and weathered corrugated solid mode (Sietas Type 168a palette).
-  const bays = CARGO.bays;
-  const instances: {x:number; y:number; z:number; color:number}[] = [];
-  const colors = [0x3d5c76, 0x8e3e36, 0x5d766b, 0x7e858c, 0x8e6e4b];
-  for (let b = 0; b < bays.length; b++) {
-    const hatch: [number, number, number] = [GA.cargo.hatchLength, 0.09, 2 * GA.cargo.hatchHalfWidth];
-    box(parent, hatch, [bays[b], 0.955, 0], 0x7b99a8, 0.08);
-    outlineBox(parent, hatch, [bays[b], 0.955, 0], 0x5c7c8c, 0.14);
-    for (let row = 0; row < CARGO.rows; row++) for (let tier = 0; tier < (b === 3 ? 2 : 3); tier++) {
-      // Dedicated slots for Port (reeferUnitA, row 0) and Starboard (reeferUnitB, row 7) reefer containers
-      if (b === 3 && (row === 0 || row === 7) && tier === 0) continue;
-      instances.push({ x: bays[b], y: 1.35 + tier * 0.68, z: (row - (CARGO.rows-1)/2) * CARGO.rowPitch, color: colors[(b * 5 + row * 3 + tier) % colors.length] });
-    }
-  }
-  const containerMap = createCorrugatedContainerMap();
-  const containerMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: containerMap,
-    metalness: 0.22,
-    roughness: 0.68,
-    transparent: true,
-    opacity: 0.10,
-    side: THREE.FrontSide,
-    depthWrite: false
-  });
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(CARGO.length, CARGO.height, CARGO.width), containerMaterial, instances.length);
-  mesh.renderOrder = 4;
-  const matrix = new THREE.Matrix4(); const edges: number[] = [];
-  for (let i = 0; i < instances.length; i++) {
-    const item = instances[i]; matrix.makeTranslation(item.x, item.y, item.z); mesh.setMatrixAt(i, matrix); mesh.setColorAt(i, new THREE.Color(item.color));
-    const corners = [[-1.52,-.325,-.305],[1.52,-.325,-.305],[1.52,.325,-.305],[-1.52,.325,-.305],[-1.52,-.325,.305],[1.52,-.325,.305],[1.52,.325,.305],[-1.52,.325,.305]];
-    for (const [a,b] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]) {
-      for (const j of [a,b]) edges.push(item.x + corners[j][0], item.y + corners[j][1], item.z + corners[j][2]);
-    }
-    if (Math.abs(item.z) > 2.25) for (let rib = -1.38; rib < 1.4; rib += 0.17) {
-      const z = item.z + Math.sign(item.z) * 0.31;
-      edges.push(item.x + rib,item.y - .28,z,item.x + rib,item.y + .28,z);
-    }
-  }
-  parent.add(mesh);
-  const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position',new THREE.Float32BufferAttribute(edges,3));
-  const edgeLines = new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x3d6978,transparent:true,opacity:0.15}));
-  parent.add(edgeLines);
-  parent.userData.cargoContainerMaterial = containerMaterial;
-  parent.userData.cargoContainerEdges = edgeLines;
-}
-
-const isWireDuctObject = (o: THREE.Object3D): boolean =>
-  o.name.startsWith('CableTray_') || o.name.startsWith('Bulkhead_MCT');
-
-const isTankObject = (o: THREE.Object3D): boolean =>
-  o.name.startsWith('Internal_Deck_Bulkhead_Tank_');
 
 export function createVessel(): THREE.Group {
   const ship = new THREE.Group();
   const hullShell = new THREE.Group();
   hullShell.name = 'VesselHullShell';
-  const wireDucts = new THREE.Group();
-  wireDucts.name = 'VesselWireDucts';
-  const tanksGroup = new THREE.Group();
+  const wireDucts = createWireDucts();
+  const tanksGroup = createTanks();
   tanksGroup.name = 'VesselTanks';
   tanksGroup.visible = false;
-  ship.add(hullShell);
-  ship.add(wireDucts);
-  ship.add(tanksGroup);
-  ship.userData.hullShell = hullShell;
-  ship.userData.wireDucts = wireDucts;
-  ship.userData.tanksGroup = tanksGroup;
-  ship.userData.hullVisible = true;
-  ship.userData.tanksVisible = false;
-
-  // Container stacks on weather deck (part of hullShell so toggling Hull hides cargo cleanly)
-  cargo(hullShell);
-  ship.userData.cargoContainerMaterial = hullShell.userData.cargoContainerMaterial;
-  ship.userData.cargoContainerEdges = hullShell.userData.cargoContainerEdges;
-
-  // Load the Blender ship hull (V8-C; see hull-style.ts) with cache-busting revision tag
-  const loader = createHullLoader();
-  ship.userData.hullLook = 'glass' as HullLook;
-  const hullFile = HULL_VARIANTS[selectedHullVariant()].file;
-  const modelUrl = `${resolvePublicAsset(hullFile)}?v=6`;
-
-  loader.load(
-    modelUrl,
-    (gltf) => {
-      setHullLook(gltf.scene, ship.userData.hullLook);
-      hullShell.add(gltf.scene);
-      ship.updateMatrixWorld(true);
-
-      // Detach segregated 3D cable trays & bulkhead MCT transits into wireDucts so they remain visible when Hull is toggled off
-      const ductNodes: THREE.Object3D[] = [];
-      const tankNodes: THREE.Object3D[] = [];
-      gltf.scene.traverse((obj) => {
-        if (obj === gltf.scene) return;
-        if (isWireDuctObject(obj) && !(obj.parent && isWireDuctObject(obj.parent))) {
-          ductNodes.push(obj);
-        } else if (isTankObject(obj) && !(obj.parent && isTankObject(obj.parent))) {
-          tankNodes.push(obj);
-        }
-      });
-      for (const node of ductNodes) {
-        wireDucts.attach(node);
-      }
-      for (const node of tankNodes) {
-        tanksGroup.attach(node);
-      }
-      tanksGroup.visible = Boolean(ship.userData.tanksVisible);
-
-      // Sync shadow casting/receiving to current look (enabled in solid mode, off in glass mode)
-      const isSolid = ship.userData.hullLook === 'solid';
-      gltf.scene.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.castShadow = isSolid;
-          o.receiveShadow = isSolid;
-        }
-      });
-
-      ship.userData.hullRoot = gltf.scene;
-      hullShell.visible = ship.userData.hullVisible !== false;
-    },
-    undefined,
-    (error) => {
-      console.error(`Failed to load 3D ship hull model (/${hullFile}):`, error);
-    }
-  );
-
-  // 3D IEC 62271-200 6.6 kV Switchgear Arc Pressure Relief Duct (connected to Bus A & Bus B -> Port side deck vent)
-  addCompartmentEnclosures(hullShell, ship);
-
+  const twinIsland = createTwinIsland();
+  hullShell.add(twinIsland.group);
+  ship.add(hullShell, wireDucts, tanksGroup);
+  Object.assign(ship.userData, { hullShell, wireDucts, tanksGroup, twinIsland, hullRoot: twinIsland.group });
+  addArcReliefDuct(hullShell, ship);
   return ship;
 }
 
 /** Show or hide the vessel hull & cargo while keeping the 3D segregated wire ducts and bulkhead MCT transits visible. */
 export function setVesselHullVisible(ship: THREE.Group, visible: boolean) {
-  ship.userData.hullVisible = visible;
-  const hullShell = ship.userData.hullShell as THREE.Group | undefined;
-  if (hullShell) hullShell.visible = visible;
+  (ship.userData.hullShell as THREE.Group).visible = visible;
 }
 
 /** Show or hide the translucent color-coded ballast, fuel, fresh water, lube oil, and sludge tanks. */
 export function setVesselTanksVisible(ship: THREE.Group, visible: boolean) {
-  ship.userData.tanksVisible = visible;
-  const tanksGroup = ship.userData.tanksGroup as THREE.Group | undefined;
-  if (tanksGroup) tanksGroup.visible = visible;
+  (ship.userData.tanksGroup as THREE.Group).visible = visible;
 }
 
-/** Switch the loaded hull between the translucent 'glass' look and its solid painted look (applied on load if called earlier). */
+/** Switch the ship between the translucent 'glass' look, with the machinery visible, and its solid painted look. */
 export function setVesselHullLook(ship: THREE.Group, look: HullLook) {
-  ship.userData.hullLook = look;
-  const isSolid = look === 'solid';
-  if (ship.userData.hullRoot) {
-    setHullLook(ship.userData.hullRoot, look);
-    (ship.userData.hullRoot as THREE.Object3D).traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.castShadow = isSolid;
-        o.receiveShadow = isSolid;
-      }
-    });
-  }
-  const cMat = ship.userData.cargoContainerMaterial as THREE.MeshStandardMaterial | undefined;
-  if (cMat) {
-    cMat.transparent = look === 'glass';
-    cMat.opacity = look === 'glass' ? 0.10 : 1.0;
-    cMat.depthWrite = look !== 'glass';
-    cMat.needsUpdate = true;
-    const hullShell = ship.userData.hullShell as THREE.Group | undefined;
-    hullShell?.traverse((o) => {
-      if (o instanceof THREE.InstancedMesh) {
-        o.castShadow = isSolid;
-        o.receiveShadow = isSolid;
-      }
-    });
-  }
-  const cEdges = ship.userData.cargoContainerEdges as THREE.LineSegments | undefined;
-  if (cEdges) cEdges.visible = look === 'glass';
+  (ship.userData.twinIsland as Ship).setLook(look);
   const arcMats = ship.userData.arcDuctMaterials as THREE.MeshStandardMaterial[] | undefined;
   if (arcMats) {
     for (const m of arcMats) {
@@ -287,11 +144,9 @@ export function setVesselHullLook(ship: THREE.Group, look: HullLook) {
   }
 }
 
-function addCompartmentEnclosures(parent: THREE.Group, ship: THREE.Group) {
-  // IEC 62271-200 6.6 kV Switchgear Arc Pressure Relief Duct:
-  // Twin plenums seated directly atop 6.6 kV Bus A (-8.7, 0.345, -0.7) & Bus B (-6.8, 0.345, +0.7),
-  // joined by an under-deck collector header (y = 0.76, above HV/LV trays and below Main Deck y = 0.90)
-  // venting to a compact louvered exhaust hood on the Port weather-deck side passage (x = -7.75, z = -3.18).
+function addArcReliefDuct(parent: THREE.Group, ship: THREE.Group) {
+  // IEC 62271-200 arc pressure relief for the 6.6 kV switchboards: a plenum on each board, a header under the main deck
+  // and a hooded vent on the open port side deck beside the casing.
   const arcDuct = new THREE.Group();
   arcDuct.name = 'ArcPressureReliefDuct';
   arcDuct.renderOrder = 3;
@@ -328,23 +183,18 @@ function addCompartmentEnclosures(parent: THREE.Group, ship: THREE.Group) {
     }
   };
 
-  // Bus A (Port) top plenum + riser + longitudinal branch into transverse collector
-  addDuctPart([0.86, 0.22, 0.34], [-8.70, 0.45, -0.70], bodyMat);
-  addDuctPart([0.24, 0.20, 0.24], [-8.70, 0.65, -0.70], bodyMat);
-  addDuctPart([1.19, 0.14, 0.22], [-8.225, 0.76, -0.70], bodyMat);
-
-  // Bus B (Starboard) top plenum + riser + longitudinal branch into transverse collector
-  addDuctPart([0.86, 0.22, 0.34], [-6.80, 0.45, 0.70], bodyMat);
-  addDuctPart([0.24, 0.20, 0.24], [-6.80, 0.65, 0.70], bodyMat);
-  addDuctPart([1.19, 0.14, 0.22], [-7.275, 0.76, 0.70], bodyMat);
-
-  // Under-deck transverse collector trunk (y = 0.76, clears HV trays at 0.56 & stays below Main Deck at 0.90)
-  addDuctPart([0.24, 0.14, 4.10], [-7.75, 0.76, -1.24], bodyMat);
-
-  // Port weather-deck open-air relief stack & louvered hood (clear of Bay 1 cell guides & deck fittings)
-  addDuctPart([0.28, 0.86, 0.28], [-7.75, 1.15, -3.18], bodyMat);
-  addDuctPart([0.30, 0.08, 0.30], [-7.75, 1.44, -3.18], warnMat, false);
-  addDuctPart([0.38, 0.12, 0.38], [-7.75, 1.62, -3.18], hoodMat);
+  const deck = GA.hull.mainDeck, headerY = deck - .2, vent = { x: -27.2, z: -7.1 };
+  const boards = [GA.equipment.busA, GA.equipment.busB].map((e) => ({ x: e.position[0], z: e.position[2], top: e.position[1] + e.size[1] * GA.equipmentScale.default }));
+  for (const b of boards) {
+    const x = vent.x; // clear of the cable risers over the middle of each board
+    addDuctPart([1, .3, .6], [x, b.top + .16, b.z], bodyMat);
+    addDuctPart([.36, headerY - b.top - .3, .36], [x, (headerY + b.top + .3) / 2, b.z], bodyMat);
+  }
+  const zEnd = Math.max(...boards.map((b) => b.z)) + .18;
+  addDuctPart([.36, .22, zEnd - vent.z + .18], [vent.x, headerY, (zEnd + vent.z - .18) / 2], bodyMat);
+  addDuctPart([.4, 1.2, .4], [vent.x, deck + .5, vent.z], bodyMat);
+  addDuctPart([.43, .1, .43], [vent.x, deck + .9, vent.z], warnMat, false);
+  addDuctPart([.56, .18, .56], [vent.x, deck + 1.15, vent.z], hoodMat);
 
   parent.add(arcDuct);
   ship.userData.arcDuctMaterials = [bodyMat, hoodMat, warnMat];
@@ -353,10 +203,9 @@ function addCompartmentEnclosures(parent: THREE.Group, ship: THREE.Group) {
 
 
 /**
- * High-detail 1:1 Sietas Type 168a 45t NMF/Liebherr port-side pedestal deck crane (matched to Blender Sietas_Port_Crane_Aft).
- * Pedestal base sits at local (0, 0, 0) on Main_Deck (y = 0.90), boom points forward (+x) over Hold 1,
- * matching Sietas_Port_Crane_Aft in height (~7.42 world Y), bolted flange, inspection platform, caged ladder,
- * louvered machinery house, mullioned cab with wiper/AC/catwalk, stiffened boom, and forged C-hook block.
+ * Electro-hydraulic pedestal deck crane for stores and engine parts, beside the aft island.
+ * Pedestal base sits at local (0, 0, 0), boom points forward (+x): bolted flange, inspection platform, caged ladder,
+ * louvered machinery house, mullioned cab, stiffened boom, and forged C-hook block.
  */
 function craneModel(g:THREE.Group){
   const bodyGrey=0x969fa8,dark=0x37414b,mid=0x58636e,chrome=0xd2dbe0,railCol=0xd6dce0,glass=0x162634,rope=0x20272d,hookYellow=0xd69a24,rub=0x181c20;
@@ -556,7 +405,7 @@ function loadModel(e:Equipment):THREE.Group {
   return g;
 }
 
-/** Diameter of the bow-thruster tunnel built into the hull GLB (bowThruster.diameter in general-arrangement.json). */
+/** Diameter of the bow-thruster tunnel built into the hull. */
 const HULL_BOW_TUNNEL_DIAMETER = GA.bowThruster.diameter;
 
 /**
@@ -582,20 +431,16 @@ function fitThrusterToHullTunnel(root:THREE.Group){
 export function createVesselEquipment(e:Equipment):THREE.Group {
   const placement=vesselLayout[e.id];
   const root=new THREE.Group();root.position.set(...placement.position);root.userData.eqId=e.id;
-  const EQ_SCALE = GA.equipmentScale.default;
-  const isReeferUnit = e.id === 'reeferUnit' || e.id === 'reeferUnitA' || e.id === 'reeferUnitB';
-  const isPropeller = e.id === 'prop' || e.kind === 'propeller';
-  const itemScale = (isReeferUnit || e.id === 'bess') ? equipmentScale(e.id) : (isPropeller ? equipmentScale('prop') : EQ_SCALE);
+  const EQ_SCALE = equipmentScale(e.id);
   const size: [number, number, number] = [
-    placement.size[0] * itemScale,
-    placement.size[1] * itemScale,
-    placement.size[2] * itemScale
+    placement.size[0] * EQ_SCALE,
+    placement.size[1] * EQ_SCALE,
+    placement.size[2] * EQ_SCALE
   ];
   if(e.id==='prop'||e.kind==='propeller'){
-    const PROP_SCALE = equipmentScale('prop'); // propeller shown 20% larger than the default equipment scale
-    propellerAssembly.group.scale.setScalar(PROP_SCALE);
+    propellerAssembly.group.scale.setScalar(EQ_SCALE);
     root.add(propellerAssembly.group);
-    root.userData.height=placement.size[1] * PROP_SCALE;
+    root.userData.height=placement.size[1] * EQ_SCALE;
     root.userData.propellerAssembly=propellerAssembly;
     root.traverse(o=>{if(o instanceof THREE.Mesh)o.userData.eqId=e.id;});
     return root;
@@ -604,8 +449,9 @@ export function createVesselEquipment(e:Equipment):THREE.Group {
     const craneGroup = new THREE.Group();
     craneModel(craneGroup);
     craneGroup.rotation.y = placement.rotation || 0;
+    craneGroup.scale.setScalar(EQ_SCALE);
     root.add(craneGroup);
-    root.userData.height = 6.52;
+    root.userData.height = 6.52 * EQ_SCALE;
     root.traverse(o=>{if(o instanceof THREE.Mesh)o.userData.eqId=e.id;});
     return root;
   }

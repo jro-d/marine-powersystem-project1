@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface ComponentMeta {
@@ -49,7 +49,7 @@ export abstract class BaseHybridAssemblyController {
   public async loadModel(customUrl?: string): Promise<THREE.Group> {
     if (this.masterScene) return this.masterScene;
     const url = resolvePublicAsset(customUrl || this.modelUrl);
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
 
     return new Promise((resolve, reject) => {
       loader.load(

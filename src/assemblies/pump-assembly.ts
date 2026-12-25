@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface PumpComponentMeta {
@@ -117,7 +117,7 @@ export class PumpExplodedAssembly {
   }
 
   private async preloadVariants(): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     const files: [string, string][] = [
       ['cooling', '/marine_cooling_pump.glb'],
       ['fire', '/marine_fire_pump.glb'],
@@ -187,7 +187,8 @@ export class PumpExplodedAssembly {
       roughness: 0.5,
       metalness: 0.6,
       transparent: true,
-      opacity: 0.0
+      opacity: 0.0,
+      depthWrite: false
     });
     const proxyMesh = new THREE.Mesh(proxyGeom, proxyMat);
     proxyMesh.position.set(0, targetSize[1] / 2, 0);

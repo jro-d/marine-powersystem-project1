@@ -27,7 +27,7 @@ from mathutils.bvhtree import BVHTree  # type: ignore
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 MODELS_DIR = os.path.join(PROJECT_ROOT, "public", "models")
-GA_JSON = os.path.join(PROJECT_ROOT, "src", "vessel", "general-arrangement.json")
+GA_JSON = os.path.join(SCRIPT_DIR, "v8c-general-arrangement.json")  # frozen spec of the retired V8-C hull
 with open(GA_JSON, encoding="utf-8") as _f:
     GA = json.load(_f)
 
@@ -165,13 +165,23 @@ def _lin(c):
     return np.array([x ** (1 / 2.2) if x > 0 else 0 for x in c[:3]], np.float32)
 
 
-def tex_plating(name, color, seed, tile_u=8.0, tile_v=4.0, ppm=224, plate_len=4.0, strake=2.0,
-                frame_sp=0.5, frame_lines=0.0, rust=0.0, grime=0.0, mottle=0.05, bead=1.0):
-    """Welded shell plating: staggered butts, strake seams, subtle frame dishing, micro-grain, light clean weathering."""
+def _pack_orm(rough, metal, seam_ao=None):
+    """Pack glTF ORM map (Non-Color): R = seam/crevice AO, G = roughness, B = metallic."""
+    h, w = rough.shape[:2]
+    r = np.ones((h, w), np.float32) if seam_ao is None else np.clip(seam_ao, 0.0, 1.0).astype(np.float32)
+    g = np.clip(rough, 0.0, 1.0).astype(np.float32)
+    b = np.full((h, w), float(metal), np.float32) if np.isscalar(metal) else np.clip(metal, 0.0, 1.0).astype(np.float32)
+    return np.dstack([r, g, b])
+
+
+def tex_plating(name, color, seed, tile_u=8.0, tile_v=4.0, width=1024, height=512, plate_len=4.0, strake=2.0,
+                frame_sp=0.5, frame_lines=0.0, rust=0.0, grime=0.0, mottle=0.05, bead=1.0,
+                base_rough=0.50, base_metal=0.10):
+    """Welded shell plating (power-of-two): albedo, normal, packed ORM (R=seam AO, G=roughness, B=metallic)."""
     rng = np.random.default_rng(seed)
-    W, H = int(tile_u * ppm), int(tile_v * ppm)
-    x = (np.arange(W) + 0.5) / ppm
-    v = (np.arange(H) + 0.5) / ppm
+    W, H = int(width), int(height)
+    x = (np.arange(W) + 0.5) * (tile_u / W)
+    v = (np.arange(H) + 0.5) * (tile_v / H)
     X, Vv = np.meshgrid(x, v)
     s_idx = np.floor(Vv / strake)
     dv = np.minimum(Vv % strake, strake - Vv % strake)
@@ -180,7 +190,7 @@ def tex_plating(name, color, seed, tile_u=8.0, tile_v=4.0, ppm=224, plate_len=4.
     du = np.minimum(du, plate_len - du)
     sw = 0.0085
     seam = np.maximum(np.exp(-(dv / sw) ** 2), np.exp(-(du / sw) ** 2))
-    # Subtle crevice AO band right alongside welded plate overlaps
+    # Crevice AO band right alongside welded plate overlaps
     ao_seam = np.maximum(np.exp(-(dv / 0.036) ** 2), np.exp(-(du / 0.036) ** 2))
     dish = 0.5 * (1 - np.cos(2 * np.pi * X / frame_sp))
     n1 = fbm(H, W, int(tile_v * 2), int(tile_u * 2), 5, rng)
@@ -194,8 +204,10 @@ def tex_plating(name, color, seed, tile_u=8.0, tile_v=4.0, ppm=224, plate_len=4.
         shade = shade * (1 - frame_lines * fl)
         hgt -= frame_lines * 0.20 * fl
     albedo = base[None, None, :] * shade[:, :, None]
-    rough_map = np.full((H, W), 0.50, np.float32)
+    rough_map = np.full((H, W), base_rough, np.float32)
     rough_map += (n1 - 0.5) * 0.12 + seam * 0.20 + (n2 - 0.5) * 0.05
+    metal_map = np.full((H, W), base_metal, np.float32)
+    seam_ao_map = np.clip(1.0 - 0.18 * seam - 0.10 * ao_seam, 0.72, 1.0)
     if rust > 0 or grime > 0:
         streak = np.zeros((H, W), np.float32)
         n_streaks = max(4, int(10 * tile_u / 8))
@@ -211,26 +223,30 @@ def tex_plating(name, color, seed, tile_u=8.0, tile_v=4.0, ppm=224, plate_len=4.
             streak += np.where(m, np.exp(-(ddx / wid) ** 2) * (1 - np.clip(t, 0, 1)) ** 1.8, 0) * rng.uniform(0.45, 0.85)
         streak = np.clip(streak * (0.6 + 0.7 * n2), 0, 1)
         rust_c = _lin((0.42, 0.19, 0.07))
-        a = (rust * streak)[:, :, None]
+        r_mask = np.clip(rust * streak, 0, 1)
+        a = r_mask[:, :, None]
         albedo = albedo * (1 - a) + rust_c[None, None, :] * a
-        g = (grime * (n1 - 0.42)).clip(0, 1)[:, :, None]
-        albedo = albedo * (1 - 0.40 * g)
-        rust_seam = (rust * 0.35 * seam * (n2 > 0.60)).clip(0, 1)[:, :, None]
-        albedo = albedo * (1 - rust_seam) + rust_c[None, None, :] * rust_seam
-        rough_map = np.clip(rough_map + (rust * streak) * 0.30 + (grime * (n1 - 0.42)).clip(0, 1) * 0.18, 0.24, 0.94)
+        g_mask = np.clip(grime * (n1 - 0.42), 0, 1)
+        albedo = albedo * (1 - 0.40 * g_mask[:, :, None])
+        rs_mask = np.clip(rust * 0.35 * seam * (n2 > 0.60), 0, 1)
+        albedo = albedo * (1 - rs_mask[:, :, None]) + rust_c[None, None, :] * rs_mask[:, :, None]
+        rough_map = np.clip(rough_map + r_mask * 0.34 + g_mask * 0.18 + rs_mask * 0.25, 0.24, 0.94)
+        # Rust and grime are dielectric (suppress painted-metal specular response locally)
+        metal_map = np.clip(metal_map * (1.0 - 0.85 * np.maximum(r_mask, rs_mask)) * (1.0 - 0.35 * g_mask), 0.0, 1.0)
     else:
         rough_map = np.clip(rough_map, 0.26, 0.90)
-    rough_rgb = np.repeat(rough_map[:, :, None], 3, axis=2)
+    orm_rgb = _pack_orm(rough_map, metal_map, seam_ao_map)
     return (make_image(name + "_albedo", albedo),
-            make_image(name + "_normal", _normal_from_height(hgt, 0.65), non_color=True),
-            make_image(name + "_rough", rough_rgb, non_color=True))
+            make_image(name + "_normal", _normal_from_height(hgt, 0.70), non_color=True),
+            make_image(name + "_orm", orm_rgb, non_color=True))
 
 
-def tex_deck(name, color, seed, tile=4.0, ppm=224, plate=2.0, stiff=0.0, wear=0.12, walkway=None):
-    """Non-skid painted deck: plate seams, crevice AO, diamond grit, light scuffs; stiff>0 adds crisp ribs."""
+def tex_deck(name, color, seed, tile=4.0, size=1024, plate=2.0, stiff=0.0, wear=0.12, walkway=None,
+             base_rough=0.74, base_metal=0.05):
+    """Non-skid painted deck (power-of-two): albedo, normal, packed ORM (R=seam AO, G=roughness, B=metallic)."""
     rng = np.random.default_rng(seed)
-    W = H = int(tile * ppm)
-    x = (np.arange(W) + 0.5) / ppm
+    W = H = int(size)
+    x = (np.arange(W) + 0.5) * (tile / W)
     X, Y = np.meshgrid(x, x)
     du = np.minimum(X % plate, plate - X % plate)
     off = (np.floor(X / plate) % 2) * plate * 0.5
@@ -242,10 +258,13 @@ def tex_deck(name, color, seed, tile=4.0, ppm=224, plate=2.0, stiff=0.0, wear=0.
     grit = (grit + np.roll(grit, 1, 0) + np.roll(grit, 1, 1)) / 3
     n1 = fbm(H, W, int(tile * 2), int(tile * 2), 5, rng)
     hgt = seam * 0.85 + (grit - 0.5) * 0.42
+    seam_ao_map = np.clip(1.0 - 0.22 * seam - 0.12 * ao, 0.68, 1.0)
     if stiff > 0:
         rib = np.exp(-((((X + stiff / 2) % stiff) - stiff / 2) / 0.026) ** 2)
+        rib_ao = np.exp(-((((X + stiff / 2) % stiff) - stiff / 2) / 0.055) ** 2)
         hgt += rib * 3.4
-        shade_rib = 1.0 + 0.06 * rib - 0.10 * np.exp(-((((X + stiff / 2) % stiff) - stiff / 2) / 0.055) ** 2)
+        shade_rib = 1.0 + 0.06 * rib - 0.10 * rib_ao
+        seam_ao_map = np.clip(seam_ao_map * (1.0 - 0.14 * (rib_ao - rib * 0.8).clip(0, 1)), 0.62, 1.0)
     else:
         shade_rib = 1.0
     shade = (0.93 + 0.12 * (n1 - 0.5) + 0.06 * (grit - 0.5)) * shade_rib
@@ -256,47 +275,54 @@ def tex_deck(name, color, seed, tile=4.0, ppm=224, plate=2.0, stiff=0.0, wear=0.
     albedo = base[None, None, :] * shade[:, :, None]
     albedo = albedo * (1 - scuff[:, :, None]) + steel[None, None, :] * scuff[:, :, None]
     if walkway:
-        # Subtle non-skid light-edge safety walkway band for marine realism
         band = np.exp(-(((Y % tile) - tile * 0.5) / 0.03) ** 2)
         stripe = _lin(walkway)
         albedo = albedo * (1 - 0.22 * band[:, :, None]) + stripe[None, None, :] * (0.22 * band[:, :, None])
-    rough_map = np.clip(0.74 + (grit - 0.5) * 0.16 - scuff * 0.24 + seam * 0.14, 0.34, 0.94)
-    rough_rgb = np.repeat(rough_map[:, :, None], 3, axis=2)
+    rough_map = np.clip(base_rough + (grit - 0.5) * 0.16 - scuff * 0.28 + seam * 0.14, 0.34, 0.94)
+    # Scuffed traffic lanes slightly expose bare painted-through steel sheen
+    metal_map = np.clip(base_metal + scuff * 0.32, 0.0, 0.65)
+    orm_rgb = _pack_orm(rough_map, metal_map, seam_ao_map)
     return (make_image(name + "_albedo", albedo),
             make_image(name + "_normal", _normal_from_height(hgt, 1.35), non_color=True),
-            make_image(name + "_rough", rough_rgb, non_color=True))
+            make_image(name + "_orm", orm_rgb, non_color=True))
 
 
-def tex_paint(name, color, seed, tile=2.0, ppm=224, panel=0.0, grime=0.0, mottle=0.04):
-    """Generic painted steel; panel>0 adds clean welded bulkhead panel seams + subtle AO."""
+def tex_paint(name, color, seed, tile=2.0, size=512, panel=0.0, grime=0.0, mottle=0.04,
+              base_rough=0.44, base_metal=0.05):
+    """Generic painted steel (power-of-two): albedo, normal, packed ORM (R=seam AO, G=roughness, B=metallic)."""
     rng = np.random.default_rng(seed)
-    W = H = int(tile * ppm)
-    x = (np.arange(W) + 0.5) / ppm
+    W = H = int(size)
+    x = (np.arange(W) + 0.5) * (tile / W)
     X, Y = np.meshgrid(x, x)
-    n1 = fbm(H, W, int(tile * 3), int(tile * 3), 5, rng)
-    n2 = fbm(H, W, int(tile * 16), int(tile * 16), 2, rng)
+    n1 = fbm(H, W, max(2, int(tile * 2)), max(2, int(tile * 2)), 5, rng)
+    n2 = fbm(H, W, max(8, int(tile * 8)), max(8, int(tile * 8)), 2, rng)
     hgt = (n2 - 0.5) * 0.36
     shade = (1 - mottle) + mottle * 2 * n1
+    seam_ao_map = np.ones((H, W), np.float32)
     if panel > 0:
         pl = np.exp(-((((X + panel / 2) % panel) - panel / 2) / 0.005) ** 2)
         pl_h = np.exp(-((((Y + panel * 1.5) % (panel * 3.0)) - panel * 1.5) / 0.005) ** 2)
         seam = np.maximum(pl, pl_h * 0.65)
         hgt += seam * 1.05
         shade *= 1 - 0.11 * seam
+        seam_ao_map = np.clip(1.0 - 0.18 * seam, 0.78, 1.0)
+    g_mask = np.zeros((H, W), np.float32)
     if grime > 0:
-        streak = fbm(H, W, int(tile * 2), int(tile * 6), 4, rng)
-        shade *= 1 - grime * 0.45 * np.clip(streak - 0.48, 0, 1)
+        streak = fbm(H, W, max(2, int(tile * 2)), max(4, int(tile * 6)), 4, rng)
+        g_mask = np.clip(streak - 0.48, 0, 1) * grime
+        shade *= 1 - 0.45 * g_mask
     albedo = _lin(color)[None, None, :] * shade[:, :, None]
-    rough_map = np.clip(0.44 + (n1 - 0.5) * 0.10 + grime * 0.18, 0.26, 0.88)
-    rough_rgb = np.repeat(rough_map[:, :, None], 3, axis=2)
+    rough_map = np.clip(base_rough + (n1 - 0.5) * 0.10 + g_mask * 0.22, 0.26, 0.88)
+    metal_map = np.clip(base_metal * (1.0 - 0.45 * g_mask), 0.0, 1.0)
+    orm_rgb = _pack_orm(rough_map, metal_map, seam_ao_map)
     return (make_image(name + "_albedo", albedo),
             make_image(name + "_normal", _normal_from_height(hgt, 0.65), non_color=True),
-            make_image(name + "_rough", rough_rgb, non_color=True))
+            make_image(name + "_orm", orm_rgb, non_color=True))
 
 
-def tex_louver(name, color=(0.08, 0.09, 0.11), seed=77, ppm=256, tile=1.0, slats=12):
-    """Crisp horizontal marine HVAC/intake louver grille albedo + normal + roughness."""
-    W = H = int(tile * ppm)
+def tex_louver(name, color=(0.08, 0.09, 0.11), seed=77, size=256, slats=12, base_rough=0.52, base_metal=0.35):
+    """Horizontal marine HVAC/intake louver grille (power-of-two): albedo, normal, packed ORM."""
+    W = H = int(size)
     v = (np.arange(H) + 0.5) / H
     phase = (v * slats) % 1.0
     hgt = phase * 2.0 - 1.0
@@ -304,15 +330,17 @@ def tex_louver(name, color=(0.08, 0.09, 0.11), seed=77, ppm=256, tile=1.0, slats
     rng = np.random.default_rng(seed)
     n = fbm(H, W, 6, 6, 3, rng)
     albedo = _lin(color)[None, None, :] * (slat_shadow * (0.94 + 0.12 * n))[:, :, None]
-    rough_map = np.clip(0.52 + (1 - slat_shadow) * 0.30, 0.32, 0.90)
+    rough_map = np.clip(base_rough + (1 - slat_shadow) * 0.30, 0.32, 0.90)
+    metal_map = np.full((H, W), base_metal, np.float32) * (0.45 + 0.55 * slat_shadow)
+    orm_rgb = _pack_orm(rough_map, metal_map, np.clip(0.35 + 0.65 * slat_shadow, 0.35, 1.0))
     return (make_image(name + "_albedo", albedo),
             make_image(name + "_normal", _normal_from_height(hgt.reshape(-1, 1).repeat(W, axis=1), 3.0), non_color=True),
-            make_image(name + "_rough", np.repeat(rough_map[:, :, None], 3, axis=2), non_color=True))
+            make_image(name + "_orm", orm_rgb, non_color=True))
 
 
-def tex_rope(name, color=(0.66, 0.58, 0.44), seed=91, ppm=192, tile=0.5):
-    """Braided marine hawser rope wrap texture for winch drums & lifelines."""
-    W = H = int(tile * ppm * 2)
+def tex_rope(name, color=(0.66, 0.58, 0.44), seed=91, size=256, base_rough=0.86):
+    """Braided marine hawser rope wrap (power-of-two): albedo, normal, packed ORM."""
+    W = H = int(size)
     u = np.arange(W) / W
     v = np.arange(H) / H
     U, Vv = np.meshgrid(u, v)
@@ -321,17 +349,18 @@ def tex_rope(name, color=(0.66, 0.58, 0.44), seed=91, ppm=192, tile=0.5):
     hgt = coil * 0.75 + strand * 0.25
     shade = 0.55 + 0.45 * hgt
     albedo = _lin(color)[None, None, :] * shade[:, :, None]
-    rough = np.repeat(np.clip(0.86 - 0.10 * hgt, 0.65, 0.96)[:, :, None], 3, axis=2)
+    rough_map = np.clip(base_rough - 0.10 * hgt, 0.65, 0.96)
+    orm_rgb = _pack_orm(rough_map, 0.0, np.clip(0.50 + 0.50 * hgt, 0.50, 1.0))
     return (make_image(name + "_albedo", albedo),
             make_image(name + "_normal", _normal_from_height(hgt, 2.2), non_color=True),
-            make_image(name + "_rough", rough, non_color=True))
+            make_image(name + "_orm", orm_rgb, non_color=True))
 
 
-def tex_grating(name, color, seed, ppm=256, tile=1.0):
-    """Open-grid floor grating for machinery platforms (bars every 3 cm, cross bars every 10 cm)."""
+def tex_grating(name, color, seed, size=256, tile=1.0, base_rough=0.50, base_metal=0.50):
+    """Open-grid floor grating (power-of-two): albedo, normal, packed ORM."""
     rng = np.random.default_rng(seed)
-    W = H = int(tile * ppm)
-    x = (np.arange(W) + 0.5) / ppm
+    W = H = int(size)
+    x = (np.arange(W) + 0.5) * (tile / W)
     X, Y = np.meshgrid(x, x)
     bar = np.exp(-((((X + 0.015) % 0.03) - 0.015) / 0.004) ** 2)
     cross = np.exp(-((((Y + 0.05) % 0.10) - 0.05) / 0.005) ** 2)
@@ -340,16 +369,27 @@ def tex_grating(name, color, seed, ppm=256, tile=1.0):
     shade = 0.35 + 0.65 * g
     shade *= 0.9 + 0.2 * n
     albedo = _lin(color)[None, None, :] * shade[:, :, None]
+    rough_map = np.clip(base_rough + (1.0 - g) * 0.30 + (n - 0.5) * 0.10, 0.28, 0.92)
+    metal_map = base_metal * (0.35 + 0.65 * g)
+    orm_rgb = _pack_orm(rough_map, metal_map, np.clip(0.32 + 0.68 * g, 0.32, 1.0))
     return (make_image(name + "_albedo", albedo),
-            make_image(name + "_normal", _normal_from_height(g * 2.0, 1.0), non_color=True))
+            make_image(name + "_normal", _normal_from_height(g * 2.0, 1.0), non_color=True),
+            make_image(name + "_orm", orm_rgb, non_color=True))
 
 
 # ==================================================================================================
 # 3. MATERIALS
 # ==================================================================================================
+def _get_gltf_output_group():
+    ng = bpy.data.node_groups.get("glTF Material Output")
+    if ng is None:
+        ng = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+        ng.interface.new_socket(name="Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+    return ng
+
+
 def make_mat(name, color, rough=0.55, metal=0.1, tex=None, normal_strength=0.6, emit=0.0, alpha=1.0):
     m = bpy.data.materials.new(name)
-    m.use_nodes = True
     m.use_backface_culling = False
     rgba = (color[0], color[1], color[2], alpha)
     m.diffuse_color = rgba
@@ -374,20 +414,35 @@ def make_mat(name, color, rough=0.55, metal=0.1, tex=None, normal_strength=0.6, 
     if tex:
         albedo = tex[0]
         normal = tex[1] if len(tex) > 1 else None
-        rough_img = tex[2] if len(tex) > 2 else None
+        orm = tex[2] if len(tex) > 2 else None
+        uv0 = nt.nodes.new("ShaderNodeUVMap")
+        uv0.uv_map = "UVMap"
+        uv0.location = (-900, 120)
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = albedo
         t.location = (-600, 300)
+        nt.links.new(uv0.outputs["UV"], t.inputs["Vector"])
         nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
-        if rough_img is not None:
+        if orm is not None:
             tr = nt.nodes.new("ShaderNodeTexImage")
-            tr.image = rough_img
+            tr.image = orm
             tr.location = (-600, 60)
-            nt.links.new(tr.outputs["Color"], bsdf.inputs["Roughness"])
+            nt.links.new(uv0.outputs["UV"], tr.inputs["Vector"])
+            sep = nt.nodes.new("ShaderNodeSeparateColor")
+            sep.location = (-320, 60)
+            nt.links.new(tr.outputs["Color"], sep.inputs["Color"])
+            # Packed glTF ORM: R=seam AO, G=roughness, B=metallic
+            nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+            nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
+            grp = nt.nodes.new("ShaderNodeGroup")
+            grp.node_tree = _get_gltf_output_group()
+            grp.location = (180, -180)
+            nt.links.new(sep.outputs["Red"], grp.inputs["Occlusion"])
         if normal is not None:
             tn = nt.nodes.new("ShaderNodeTexImage")
             tn.image = normal
             tn.location = (-600, -180)
+            nt.links.new(uv0.outputs["UV"], tn.inputs["Vector"])
             nm = nt.nodes.new("ShaderNodeNormalMap")
             nm.inputs["Strength"].default_value = normal_strength
             nm.location = (-300, -180)
@@ -606,6 +661,7 @@ class Builder:
             bm.free()
             return None
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.dissolve_degenerate(bm, dist=1e-6, edges=bm.edges)
         if self.recalc:
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.normal_update()
@@ -640,7 +696,7 @@ class Builder:
         if self.bevel > 0:
             md = obj.modifiers.new("Bevel", "BEVEL")
             md.width = self.bevel
-            md.segments = 2
+            md.segments = 1
             md.limit_method = "ANGLE"
             md.angle_limit = math.radians(32.0)
             md.harden_normals = False
@@ -708,8 +764,8 @@ class HullForm:
         return mix(11.2, self.stem_x(z), math.sin(th))
 
     def flat_at(self, u):
-        # Ease out the flat-of-bottom smoothly ahead of midships so the bow bilge fairs cleanly (no boxy cheekbone)
-        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.58, 0.78, u))
+        # Hold the parallel midbody straight until u=0.68, then round out smoothly across 0.68..0.86
+        return self.flat * smoothstep(0.05, 0.26, u) * (1 - smoothstep(0.68, 0.86, u))
 
     def mid_half(self, u, z):
         fl = self.flat_at(u)
@@ -721,10 +777,10 @@ class HullForm:
 
     def bow_w(self, z):
         bulb_v = clamp01(1 - ((z + 1.92) / (0.74 * math.sqrt(self.bulb))) ** 2)
-        w_bulb = 0.76 * self.bulb * math.sqrt(bulb_v)
+        w_bulb = 0.78 * self.bulb * math.sqrt(bulb_v)
         ft = smoothstep(-1.45, 1.58, z)
-        w_flare = 0.36 + 2.48 * (ft ** (0.88 / self.flare))
-        return mix(w_bulb, w_flare, smoothstep(-1.60, -0.82, z))
+        w_flare = 0.40 + 2.50 * (ft ** (0.85 / self.flare))
+        return mix(w_bulb, w_flare, smoothstep(-1.66, -0.78, z))
 
     def stern_w(self, z):
         skeg = 0.22 + 0.16 * math.exp(-((z + 2.22) / 0.28) ** 2)
@@ -748,9 +804,9 @@ class HullForm:
         else:
             tb = (u - 0.70) / 0.30
             th = tb * math.pi / 2
-            wc = mix(w_mid, self.bow_w(z), smoothstep(0.0, 0.78, tb))
-            # Higher entrance exponent (1.10-1.32) eliminates the blunt cheekbone shoulder and fairs smoothly into the bulb
-            p = mix(1.10, 1.32, math.exp(-((z + 1.05) / 0.58) ** 2))
+            # Smooth monotonic blend across the full bow entrance (no pinched waist, no sudden barge widening)
+            wc = mix(w_mid, self.bow_w(z), tb * tb * (3 - 2 * tb))
+            p = mix(0.84, 0.96, math.exp(-((z + 1.05) / 0.65) ** 2))
             y = wc * (math.cos(th) ** p)
         return max(0.0, y)
 
@@ -1745,7 +1801,7 @@ def build_deck_outfit(ctx):
 
     # --- hatch coamings + covers (top stays below container bottoms at 1.025) --------------------------
     hc = Builder("CargoBay_Pad_HatchCovers", uv_scale=1.0, bevel=0.012)
-    co = Builder("Hatch_Coamings_Cleats", uv_scale=0.5, bevel=0.006)
+    co = Builder("Hatch_Coamings_Cleats", uv_scale=0.5, bevel=0.0)
     for bx in BAYS:
         x0, x1 = bx - BAY_LEN / 2, bx + BAY_LEN / 2
         co.box_between(x0 - 0.06, x1 + 0.06, -BAY_HW - 0.06, BAY_HW + 0.06, DECK_Z, DECK_Z + 0.055, acc)
@@ -1861,7 +1917,7 @@ def build_deck_outfit(ctx):
     rl.finish()
 
     # --- forecastle: detailed windlasses, stud-link chain, stoppers, hawse pipes, Hall anchors --------
-    mo = Builder("Deck_Mooring_Machinery", uv_scale=1.0, bevel=0.006)
+    mo = Builder("Deck_Mooring_Machinery", uv_scale=1.0, bevel=0.0)
     ch = Builder("Anchor_Chain_Cable", uv_scale=1.0)
     wx = 15.6 + S
     anchor_x = 16.85 + S
@@ -3467,6 +3523,295 @@ def validate(ctx):
 
 
 # ==================================================================================================
+# 13b. PHASE 2 — CYCLES OPTIX BAKED CONTACT AMBIENT OCCLUSION (UVMap_AO / TEXCOORD_1)
+# ==================================================================================================
+AO_RECEIVER_NAMES = (
+    "ShipHull",
+    "Main_Deck",
+    "Accommodation_Block",
+    "House_Deck_Levels",
+    "Funnel_Casing",
+    "Funnel_Livery_Band",
+    "CargoBay_Pad_HatchCovers",
+    "Sietas_Hold1_PontoonHatch",
+    "Sietas_Port_Crane_Aft",
+    "Bilge_Keels",
+    "SemiBalanced_Rudder",
+    "Propeller_Shaft_Bossing",
+    "BowThruster_Tunnel",
+    "Hull_Fender_Strake",
+)
+
+# Non-solid / interior / decal objects must not darken exterior hull/deck crevices during AO baking.
+AO_HIDDEN_PREFIXES = (
+    "Internal_Deck_Bulkhead_Tank_",
+    "Internal_ECR_Enclosure",
+    "Internal_EDG_Room",
+    "Internal_EFire_Room",
+    "Internal_Steering_Gear_Flat",
+    "CableTray_",
+    "Bulkhead_MCT_Transits",
+    "Watertight_Bulkhead_",
+    "EngineRoom_Conforming_TankTop",
+    "Machinery_Mezzanine_Platforms",
+    "Mezzanine_Pillars_Rails",
+    "Pad_Foundations",
+)
+AO_HIDDEN_EXACT = {"Bridge_Window_Glazing", "Hull_Markings"}
+
+
+def _configure_cycles_ao_device(scene):
+    scene.render.engine = "CYCLES"
+    scene.cycles.use_denoising = False
+    scene.cycles.use_adaptive_sampling = False
+    scene.cycles.device = "CPU"
+    try:
+        cprefs = bpy.context.preferences.addons["cycles"].preferences
+        for backend in ("OPTIX", "CUDA"):
+            try:
+                cprefs.compute_device_type = backend
+                cprefs.get_devices()
+                gpus = [d for d in cprefs.devices if d.type == backend]
+                if gpus:
+                    for d in cprefs.devices:
+                        d.use = (d.type == backend)
+                    scene.cycles.device = "GPU"
+                    return backend
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return "CPU"
+
+
+def _attach_macro_ao_to_material(mat, ao_img):
+    """Attach the baked exterior contact AO atlas (UVMap_AO / TEXCOORD_1) without overwriting ORM on TEXCOORD_0."""
+    nt = mat.node_tree
+    ng = _get_gltf_output_group()
+    for n in list(nt.nodes):
+        if n.type == "GROUP" and n.node_tree == ng:
+            nt.nodes.remove(n)
+    uv1 = nt.nodes.new("ShaderNodeUVMap")
+    uv1.uv_map = "UVMap_AO"
+    uv1.location = (-360, -440)
+    t_ao = nt.nodes.new("ShaderNodeTexImage")
+    t_ao.image = ao_img
+    t_ao.name = "Exterior_Contact_AO"
+    t_ao.location = (-120, -440)
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    sep.location = (130, -440)
+    grp = nt.nodes.new("ShaderNodeGroup")
+    grp.node_tree = ng
+    grp.location = (340, -440)
+    nt.links.new(uv1.outputs["UV"], t_ao.inputs["Vector"])
+    nt.links.new(t_ao.outputs["Color"], sep.inputs["Color"])
+    nt.links.new(sep.outputs["Red"], grp.inputs["Occlusion"])
+
+
+def bake_exterior_contact_ao(ctx, res=2048, samples=4, ao_node_samples=8, distance=3.0, margin=4, floor=0.26):
+    """Pack hero exterior meshes onto a non-overlapping UVMap_AO atlas and bake localized Cycles contact AO."""
+    if os.environ.get("HULL_BAKE_AO", "1") == "0":
+        print("[hull_lib] AO bake skipped (HULL_BAKE_AO=0)", flush=True)
+        return None
+    t_ao0 = time.time()
+    all_meshes = _mesh_objects()
+    receivers = [o for o in all_meshes if o.name in AO_RECEIVER_NAMES and len(o.data.polygons) > 0]
+    if not receivers:
+        return None
+    receiver_set = {o.name for o in receivers}
+    print(f"[hull_lib] AO bake: unwrapping {len(receivers)} hero exterior meshes -> {res}x{res} UVMap_AO ...", flush=True)
+
+    # Ensure primary UVMap stays index 0 and create a fresh non-overlapping UVMap_AO as index 1.
+    for o in receivers:
+        me = o.data
+        if len(me.uv_layers) == 0:
+            me.uv_layers.new(name="UVMap")
+        if "UVMap_AO" in me.uv_layers:
+            me.uv_layers.remove(me.uv_layers["UVMap_AO"])
+        uv_ao = me.uv_layers.new(name="UVMap_AO")
+        me.uv_layers[0].active_render = True
+        me.uv_layers.active = uv_ao
+
+    # Multi-object unwrap + pack.
+    # Split long full-length hull meshes into 3 longitudinal zones (aft/mid/fwd) on UVMap_AO only
+    # so pack_islands fits tight square coverage (~85% vs ~58%) with ~2x higher contact-AO texel density.
+    long_split_names = {"ShipHull", "Hull_Fender_Strake", "Bilge_Keels"}
+    short_receivers = [o for o in receivers if o.name not in long_split_names]
+    long_receivers = [o for o in receivers if o.name in long_split_names]
+
+    if short_receivers:
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in short_receivers:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = short_receivers[0]
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(
+            angle_limit=math.radians(66.0),
+            island_margin=0.001,
+            scale_to_bounds=False,
+            correct_aspect=True,
+        )
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+    for o in long_receivers:
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        me = o.data
+        for x_lo, x_hi in ((-1e9, -4.0), (-4.0, 10.0), (10.0, 1e9)):
+            bpy.ops.object.mode_set(mode="OBJECT")
+            any_sel = False
+            for poly in me.polygons:
+                cx = poly.center.x
+                sel = (x_lo <= cx < x_hi)
+                poly.select = sel
+                if sel:
+                    any_sel = True
+            if not any_sel:
+                continue
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_mode(type="FACE")
+            bpy.ops.uv.smart_project(
+                angle_limit=math.radians(66.0),
+                island_margin=0.001,
+                scale_to_bounds=False,
+                correct_aspect=True,
+            )
+            bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Pack all 14 receivers together into one tight non-overlapping 2048x2048 atlas.
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in receivers:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = receivers[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, margin=margin / float(res))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    print(f"[hull_lib] AO bake: UV pack done in {time.time() - t_ao0:.1f}s; configuring Cycles ...", flush=True)
+
+    scene = bpy.context.scene
+    prev_engine = scene.render.engine
+    prev_samples = scene.cycles.samples
+    prev_device = scene.cycles.device
+    prev_clear = scene.render.bake.use_clear
+    prev_margin = scene.render.bake.margin
+    prev_s2a = scene.render.bake.use_selected_to_active
+    backend = _configure_cycles_ao_device(scene)
+    scene.cycles.samples = int(samples)
+    scene.render.bake.use_clear = False
+    scene.render.bake.margin = int(margin)
+    scene.render.bake.use_selected_to_active = False
+    print(f"[hull_lib] AO bake: running {backend} bake ({samples}x{ao_node_samples} AO rays/px, dist={distance}m) ...", flush=True)
+
+    ao_img = bpy.data.images.new("T_Vessel_Exterior_AO", width=res, height=res, alpha=False, float_buffer=False)
+    ao_img.colorspace_settings.name = "Non-Color"
+    ao_img.pixels.foreach_set(np.ones(res * res * 4, dtype=np.float32))
+
+    # Dedicated clean AO-emit material (never mutates original shader node graphs).
+    ao_mat = bpy.data.materials.new("_TMP_AO_BAKE_MAT")
+    ant = ao_mat.node_tree
+    ant.nodes.clear()
+    out_n = ant.nodes.new("ShaderNodeOutputMaterial")
+    emit_n = ant.nodes.new("ShaderNodeEmission")
+    ao_n = ant.nodes.new("ShaderNodeAmbientOcclusion")
+    ao_n.samples = int(ao_node_samples)
+    ao_n.inputs["Distance"].default_value = float(distance)
+    tex_target = ant.nodes.new("ShaderNodeTexImage")
+    tex_target.image = ao_img
+    ant.nodes.active = tex_target
+    ant.links.new(ao_n.outputs["AO"], emit_n.inputs["Color"])
+    ant.links.new(emit_n.outputs["Emission"], out_n.inputs["Surface"])
+
+    saved_hide = {}
+    saved_slots = {}
+    try:
+        for o in all_meshes:
+            saved_hide[o.name] = o.hide_render
+            if o.name in AO_HIDDEN_EXACT or o.name.startswith(AO_HIDDEN_PREFIXES):
+                o.hide_render = True
+        for o in receivers:
+            saved_slots[o.name] = [s.material for s in o.material_slots]
+            if len(o.material_slots) == 0:
+                o.data.materials.append(ao_mat)
+            else:
+                for s in o.material_slots:
+                    s.material = ao_mat
+
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in receivers:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = receivers[0]
+        bpy.ops.object.bake(type="EMIT", margin=int(margin), use_clear=False)
+        print(f"[hull_lib] AO bake: Cycles bake finished at +{time.time() - t_ao0:.1f}s", flush=True)
+    finally:
+        for o in receivers:
+            mats = saved_slots.get(o.name)
+            if mats is not None:
+                for idx, orig in enumerate(mats):
+                    if idx < len(o.material_slots):
+                        o.material_slots[idx].material = orig
+            o.data.uv_layers[0].active = True
+            o.data.uv_layers[0].active_render = True
+        for o in all_meshes:
+            if o.name in saved_hide:
+                o.hide_render = saved_hide[o.name]
+        bpy.data.materials.remove(ao_mat)
+        scene.render.engine = prev_engine
+        scene.cycles.samples = prev_samples
+        scene.cycles.device = prev_device
+        scene.render.bake.use_clear = prev_clear
+        scene.render.bake.margin = prev_margin
+        scene.render.bake.use_selected_to_active = prev_s2a
+
+    # Lift deep cavity shadows gently so shaded crevices read as clean painted steel rather than pure black.
+    px = np.empty(res * res * 4, dtype=np.float32)
+    ao_img.pixels.foreach_get(px)
+    px = px.reshape((res, res, 4))
+    ao_val = np.clip(px[:, :, 0], 0.0, 1.0)
+    lifted = np.clip(floor + (1.0 - floor) * (ao_val ** 0.85), floor, 1.0)
+    px[:, :, 0] = lifted
+    px[:, :, 1] = lifted
+    px[:, :, 2] = lifted
+    px[:, :, 3] = 1.0
+    ao_img.pixels.foreach_set(px.ravel())
+    ao_img.pack()
+
+    # Keep unbaked meshes clean: if a baked mesh shares a material with any unbaked mesh, clone once into *_AO.
+    unbaked_mats = {
+        s.material.name
+        for o in all_meshes
+        if o.name not in receiver_set
+        for s in o.material_slots
+        if s.material is not None
+    }
+    ao_mat_cache = {}
+    attached = set()
+    for o in receivers:
+        for s in o.material_slots:
+            mat = s.material
+            if mat is None:
+                continue
+            if mat.name in unbaked_mats:
+                if mat.name not in ao_mat_cache:
+                    clone = mat.copy()
+                    clone.name = f"{mat.name}_AO"
+                    _attach_macro_ao_to_material(clone, ao_img)
+                    ao_mat_cache[mat.name] = clone
+                s.material = ao_mat_cache[mat.name]
+            elif mat.name not in attached:
+                _attach_macro_ao_to_material(mat, ao_img)
+                attached.add(mat.name)
+
+    mean_ao = float(lifted.mean())
+    min_ao = float(lifted.min())
+    print(f"[hull_lib] baked exterior contact AO ({backend}, {res}x{res}, {len(receivers)} meshes, "
+          f"mean={mean_ao:.3f}, min={min_ao:.3f}, cloned={len(ao_mat_cache)}) in {time.time() - t_ao0:.1f}s")
+    return ao_img
+
+
+# ==================================================================================================
 # 14. EXPORT
 # ==================================================================================================
 def export(ctx):
@@ -3505,34 +3850,43 @@ def build(cfg):
     fl = T.get("frame_lines", 0.0)
     m = ctx.mats
     m["hull_top"] = make_mat("Hull_Topsides_Plating", P["topsides"], 0.42, 0.15,
-                             tex_plating("tx_topsides", P["topsides"], seed, frame_lines=fl, rust=rust, grime=grime), 0.55)
+                             tex_plating("tx_topsides", P["topsides"], seed, width=2048, height=1024,
+                                         frame_lines=fl, rust=rust, grime=grime, base_rough=0.42, base_metal=0.15), 0.55)
     m["hull_under"] = make_mat("Hull_Under_AntiFouling", P["bottom"], 0.62, 0.05,
-                               tex_plating("tx_bottom", P["bottom"], seed + 1, frame_lines=fl * 0.6, mottle=0.10, grime=grime * 0.5), 0.45)
+                               tex_plating("tx_bottom", P["bottom"], seed + 1, width=1024, height=512,
+                                           frame_lines=fl * 0.6, mottle=0.10, grime=grime * 0.5, base_rough=0.62, base_metal=0.05), 0.45)
     m["hull_boot"] = make_mat("Hull_Waterline_BootTop", P["boot"], 0.45, 0.05,
-                              tex_plating("tx_boot", P["boot"], seed + 2, mottle=0.08), 0.45)
-    m["deck"] = make_mat("Deck_Marine_Slate_NonSkid", P["deck"], 0.75, 0.05, tex_deck("tx_deck", P["deck"], seed + 3, wear=T.get("deck_wear", 0.15)), 0.5)
-    m["hatch"] = make_mat("Deck_Marine_Slate_HatchCover", P["hatch"], 0.6, 0.1, tex_deck("tx_hatch", P["hatch"], seed + 4, plate=1.05, stiff=0.6, wear=0.08), 0.6)
+                              tex_plating("tx_boot", P["boot"], seed + 2, width=512, height=256,
+                                          mottle=0.08, base_rough=0.45, base_metal=0.05), 0.45)
+    m["deck"] = make_mat("Deck_Marine_Slate_NonSkid", P["deck"], 0.75, 0.05,
+                         tex_deck("tx_deck", P["deck"], seed + 3, size=1024, wear=T.get("deck_wear", 0.15), base_rough=0.75, base_metal=0.05), 0.5)
+    m["hatch"] = make_mat("Deck_Marine_Slate_HatchCover", P["hatch"], 0.6, 0.1,
+                          tex_deck("tx_hatch", P["hatch"], seed + 4, size=1024, plate=1.05, stiff=0.6, wear=0.08, base_rough=0.60, base_metal=0.10), 0.6)
     m["deck_house"] = make_mat("Deck_Marine_Slate_HouseDeck", P.get("house_deck", P["deck"]), 0.7, 0.05)
     m["crane"] = make_mat("Deck_Crane_MarineGrey", P.get("crane", (0.36, 0.39, 0.42)), 0.40, 0.38,
-                          tex_paint("tx_crane", P.get("crane", (0.36, 0.39, 0.42)), seed + 11, tile=2.0, ppm=192, panel=0.9, grime=grime * 0.4), 0.42)
+                          tex_paint("tx_crane", P.get("crane", (0.36, 0.39, 0.42)), seed + 11, tile=2.0, size=512, panel=0.9, grime=grime * 0.4, base_rough=0.40, base_metal=0.38), 0.42)
     m["hook_yellow"] = make_mat("Deck_Crane_HookYellow", (0.80, 0.56, 0.06), 0.38, 0.28)
-    m["house"] = make_mat("Superstructure_Paint", P["house"], 0.44, 0.05, tex_paint("tx_house", P["house"], seed + 5, tile=4.0, ppm=192, panel=0.8, grime=grime * 0.7), 0.42)
+    m["house"] = make_mat("Superstructure_Paint", P["house"], 0.44, 0.05,
+                          tex_paint("tx_house", P["house"], seed + 5, tile=4.0, size=1024, panel=0.8, grime=grime * 0.7, base_rough=0.44, base_metal=0.05), 0.42)
     m["window"] = make_mat("Bridge_Window_Tint", P["window"], 0.05, 0.32, alpha=0.80)
-    m["funnel"] = make_mat("Funnel_Livery_Paint", P["funnel"], 0.44, 0.05, tex_paint("tx_funnel", P["funnel"], seed + 6, ppm=192, grime=grime * 0.8), 0.42)
+    m["funnel"] = make_mat("Funnel_Livery_Paint", P["funnel"], 0.44, 0.05,
+                           tex_paint("tx_funnel", P["funnel"], seed + 6, size=512, grime=grime * 0.8, base_rough=0.44, base_metal=0.05), 0.42)
     m["funnel_band"] = make_mat("Funnel_Livery_Band", P["funnel_band"], 0.38, 0.08)
     m["soot"] = make_mat("Funnel_Soot_Black", (0.04, 0.042, 0.046), 0.86, 0.18)
-    m["hardware"] = make_mat("Deck_Hardware_DarkSteel", P["hardware"], 0.48, 0.50, tex_paint("tx_hw", P["hardware"], seed + 7, tile=1.0, ppm=256, mottle=0.08), 0.5)
+    m["hardware"] = make_mat("Deck_Hardware_DarkSteel", P["hardware"], 0.48, 0.50,
+                             tex_paint("tx_hw", P["hardware"], seed + 7, tile=1.0, size=256, mottle=0.08, base_rough=0.48, base_metal=0.50), 0.5)
     m["accent"] = make_mat("Deck_Hardware_Accent", P["accent"], 0.48, 0.16)
     m["rail"] = make_mat("Safety_Rail_Steel", P["rail"], 0.30, 0.62)
     m["chrome"] = make_mat("Deck_Hardware_Chrome", (0.82, 0.85, 0.88), 0.18, 0.92)
     m["brass"] = make_mat("Deck_Hardware_Brass", (0.76, 0.57, 0.20), 0.28, 0.88)
     m["rubber"] = make_mat("Deck_Hardware_Rubber", (0.045, 0.048, 0.052), 0.82, 0.02)
-    m["rope"] = make_mat("Deck_Hardware_Rope", (0.66, 0.58, 0.44), 0.88, 0.0, tex_rope("tx_rope", seed=seed + 13), 0.75)
-    m["louver"] = make_mat("Superstructure_Louver", (0.14, 0.16, 0.19), 0.52, 0.35, tex_louver("tx_louver", (0.16, 0.18, 0.21), seed=seed + 14), 0.85)
+    m["rope"] = make_mat("Deck_Hardware_Rope", (0.66, 0.58, 0.44), 0.88, 0.0, tex_rope("tx_rope", seed=seed + 13, size=256), 0.75)
+    m["louver"] = make_mat("Superstructure_Louver", (0.14, 0.16, 0.19), 0.52, 0.35, tex_louver("tx_louver", (0.16, 0.18, 0.21), seed=seed + 14, size=256), 0.85)
     m["tape_white"] = make_mat("SOLAS_Reflective_Tape", (0.96, 0.97, 0.98), 0.22, 0.18, emit=0.12)
     m["pad"] = make_mat("Equipment_Foundation_Pad", P["pad"], 0.4, 0.3)
-    m["internal"] = make_mat("Internal_Deck_Bulkhead", P["internal"], 0.55, 0.15, tex_paint("tx_internal", P["internal"], seed + 8, tile=2.0, ppm=128, panel=0.6), 0.4)
-    m["grating"] = make_mat("Internal_Deck_Bulkhead_Grating", P["grating"], 0.5, 0.5, tex_grating("tx_grating", P["grating"], seed + 9), 0.8)
+    m["internal"] = make_mat("Internal_Deck_Bulkhead", P["internal"], 0.55, 0.15,
+                             tex_paint("tx_internal", P["internal"], seed + 8, tile=2.0, size=256, panel=0.6, base_rough=0.55, base_metal=0.15), 0.4)
+    m["grating"] = make_mat("Internal_Deck_Bulkhead_Grating", P["grating"], 0.5, 0.5, tex_grating("tx_grating", P["grating"], seed + 9, size=256), 0.8)
     m["frame"] = make_mat("Internal_Deck_Bulkhead_Frames", P.get("frame", P["internal"]), 0.5, 0.2)
     m["tank_ballast"] = make_mat("Internal_Deck_Bulkhead_Tank_Ballast", (0.12, 0.54, 0.78), 0.35, 0.0, alpha=0.45)
     m["tank_fuel"] = make_mat("Internal_Deck_Bulkhead_Tank_Fuel", (0.76, 0.42, 0.06), 0.35, 0.0, alpha=0.45)
@@ -3569,6 +3923,8 @@ def build(cfg):
         if b.bm.is_valid:
             b.finish()
     problems = validate(ctx)
+    if cfg.get("export"):
+        bake_exterior_contact_ao(ctx)
     path = None
     if cfg.get("export"):
         path = export(ctx)

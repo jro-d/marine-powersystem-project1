@@ -8,6 +8,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1366,6 +1367,12 @@
 
         async function loadGLBModel(item, partsMeta) {
             const loader = new THREE.GLTFLoader();
+            if (THREE.DRACOLoader) {
+                const dracoLoader = new THREE.DRACOLoader();
+                dracoLoader.setDecoderPath('../draco/');
+                dracoLoader.setDecoderConfig({ type: 'wasm' });
+                loader.setDRACOLoader(dracoLoader);
+            }
             let glbFile = (item.glb || '').replace(/^\/?(models\/)?/, '');
             if (!glbFile) glbFile = `${item.id}.glb`;
             const glbUrl = `../models/${glbFile}`;
@@ -1376,7 +1383,14 @@
 
                 const childMeshes = [];
                 gltf.scene.traverse((child) => {
-                    if (child.isMesh) childMeshes.push(child);
+                    if (child.isMesh) {
+                        // Three.js r128 reads aoMap from uv2 while glTF TEXCOORD_1 imports as uv1
+                        const geom = child.geometry;
+                        if (geom && geom.attributes && geom.attributes.uv1 && !geom.attributes.uv2) {
+                            geom.setAttribute('uv2', geom.attributes.uv1);
+                        }
+                        childMeshes.push(child);
+                    }
                 });
 
                 // Compute bounding box & auto-center so base sits cleanly on Y = 0

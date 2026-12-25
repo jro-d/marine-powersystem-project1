@@ -22,7 +22,7 @@ if VENDOR_DIR not in sys.path:
     sys.path.insert(0, VENDOR_DIR)
 
 PROJECT_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
-TRAYS_JSON = os.path.join(PROJECT_ROOT, "src", "vessel", "cable-trays.json")
+TRAYS_JSON = os.path.join(SCRIPT_DIR, "v8c-cable-trays.json")  # frozen spec of the retired V8-C hull
 
 try:
     import geometry_script as gs  # type: ignore

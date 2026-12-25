@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hull design proposals</title>
+<meta name="claude:search" content="Three interactive 3D cargo ship hull proposals for a marine power system simulator: a twin-island container ship, a geared house-aft cargo ship and a wing-sail ship. Each turns in 3D as solid, translucent or a draggable split of both, with a same-scale comparison and a recommendation.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1a20);--ink:light-dark(#14242d,#e8eeef);--soft:light-dark(#51636c,#a3b3ba);--rule:light-dark(#d5dddf,#2c3b43);--top:#12304a;--under:#8a2a24;--stripe:#e9eded;--sky:#dfe8ea}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:118%;font-weight:700;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,3.6vw,44px)}h2{font-size:clamp(25px,2.8vw,36px)}h3{font-size:19px}
+p{margin:0;max-width:66ch}#pick p{margin-top:12px}
+.w{max-width:1320px;margin:auto;padding-inline:clamp(16px,3vw,36px)}
+header .w{display:flex;flex-wrap:wrap;gap:8px 40px;align-items:end;justify-content:space-between;padding-block:22px 18px}
+header p{color:var(--soft);max-width:52ch}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid #f07b23;outline-offset:2px}
+#tabs{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+#tabs button{text-align:left;padding:12px 16px;border-top:5px solid var(--rule);font-weight:650;font-size:18px;font-stretch:112%;line-height:1.2}
+#tabs small{display:block;font-weight:400;font-size:14px;font-stretch:100%;color:var(--soft);margin-top:3px}
+#tabs [aria-selected=true]{border-color:light-dark(var(--top),#e8eeef)}
+#tabs [aria-selected=false]{color:var(--soft)}
+#stage{position:relative;height:min(76vh,820px);min-height:440px;background:linear-gradient(#b9cdd4,#e6edee 58%,#f3f6f6);color:#14242d;overflow:hidden;touch-action:pan-y}
+#stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels svg{position:absolute;inset:0;width:100%;height:100%}
+#labels span{position:absolute;left:0;top:0;background:#fff;color:#14242d;font-size:13px;font-weight:600;padding:3px 9px;white-space:nowrap;border-radius:3px}
+.bar{position:absolute;display:flex;flex-wrap:wrap;gap:8px;z-index:3}
+.seg{display:flex;background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 1px 3px #14242d33}
+.seg button{padding:0 15px;font-weight:600;font-size:15px}
+.seg button[aria-pressed=true]{background:#14242d;color:#fff}
+.seg button+button{border-left:1px solid #c9d2d5}
+.seg button:hover:not([aria-pressed=true]){background:#e8eeef}
+#split{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;cursor:ew-resize;z-index:2;touch-action:none;display:none}
+#split::before{content:"";position:absolute;left:21px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 0 1px #14242d55}
+#split::after{content:"";position:absolute;left:8px;top:50%;width:28px;height:44px;margin-top:-22px;border-radius:14px;background:#fff;box-shadow:0 1px 4px #14242d66}
+#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-weight:600;padding:20px}
+.boot{height:9px;background:var(--stripe);border-block:1px solid #0001}
+#about{background:var(--under);color:#fff;padding-block:36px 42px}
+#about .w{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 60px}
+#about p{font-size:18px;margin-top:12px}
+#about dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px;align-content:start}
+#about dt{font-size:14px}#about dd{margin:0;font-size:25px;font-weight:700;font-stretch:112%;line-height:1.2}
+section{padding-block:clamp(44px,6vw,76px)}
+section>.w>p{margin-top:10px;color:var(--soft)}
+.fleet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 32px;margin-top:26px}
+.fleet figure{margin:0}.fleet img,.fleet canvas{width:100%;display:block;background:light-dark(#fff,#e6edee)}
+.fleet h3{grid-column:1/-1;border-top:1px solid var(--rule);padding-top:16px;margin-top:10px}
+.scale{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);margin-top:14px}
+.scale i{height:7px;border:1px solid currentColor;border-top:0;width:calc((50% - 16px)*100/430)}
+.scroll{overflow-x:auto;margin-top:24px}table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{text-align:left;vertical-align:top;padding:13px 20px 13px 0;border-bottom:1px solid var(--rule)}
+thead th{font-size:18px;font-stretch:112%}tbody th{font-weight:600;width:19%}
+.today{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px;margin-top:26px}
+.today figure{margin:0}.today img{width:100%;aspect-ratio:1.56;object-fit:cover;display:block}
+ul{margin:14px 0 0;padding-left:20px}li{margin-bottom:8px;max-width:62ch}
+#pick{background:#14242d;color:#fff}#pick p{color:#d4dee1;font-size:18px}#pick .w{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px 60px}#pick ul{margin-top:12px;color:#d4dee1}
+@media(max-width:820px){#about .w,#pick .w,.today{grid-template-columns:minmax(0,1fr)}#tabs button{font-size:15px;padding:10px 8px}#tabs small{font-size:13px}.seg button{padding:0 10px;font-size:14px}.fleet{gap:4px 12px}#stage{height:64vh}.bar.show{top:68px!important;right:auto!important;left:16px}}
+</style>
+</head>
+<body>
+<header><div class="w"><h1>Three hulls for the simulator</h1><p>Drag to turn the ship, scroll or pinch to zoom. Every design has a solid and a translucent version, and Split puts both on one ship.</p></div>
+<div class="w"><div id="tabs" role="tablist" aria-label="Design"></div></div></header>
+<main>
+<div id="stage">
+  <div id="wait">Building the ships. The first load takes a few seconds.</div>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="split" role="slider" tabindex="0" aria-label="Boundary between solid and translucent" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+  <div class="bar" style="left:16px;top:16px"><div class="seg" id="looks" role="group" aria-label="Hull appearance"><button data-look="solid" aria-pressed="true">Solid</button><button data-look="split" aria-pressed="false">Split</button><button data-look="glass" aria-pressed="false">Translucent</button></div></div>
+  <div class="bar show" style="right:16px;top:16px"><div class="seg" role="group" aria-label="Show"><button id="water" aria-pressed="true">Water</button><button id="rooms" aria-pressed="true">Reserved spaces</button></div></div>
+  <div class="bar" style="left:16px;bottom:16px"><div class="seg" id="views" role="group" aria-label="Camera"><button data-v="whole">Whole ship</button><button data-v="bow">Bow</button><button data-v="stern">Stern</button><button data-v="side">Side</button><button data-v="deck">Deck</button></div></div>
+</div>
+<div class="boot"></div>
+<div id="about"><div class="w"><div><h2 id="aName"></h2><p id="aText"></p></div><dl id="aFacts"></dl></div></div>
+
+<section><div class="w"><h2>All six versions at the same scale</h2><p>Solid on the left, translucent on the right.</p><div class="fleet" id="fleet"></div><div class="scale"><i></i>100 m</div></div></section>
+
+<section style="padding-top:0"><div class="w"><h2>How they compare</h2><div class="scroll"><table><thead><tr><th></th><th>Twin-island</th><th>House aft</th><th>Wing-sail</th></tr></thead><tbody id="rows"></tbody></table></div></div></section>
+
+<section style="padding-top:0"><div class="w"><h2>What these replace</h2><p>The current hull, captured from the simulator in its solid and glass modes.</p>
+<div class="today">
+<figure><img src="today-solid.jpg" alt="Current hull from astern in solid mode"><figcaption><ul><li>The hull is about 180 m at the scale of its own containers, so the deck, crane and house crowd each other.</li><li>The propeller is small for the draught and sits on a bare stub of shaft, away from the hull.</li><li>The house is a plain block with oversized stairs and lifeboat, so the ship reads as a small coaster.</li><li>The underwater paint is a washed-out coral.</li></ul></figcaption></figure>
+<figure><img src="today-glass.jpg" alt="Current hull in glass mode"><figcaption><ul><li>The house and one crane turn into heavy black frames while the plating almost disappears.</li><li>Two identical cranes render differently, one dark and one ghosted.</li><li>Flat 18% opacity gives the hull no visible curvature, so its shape is lost exactly when you look inside.</li><li>Machinery appears to float, with little structure around it.</li></ul></figcaption></figure>
+</div></div></section>
+
+<section id="pick"><div class="w"><div><h2>I recommend the twin-island</h2><p>It is the biggest ship of the three, it looks like what actually crosses oceans today, and its two islands stand about 160 m apart. That gives the power system a real distance to cover: machinery aft, accommodation and thrusters forward, cable passages between them.</p><p>If keeping the present equipment layout matters more, choose house aft. Wing-sail is the one to pick if hybrid power should be the headline.</p></div>
+<div><h3>In every design</h3><ul><li>One mathematical surface makes the shell, decks, bulkheads and rooms, so solid and translucent always match.</li><li>Translucent plating darkens toward its edges, which keeps the hull's shape readable with machinery inside.</li><li>Coloured rooms only reserve space. Their contents wait for our power system discussion.</li></ul></div></div></section>
+</main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

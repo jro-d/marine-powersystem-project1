@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
 
 export interface DriveComponentMeta {
@@ -81,7 +81,7 @@ export class DriveExplodedAssembly {
   }
 
   public async loadModel(url = '/marine_drive.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     const cleanUrl = resolvePublicAsset(url);
 
     try {
