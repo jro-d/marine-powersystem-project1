@@ -1,5 +1,5 @@
 {
-  "$comment": "General arrangement of the 400 m twin-island container ship: the single source of truth for where things are on the ship. Read by src/vessel/vessel-layout.ts, the hull builder (src/vessel/twin-island) and scripts/qa/check-layout.mjs. Scene units, 1 unit = 4 m: x stern->bow (0 = amidships), y up (0 = waterline), z port(-)/starboard(+). Equipment position = centre in plan, bottom in height; sizeM is the real length x height x width in METRES (length along x before rotation); 'sections' repeats the model end to end, for a board made of several cubicle groups.",
+  "$comment": "General arrangement of the 400 m twin-island container ship: the single source of truth for where things are on the ship. Read by src/vessel/vessel-layout.ts, the hull builder (src/vessel/twin-island) and scripts/qa/check-layout.mjs. Scene units, 1 unit = 4 m: x stern->bow (0 = amidships), y up (0 = waterline), z port(-)/starboard(+). Equipment position = centre in plan, bottom in height (main engines, shaft generators, propellers, bow thrusters and steering gears: the model's own origin, on the shaft line, tunnel axis or rudder stock); sizeM is the real length x height x width in METRES (length along x before rotation); 'sections' repeats the model end to end, for a board made of several cubicle groups.",
   "hull": {
     "metresPerUnit": 4,
     "mainDeck": 4.425,
@@ -89,35 +89,35 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)",
-      "sizeM": [9.5, 4.13, 2.9]
+      "sizeM": [8.9, 3.4, 2.6]
     },
     "dg2": {
       "position": [-20, -3.295, -3.0],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)",
-      "sizeM": [9.5, 4.13, 2.9]
+      "sizeM": [8.9, 3.4, 2.6]
     },
     "dg3": {
       "position": [-20, -3.295, 1.3],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)",
-      "sizeM": [9.5, 4.13, 2.9]
+      "sizeM": [8.9, 3.4, 2.6]
     },
     "dg4": {
       "position": [-20, -3.295, 3.0],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main diesel generators (engine room tank top)",
-      "sizeM": [9.5, 4.13, 2.9]
+      "sizeM": [8.9, 3.4, 2.6]
     },
     "busA": {
       "position": [-26.6, 1.655, -1.5],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main switchboards (switchboard flat)",
-      "sizeM": [9, 2.3, 1.6],
+      "sizeM": [9.15, 2.65, 1.75],
       "sections": 3
     },
     "busB": {
@@ -125,7 +125,7 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "6.6 kV main switchboards (switchboard flat)",
-      "sizeM": [9, 2.3, 1.6],
+      "sizeM": [9.15, 2.65, 1.75],
       "sections": 3
     },
     "drive": {
@@ -134,8 +134,7 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Shaft generator converters (switchboard flat, above the machines)",
-      "sizeM": [5.2, 2.3, 1.2],
-      "sections": 2
+      "sizeM": [5.25, 2.4, 1.35]
     },
     "drive2": {
       "position": [-30.2, 1.655, 2.6],
@@ -143,24 +142,23 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Shaft generator converters (switchboard flat, above the machines)",
-      "sizeM": [5.2, 2.3, 1.2],
-      "sections": 2
+      "sizeM": [5.25, 2.4, 1.35]
     },
     "motor": {
-      "position": [-30.2, -2.852, -2.6],
+      "position": [-30.2, -2.85, -2.6],
       "rotationDeg": 180.0,
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Shaft generators on the shaft lines, aft of the engines",
-      "sizeM": [4.4, 3.6, 3.4]
+      "sizeM": [4.55, 3.9, 4.05]
     },
     "motor2": {
-      "position": [-30.2, -2.852, 2.6],
+      "position": [-30.2, -2.85, 2.6],
       "rotationDeg": 180.0,
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Shaft generators on the shaft lines, aft of the engines",
-      "sizeM": [4.4, 3.6, 3.4]
+      "sizeM": [4.55, 3.9, 4.05]
     },
     "prop": {
       "position": [-46.2, -2.45, -2.6],
@@ -175,12 +173,11 @@
       "sizeM": [6.4, 9.8, 9.8]
     },
     "bow": {
-      "position": [35.5, -2.454, 0],
-      "rotationDeg": 90.0,
+      "position": [35.5, -2.25, 0],
       "space": "hull",
       "compartment": "thrusterRoom",
       "group": "Bow thruster room",
-      "sizeM": [2.2, 4.03, 5.37]
+      "sizeM": [3.0, 4.0, 2.2]
     },
     "txA": {
       "position": [-23.4, 1.655, -4.2],
@@ -215,7 +212,7 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "440 V main switchboards (switchboard flat)",
-      "sizeM": [9, 2.2, 1.2],
+      "sizeM": [9.15, 2.25, 1.35],
       "sections": 3
     },
     "lvBusB": {
@@ -223,7 +220,7 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "440 V main switchboards (switchboard flat)",
-      "sizeM": [9, 2.2, 1.2],
+      "sizeM": [9.15, 2.25, 1.35],
       "sections": 3
     },
     "reeferA": {
@@ -232,7 +229,7 @@
       "space": "hull",
       "compartment": "midHolds",
       "group": "Reefer substations beside the under-deck passages",
-      "sizeM": [3.2, 2.2, 0.8]
+      "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferB": {
       "position": [-7.0, 1.655, 5.7],
@@ -240,21 +237,21 @@
       "space": "hull",
       "compartment": "midHolds",
       "group": "Reefer substations beside the under-deck passages",
-      "sizeM": [3.2, 2.2, 0.8]
+      "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferUnitA": {
       "position": [-5.4, 5.0, -7.245],
       "rotationDeg": 180.0,
       "space": "cargo",
       "group": "Refrigerated containers on deck",
-      "sizeM": [12.19, 2.6, 2.44]
+      "sizeM": [12.3, 2.6, 2.5]
     },
     "reeferUnitB": {
       "position": [-5.4, 5.0, 7.245],
       "rotationDeg": 180.0,
       "space": "cargo",
       "group": "Refrigerated containers on deck",
-      "sizeM": [12.19, 2.6, 2.44]
+      "sizeM": [12.3, 2.6, 2.5]
     },
     "txConA": {
       "position": [18.3, 5.455, -2.2],
@@ -272,13 +269,13 @@
       "position": [19.9, 5.455, -2.2],
       "space": "house",
       "group": "Control transformers and 220 V sub-boards (house deck 2)",
-      "sizeM": [2.0, 2.0, 0.7]
+      "sizeM": [2.05, 2.05, 0.65]
     },
     "consumerB": {
       "position": [19.9, 5.455, 2.2],
       "space": "house",
       "group": "Control transformers and 220 V sub-boards (house deck 2)",
-      "sizeM": [2.0, 2.0, 0.7]
+      "sizeM": [2.05, 2.05, 0.65]
     },
     "galley440": {
       "position": [18.6, 6.455, -1.3],
@@ -291,55 +288,56 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Engine room pumps (tank top)",
-      "sizeM": [2.1, 0.95, 0.7]
+      "sizeM": [2.3, 1.05, 1.7]
     },
     "cooling1": {
       "position": [-23, -3.295, -4.9],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Engine room pumps (tank top)",
-      "sizeM": [2.4, 1.1, 0.8]
+      "sizeM": [2.65, 1.35, 1.05]
     },
     "airCompressor": {
       "position": [-18.7, 1.655, -1.4],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Air compressor (switchboard flat)",
-      "sizeM": [2.2, 1.7, 1.2]
+      "sizeM": [2.2, 1.25, 1.2]
     },
     "fire2": {
       "position": [-24, -3.295, 4.9],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Engine room pumps (tank top)",
-      "sizeM": [2.1, 0.95, 0.7]
+      "sizeM": [2.3, 1.05, 1.7]
     },
     "cooling2": {
       "position": [-23, -3.295, 4.9],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Engine room pumps (tank top)",
-      "sizeM": [2.4, 1.1, 0.8]
+      "sizeM": [2.65, 1.35, 1.05]
     },
     "ballast": {
       "position": [-21.8, -3.295, 4.9],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Engine room pumps (tank top)",
-      "sizeM": [2.8, 1.8, 1.5]
+      "sizeM": [1.9, 2.65, 1.05]
     },
     "bilge": {
       "position": [-20.7, -3.295, 4.9],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Engine room pumps (tank top)",
-      "sizeM": [1.6, 0.75, 0.55]
+      "sizeM": [1.7, 0.7, 0.55]
     },
     "lightsA": {
       "position": [19.4, 9.165, -1.6],
       "space": "house",
       "group": "Accommodation lighting (house deck 5)",
-      "sizeM": [8, 0.5, 0.9]
+      "sizeM": [7.2, 0.2, 0.2],
+      "sections": 3
     },
     "galleySmall": {
       "position": [18.6, 6.455, 1.3],
@@ -349,79 +347,81 @@
     },
     "nav": {
       "position": [20.2, 12.455, 0],
+      "rotationDeg": -90,
       "space": "house",
       "group": "Navigation bridge",
-      "sizeM": [3.6, 2.0, 1.4]
+      "sizeM": [3.7, 2.0, 1.05]
     },
     "eg": {
       "position": [18.6, 4.455, -4],
       "space": "house",
       "group": "Emergency generator and switchboard (upper deck, forward island)",
-      "sizeM": [4.0, 2.2, 1.5]
+      "sizeM": [4.0, 1.85, 1.4]
     },
     "eBus": {
       "position": [20.2, 4.455, -4],
       "space": "house",
       "group": "Emergency generator and switchboard (upper deck, forward island)",
-      "sizeM": [3.0, 2.1, 1.2]
+      "sizeM": [3.05, 2.15, 1.05]
     },
     "ventFan": {
       "position": [-25, 4.455, 2],
       "space": "casing",
       "group": "Engine room vent fan in the casing",
-      "sizeM": [2.2, 1.8, 1.3]
+      "sizeM": [2.15, 1.75, 1.65]
     },
     "eSteer": {
       "position": [-47.575, 0.658, -2.6],
       "space": "hull",
       "compartment": "steeringGear",
       "group": "Steering gear on the port rudder stock",
-      "sizeM": [4.2, 2.6, 2.3]
+      "sizeM": [4.25, 2.85, 3.4]
     },
     "eFire": {
       "position": [19, -3.295, 2],
       "space": "hull",
       "compartment": "forwardAux",
       "group": "Emergency fire pump (forward auxiliary room)",
-      "sizeM": [2.1, 0.95, 0.7]
+      "sizeM": [2.3, 1.05, 1.7]
     },
     "eLights": {
       "position": [19.4, 9.165, 1.6],
       "space": "house",
       "group": "Accommodation lighting (house deck 5)",
-      "sizeM": [2.9, 0.4, 0.7]
+      "sizeM": [5.1, 0.2, 0.2],
+      "sections": 3
     },
     "eRadio": {
       "position": [19.2, 12.455, 2],
       "space": "house",
       "group": "Navigation bridge",
-      "sizeM": [1.6, 1.3, 0.7]
+      "sizeM": [1.65, 1.3, 0.75]
     },
     "shore": {
       "position": [-25, 4.455, -7.1],
       "space": "deck",
       "group": "Shore power connection, port side beside the casing",
-      "sizeM": [2.9, 2.3, 1.7]
+      "sizeM": [2.8, 2.25, 2.4]
     },
     "bess": {
       "position": [-26, 4.455, 6.2],
       "space": "deck",
       "group": "Battery container, starboard side beside the casing",
-      "sizeM": [6.06, 2.6, 2.44]
+      "sizeM": [6.3, 2.65, 2.55]
     },
     "mainEngine": {
-      "position": [-26.5, -3.31, -2.6],
+      "position": [-26.5, -3.2875, -2.6],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Main engines side by side on the tank top, one per shaft line",
-      "sizeM": [14.2, 13.5, 8.7]
+      "sizeM": [14.1, 13.5, 7.7]
     },
     "mainEngine2": {
-      "position": [-26.5, -3.31, 2.6],
+      "position": [-26.5, -3.2875, 2.6],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Main engines side by side on the tank top, one per shaft line",
-      "sizeM": [14.2, 13.5, 8.7]
+      "sizeM": [14.1, 13.5, 7.7]
     },
     "txReeferC": {
       "position": [25.1, 1.655, -5.7],
@@ -436,14 +436,14 @@
       "space": "hull",
       "compartment": "foreHold",
       "group": "Reefer substations beside the under-deck passages",
-      "sizeM": [3.2, 2.2, 0.8]
+      "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferUnitC": {
       "position": [24.75, 5.0, -7.245],
       "rotationDeg": 180.0,
       "space": "cargo",
       "group": "Refrigerated containers on deck",
-      "sizeM": [12.19, 2.6, 2.44]
+      "sizeM": [12.3, 2.6, 2.5]
     },
     "txReeferD": {
       "position": [25.1, 1.655, 5.7],
@@ -458,14 +458,14 @@
       "space": "hull",
       "compartment": "foreHold",
       "group": "Reefer substations beside the under-deck passages",
-      "sizeM": [3.2, 2.2, 0.8]
+      "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferUnitD": {
       "position": [24.75, 5.0, 7.245],
       "rotationDeg": 180.0,
       "space": "cargo",
       "group": "Refrigerated containers on deck",
-      "sizeM": [12.19, 2.6, 2.44]
+      "sizeM": [12.3, 2.6, 2.5]
     },
     "lubePump1": {
       "position": [-25.2, -3.295, -0.6],
@@ -486,35 +486,35 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Main engine auxiliary pumps, between the engines",
-      "sizeM": [2.1, 0.95, 0.7]
+      "sizeM": [2.12, 1.08, 0.85]
     },
     "fwPump2": {
       "position": [-26.6, -3.295, 0.6],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Main engine auxiliary pumps, between the engines",
-      "sizeM": [2.1, 0.95, 0.7]
+      "sizeM": [2.12, 1.08, 0.85]
     },
     "fuelPump": {
       "position": [-27.9, -3.295, 0.6],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Main engine auxiliary pumps, between the engines",
-      "sizeM": [1.8, 0.8, 0.6]
+      "sizeM": [1.85, 0.7, 0.7]
     },
     "purifier": {
       "position": [-21.6, -3.295, -4.9],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Fuel and lube oil treatment (tank top, port)",
-      "sizeM": [3.2, 2.2, 2.0]
+      "sizeM": [3.2, 2.2, 1.9]
     },
     "mcc1": {
       "position": [-19.6, 1.655, -4.2],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Motor control centres (switchboard flat)",
-      "sizeM": [6, 2.2, 0.7],
+      "sizeM": [6.1, 2.25, 0.85],
       "sections": 2
     },
     "mcc2": {
@@ -522,7 +522,7 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Motor control centres (switchboard flat)",
-      "sizeM": [6, 2.2, 0.7],
+      "sizeM": [6.1, 2.25, 0.85],
       "sections": 2
     },
     "hvac": {
@@ -530,29 +530,28 @@
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Air conditioning and steam plant (switchboard flat)",
-      "sizeM": [4.4, 2.2, 2.0]
+      "sizeM": [3.8, 2.05, 1.85]
     },
     "boiler": {
       "position": [-27.2, 1.655, 4.4],
       "space": "hull",
       "compartment": "engineRoom",
       "group": "Air conditioning and steam plant (switchboard flat)",
-      "sizeM": [3.7, 5.0, 2.9]
+      "sizeM": [3.75, 5.0, 3.8]
     },
     "steer1": {
       "position": [-47.575, 0.658, 2.6],
       "space": "hull",
       "compartment": "steeringGear",
       "group": "Steering gear on the starboard rudder stock",
-      "sizeM": [4.2, 2.6, 2.3]
+      "sizeM": [4.25, 2.85, 3.4]
     },
     "bow2": {
-      "position": [37.4, -2.454, 0],
-      "rotationDeg": 90.0,
+      "position": [37.4, -2.25, 0],
       "space": "hull",
       "compartment": "thrusterRoom",
       "group": "Bow thruster room",
-      "sizeM": [2.2, 4.03, 5.37]
+      "sizeM": [3.0, 4.0, 2.2]
     },
     "txEm": {
       "position": [21.1, 4.455, -4],

@@ -2,7 +2,8 @@ import './style.css';
 import { animate } from 'animejs';
 import { byId, connections, edgeById, equipment, initialState, powered, connectionState, flowsBackwards, voltageTier, allSupplyIds, VOLTAGES, THRUSTER_FEEDS, REEFER_KEYS, SHAFT_LINES, shaftLineOf, type ShaftLine, type ShaftGenMode, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
-import { resolveAssemblyUrl, resolveTeardownUrl } from './vessel/assets';
+import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
+import { modelForSelection } from './vessel/equipment-models';
 import { simEngine, LOAD_SPECS, MAIN_ENGINE, SHAFT_GEN, REEFER } from './core/sim-engine';
 
 // Stroke icons (24px grid, drawn with currentColor) used in place of unicode glyphs.
@@ -178,7 +179,6 @@ app.innerHTML=`
     <div class="assembly-modal-dialog">
       <div class="assembly-modal-header">
         <div class="assembly-modal-title-group">
-          <div class="assembly-modal-badge" id="assemblyModalBadge">Assembly</div>
           <h2 id="assemblyModalTitle" class="assembly-modal-title"></h2>
           <p id="assemblyModalSubtitle" class="assembly-modal-subtitle"></p>
         </div>
@@ -1270,245 +1270,20 @@ interface AssemblyPageInfo {
   url: string;
   title: string;
   subtitle: string;
-  tag: string;
 }
 
-
-
-function getAssemblyPage(selectedId: string, model: ModelType | undefined): AssemblyPageInfo | null {
-  // Machinery without a teardown page of its own
-  const target = edgeById[selectedId]?.to ?? selectedId;
-  if (['mainEngine', 'mainEngine2', 'purifier', 'boiler', 'hvac', 'bess', 'bessBreaker', 'engineShaft', 'engineShaft2'].includes(selectedId) || ['purifier', 'boiler', 'hvac'].includes(target)) return null;
-
-  // 1. Main Diesel Generators (DG 1-4)
-  if (['dg1', 'dg2', 'dg3', 'dg4'].includes(selectedId) || (model === 'generator' && selectedId !== 'eg')) {
-    return {
-      url: resolveTeardownUrl('dg.html'),
-      title: 'Marine Diesel Generating Set (DG 1-4) — 2,500 kVA / 6.6 kV',
-      subtitle: '4-Stroke Medium-Speed Diesel (320mm/400mm) · 8-Pole Brushless Alternator · IEC 60092 & SOLAS Digital Twin',
-      tag: 'IEC 60092 & SOLAS DIESEL GENERATOR'
-    };
-  }
-
-  // 2. Emergency Diesel Generator (EDG)
-  if (['eg', 'egBreaker'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('edg.html'),
-      title: 'SOLAS Emergency Diesel Generator (EDG) — 600 kW / 440 V',
-      subtitle: '4-Stroke High-Speed V12 Diesel · Radiator Cooling · Dual Electric/Hydraulic Starting · 10s Auto-Start',
-      tag: 'SOLAS CH. II-1 EMERGENCY GENERATOR'
-    };
-  }
-
-  // 3. 6.6 kV High-Voltage Shore Connection (HVSC / Cold Ironing)
-  if (selectedId === 'shore') {
-    return {
-      url: resolveTeardownUrl('shore_power.html'),
-      title: '6.6 kV High-Voltage Shore Connection (HVSC) Box & Cable Reel',
-      subtitle: 'IEC/ISO/IEEE 80005-1 Cold Ironing Interface · Motorized Reel · Safety Interlock Earthing Switch · Pilot Wire Pin',
-      tag: 'SHORE POWER HVSC CAD ASSEMBLY & SPECS'
-    };
-  }
-
-  // 4. 6.6 kV Medium-Voltage Switchboard Lineup & Withdrawable VCBs
-  if (
-    ['busA', 'busB'].includes(selectedId) || (edgeById[selectedId]?.breaker && voltageTier(edgeById[selectedId]) === 'hv')
-  ) {
-    return {
-      url: resolveTeardownUrl('vcb.html'),
-      title: '3-Cubicle 6.6 kV MV Switchboard Lineup & Withdrawable VCB',
-      subtitle: 'IEC 62271-200 Form 4b · 1250 A / 31.5 kA · Vacuum Interrupter, Auto Shutters & Racking Truck',
-      tag: 'IEC 62271-200 6.6 kV SWITCHGEAR'
-    };
-  }
-
-  // 5. 440 V / 220 V Main Low-Voltage Switchboard & Withdrawable ACB
-  if (
-    ['lvTie', 'txAOut', 'txBOut', 'mcc1Feed', 'mcc2Feed', 'conAAcb', 'conBAcb', 'consumerTie', 'lightsA', 'lightAFeed'].includes(selectedId) ||
-    (model === 'lv-board' && selectedId !== 'eBus')
-  ) {
-    return {
-      url: resolveTeardownUrl('lv_acb.html'),
-      title: '440 V / 220 V Marine Main LV Switchboard & Withdrawable ACB',
-      subtitle: 'IEC 61439-2 Form 4b · 3200 A / 65 kA · Drawout Air Circuit Breaker, De-Ion Arc Chutes & ETU',
-      tag: 'IEC 61439-2 440 V MAIN SWITCHBOARD'
-    };
-  }
-
-  // 6. 440 V SOLAS Emergency Switchboard (ESB) & Interlocks
-  if (['esb', 'eBus', 'esbTieFeed', 'eLights', 'eLightFeed'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('esb.html'),
-      title: '440 V / 220 V SOLAS Emergency Switchboard (ESB) & Interlocks',
-      subtitle: 'SOLAS Ch. II-1 Essential Switchboard · Walking-Beam Interlocked Normal/EDG ACBs · ABT Transfer',
-      tag: 'SOLAS EMERGENCY SWITCHBOARD'
-    };
-  }
-
-  // 7. Marine Distribution & Reefer Transformers (6.6 kV / 440 V / 220 V)
-  if (/^tx(Reefer.|Con.)Out$/.test(selectedId) || selectedId === 'txEmFeed' || model === 'transformer') {
-    return {
-      url: resolveTeardownUrl('tx.html'),
-      title: 'Marine Dry-Type Cast Resin Distribution Transformer (6.6 kV / 440 V)',
-      subtitle: '2.5 MVA / 1.5 MVA · Class H Nomex Cast-Resin Windings · Step-Lap Core · Pt100 Sensors · IP23 Forced Air',
-      tag: 'MARINE CAST RESIN TRANSFORMER'
-    };
-  }
-
-  // 8. Propulsion VFD Converter
-  if (['driveMotor', 'drive2Motor'].includes(selectedId) || model === 'drive') {
-    return {
-      url: resolveTeardownUrl('propulsion_vfd.html'),
-      title: 'Shaft Generator Converter: 6.6 kV / 3,000 kW Marine Frequency Converter',
-      subtitle: 'Medium-Voltage PWM Converter · Water-Cooled IGBT Inverter Stacks · DC-Link Capacitors · AFE Rectifier',
-      tag: 'FREQUENCY CONVERTER DIGITAL TWIN'
-    };
-  }
-
-  // 9. Electric Propulsion Motor
-  if (model === 'motor') {
-    return {
-      url: resolveTeardownUrl('prop_motor.html'),
-      title: 'Shaft Generator / Motor: 3,000 kW TEWAC Electrical Machine',
-      subtitle: '6.6 kV Form-Wound Stator · Laminated Squirrel-Cage Rotor · TEWAC Heat Exchanger · Sleeve Bearings',
-      tag: 'SHAFT MACHINE DIGITAL TWIN'
-    };
-  }
-
-  // 10. Propeller, Tailshaft & Stern Tube
-  if (['shaft', 'shaft2'].includes(selectedId) || model === 'propeller') {
-    return {
-      url: resolveTeardownUrl('prop_shaft.html'),
-      title: 'Marine Propulsion Shaftline & Fixed-Pitch NAB Propeller',
-      subtitle: 'Kaplan 4-Blade Nickel-Aluminum-Bronze Propeller · Forged Tailshaft · Stern Tube Bearings & Lip Seals',
-      tag: 'SHAFTLINE & PROPELLER DIGITAL TWIN'
-    };
-  }
-
-  // 11. Bow Tunnel Thruster
-  if (model === 'thruster') {
-    return {
-      url: resolveTeardownUrl('bow_thruster.html'),
-      title: 'Marine 6.6 kV Bow Tunnel Thruster',
-      subtitle: 'Right-Angle Spiral Bevel Gearbox · 4-Blade Kaplan Bronze Propeller · Shaft Lip Seals · Pod Housing',
-      tag: 'BOW THRUSTER DIGITAL TWIN'
-    };
-  }
-
-  // 12. Reefer Distribution Switchboard
-  if (model === 'reefer') {
-    return {
-      url: resolveTeardownUrl('reefer_board.html'),
-      title: '440 V Cargo Reefer Distribution Switchboard & Socket Rack',
-      subtitle: 'Marine Container Bay Board · 440 V / 32 A CEE Sockets · Earth Leakage Relays · Individual MCCBs',
-      tag: 'REEFER SWITCHBOARD DIGITAL TWIN'
-    };
-  }
-
-  // 13. 40-Foot High-Cube Reefer Container
-  if (/^reefer(Unit|Plug)/.test(selectedId)) {
-    return {
-      url: resolveTeardownUrl('reefer_container.html'),
-      title: '40-Foot High-Cube Marine Refrigerated Container (ISO Reefer)',
-      subtitle: 'Integral Nose Machinery · Semi-Hermetic Compressor · Evaporator Blowers · T-Bar Floor Grating · -25°C',
-      tag: 'ISO REEFER CONTAINER DIGITAL TWIN'
-    };
-  }
-
-  // 14. Starting Air Compressor Skid
-  if (['airCompressor', 'airCompFeed'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('air_compressor.html'),
-      title: '440 V / 30-Bar Marine Starting Air Compressor & Receiver Skid',
-      subtitle: 'Two-Stage Water-Cooled Reciprocating Compressor · Finned Copper Intercooler · 30-Bar Receiver Bottle',
-      tag: 'STARTING AIR COMPRESSOR DIGITAL TWIN'
-    };
-  }
-
-  // 16. Engine Room Heavy Axial Ventilation Fan & Fire Damper
-  if (['ventFan', 'ventFanFeed'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('vent_fan.html'),
-      title: '440 V / 45 kW ER Axial Ventilation Fan & SOLAS Fire Damper',
-      subtitle: '8-Blade Aerofoil Impeller · In-Stream IP56 Flange Motor · Quick-Closing Fail-Safe Fire Damper',
-      tag: 'VENTILATION FAN DIGITAL TWIN'
-    };
-  }
-
-  // 17. Ballast & Bilge / 15 ppm OWS Skid
-  if (['ballast', 'bilge', 'ballastFeed', 'bilgeFeed'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('ballast_ows_pump.html'),
-      title: '440 V Marine Vertical Ballast & Bilge Pump / 15 ppm OWS Skid',
-      subtitle: 'Vertical Centrifugal Casing · IMO MEPC.107(49) Coalescer Vessel · 15 ppm Bilge Alarm & 3-Way Valve',
-      tag: 'BALLAST & OWS PUMP DIGITAL TWIN'
-    };
-  }
-
-  // 18. SW Cooling & Fire Centrifugal Pumps
-  if (byId[target]?.model === 'pump') {
-    return {
-      url: resolveTeardownUrl('centrifugal_pump.html'),
-      title: '440 V / 75 kW Marine Centrifugal Pump & Motor Skid',
-      subtitle: 'Cooling, Fire, Lube Oil & Fuel Service · Cast Bronze Volute Casing · Mechanical Seal · TEFC Motor',
-      tag: 'CENTRIFUGAL PUMP DIGITAL TWIN'
-    };
-  }
-
-  // 19. 440 V / 220 V Marine Galley & SOLAS Shunt Trip
-  if (['galley440', 'galleySmall', 'galley440Feed', 'galleySmallFeed', 'galley'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('galley.html'),
-      title: '440 V / 220 V Marine Galley Primary Switchboard & Cooking Range',
-      subtitle: 'Commercial Stainless Cooking Island · Deep Fryers · Exhaust Hood · SOLAS II-2 Outdoor Shunt Trip',
-      tag: 'GALLEY & SHUNT TRIP DIGITAL TWIN'
-    };
-  }
-
-  // 20. Navigation Bridge Console & S-Band Radar Suite
-  if (['nav', 'navFeed', 'navEmFeed'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('nav_bridge.html'),
-      title: 'SOLAS Navigation Bridge Console & S-Band Radar Suite',
-      subtitle: 'Dual ARPA Radar / ECDIS Displays · Autopilot Helm · COLREG Light Matrix · Slotted-Waveguide Scanner',
-      tag: 'BRIDGE NAVCOM DIGITAL TWIN'
-    };
-  }
-
-  // 21. Twin-Ram Electro-Hydraulic Steering Gear
-  if (['steering', 'eSteer', 'eSteerFeed'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('steering_gear.html'),
-      title: 'SOLAS Twin-Ram Electro-Hydraulic Steering Gear Unit',
-      subtitle: 'Rapson-Slide Forked Tiller · Dual 440 V HPUs (Main & ESB) · Chrome Rams · Carrier Thrust Bearing',
-      tag: 'STEERING GEAR DIGITAL TWIN'
-    };
-  }
-
-  // 22. 24 V DC Battery Bank & GMDSS / UPS Charger
-  if (['eRadio', 'eRadioFeed', 'battery'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('battery_24v.html'),
-      title: 'SOLAS 24 V DC (600 Ah) VRLA Battery Bank & Charger UPS',
-      subtitle: '12 × 2 V AGM Cells · Dual SCR Thyristor Float/Boost Rectifier · Acid-Resistant Rack · Center-Zero Ammeter',
-      tag: 'BATTERY & CHARGER DIGITAL TWIN'
-    };
-  }
-
-  return null;
-}
+/** The equipment viewer: pull a machine apart, or focus on one part. Opens on `model`, or on the first machine. */
+const equipmentPage = (model = ''): AssemblyPageInfo => ({ url: resolveEquipmentViewerUrl(model), title: 'Equipment', subtitle: 'Pull a machine apart, or click a part to focus on it' });
 
 function openAssemblyModal(info: AssemblyPageInfo) {
   const modal = document.querySelector<HTMLElement>('#assemblyModal')!;
   const title = document.querySelector<HTMLElement>('#assemblyModalTitle')!;
   const subtitle = document.querySelector<HTMLElement>('#assemblyModalSubtitle')!;
-  const badge = document.querySelector<HTMLElement>('#assemblyModalBadge')!;
   const link = document.querySelector<HTMLAnchorElement>('#assemblyNewTab')!;
   const frame = document.querySelector<HTMLIFrameElement>('#assemblyFrame')!;
 
   title.textContent = info.title;
   subtitle.textContent = info.subtitle;
-  badge.textContent = info.tag;
   link.href = info.url;
   frame.src = info.url;
   modal.classList.remove('hidden');
@@ -1541,7 +1316,7 @@ const propulsionReadings=(l:ShaftLine)=>{
     ['Propeller takes',`${(m.propellerKw/1000).toFixed(1)} MW`],
     [`Shaft generator (${state.shaft[l.key].mode})`,shaftGenText(l)]].map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('');
 };
-function modelForSelection():ModelType|undefined {return byId[selected]?.model||edgeById[selected]?.model;}
+function modelTypeForSelection():ModelType|undefined {return byId[selected]?.model||edgeById[selected]?.model;}
 
 function renderInspector(){
   const pane=document.querySelector('#inspector')!;
@@ -1550,10 +1325,8 @@ function renderInspector(){
   const prevScroll = (isSameSelection && oldScrollEl) ? oldScrollEl.scrollTop : 0;
   lastInspectorSelected = selected;
   const e=byId[selected],c=edgeById[selected];
-  const model=modelForSelection();
-  const assemblyInfo=getAssemblyPage(selected, model);
-  const isTeardownEligible = Boolean(assemblyInfo);
-  const activeTeardownUrl = assemblyInfo?.url || resolveTeardownUrl('vcb.html');
+  const model=modelTypeForSelection();
+  const detailedModel=modelForSelection(selected);
   const title=e?.name||c?.name||'Select equipment';
   const sub=e?.zone||'Switchgear / feeder';
   const status=e?statusText(e.id):c?connectionState(c,state,live)==='open'?'OPEN / DISCONNECTED':connectionState(c,state,live)==='live'?'ENERGIZED':'DE-ENERGIZED':'';
@@ -1735,7 +1508,7 @@ function renderInspector(){
     ${e&&(allSupplyIds.includes(e.id)||e.kind==='engine')?`<div class="inspector-actions"><button class="button button-primary" data-source="${e.id}" type="button">${state.running[e.id]?'Stop':'Start'} ${e.id==='shore'?'shore supply':e.kind==='engine'?'main engine':e.id==='bess'?'battery system':'generator'}</button></div>`:''}
     ${c?.breaker?`<div class="inspector-actions"><button class="button button-primary" data-breaker="${c.id}" type="button">${state.closed[c.id]?'Open':'Close'} breaker</button></div>`:''}
     ${e?relatedControls(e.id):''}
-    ${isTeardownEligible ? `<div class="inspector-actions" style="margin-top: 6px;"><button id="openLiveTeardown" type="button" class="button button-primary" style="background:#059669; border-color:#047857; color:white; font-weight:600; display:flex; align-items:center; justify-content:center; gap:8px;">${icon('external')}Inspect Live 3D Teardown</button></div>` : (e || c) ? `<div class="inspector-actions" style="margin-top: 6px;"><div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:10px 14px; text-align:center; color:#64748b; font-size:12px; font-weight:500; display:flex; align-items:center; justify-content:center; gap:8px;"><span>🛠️</span> <span>New Teardown model coming soon</span></div></div>` : ''}
+    ${detailedModel ? `<div class="inspector-actions" style="margin-top: 6px;"><button id="openLiveTeardown" type="button" class="button button-primary" style="background:#059669; border-color:#047857; color:white; font-weight:600; display:flex; align-items:center; justify-content:center; gap:8px;">${icon('external')}View parts in 3D</button></div>` : (e || c) ? `<div class="inspector-actions" style="margin-top: 6px;"><div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:10px 14px; text-align:center; color:#64748b; font-size:12px; font-weight:500; display:flex; align-items:center; justify-content:center; gap:8px;"><span>🛠️</span> <span>New Teardown model coming soon</span></div></div>` : ''}
     </div>`;
 
   pane.querySelectorAll<HTMLButtonElement>('[data-source]').forEach(b=>b.onclick=()=>toggleSource(b.dataset.source!));
@@ -1764,11 +1537,7 @@ function renderInspector(){
   });
 
   pane.querySelector<HTMLButtonElement>('#openLiveTeardown')?.addEventListener('click', () => {
-    if (assemblyInfo) {
-      openAssemblyModal(assemblyInfo);
-    } else if (activeTeardownUrl) {
-      window.open(activeTeardownUrl, '_blank');
-    }
+    openAssemblyModal(equipmentPage(detailedModel));
   });
 
   if (prevScroll > 0) {
@@ -2015,17 +1784,11 @@ document.querySelector('#openTutorialBtn')?.addEventListener('click',()=>{
   openAssemblyModal({
     url: resolveAssemblyUrl('tutorial.html'),
     title: 'Tutorial',
-    subtitle: 'Switchboard control · PMS load sharing · blackout recovery · earth faults',
-    tag: 'Guide'
+    subtitle: 'Switchboard control · PMS load sharing · blackout recovery · earth faults'
   });
 });
 document.querySelector('#openUniversalCatalog')?.addEventListener('click',()=>{
-  openAssemblyModal({
-    url: resolveAssemblyUrl('universal_viewer.html?eq=coolingPump'),
-    title: 'Equipment catalog',
-    subtitle: 'Exploded 3D assemblies, electrical ratings and bills of materials',
-    tag: 'Catalog'
-  });
+  openAssemblyModal(equipmentPage());
 });
 document.querySelector('#toggleLeftPanel')?.addEventListener('click',()=>setLeftPanel(!leftPanelOpen));
 document.querySelector('#expandLeftPanel')?.addEventListener('click',()=>setLeftPanelExpanded(!leftPanelExpanded));

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1c2024" />
+    <title>Equipment models</title>
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <nav id="models" aria-label="Equipment"></nav>
+    <main>
+      <canvas id="stage" aria-label="3D model. Drag to turn, scroll to zoom, click a part to focus on it."></canvas>
+      <header><h1 id="title"></h1><p id="facts"></p></header>
+      <p id="status" role="status"></p>
+      <section id="focus" aria-live="polite" hidden>
+        <h2 id="partName"></h2><p id="partInfo"></p>
+        <div><button type="button" id="prev">Previous part</button><button type="button" id="next">Next part</button><button type="button" id="all">Show all parts</button></div>
+      </section>
+      <form id="explode" onsubmit="return false">
+        <button type="button" id="together">Assembled</button>
+        <input id="amount" type="range" min="0" max="100" value="0" aria-label="How far the parts are pulled apart" />
+        <button type="button" id="apart">Exploded</button>
+      </form>
+    </main>
+    <aside aria-label="Parts"><h2 id="partsTitle">Parts</h2><ol id="parts"></ol></aside>
+    <script type="module" src="/src/equipment-review/main.ts"></script>
+  </body>
+</html>

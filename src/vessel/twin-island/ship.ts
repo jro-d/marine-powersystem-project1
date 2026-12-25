@@ -173,6 +173,8 @@ function lifeboat(s: Ship, x: number, y: number, z: number) {
   for (const d of [-3, 3]) { s.tube('steel', [x + d, y - 2.1, z - i * 1.4], [x + d, y + 2.6, z - i * 0.6], 0.2); s.tube('steel', [x + d, y + 2.6, z - i * 0.6], [x + d, y + 2.4, z + i * 0.5], 0.17); }
 }
 
+/** Feet of the two radar scanners on the mast platforms, in scene units (see createRadars in equipment.ts). */
+export const RADARS: THREE.Vector3[] = [];
 /** Forward island: accommodation with the navigation bridge on top. */
 function forwardIsland(s: Ship) {
   const x0 = mx(GA.house.minX), x1 = x0 + 15, w = GA.house.halfWidth * 2 * M, dh = GA.house.deckHeight * M, wing = hull.B;
@@ -202,8 +204,8 @@ function forwardIsland(s: Ship) {
   const m = (bx0 + bx1) / 2 - 1.5;
   for (const z of [-1.5, 1.5]) s.tube('house', [m - 1, y, z * 1.4], [m, y + 10, z * 0.4], 0.24);
   s.tube('house', [m + 2.4, y, 0], [m, y + 10, 0], 0.24); s.tube('house', [m, y + 9, 0], [m, y + 15, 0], 0.16);
+  RADARS.splice(0, 2, ...[6.3, 9.7].map((h) => new THREE.Vector3(ux(m + 1.5), uy(y + h), 0)));
   s.box('house', m + 0.8, y + 6.2, 0, 3, 0.2, 3.6); s.box('house', m + 0.8, y + 9.6, 0, 3, 0.2, 3);
-  s.box('dark', m + 1.5, y + 7.1, 0, 0.4, 0.4, 4.4); s.box('dark', m + 1.5, y + 10.5, 0, 0.4, 0.35, 3.2);
   s.tube('house', [m, y + 12.4, -2.6], [m, y + 12.4, 2.6], 0.09);
   for (const z of [-1, 1]) {
     s.ball('house', m - 2.5, y + 2.4, z * w * 0.26, 1.35); s.tube('house', [m - 2.5, y, z * w * 0.26], [m - 2.5, y + 1.4, z * w * 0.26], 0.35);

@@ -9,6 +9,7 @@
     "build:prop": "blender --background --python scripts/blender/generate_propeller.py",
     "build:tx": "blender --background --python scripts/blender/generate_transformer.py",
     "build:pumps": "blender --background --python scripts/blender/generate_pumps.py",
+    "build:equipment": "blender --background --factory-startup --python scripts/blender/equipment/build.py --",
     "check:layout": "node scripts/qa/check-layout.mjs",
     "dev": "vite",
     "build": "tsc && vite build",
