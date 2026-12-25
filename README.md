@@ -183,51 +183,20 @@ marine-powersystem-project1/
 │   └── TUTORIAL.md               # In-depth maritime electrical training manual
 ├── public/
 │   ├── assemblies/
-│   │   ├── universal_viewer.html # Earlier equipment viewer, no longer opened by the app
 │   │   └── tutorial.html         # Interactive in-app visual operating guide
 │   ├── draco/                    # Draco decoder (from three/examples/jsm/libs/draco/gltf) for compressed GLBs
-│   ├── manifests/
-│   │   └── equipment_catalog.json# Technical catalog metadata for 3D equipment
 │   ├── models/
 │   │   ├── equipment/            # Detailed equipment models, for the viewer
 │   │   ├── ship/                 # Light versions, for the vessel view
-│   │   ├── blender-hull-V8C.glb  # Previous hull (V8-C feeder), no longer loaded by the app
-│   │   ├── marine_propulsion_motor.glb
-│   │   ├── marine_propeller_assembly.glb
-│   │   ├── marine_drive.glb
-│   │   ├── marine_transformer.glb
-│   │   ├── marine_steering_gear.glb
-│   │   └── *.glb
-│   ├── teardowns/                # Earlier teardown pages, no longer opened by the app
-│   │   ├── dg.html               # 6.6 kV 2,500 kVA Marine Diesel Generator
-│   │   ├── vcb.html              # 3-Cubicle 6.6 kV Main Switchboard & VCB
-│   │   ├── lv_acb.html           # 440 V 3,200 A LV Switchboard & ACB
-│   │   ├── tx.html               # 6.6 kV / 440 V Cast-Resin Transformer
-│   │   ├── propulsion_vfd.html   # 6,000 kW Propulsion VFD Inverter
-│   │   ├── prop_motor.html       # 6,000 kW TEWAC Propulsion Motor
-│   │   ├── prop_shaft.html       # Propulsion Shaftline & Propeller
-│   │   ├── bow_thruster.html     # 1,200 kW Bow Tunnel Thruster
-│   │   ├── steering_gear.html    # Twin-Ram Steering Gear
-│   │   ├── edg.html              # 600 kW Emergency Diesel Generator
-│   │   ├── esb.html              # SOLAS Emergency Switchboard
-│   │   ├── shore_power.html      # 6.6 kV HVSC Shore Power Reel
-│   │   ├── air_compressor.html   # 30 Bar Air Compressor Skid
-│   │   ├── deck_crane.html       # 40 t Deck Crane
-│   │   ├── vent_fan.html         # 45 kW Engine Room Vent Fan
-│   │   ├── ballast_ows_pump.html # Ballast Pump & 15 ppm OWS Skid
-│   │   ├── centrifugal_pump.html # 75 kW Centrifugal Cooling Pump
-│   │   ├── galley.html           # 440 V Galley Board with Shunt Trip
-│   │   ├── nav_bridge.html       # Bridge Console & S-Band Radar
-│   │   ├── battery_24v.html      # 24 V DC Battery Bank & Charger
-│   │   ├── reefer_board.html     # 440 V Reefer Distribution Board
-│   │   └── reefer_container.html # 40 ft High-Cube ISO Reefer Container
+│   │   └── blender-hull-V8C.glb  # Previous hull (V8-C feeder), no longer loaded by the app
 │   └── tutorial/                 # Tutorial screenshot assets & visual figures
 ├── scripts/
 │   ├── blender/                  # Parametric Python geometry generators
 │   │   ├── hull_lib.py           # Previous V8 hull generator (reads the frozen v8c-*.json specs)
 │   │   ├── generate_hull_v8c.py  # Previous V8-C feeder hull
 │   │   ├── run-blender.mjs       # Finds Blender and runs generators (npm run build:hull:v8c)
-│   │   ├── generate_propeller.py
+│   │   ├── equipment/            # Current equipment models (npm run build:equipment)
+│   │   ├── generate_propeller.py # This and the generators below made the previous equipment models
 │   │   ├── generate_propulsion_motor.py
 │   │   ├── generate_transformer.py
 │   │   ├── generate_steering_gear.py
@@ -239,6 +208,7 @@ marine-powersystem-project1/
 │   ├── core/
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
 │   │   └── sim-engine.ts         # Electrical solver, load specs & telemetry
+│   ├── equipment-review/         # Equipment viewer: exploded and focus views
 │   ├── vessel/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
 │   │   ├── vessel.ts             # 3D hull, machinery foundations & animations
@@ -248,7 +218,6 @@ marine-powersystem-project1/
 │   │   ├── general-arrangement.json # Single GA spec: decks, bulkheads, house, bays, equipment slots
 │   │   ├── vessel-layout.ts      # Spatial coordinates & equipment placement
 │   │   └── assets.ts             # Dynamic URL resolution for Pages hosting
-│   ├── assemblies/               # Procedural assembly models & LOTO managers
 │   ├── main.ts                   # Application entry point & DOM event wiring
 │   └── style.css                 # Clean maritime styling & responsive layout
 ├── index.html                    # Application main HTML host
