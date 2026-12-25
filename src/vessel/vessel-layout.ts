@@ -1,15 +1,15 @@
 import GA from './general-arrangement.json';
 
-/** Display dimensions in scene units of four metres.
- * These are illustrative proportions, not a dimensional ship design.
+/** Where everything stands on the ship, in scene units of four metres.
  * Coordinates: X = stern to bow (0 amidships), Y = height (0 at the waterline), Z = port to starboard.
  *
  * Positions, decks, bulkheads, cargo bays and equipment slots come from general-arrangement.json, which the hull
- * builder (twin-island/ship.ts) reads as well. Edit that file, not the constants here.
+ * builder (twin-island/ship.ts) reads as well. Equipment sizes there are real metres. Edit that file, not the constants here.
  */
 export interface VesselPlacement {
   position: [number, number, number]; // Centre in plan, bottom of equipment in height.
-  size: [number, number, number]; // Maximum assembled width, height, depth.
+  size: [number, number, number]; // Length, height and width of the real machine, before rotation.
+  sections: number; // The model is repeated this many times along its length.
   rotation?: number;
   // 'house' is the forward island, 'casing' the aft one; 'cargo' equipment is a container inside a bay's stack.
   space: 'hull' | 'house' | 'casing' | 'deck' | 'external' | 'cargo';
@@ -28,18 +28,14 @@ export const SHIP = {
 
 export const CARGO = GA.cargo;
 
-/** Display scale applied to an equipment model's slot size (see equipmentScale in the spec). */
-export function equipmentScale(id: string): number {
-  return (GA.equipmentScale.overrides as Record<string, number>)[id] ?? GA.equipmentScale.default;
-}
-
-type SpecEquipment = { position: number[]; size: number[]; rotationDeg?: number; space: string };
+type SpecEquipment = { position: number[]; sizeM: number[]; sections?: number; rotationDeg?: number; space: string };
 
 export const vesselLayout: Record<string, VesselPlacement> = Object.fromEntries(
   Object.entries(GA.equipment as Record<string, SpecEquipment>).map(([id, e]) => {
     const placement: VesselPlacement = {
       position: [e.position[0], e.position[1], e.position[2]],
-      size: [e.size[0], e.size[1], e.size[2]],
+      size: e.sizeM.map((m) => m / GA.hull.metresPerUnit) as [number, number, number],
+      sections: e.sections ?? 1,
       space: e.space as VesselPlacement['space']
     };
     if (e.rotationDeg !== undefined) placement.rotation = e.rotationDeg * Math.PI / 180;
@@ -78,27 +74,13 @@ export interface SolasWaterfallStatus {
  * so loads NEVER energize simultaneously upon main breaker closure.
  */
 export const MAIN_BLACKOUT_SHED_BREAKERS: string[] = [
-  'propFeed',
-  'bowFeed',
-  'txAFeed',
-  'txAOut',
-  'txBFeed',
-  'txBOut',
-  'reeferAFeed',
-  'reeferBFeed',
-  'conAAcb',
-  'conBAcb',
-  'fire1Feed',
-  'fire2Feed',
-  'cooling1Feed',
-  'cooling2Feed',
-  'craneFeed',
-  'ballastFeed',
-  'bilgeFeed',
-  'galley440Feed',
-  'navFeed',
-  'lightAFeed',
-  'galleySmallFeed'
+  'propFeed', 'prop2Feed', 'bowFeed', 'bow2Feed',
+  'reeferAFeed', 'reeferBFeed', 'reeferCFeed', 'reeferDFeed',
+  'txAFeed', 'txAOut', 'txBFeed', 'txBOut',
+  'mcc1Feed', 'cooling1Feed', 'lubePump1Feed', 'fwPump1Feed', 'purifierFeed', 'airCompFeed', 'hvacFeed',
+  'mcc2Feed', 'cooling2Feed', 'lubePump2Feed', 'fwPump2Feed', 'fuelPumpFeed', 'boilerFeed', 'ventFanFeed',
+  'steer1Feed', 'fire1Feed', 'fire2Feed', 'ballastFeed', 'bilgeFeed', 'galley440Feed',
+  'conAAcb', 'conBAcb', 'navFeed', 'lightAFeed', 'galleySmallFeed'
 ];
 
 export const SOLAS_WATERFALL_STAGES: SolasWaterfallStage[] = [
@@ -109,9 +91,9 @@ export const SOLAS_WATERFALL_STAGES: SolasWaterfallStage[] = [
     startSec: 0,
     endSec: 10,
     shortTitle: 'ESB & Emergency DG',
-    description: 'T = 0s–10s: Bridge Nav & GMDSS bridged by 24 V DC UPS (0 ms break) → Emergency DG auto-starts → ESB online (Steering, NavCom, Fire Pump)',
+    description: 'The 24 V battery holds the bridge and radios without a break. The emergency generator starts and feeds the ESB: steering unit 2, emergency lighting, bridge and radios.',
     sourcesToStart: ['eg'],
-    breakersToClose: ['egBreaker', 'navEmFeed', 'eSteerFeed', 'eLightFeed', 'eRadioFeed', 'eFireFeed']
+    breakersToClose: ['egBreaker', 'txEmFeed', 'navEmFeed', 'eSteerFeed', 'eLightFeed', 'eRadioFeed']
   },
   {
     stageNumber: 2,
@@ -119,10 +101,11 @@ export const SOLAS_WATERFALL_STAGES: SolasWaterfallStage[] = [
     timeWindowLabel: 'T = 10s – 20s',
     startSec: 10,
     endSec: 20,
-    shortTitle: 'Main DGs & Stage 1 Aux',
-    description: 'T = 10s–20s: Primary DGs (DG 1 & DG 2) auto-sync → 6.6 kV Bus A & B → TX A & TX B → Stage 1 Auxiliaries (SW Cooling Pumps 1 & 2)',
+    shortTitle: 'Main DGs & cooling, oil, fuel',
+    description: 'DG 1 and DG 2 feed the 6.6 kV board and both main transformers. MCC 1 and MCC 2 restart seawater, fresh water, lube oil and fuel pumps, and steering unit 1.',
     sourcesToStart: ['dg1', 'dg2'],
-    breakersToClose: ['gb1', 'gb2', 'tie', 'txAFeed', 'txAOut', 'txBFeed', 'txBOut', 'cooling1Feed', 'cooling2Feed']
+    breakersToClose: ['gb1', 'gb2', 'tie', 'txAFeed', 'txAOut', 'txBFeed', 'txBOut', 'mcc1Feed', 'mcc2Feed', 'steer1Feed',
+      'lubePump1Feed', 'fwPump1Feed', 'fuelPumpFeed', 'cooling1Feed', 'cooling2Feed']
   },
   {
     stageNumber: 3,
@@ -130,8 +113,8 @@ export const SOLAS_WATERFALL_STAGES: SolasWaterfallStage[] = [
     timeWindowLabel: 'T = 20s – 30s',
     startSec: 20,
     endSec: 30,
-    shortTitle: 'Stage 2 Control & Domestic',
-    description: 'T = 20s–30s: Stage 2 Auxiliaries: Close Control Transformers (TX CON A & B), 220 V Bus Tie, Nav Bridge, Lighting & Small Appliances',
+    shortTitle: 'Control & Domestic',
+    description: 'The control transformers, 220 V boards, bridge supply, lighting and small appliances come back.',
     sourcesToStart: [],
     breakersToClose: ['conAAcb', 'conBAcb', 'consumerTie', 'navFeed', 'lightAFeed', 'galleySmallFeed']
   },
@@ -141,10 +124,10 @@ export const SOLAS_WATERFALL_STAGES: SolasWaterfallStage[] = [
     timeWindowLabel: 'T = 30s – 45s',
     startSec: 30,
     endSec: 45,
-    shortTitle: 'Stage 3 Essential Loads',
-    description: 'T = 30s–45s: Stage 3 Essential Service Loads (Fire Pumps 1 & 2, Ballast & Bilge Pumps)',
-    sourcesToStart: [],
-    breakersToClose: ['fire1Feed', 'fire2Feed', 'ballastFeed', 'bilgeFeed']
+    shortTitle: 'Engine room services',
+    description: 'Engine room ventilation, purifiers and boiler restart, then both main engines turn their shafts again.',
+    sourcesToStart: ['mainEngine', 'mainEngine2'],
+    breakersToClose: ['ventFanFeed', 'purifierFeed', 'boilerFeed']
   },
   {
     stageNumber: 5,
@@ -152,10 +135,10 @@ export const SOLAS_WATERFALL_STAGES: SolasWaterfallStage[] = [
     timeWindowLabel: 'T > 45s',
     startSec: 45,
     endSec: 55,
-    shortTitle: 'Heavy & Non-Essential Loads',
-    description: 'T > 45s: Non-Essential & Heavy Motors (Reefer Transformers A & B, 440 V Galley Primary Board, Deck Crane, Propulsion VFD & Bow Thruster)',
+    shortTitle: 'Reefers, hotel & shaft generators',
+    description: 'The reefer substations, air conditioning and galley return. The shaft generators reconnect once the shafts are fast enough. Bow thrusters stay stopped.',
     sourcesToStart: [],
-    breakersToClose: ['reeferAFeed', 'reeferBFeed', 'craneFeed', 'galley440Feed', 'bowFeed', 'propFeed']
+    breakersToClose: ['propFeed', 'prop2Feed', 'reeferAFeed', 'reeferBFeed', 'reeferCFeed', 'reeferDFeed', 'hvacFeed', 'galley440Feed']
   }
 ];
 

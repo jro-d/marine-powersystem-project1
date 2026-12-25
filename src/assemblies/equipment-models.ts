@@ -118,13 +118,15 @@ export const detailedParts = {generator,breaker,'hv-board':boardParts(true),'lv-
 function material(color:number,opacity=1){return new THREE.MeshStandardMaterial({color,metalness:.45,roughness:.36,transparent:opacity<1,opacity,depthWrite:opacity===1,side:THREE.DoubleSide});}
 function mesh(g:THREE.Group,geometry:THREE.BufferGeometry,pos:V,color:number,opacity=1){const m=new THREE.Mesh(geometry,material(color,opacity));m.position.set(...pos);g.add(m);return m;}
 function box(g:THREE.Group,s:V,p:V,c=green,opacity=1){return mesh(g,new THREE.BoxGeometry(...s),p,c,opacity);}
+/** Fewer facets on small parts: a bolt does not need the roundness of an alternator frame. */
+const facets=(r:number,few:number,full:number)=>THREE.MathUtils.clamp(Math.round(few+(full-few)*r/.3),few,full);
 function cyl(g:THREE.Group,r:number,l:number,p:V,c=steel,axis:'x'|'y'|'z'='x'){
-  const geo=new THREE.CylinderGeometry(r,r,l,20);if(axis==='x')geo.rotateZ(Math.PI/2);if(axis==='z')geo.rotateX(Math.PI/2);return mesh(g,geo,p,c);
+  const geo=new THREE.CylinderGeometry(r,r,l,facets(r,8,24));if(axis==='x')geo.rotateZ(Math.PI/2);if(axis==='z')geo.rotateX(Math.PI/2);return mesh(g,geo,p,c);
 }
 function ring(g:THREE.Group,r:number,t:number,p:V,c=steel,axis:'x'|'y'|'z'='x'){
-  const geo=new THREE.TorusGeometry(r,t,8,32);if(axis==='x')geo.rotateY(Math.PI/2);if(axis==='y')geo.rotateX(Math.PI/2);return mesh(g,geo,p,c);
+  const geo=new THREE.TorusGeometry(r,t,facets(t*3,5,8),facets(r,12,32));if(axis==='x')geo.rotateY(Math.PI/2);if(axis==='y')geo.rotateX(Math.PI/2);return mesh(g,geo,p,c);
 }
-function pipe(g:THREE.Group,points:V[],r:number,c=steel){return mesh(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),Math.max(32,points.length*2),r,8,false),[0,0,0],c);}
+function pipe(g:THREE.Group,points:V[],r:number,c=steel){return mesh(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),points.length>8?points.length*2:(points.length-1)*6,r,facets(r*3,5,8),false),[0,0,0],c);}
 function spring(g:THREE.Group,r:number,h:number,p:V,c=steel){const pts:V[]=[];for(let i=0;i<=120;i++){const a=i/120*Math.PI*18;pts.push([p[0]+Math.cos(a)*r,p[1]+(i/120-.5)*h,p[2]+Math.sin(a)*r]);}pipe(g,pts,.025,c);}
 function bolts(g:THREE.Group,r:number,x:number){for(let i=0;i<10;i++){const a=i*Math.PI/5;cyl(g,.025,.045,[x,Math.sin(a)*r,Math.cos(a)*r],steel);}}
 function hollow(g:THREE.Group,r:number,l:number,p:V,c=steel,axis:'x'|'y'='x'){

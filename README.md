@@ -7,7 +7,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Classification Standard](https://img.shields.io/badge/Standard-IEC%2060092%20%2F%20SOLAS-orange?style=flat)](https://www.imo.org/)
 
-An interactive, browser-based 3D digital twin and marine electrical power simulator modeling medium-voltage (6.6 kV) generation, symmetrical distribution, automated Power Management System (PMS) operations, numerical protective relaying, safety interlocks, and electric propulsion aboard a **generic 10 MVA electric-propulsion container vessel**.
+An interactive, browser-based 3D digital twin and marine electrical power simulator modeling medium-voltage (6.6 kV) generation, symmetrical distribution, automated Power Management System (PMS) operations, numerical protective relaying, safety interlocks, and shaft generation aboard a **generic 400 m twin-engine container ship**.
 
 > [!TIP]
 > 🌐 **Live Web Application**: Launch the interactive simulator directly in your browser at **[https://jro-d.github.io/marine-powersystem-project1/](https://jro-d.github.io/marine-powersystem-project1/)**.
@@ -33,8 +33,12 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 ### 1. Spatial 3D Vessel View
 * **Translucent Machinery Hull & Engineered Grid Datum**: A translucent hull with dual-sided depth sorting reveals internal machinery compartments, tanktop chocks, and watertight bulkheads without geometry clipping. The **Solid** button in the vessel toolbar switches to the painted, textured hull.
 * **Symmetrical Switchboard Architecture**: True-to-scale 6.6 kV Medium-Voltage and 440 V Low-Voltage main switchboards positioned athwartships with matching dimensional scale and cubicle compartmentalization.
-* **Full Electric Propulsion Drivetrain**: Features a 6,000 kW Totally Enclosed Water-to-Air Cooled (TEWAC) propulsion motor, 12-pulse variable frequency inverter drive (VFD), intermediate shaft with plummer block bearings, stern tube seals, and a 4-blade skewed Nickel-Aluminum Bronze (Ni-Al Bronze) propeller.
-* **Maneuvering & Deck Machinery**: Athwartships bow thruster tunnel with protective trash racks and Kaplan bronze propeller, electro-hydraulic twin-ram steering gear, 40 t pedestal cargo deck cranes, and raised forecastle mooring winches.
+* **Twin Engine, Twin Propeller**: Two 30 MW two-stroke main engines each turn their own four-blade, 9.8 m propeller in a twin-skeg stern. A 3 MW machine on each shaft generates for its own 6.6 kV bus section at sea (PTO) or boosts its propeller (PTI) through a two-way frequency converter. The ship can sail on one engine. The engines share one set of lube oil, cooling water and fuel pumps, a simplification.
+* **Real Equipment Sizes**: Every equipment slot is stored in metres (`sizeM` in `src/vessel/general-arrangement.json`) and drawn at the same scale as the 400 m hull. The main engine and propeller follow published data; most other sizes are engineering estimates.
+* **Real Wires View**: The **Real wires** button swaps the power flow for the physical cables: sheathed cables near true diameter, in parallel according to the circuit rating, on steel ladders with cleats and glands.
+* **Manoeuvring & Steering**: Two 2.5 MW bow thrusters on different bus sections, and two steering power units: one on the main board, one on the emergency board.
+* **Reefer Substations by Hold**: Four 6.6 kV / 440 V substations stand beside the containers they feed, so the long cable runs stay at 6.6 kV.
+* **Lightweight Rendering**: Ship models are merged by material and shared between identical units. The teardown pages keep the full part-by-part models.
 * **Active Power Flow Visualization**: Real-time cable tracing with glowing red energized conduits, pulsing yellow directional current particles, and de-energized standby pathways.
 
 ### 2. Standalone 3D CAD Teardown Digital Twins (22 Interactive Models)
@@ -62,7 +66,7 @@ Every equipment on board can be opened directly from the vessel view, the single
     $$t = \frac{0.14}{(I / I_s)^{0.02} - 1}$$
   * **ANSI 67N (Directional Ground Fault)**: High-Resistance Earthing with a Neutral Earthing Resistor ($R_{\text{NER}} = 381\ \Omega$) limits single-phase fault currents to $10.0\text{ A}$, triggering selective alarm without instantaneous trip.
 * **2-Stage Preferential Load Shedding**:
-  * Automatic trip of non-essential loads (Stage 1: Reefer container distribution sockets; Stage 2: Bow thruster) upon sustained generator overload ($> 105\%$ for $10\text{ s}$ or $> 115\%$ for $3\text{ s}$).
+  * Automatic trip of non-essential loads (air conditioning, galley and reefer substations first, then ballast and small galley loads) upon sustained generator overload ($> 105\%$ for $10\text{ s}$ or $> 115\%$ for $3\text{ s}$).
 * **SOLAS Chapter II-1/43 5-Stage Blackout Recovery Waterfall**:
   * Sequential load-restoration cascade preventing secondary cascading blackouts upon total loss of main power.
 * **Zero-Break Navigation UPS Battery Bridging (SOLAS II-1/42 & 43)**:
@@ -110,117 +114,72 @@ The single-line diagram below shows the high-voltage medium-voltage distribution
 
 ```mermaid
 flowchart TD
-    subgraph COLD_IRONING ["Shore Power (IEC/ISO/IEEE 80005-1)"]
-        HVSC["6.6 kV Shore Cable Reel"] --> ShoreVCB["Shore Incomer VCB"]
+    subgraph SHAFT ["Main propulsion"]
+        ME["Main engine 1 · two-stroke diesel · 30 MW"] <--> SG["Shaft generator / motor 1 · 3 MW"]
+        SG --> Prop["Port propeller · 4 blades · 9.8 m"]
+        ME2["Main engine 2 · two-stroke diesel · 30 MW"] <--> SG2["Shaft generator / motor 2 · 3 MW"]
+        SG2 --> Prop2["Starboard propeller · 4 blades · 9.8 m"]
+        SG <-->|PTO generates · PTI boosts| Conv["Two-way frequency converter 1"]
+        SG2 <-->|PTO generates · PTI boosts| Conv2["Two-way frequency converter 2"]
     end
 
-    subgraph GENERATION ["Primary 6.6 kV Generation (10 MVA Total)"]
-        DG1["DG 1 · 2,500 kVA"] -->|VCB 1| BusA["6.6 kV Main Bus A (Port)"]
-        DG2["DG 2 · 2,500 kVA"] -->|VCB 2| BusA
-        ShoreVCB -.->|Interlocked Feed| BusA
-        
-        BusA <-->|Tie VCB · ANSI 25 Synch| BusB["6.6 kV Main Bus B (Starboard)"]
-        
-        DG3["DG 3 · 2,500 kVA"] -->|VCB 3| BusB
-        DG4["DG 4 · 2,500 kVA"] -->|VCB 4| BusB
+    subgraph HV ["6.6 kV main switchboard"]
+        Conv <-->|SG 1 VCB| BusA["6.6 kV Bus A (Port)"]
+        Conv2 <-->|SG 2 VCB| BusB
+        DG12["DG 1 and DG 2 · 3.5 MW each"] --> BusA
+        Shore["Shore connection"] -.->|Interlocked| BusA
+        BusA <-->|Bus tie VCB| BusB["6.6 kV Bus B (Starboard)"]
+        DG34["DG 3 and DG 4 · 3.5 MW each"] --> BusB
+        BESS["Hybrid battery · 1.2 MW"] <--> BusB
     end
 
-    subgraph HEAVY_MACHINERY ["6.6 kV Heavy Consumers"]
-        BusA -->|Feeder VCB| VFD["Propulsion VFD (12-Pulse Inverter)"]
-        VFD --> Motor["6,000 kW TEWAC Propulsion Motor"]
-        Motor --> Prop["Propeller Shaft & 4-Blade Propeller"]
-
-        BusB -->|Feeder VCB| BowVFD["Bow Thruster Drive"]
-        BowVFD --> BowThruster["1,200 kW Bow Tunnel Thruster"]
+    subgraph HEAVY ["6.6 kV consumers and substations"]
+        BusA --> Bow1["Bow thruster 1 · 2.5 MW"]
+        BusB --> Bow2["Bow thruster 2 · 2.5 MW"]
+        BusA --> RAC["Reefer substations A and C · 1.5 MVA each"]
+        BusB --> RBD["Reefer substations B and D · 1.5 MVA each"]
+        BusA --> TxA["TX A · 2.5 MVA"]
+        BusB --> TxB["TX B · 2.5 MVA"]
     end
 
-    subgraph STEP_DOWN ["6.6 kV / 440 V Transformation"]
-        BusA -->|Feeder VCB| TxA["Main Transformer A · 1,500 kVA Dyn11"]
-        BusB -->|Feeder VCB| TxB["Main Transformer B · 1,500 kVA Dyn11"]
+    subgraph LV ["440 V main switchboard"]
+        TxA --> LVA["440 V Bus A (Port)"]
+        TxB --> LVB["440 V Bus B (Starboard)"]
+        LVA <-->|Bus tie ACB| LVB
+        LVA --> MCC1["MCC 1 · cooling 1, lube 1, fresh water 1, purifiers, air compressor, air conditioning"]
+        LVB --> MCC2["MCC 2 · cooling 2, lube 2, fresh water 2, fuel, boiler, engine room fan"]
+        LVA --> PortLoads["Steering unit 1 · fire pump 1 · galley"]
+        LVB --> StbdLoads["Fire pump 2 · ballast · bilge"]
     end
 
-    subgraph LV_MAINS ["440 V Main Low-Voltage Distribution"]
-        TxA -->|Incomer ACB 1| LVBusA["440 V Main Bus A (Port)"]
-        TxB -->|Incomer ACB 2| LVBusB["440 V Main Bus B (Starboard)"]
-        LVBusA <-->|LV Bus-Tie ACB| LVBusB
-
-        LVBusA --> CoolingPump["SW/FW Cooling Pumps (75 kW)"]
-        LVBusA --> Compressors["30 Bar Air Compressors (45 kW)"]
-        LVBusA --> ReeferA["Reefer Socket Rack A (384 kW)"]
-
-        LVBusB --> FirePump["SOLAS Main Fire Pump Skid"]
-        LVBusB --> BallastOWS["Ballast Pump & 15 ppm OWS Skid"]
-        LVBusB --> VentFans["Engine Room Axial Vent Fans (45 kW)"]
-        LVBusB --> DeckCrane["40 t Cargo Deck Crane"]
-        LVBusB --> ReeferB["Reefer Socket Rack B (384 kW)"]
-
-        LVBusA -->|Shunt Trip Breaker| GalleyBoard["440 V Galley Switchboard"]
-        ShuntRelay["SOLAS II-2 Remote Shunt Trip"] -.->|Emergency Signal| GalleyBoard
+    subgraph HOTEL ["220 V sub-boards"]
+        LVA --> ConA["TX CON A"] --> C220A["220 V Bus A · lighting, small galley"]
+        LVB --> ConB["TX CON B"] --> C220B["220 V Bus B · navigation bridge"]
+        C220A <--> C220B
     end
 
-    subgraph HOTEL_DOMESTIC ["220 V Domestic & Automation Services"]
-        LVBusA --> TxHotel["440 V / 220 V Hotel Transformer"]
-        TxHotel --> HotelBus["220 V Sub-Distribution Board"]
-        HotelBus --> AccomLighting["Accommodation Lighting & HVAC"]
-        HotelBus --> PMS_PLC["PMS Automation & Sensor Racks"]
-    end
-
-    subgraph SOLAS_EMERGENCY ["SOLAS Chapter II-1/43 Emergency System"]
-        LVBusA -->|Normal Interlocked Feed| ABT["Automatic Bus Transfer (ABT) Switch"]
-        EDG["Emergency Diesel Generator · 600 kW"] -->|Emergency Incomer CB| ABT
-        ABT --> ESB["440 V Emergency Switchboard (ESB)"]
-
-        ESB --> EmFirePump["Emergency Fire Pump Skid"]
-        ESB --> EmSteering["Steering Gear Power Unit No. 2"]
-        ESB --> EmEscapeLights["SOLAS Escape Lighting"]
-
-        ESB --> DualCharger["Dual Float/Boost Charger & Inverter"]
-        BatteryBank["24 V DC 600 Ah VRLA Battery Bank"] <--> DualCharger
-        DualCharger --> NavBus["Uninterruptible 24 V DC / 220 V AC Bridge Bus"]
-
-        NavBus --> Radar["S-Band 24 RPM ARPA Radar"]
-        NavBus --> Consoles["Integrated Bridge ECDIS & Gyro"]
-        NavBus --> GMDSS["GMDSS Radio Distress Suite"]
-        NavBus --> NavLights["COLREG Navigation Lanterns"]
+    subgraph EMERGENCY ["Emergency supply"]
+        LVA -->|Normal feed| ESB["440 V emergency switchboard"]
+        EDG["Emergency generator · 600 kW"] -->|After a blackout| ESB
+        ESB --> Steer2["Steering unit 2"]
+        ESB --> EFire["Emergency fire pump"]
+        ESB --> TxEm["TX EM"] --> ELights["Emergency lighting and bridge supply"]
+        ESB --> UPS["24 V battery and radios"]
     end
 ```
 
 ---
 
-## 🔬 Simulation Scenarios & Training Labs
+## 🔬 Things to Try
 
-The simulator comes pre-configured with 6 curated scenarios designed for classroom instruction, assessment, and self-paced ETO training:
-
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        CURATED SCENARIOS                               │
-├────────────────────────────────────────────────────────────────────────┤
-│ 01 · Symmetrical Dual-Bus Energization                                 │
-│      DG 1 online with 6.6 kV tie closed; symmetrical step-down via    │
-│      TX A & TX B energizing 440 V Bus A and Bus B.                     │
-│                                                                        │
-│ 02 · Propulsion & Sea Running                                          │
-│      Power flow through 6.6 kV Bus A → Propulsion VFD → 6,000 kW Motor │
-│      → Propeller, supported by seawater cooling and steering gear.     │
-│                                                                        │
-│ 03 · Split-Bus Operation (Open Bus Ties)                               │
-│      Isolates Port and Starboard grids (DP Class 2/3 requirement).     │
-│      DG 1 feeds Port; start DG 3 on Bus B for independent redundancy.  │
-│                                                                        │
-│ 04 · SOLAS Blackout Waterfall                                          │
-│      Complete loss of generation trips all feeders via UVR. The        │
-│      5-stage SOLAS recovery cascade starts the 600 kW EDG, transfers   │
-│      the ESB, and sequentially restores vital consumers.               │
-│                                                                        │
-│ 05 · Parallel & Sync DG 2 (ANSI 25 Lab)                                │
-│      DG 2 running on standby. Use the Synchroscope dial and governor   │
-│      speed controls to manually synchronize and close DG 2 breaker.    │
-│                                                                        │
-│ 06 · Heavy Sea Load & Symmetrical Redundancy                           │
-│      DG 1 and DG 3 paralleled across closed bus tie. High reefer cargo │
-│      load and full propulsion test preferential load shedding.         │
-└────────────────────────────────────────────────────────────────────────┘
-```
+* **Sail on the shaft generators.** Set the telegraph to *Sea speed* and stop DG 1: the two shaft generators carry the ship alone.
+* **Lose one engine.** Stop main engine 2: its shaft generator drops out and the ship slows down on the port shaft.
+* **Slow down.** Drop the telegraph to *Slow*: the shaft becomes too slow to generate, so the PMS brings diesel generators online before the shaft generator stops supplying.
+* **Boost the propeller (PTI).** Switch the shaft machine to *PTI boost*: the diesel generators now drive it as a motor.
+* **Start both bow thrusters.** Each needs 2.5 MW to spare. A thruster shows *waiting for power* until enough generators are online.
+* **Fill the reefer plugs.** Move the slider to 800 containers and watch the four substations and the generator loading.
+* **Lose lube oil.** Open both lube oil pump breakers: both main engines shut down, the shaft generators go with them and standby generators take over.
+* **Blackout.** The battery holds the bridge, the emergency generator feeds steering unit 2, and the five-stage recovery brings the plant back.
 
 ---
 

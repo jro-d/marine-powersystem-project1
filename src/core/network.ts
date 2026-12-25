@@ -1,4 +1,4 @@
-export type NodeKind = 'generator' | 'emergency-generator' | 'bus' | 'emergency-bus' | 'transformer' | 'drive' | 'motor' | 'propeller' | 'thruster' | 'pump' | 'reefer' | 'reefer-container' | 'load' | 'future';
+export type NodeKind = 'generator' | 'emergency-generator' | 'bus' | 'emergency-bus' | 'transformer' | 'drive' | 'motor' | 'propeller' | 'thruster' | 'pump' | 'reefer' | 'reefer-container' | 'load' | 'engine' | 'future';
 export type ModelType = 'generator' | 'breaker' | 'hv-board' | 'transformer' | 'lv-board' | 'drive' | 'motor' | 'thruster' | 'reefer' | 'pump' | 'propeller';
 export interface Equipment {
   id: string;
@@ -26,9 +26,24 @@ export interface Connection {
   purpose?: string;
   lesson?: string;
 }
+/** Shaft generator mode: PTO feeds the 6.6 kV board from the main engine, PTI draws from it to boost the propeller. */
+export type ShaftGenMode = 'PTO' | 'PTI' | 'OFF';
+
+/** The two independent propulsion lines. Each main engine turns its own shaft generator and propeller. */
+export type ShaftKey = 'port' | 'stbd';
+export interface ShaftLine { key: ShaftKey; label: string; bus: 'busA' | 'busB'; engine: string; gen: string; converter: string; prop: string; breaker: string; cable: string; engineLink: string; propLink: string }
+export const SHAFT_LINES: ShaftLine[] = [
+  { key: 'port', label: 'Port', bus: 'busA', engine: 'mainEngine', gen: 'motor', converter: 'drive', prop: 'prop', breaker: 'propFeed', cable: 'driveMotor', engineLink: 'engineShaft', propLink: 'shaft' },
+  { key: 'stbd', label: 'Starboard', bus: 'busB', engine: 'mainEngine2', gen: 'motor2', converter: 'drive2', prop: 'prop2', breaker: 'prop2Feed', cable: 'drive2Motor', engineLink: 'engineShaft2', propLink: 'shaft2' }
+];
+/** The shaft line an equipment item or connection belongs to, if any. */
+export const shaftLineOf = (id: string) => SHAFT_LINES.find((l) => [l.engine, l.gen, l.converter, l.prop, l.breaker, l.cable, l.engineLink, l.propLink].includes(id));
+
 export interface SimState {
   running: Record<string, boolean>;
   closed: Record<string, boolean>;
+  /** Per shaft line: the shaft generator mode, and whether the shaft turns fast enough to hold rated voltage (set by the simulation). */
+  shaft: Record<ShaftKey, { mode: ShaftGenMode; ready: boolean }>;
   upsBatteryLive?: boolean;
   upsBatterySoc?: number;
 }
@@ -310,202 +325,262 @@ const n = (id: string, name: string, short: string, kind: NodeKind, voltage: str
   ({ id, name, short, kind, voltage, zone, purpose, path, normal, lesson, sx, sy, model, label3d });
 
 export const equipment: Equipment[] = [
-  // --- 6.6 kV Generation Sources (Level 1: Y = 110) ---
-  n('dg1','Diesel-generator 1 (Port)','DG 1','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW main synchronous diesel generator supplying Port Bus A.','Source → generator breaker gb1 → main bus A','Running; breaker closed','The prime mover provides mechanical energy; the 6.6 kV alternator produces medium-voltage electricity.',110,110,'generator',true),
-  n('dg2','Diesel-generator 2 (Port)','DG 2','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW second main electrical source for Port Bus A.','Source → generator breaker gb2 → main bus A','Running; breaker closed','Runs in parallel with DG 1 to share normal sea load; additional generators auto-start on high demand.',240,110,'generator',true),
-  n('shore','High Voltage Shore Power Connection (6.6 kV)','SHORE POWER','future',VOLTAGES.hv,'Port deck','6.6 kV port cold-ironing shore connection box with phase-sequence and interlock protection.','Shore box → shore breaker → main bus A','Disconnected at sea; interlocked with DGs','In port, shore power can supply Main Bus A once generator breakers are open (black transfer) or synchronized.',380,110,undefined,true),
-  n('bess','Hybrid Battery ESS (1.2 MW / 1.5 MWh LiFePO4)','HYBRID BESS','generator',VOLTAGES.hv,'Starboard deck','Containerized marine LiFePO4 battery energy storage system with bi-directional 6.6 kV inverter for peak shaving and spinning reserve.','Hybrid BESS → BESS VCB → 6.6 kV Bus B','Online (Peak shaving / Spinning reserve)','Absorbs crane & bow thruster load spikes so a single diesel generator rides through peaks smoothly without blackout.',1050,110,undefined,true),
-  n('dg3','Diesel-generator 3 (Starboard)','DG 3','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW third main electrical source supplying Starboard Bus B.','Source → generator breaker gb3 → main bus B','Standby; breaker open','Bus B can be supplied independently of Bus A when the bus tie is open.',1190,110,'generator',true),
-  n('dg4','Diesel-generator 4 (Starboard)','DG 4','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW fourth main electrical source for Starboard Bus B.','Source → generator breaker gb4 → main bus B','Standby; breaker open','Symmetrical 4-generator dual-bus redundancy ensures high vessel availability.',1320,110,'generator',true),
+  // --- 6.6 kV sources (single-line row y = 110) ---
+  n('dg1','Diesel-generator 1 (Port)','DG 1','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW main diesel generator on Bus A.','DG 1 → breaker gb1 → 6.6 kV Bus A','Running at sea in parallel with the shaft generators','The diesel engine provides mechanical energy; the 6.6 kV alternator turns it into electricity.',130,110,'generator',true),
+  n('dg2','Diesel-generator 2 (Port)','DG 2','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW main diesel generator on Bus A.','DG 2 → breaker gb2 → 6.6 kV Bus A','First standby; breaker open','The PMS starts it when the online sources pass 82% load or a heavy consumer asks for power.',280,110,'generator',true),
+  n('shore','High Voltage Shore Power Connection (6.6 kV)','SHORE POWER','future',VOLTAGES.hv,'Port deck','6.6 kV cold-ironing connection box with phase-sequence and interlock protection.','Shore box → shore breaker → 6.6 kV Bus A','Disconnected at sea; interlocked with the ship generators','In port, shore power feeds the ship once the ship generators are off the bus.',440,110,undefined,true),
+  n('bess','Hybrid Battery ESS (1.2 MW / 1.5 MWh LiFePO4)','HYBRID BESS','generator',VOLTAGES.hv,'Starboard deck','Containerized battery storage with a bi-directional 6.6 kV inverter for peak shaving and spinning reserve.','BESS → BESS VCB → 6.6 kV Bus B','Online (peak shaving / spinning reserve)','Covers load steps, such as a thruster start or a tripped generator, while the next diesel generator starts.',1600,110,undefined,true),
+  n('dg3','Diesel-generator 3 (Starboard)','DG 3','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW main diesel generator on Bus B.','DG 3 → breaker gb3 → 6.6 kV Bus B','Standby; breaker open','Bus B can be supplied independently of Bus A when the bus tie is open.',1760,110,'generator',true),
+  n('dg4','Diesel-generator 4 (Starboard)','DG 4','generator',VOLTAGES.hv,'Engine room','6.6 kV / 3.5 MW main diesel generator on Bus B.','DG 4 → breaker gb4 → 6.6 kV Bus B','Standby; breaker open','Needed for manoeuvring with both bow thrusters and a full reefer load.',1910,110,'generator',true),
 
-  // --- 6.6 kV Main High-Voltage Switchboards (Level 1 Busbars: Y = 180) ---
-  n('busA','6.6 kV Main Switchboard · Bus A (Port)','6.6 kV BUS A (PORT)','bus',VOLTAGES.hv,'Engine control room','Receives DG 1/2 and shore supply; distributes 6.6 kV power to Port machinery.','DG 1/2 → Bus A → TX A, TX REEFER A, Propulsion VFD Drive 1','Energized by DG 1 and DG 2','Medium-voltage switchgear busbar feeding transformers and heavy propulsion.',395,180,'hv-board',true),
-  n('busB','6.6 kV Main Switchboard · Bus B (Starboard)','6.6 kV BUS B (STARBOARD)','bus',VOLTAGES.hv,'Engine control room','Receives DG 3/4; distributes 6.6 kV power to Starboard machinery and Bow Thruster.','DG 3/4 → Bus B → TX B, TX REEFER B, Bow Thruster VFD Drive 2','Joined to Bus A by 6.6 kV Bus Tie','Opening the 6.6 kV Bus Tie separates the grid into two isolated islands.',1105,180,'hv-board',true),
+  // --- 6.6 kV main switchboard ---
+  n('busA','6.6 kV Main Switchboard · Bus A (Port)','6.6 kV BUS A (PORT)','bus',VOLTAGES.hv,'Switchboard flat, engine room','Collects DG 1/2, shaft generator 1 and shore supply; distributes 6.6 kV to the port side.','DG 1/2 + shaft generator 1 → Bus A → TX A, reefer substations A and C, bow thruster 1','Energized; joined to Bus B','Splitting the board in two sections means one busbar fault cannot black out the whole ship.',505,180,'hv-board',true),
+  n('busB','6.6 kV Main Switchboard · Bus B (Starboard)','6.6 kV BUS B (STARBOARD)','bus',VOLTAGES.hv,'Switchboard flat, engine room','Collects DG 3/4, shaft generator 2 and the battery; distributes 6.6 kV to the starboard side.','DG 3/4 + shaft generator 2 + BESS → Bus B → TX B, reefer substations B and D, bow thruster 2','Joined to Bus A by the 6.6 kV bus tie','Opening the 6.6 kV bus tie separates the plant into two independent islands.',1520,180,'hv-board',true),
 
-  // --- 6.6 kV Feeders & Heavy Machinery (Level 1 Drops) ---
-  n('drive','Propulsion VFD Drive 1 (5.6 kV / 3-Phase Motor)','PROPULSION VFD 1','drive',VOLTAGES.hv,'Aft machinery space','Conditions 6.6 kV supply and controls propulsion motor speed and torque via PWM inverter.','Bus A → DRIVE 1 VCB → Drive 1 → Propulsion Motor','Feeder closed','Water-cooled variable frequency converter for main electric shaft propulsion.',480,275,'drive',true),
-  n('motor','Electric Propulsion Motor (5.6 kV / 3-Phase)','PROP MOTOR','motor',VOLTAGES.hv,'Aft machinery space','5.6 kV synchronous electric propulsion motor driving the propeller shaft.',`Drive 1 → Propulsion Motor → Propeller shaft`,'Available when Drive 1 is powered','Directly turns the main shaft without mechanical reduction gears.',480,340,'motor',true),
-  n('prop','Main Propeller Shaft','PROP SHAFT','propeller','Mechanical','Stern','Fixed-pitch bronze propeller converting motor shaft rotation into vessel thrust.','Motor → Propeller','Turns when propulsion motor is supplied','Mechanically linked to the propulsion motor shaft.',480,395,'propeller',true),
+  // --- Main propulsion and shaft generator ---
+  ...SHAFT_LINES.flatMap(({ key, label, bus, engine, gen, converter, prop }) => {
+    const port = key === 'port', no = port ? 1 : 2, board = port ? 'Bus A' : 'Bus B', side = label.toLowerCase();
+    const x = (px: number, sx: number) => port ? px : sx;
+    return [
+      n(engine,`Main Engine ${no} (${label}, two-stroke diesel, 30 MW)`,`MAIN ENGINE ${no}`,'engine','Mechanical',`Engine room, ${side}`,`Slow-speed two-stroke diesel coupled directly to the ${side} propeller shaft. It moves the ship and turns shaft generator ${no}.`,`Main engine ${no} → shaft generator ${no} rotor → ${side} propeller shaft`,'Running at sea; needs lube oil, cooling water and fuel supply','Two engines on two shafts: if one stops, the other still moves and steers the ship. Propeller power rises with the cube of shaft speed, so a small speed cut saves a lot of fuel.',x(345,1685),350,undefined,true),
+      n(converter,`Shaft Generator Converter ${no} (6.6 kV, 3 MW)`,`SG ${no} CONVERTER`,'drive',VOLTAGES.hv,'Switchboard flat, engine room',`Two-way frequency converter between shaft generator ${no} and ${board}. It holds 60 Hz on the board while the shaft speed varies.`,`Shaft generator ${no} ⇄ converter ⇄ SG ${no} VCB ⇄ 6.6 kV ${board}`,'VCB closed; power flows to the board (PTO)','The shaft speed changes with the telegraph order, so its raw frequency is useless to the ship. The converter rebuilds a clean 60 Hz supply.',x(220,1810),275,'drive',true),
+      n(gen,`Shaft Generator / Motor ${no} (3 MW)`,`SHAFT GEN ${no}`,'motor',VOLTAGES.hv,`Engine room, on the ${side} shaft line`,`Electrical machine on the ${side} propeller shaft. In PTO it generates for the ship; in PTI it works as a motor and boosts the propeller.`,`PTO: main engine ${no} → shaft → generator → converter → ${board} · PTI: ${board} → converter → motor → shaft`,'Generating (PTO) at sea','The main engine burns less fuel per kWh than the diesel generators, so making electricity on the shaft lets them stop.',x(220,1810),350,'motor',true),
+      n(prop,`${label} Propeller and Tail Shaft (4 blades, 9.8 m)`,`${port ? 'PORT' : 'STBD'} PROPELLER`,'propeller','Mechanical',`Stern, ${side} skeg`,`Fixed-pitch four-blade bronze propeller turning at the speed of main engine ${no}.`,`Main engine ${no} → shaft → ${side} propeller`,`Turns while main engine ${no} runs`,'With two propellers sharing the thrust, each blade is lightly loaded, so four blades are enough. A single propeller of this power usually has five or six.',x(95,1935),350,'propeller',true)
+    ];
+  }),
 
-  n('txReeferA','TX REEFER A (6.6 kV / 440 V, 1.5 MVA)','TX REEFER A','transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,'Forward machinery space (Port)','1.5 MVA step-down transformer stepping 6.6 kV Bus A down to Reefer Board A.','Bus A → REEFER A VCB → TX REEFER A → Reefer Board A','Connected; 1.5 MVA rated','Dedicated step-down transformer isolating cyclical refrigerated container compressor surges.',580,260,'transformer',true),
-  n('reeferA','Reefer Board A (Port Cargo Bays)','REEFER BOARD A','reefer',VOLTAGES.lv,'Cargo bay deck (Port)','Feeds grouped refrigerated-container sockets on Port cargo bays.',`TX REEFER A → Reefer Board A → Container sockets`,'Supplied by TX REEFER A','Dedicated 440 V container refrigeration switchboard.',580,340,'reefer',true),
-  n('reeferUnitA','Refrigerated Container Load A (Port Bay 5)','REEFER LOAD A','reefer-container',VOLTAGES.lv,'Port cargo bay deck','40-foot integral refrigerated container plugged into Reefer Board A socket.','Reefer Board A → reefer plug A → container refrigeration unit A','Refrigeration running; fan spinning','Electric semi-hermetic compressor, condenser fan and evaporator keep temperature-sensitive cargo down to -25°C.',580,395,undefined,true),
+  // --- Bow thrusters ---
+  n('bow','Bow Thruster 1 (6.6 kV, 2.5 MW)','BOW THRUSTER 1','thruster',VOLTAGES.hv,'Bow thruster room','Transverse tunnel thruster for berthing, fed from Bus A.','Bus A → thruster 1 VCB → bow thruster 1','Stopped at sea; breaker open','A heavy consumer: the PMS lets it start only when the online generators have 2.5 MW to spare.',480,275,'thruster',true),
+  n('bow2','Bow Thruster 2 (6.6 kV, 2.5 MW)','BOW THRUSTER 2','thruster',VOLTAGES.hv,'Bow thruster room','Second transverse tunnel thruster, fed from Bus B.','Bus B → thruster 2 VCB → bow thruster 2','Stopped at sea; breaker open','Feeding the two thrusters from different bus sections keeps one available if a section is lost.',1640,275,'thruster',true),
 
-  n('txA','TX A (6.6 kV / 440 V Dry-Type Cast Resin, 2.5 MVA)','TX A','transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,'Machinery space (Port)','2.5 MVA step-down transformer stepping 6.6 kV Bus A down to 440 V Bus A.',`Bus A → TX A VCB → TX A → TX A ACB → 440 V Bus A`,'Connected; 2.5 MVA rated','Magnetic induction transfers power while reducing voltage from 6.6 kV to 440 V.',680,260,'transformer',true),
-  n('txB','TX B (6.6 kV / 440 V Dry-Type Cast Resin, 2.5 MVA)','TX B','transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,'Machinery space (Starboard)','2.5 MVA step-down transformer stepping 6.6 kV Bus B down to 440 V Bus B.',`Bus B → TX B VCB → TX B → TX B ACB → 440 V Bus B`,'Connected; 2.5 MVA rated','Starboard redundant transformer guaranteeing 100% low-voltage power if TX A is isolated.',820,260,'transformer',true),
+  // --- Reefer substations in the holds (6.6 kV / 440 V, 1.5 MVA each) ---
+  ...([
+    ['A','busA','Port','midship holds',610], ['C','busA','Port','fore hold',745],
+    ['B','busB','Starboard','midship holds',1300], ['D','busB','Starboard','fore hold',1435]
+  ] as const).flatMap(([k, bus, side, hold, x]) => {
+    const b = bus === 'busA' ? 'Bus A' : 'Bus B', zone = `${hold[0].toUpperCase()}${hold.slice(1)}, ${side.toLowerCase()} side`;
+    return [
+      n(`txReefer${k}`,`Reefer Substation ${k} Transformer (6.6 kV / 440 V, 1.5 MVA)`,`TX REEFER ${k}`,'transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,zone,`Steps 6.6 kV down to 440 V beside the containers it feeds (${side.toLowerCase()} side of the ${hold}).`,`${b} → reefer ${k} VCB → under-deck passage cable → TX REEFER ${k}`,'Connected','Running 6.6 kV along the ship and stepping down at the hold keeps the long cable thin: the same power at 440 V would need 15 times the current.',x,260,'transformer',true),
+      n(`reefer${k}`,`Reefer Distribution Board ${k}`,`REEFER BOARD ${k}`,'reefer',VOLTAGES.lv,zone,`440 V board with a breaker and socket circuit for each group of reefer plugs in the ${hold}.`,`TX REEFER ${k} → board ${k} → container sockets`,`Supplied by TX REEFER ${k}`,'Each socket has its own earth-leakage breaker, so one wet plug does not drop the whole stack.',x,340,'reefer',true),
+      n(`reeferUnit${k}`,`Refrigerated Containers · Group ${k}`,`REEFERS ${k}`,'reefer-container',VOLTAGES.lv,`On deck, ${side.toLowerCase()} side`,`The refrigerated containers plugged into board ${k}. One is modelled in detail; the load follows the plugged-in count.`,`Board ${k} → sockets → container refrigeration units`,'Refrigeration running','Compressors cycle, so a large group draws far less on average than the sum of the nameplates.',x,395,undefined,true)
+    ];
+  }),
 
-  n('txReeferB','TX REEFER B (6.6 kV / 440 V, 1.5 MVA)','TX REEFER B','transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,'Forward machinery space (Starboard)','1.5 MVA step-down transformer stepping 6.6 kV Bus B down to Reefer Board B.','Bus B → REEFER B VCB → TX REEFER B → Reefer Board B','Connected; 1.5 MVA rated','Starboard dedicated reefer transformer providing symmetrical cargo container cooling capacity.',920,260,'transformer',true),
-  n('reeferB','Reefer Board B (Starboard Cargo Bays)','REEFER BOARD B','reefer',VOLTAGES.lv,'Cargo bay deck (Starboard)','Feeds grouped refrigerated-container sockets on Starboard cargo bays.',`TX REEFER B → Reefer Board B → Container sockets`,'Supplied by TX REEFER B','Symmetrical starboard container refrigeration switchboard.',920,340,'reefer',true),
-  n('reeferUnitB','Refrigerated Container Load B (Starboard Bay 5)','REEFER LOAD B','reefer-container',VOLTAGES.lv,'Starboard cargo bay deck','40-foot integral refrigerated container plugged into Reefer Board B socket.','Reefer Board B → reefer plug B → container refrigeration unit B','Refrigeration running; fan spinning','Symmetrical starboard reefer container load with active condenser cooling fan.',920,395,undefined,true),
+  // --- Main 6.6 kV / 440 V transformers ---
+  n('txA','TX A (6.6 kV / 440 V Dry-Type Cast Resin, 2.5 MVA)','TX A','transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,'Switchboard flat, engine room','Steps 6.6 kV Bus A down to 440 V Bus A.','Bus A → TX A VCB → TX A → TX A ACB → 440 V Bus A','Connected; 2.5 MVA rated','Either transformer alone can carry the whole 440 V load at sea.',880,260,'transformer',true),
+  n('txB','TX B (6.6 kV / 440 V Dry-Type Cast Resin, 2.5 MVA)','TX B','transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,'Switchboard flat, engine room','Steps 6.6 kV Bus B down to 440 V Bus B.','Bus B → TX B VCB → TX B → TX B ACB → 440 V Bus B','Connected; 2.5 MVA rated','Starboard twin of TX A.',1160,260,'transformer',true),
 
-  n('bow','Bow Thruster VFD Drive 2 (6.6 kV / 3-Phase Motor)','BOW THRUSTER','thruster',VOLTAGES.hv,'Watertight Bow Compartment','6.6 kV variable-speed transverse thruster located inside watertight compartment for harbor maneuvering.',`Bus B → THRUSTER VCB → Bow Thruster VFD 2`,'Feeder open','Large motor assembly with integral right-angle bevel gear and tunnel propeller.',1250,275,'thruster',true),
+  // --- 440 V main switchboard ---
+  n('lvBusA','440 V Main Switchboard · Bus A (Port)','440 V BUS A','bus',VOLTAGES.lv,'Switchboard flat, engine room','Distributes 440 V to MCC 1, steering unit 1, fire pump 1, the galley, TX CON A and the emergency switchboard.','TX A → 440 V Bus A → MCC 1 and port feeders','Live when TX A or the 440 V bus tie is closed','Large motors are fed directly; small ones are grouped on a motor control centre.',505,440,'lv-board',true),
+  n('lvBusB','440 V Main Switchboard · Bus B (Starboard)','440 V BUS B','bus',VOLTAGES.lv,'Switchboard flat, engine room','Distributes 440 V to MCC 2, fire pump 2, ballast and bilge pumps and TX CON B.','TX B → 440 V Bus B → MCC 2 and starboard feeders','Live when TX B or the 440 V bus tie is closed','Duty and standby machines sit on opposite bus sections.',1520,440,'lv-board',true),
 
-  // --- 440 V Main Low-Voltage Switchboards (Level 2 Busbars: Y = 440) ---
-  n('lvBusA','440 V Main Switchboard · Bus A (Port)','440 V BUS A','bus',VOLTAGES.lv,'Engine room (Port)','Distributes 440 V 3-phase power to Port engine room auxiliaries, Galley Primary Board, and Control TX A.',`TX A → 440 V Bus A → Galley, Pumps, Crane & TX CON A`,'Live when TX A or 440 V Bus Tie is closed','Main low-voltage switchboard section with 440 V bus tie to Starboard Bus B.',395,440,'lv-board',true),
-  n('lvBusB','440 V Main Switchboard · Bus B (Starboard)','440 V BUS B','bus',VOLTAGES.lv,'Engine room (Starboard)','Distributes 440 V 3-phase power to Starboard machinery, Ballast, Bilge, and Control TX B.',`TX B → 440 V Bus B → Starboard pumps & TX CON B`,'Live when TX B or 440 V Bus Tie is closed','Starboard low-voltage switchboard section joined by the 440 V Bus Tie.',1105,440,'lv-board',true),
+  // --- 440 V direct feeders ---
+  n('galley440','440 V Galley Primary Board (Ovens, Deep Fryers)','GALLEY 440V','load',VOLTAGES.lv,'Accommodation / Service corridor','Cooking loads: electric ovens, fryers, ranges and exhaust ventilation with an outdoor emergency trip.','440 V Bus A → Galley ACB → galley board','Feeder closed; shunt trip armed','SOLAS II-2 Reg 9.2: cooking appliances and exhaust ventilation must have emergency remote shutdown outside the galley.',130,530,undefined,true),
+  n('fire1','Fire Pump 1 (Port)','FIRE PUMP 1','pump',VOLTAGES.lv,'Engine room tank top, port','Main fire pump on the port 440 V section.','440 V Bus A → fire pump 1','Feeder open','Supplies deck wash and fire hydrants.',285,530,'pump',true),
+  n('steer1','Starboard Steering Gear, Unit 1 (Main Switchboard)','STEERING 1','pump',VOLTAGES.lv,'Steering gear room','Rudder actuator on the starboard rudder stock, fed from the main switchboard.','440 V Bus A → starboard cable route → steering unit 1','Running at sea','The two rudders are linked, so either unit can move both. Two units on two separate supplies and two separate cable routes: one failure never leaves the ship without steering.',385,530,'pump',true),
+  n('fire2','Fire Pump 2 (Starboard)','FIRE PUMP 2','pump',VOLTAGES.lv,'Engine room tank top, starboard','Second main fire pump on the starboard 440 V section.','440 V Bus B → fire pump 2','Feeder open','Independent of fire pump 1.',1285,530,'pump',true),
+  n('ballast','Ballast Pump','BALLAST PUMP','pump',VOLTAGES.lv,'Engine room tank top, starboard','Moves seawater between ballast tanks to control trim, heel and draft.','440 V Bus B → ballast pump','Feeder open','Used in port and shed early if the plant is overloaded.',1800,530,'pump',true),
+  n('bilge','Machinery Bilge Pump','BILGE PUMP','pump',VOLTAGES.lv,'Engine room tank top, starboard','Pumps oily water from the engine room bilge wells to the separator.','440 V Bus B → bilge pump','Feeder open','Runs in batches.',1905,530,'pump',true),
 
-  // --- 440 V Port Auxiliary Machinery & Galley Primary Board (Level 2 Loads: Y = 530) ---
-  n('galley440','440 V Galley Primary Board (Ovens, Deep Fryers)','GALLEY 440V','load',VOLTAGES.lv,'Accommodation / Service corridor','Heavy cooking thermal loads: electric ovens, deep fat fryers, ranges, and exhaust ventilation with outdoor emergency shunt trip.','440 V Bus A → Galley ACB → 440 V Galley Primary Board','Feeder closed; armed for emergency shunt trip','SOLAS II-2 Reg 9.2: Cooking appliances and exhaust ventilation must have emergency remote shutdown outside the galley.',110,530,undefined,true),
-  n('fire1','Fire Pump 1 (Port)','FIRE PUMP 1','pump',VOLTAGES.lv,'Machinery space (Port)','Main service pump for vessel fire main from Port 440 V bus.','440 V Bus A → Fire Pump 1 feeder','Feeder open','Normal centrifugal fire pump supplying deck wash and fire hydrants.',230,530,'pump',true),
-  n('cooling1','Sea Water Cooling Pump 1 (Port)','SW COOLING 1','pump',VOLTAGES.lv,'Machinery space (Port)','Circulates seawater to central coolers for Port machinery.','440 V Bus A → SW Cooling 1 feeder','Feeder closed','Continuous duty essential auxiliary pump.',350,530,'pump',true),
-  n('airCompressor','Main Starting Air Compressor & Receiver Skid','AIR COMPRESSOR','pump',VOLTAGES.lv,'Lower machinery space (Port)','30 bar reciprocating starting air compressor with air bottle skid and auto unloader.','440 V Bus A → Air Compressor feeder','Feeder open','Stage 3 essential auxiliary compressor supplying engine starting air.',230,600,undefined,true),
-  n('crane','Deck Cargo Crane Feeder','DECK CRANE','load',VOLTAGES.lv,'Cargo deck','Electro-hydraulic deck crane for container handling and stores loading.','440 V Bus A → Deck Crane feeder','Feeder open','High inrush heavy machinery load.',470,530,undefined,true),
+  // --- Motor control centres and engine room auxiliaries ---
+  n('mcc1','Motor Control Centre 1 (Port auxiliaries)','440 V MCC 1','bus',VOLTAGES.lv,'Switchboard flat, engine room','Groups the starters of the port engine room auxiliaries on one 440 V feeder.','440 V Bus A → MCC 1 feeder → motor starters','Live from 440 V Bus A','A motor control centre keeps dozens of small starters off the main switchboard.',570,610,'lv-board',true),
+  n('mcc2','Motor Control Centre 2 (Starboard auxiliaries)','440 V MCC 2','bus',VOLTAGES.lv,'Switchboard flat, engine room','Groups the starters of the starboard engine room auxiliaries on one 440 V feeder.','440 V Bus B → MCC 2 feeder → motor starters','Live from 440 V Bus B','Standby pumps are on the opposite MCC from their duty pumps.',1475,610,'lv-board',true),
+  n('cooling1','Sea Water Cooling Pump 1 (Port)','SW COOL 1','pump',VOLTAGES.lv,'Engine room tank top, port','Pumps seawater through the central coolers.','MCC 1 → SW cooling pump 1','Running','Seawater only touches the central coolers; the machinery itself is cooled by fresh water.',365,690,'pump',true),
+  n('lubePump1','Main Lube Oil Pump 1','LUBE OIL 1','pump',VOLTAGES.lv,'Engine room tank top, port','Supplies bearing and piston-cooling oil to the both main engines.','MCC 1 → lube oil pump 1 → main engines','Duty pump, running','If oil pressure is lost the standby pump starts; if neither runs, both main engines shut down.',447,690,'pump',true),
+  n('fwPump1','Fresh Water Cooling Pump 1','FW COOL 1','pump',VOLTAGES.lv,'Engine room tank top, port','Circulates treated fresh water through the engines and the central coolers.','MCC 1 → FW cooling pump 1','Duty pump, running','Keeping salt water out of the engines prevents corrosion.',529,690,'pump',true),
+  n('purifier','Fuel and Lube Oil Purifiers','PURIFIERS','pump',VOLTAGES.lv,'Engine room tank top, port','Centrifugal separators that remove water and solids from fuel and lube oil.','MCC 1 → purifier module','Running','Heavy fuel oil is heated and spun clean before it reaches the injectors.',611,690,'pump',true),
+  n('airCompressor','Main Starting Air Compressor & Receiver Skid','AIR COMPR','pump',VOLTAGES.lv,'Switchboard flat, port','30 bar compressor and bottle skid. Starting air turns the diesel engines over.','MCC 1 → air compressor','Feeder open','The bottles hold enough air for several starts with no electricity.',693,690,undefined,true),
+  n('hvac','Air Conditioning Chiller Plant','AIR COND','pump',VOLTAGES.lv,'Switchboard flat, port','Chilled-water plant for the accommodation and the switchboard rooms.','MCC 1 → chiller plant','Running','One of the largest hotel loads. Comfort cooling is shed early if the plant is overloaded.',775,690,'pump',true),
+  n('cooling2','Sea Water Cooling Pump 2 (Starboard)','SW COOL 2','pump',VOLTAGES.lv,'Engine room tank top, starboard','Pumps seawater through the central coolers.','MCC 2 → SW cooling pump 2','Running','Twin of SW cooling pump 1 on the other bus section.',1270,690,'pump',true),
+  n('lubePump2','Main Lube Oil Pump 2','LUBE OIL 2','pump',VOLTAGES.lv,'Engine room tank top, starboard','Standby lube oil pump for the main engine.','MCC 2 → lube oil pump 2 → main engine','Standby; starts if pump 1 stops','The pressure switch starts it automatically.',1352,690,'pump',true),
+  n('fwPump2','Fresh Water Cooling Pump 2','FW COOL 2','pump',VOLTAGES.lv,'Engine room tank top, starboard','Standby fresh water cooling pump.','MCC 2 → FW cooling pump 2','Standby; starts if pump 1 stops','Fed from the opposite section, so a dead MCC 1 does not stop cooling.',1434,690,'pump',true),
+  n('fuelPump','Fuel Oil Supply and Booster Unit','FUEL OIL','pump',VOLTAGES.lv,'Engine room tank top, starboard','Pressurizes and heats fuel for the main engines and the generators.','MCC 2 → fuel booster unit → main engines','Running','Loss of this unit stops both main engines once the pressure falls.',1516,690,'pump',true),
+  n('boiler','Auxiliary Boiler Feed and Burner Unit','AUX BOILER','pump',VOLTAGES.lv,'Switchboard flat, starboard','Feed pump, fuel pump and burner fan of the auxiliary boiler, which heats the fuel tanks and the accommodation.','MCC 2 → boiler unit','Running','At sea an exhaust-gas economizer makes most of the steam.',1598,690,'pump',true),
+  n('ventFan','Engine Room Supply Ventilation Fan','ER FAN','load',VOLTAGES.lv,'Engine casing','Forces combustion and cooling air into the engine room.','MCC 2 → ventilation fan','Running','Stopped remotely in a fire, together with its damper.',1680,690,undefined,true),
 
-  // --- 440 V / 220 V Dual Auxiliary / Control Transformers (500 kVA each, Y = 560) ---
-  n('txConA','TX CON A (440 V / 220 V, 500 kVA)','TX CON A','transformer',`${VOLTAGES.lv} / ${VOLTAGES.consumer}`,'Accommodation (Port)','500 kVA transformer stepping 440 V Bus A down to 220 V Bus A.','440 V Bus A → CON A ACB → TX CON A → 220 V Bus A','Connected; 500 kVA rated','Provides isolated 220 V single-phase and 3-phase power for Bridge and Port lighting.',600,560,'transformer',true),
-  n('txConB','TX CON B (440 V / 220 V, 500 kVA)','TX CON B','transformer',`${VOLTAGES.lv} / ${VOLTAGES.consumer}`,'Accommodation (Starboard)','500 kVA transformer stepping 440 V Bus B down to 220 V Bus B.','440 V Bus B → CON B ACB → TX CON B → 220 V Bus B','Connected; 500 kVA rated','Starboard control transformer feeding Galley and Starboard accommodation.',900,560,'transformer',true),
+  // --- 440 V / 220 V control transformers and sub-boards ---
+  n('txConA','TX CON A (440 V / 220 V, 500 kVA)','TX CON A','transformer',`${VOLTAGES.lv} / ${VOLTAGES.consumer}`,'Accommodation (Port)','Steps 440 V Bus A down to the port 220 V sub-board.','440 V Bus A → CON A ACB → TX CON A → 220 V Bus A','Connected; 500 kVA rated','Isolates small domestic circuits from the 440 V system.',925,540,'transformer',true),
+  n('txConB','TX CON B (440 V / 220 V, 500 kVA)','TX CON B','transformer',`${VOLTAGES.lv} / ${VOLTAGES.consumer}`,'Accommodation (Starboard)','Steps 440 V Bus B down to the starboard 220 V sub-board.','440 V Bus B → CON B ACB → TX CON B → 220 V Bus B','Connected; 500 kVA rated','Starboard twin of TX CON A.',1115,540,'transformer',true),
+  n('consumerA','220 V Sub-Board · Bus A (Port)','220 V BUS A','bus',VOLTAGES.consumer,'Accommodation (Port)','220 V board for accommodation lighting and small appliances.','TX CON A → 220 V Bus A → lighting and small appliances','Live when TX CON A or the 220 V tie is closed','Joined to sub-board B by the 220 V bus tie.',902,650,'lv-board',true),
+  n('consumerB','220 V Sub-Board · Bus B (Starboard)','220 V BUS B','bus',VOLTAGES.consumer,'Accommodation (Starboard)','220 V board for the navigation bridge.','TX CON B → 220 V Bus B → navigation bridge','Live when TX CON B or the 220 V tie is closed','Joined to sub-board A by the 220 V bus tie.',1130,650,'lv-board',true),
+  n('lightsA','Accommodation Lighting & Outlets','ACCOM LIGHTING','load',VOLTAGES.consumer,'Accommodation (Port)','Cabin, corridor and machinery space lighting circuits.','220 V Bus A → lighting feeder','Feeder closed','Domestic and service lighting branch.',855,720,undefined,true),
+  n('galleySmall','Galley Small Appliances','GALLEY SMALL','load',VOLTAGES.consumer,'Accommodation (Port/Galley)','Food processors, microwave ovens and outlets.','220 V Bus A → galley small appliances feeder','Feeder closed','Domestic 220 V branch circuit.',950,720,undefined,true),
+  n('nav','Navigation Bridge Electronics','NAVIGATION BRIDGE','load',VOLTAGES.consumer,'Navigation Bridge','Bridge consoles, radars, ECDIS and navigation lights.','Normal: 220 V Bus B · Emergency: ESB via TX EM and ABT · Transitional: 24 V DC UPS','Dual-feed / UPS backed','SOLAS II-1/42 & 43: the battery bridges the gap until the emergency generator is on line.',1130,720,undefined,true),
 
-  // --- 440 V Starboard Auxiliary Machinery (Level 2 Loads: Y = 530) ---
-  n('fire2','Fire Pump 2 (Starboard)','FIRE PUMP 2','pump',VOLTAGES.lv,'Machinery space (Starboard)','Secondary main fire pump powered from Starboard 440 V bus for full redundancy.','440 V Bus B → Fire Pump 2 feeder','Feeder open','Independent fire main pump.',1030,530,'pump',true),
-  n('cooling2','Sea Water Cooling Pump 2 (Starboard)','SW COOLING 2','pump',VOLTAGES.lv,'Machinery space (Starboard)','Circulates seawater to central coolers for Starboard machinery.','440 V Bus B → SW Cooling 2 feeder','Feeder closed','Continuous duty seawater cooling pump.',1150,530,'pump',true),
-  n('ventFan','Engine Room Heavy Axial Ventilation Fan','ER VENT FAN','load',VOLTAGES.lv,'Funnel casing / ER trunk','Primary machinery space forced-draft supply ventilation fan interlocked with remote fire shut-off.','440 V Bus B → ER Vent Fan feeder','Feeder closed','Heavy axial fan with quick-closing fire damper and local starter box.',1030,600,undefined,true),
-  n('ballast','Ballast Pump','BALLAST PUMP','pump',VOLTAGES.lv,'Lower machinery space','Transfers seawater between ballast tanks for vessel trim, heel, and draft.','440 V Bus B → Ballast feeder','Feeder open','High-capacity centrifugal ballast pump.',1270,530,'pump',true),
-  n('bilge','Machinery Bilge Pump','BILGE PUMP','pump',VOLTAGES.lv,'Lower machinery space','Evacuates oily water from engine room bilge wells to separator.','440 V Bus B → Bilge feeder','Feeder open','Reciprocating positive-displacement pump.',1390,530,'pump',true),
-
-  // --- 220 V Sub-Boards (Level 3 Busbars: Y = 650) ---
-  n('consumerA','220 V Secondary Busbar · Bus A (Port)','220 V BUS A','bus',VOLTAGES.consumer,'Accommodation (Port)','220 V distribution sub-board for Accommodation lighting and small appliances.','TX CON A → 220 V Bus A → Accom Light & Galley Small Appliances','Live when TX CON A or 220 V Tie closed','Low-voltage distribution board with cross-tie to Sub B.',595,650,'lv-board',true),
-  n('consumerB','220 V Secondary Busbar · Bus B (Starboard)','220 V BUS B','bus',VOLTAGES.consumer,'Accommodation (Starboard)','220 V distribution sub-board for Navigation Bridge electronics.','TX CON B → 220 V Bus B → Navigation Bridge','Live when TX CON B or 220 V Tie closed','Low-voltage distribution board with cross-tie to Sub A.',905,650,'lv-board',true),
-
-  // --- 220 V Domestic & Service Loads (Level 3 Loads: Y = 720) ---
-  n('lightsA','Accommodation Lighting & Outlets','ACCOM LIGHTING & OUTLETS','load',VOLTAGES.consumer,'Accommodation (Port)','Cabin, corridor, and machinery space domestic lighting circuits.','220 V Bus A → Lighting feeder','Feeder closed','Domestic and service lighting branch.',520,720,undefined,true),
-  n('galleySmall','Galley Small Appliances','GALLEY SMALL APPLIANCES','load',VOLTAGES.consumer,'Accommodation (Port/Galley)','Galley prep counters, food processors, microwave ovens, and convenience outlets.','220 V Bus A → Galley Small Appliances feeder','Feeder closed','Domestic 220 V culinary branch circuit.',650,720,undefined,true),
-  n('nav','Navigation Bridge Electronics','NAVIGATION BRIDGE ELECTRONICS','load',VOLTAGES.consumer,'Navigation Bridge','Bridge control consoles, dual ARPA radars, ECDIS, and navigation lights.','Normal: 220 V Bus B · Emerg: ESB via ABT · Transitional: 24V DC UPS','Dual-feed / UPS backed','Essential navigation safety aids compliant with SOLAS II-1/42 & 43 (0 ms break battery bridging).',900,720,undefined,true),
-
-  // --- 440 V SOLAS Emergency Switchboard (ESB) & Loads (Level 4: Y = 840 to 915) ---
-  n('eBus','440 V Emergency Switchboard (ESB)','440 V EMERGENCY SWITCHBOARD (ESB)','emergency-bus',VOLTAGES.lv,'Upper deck emergency compartment','Distributes emergency generator power to SOLAS essential circuits during blackout.','Emergency DG → EDG CB → ESB → Essential feeders','Standby; energized during blackout','Physically separated above the bulkhead deck for flood and fire survivability.',440,840,'lv-board',true),
-  n('eg','Emergency Diesel Generator (EDG 440 V)','EMERGENCY DIESEL GENERATOR (EDG 440 V)','emergency-generator',VOLTAGES.lv,'Upper deck emergency compartment','440 V / 600 kW autonomous diesel generator auto-starting within 10s of blackout.','Emergency generator → EDG CB → ESB','Standby; breaker open','Autonomous starting via dual air/hydraulic starters with dedicated fuel supply.',150,780,'generator',true),
-  n('eSteer','Emergency Steering Gear Unit','EMERGENCY STEERING GEAR UNIT','load',VOLTAGES.lv,'Aft steering compartment','Alternative auxiliary electrical supply for rudder operation during main power failure.','ESB → Emergency Steering feeder','Feeder closed','Mandatory SOLAS Chapter II-1 redundancy requirement.',260,915,undefined,true),
-  n('eFire','Emergency Fire Pump','EMERGENCY FIRE PUMP','pump',VOLTAGES.lv,'Forward separated compartment','Independent fire pump capable of operating during complete machinery space flooding.','ESB → Emergency Fire Pump feeder','Feeder closed','Complies with SOLAS II-2 fire safety regulations.',400,915,'pump',true),
-  n('eLights','Emergency Lighting & Exit Signals','EMERGENCY LIGHTING & EXIT SIGNALS','load',VOLTAGES.lv,'Escape routes & Bridge','Illuminates escape trunks, boat decks, lifeboats, and command centers.','ESB → Emergency Lighting feeder','Feeder closed','Essential emergency escape illumination.',540,915,undefined,true),
-  n('eRadio','24V DC Battery UPS (GMDSS / Radio / NavCom)','24V DC BATTERY UPS (GMDSS / RADIO / NAVCOM)','load',VOLTAGES.lv,'Navigation Bridge','GMDSS satellite communication, VHF distress radios, and emergency GPS.','ESB → Radio feeder','Feeder closed','Emergency radio communications and distress alerting.',680,915,undefined,true)
+  // --- 440 V SOLAS emergency switchboard ---
+  n('eBus','440 V Emergency Switchboard (ESB)','440 V EMERGENCY SWITCHBOARD (ESB)','emergency-bus',VOLTAGES.lv,'Upper deck emergency compartment','Feeds the services that must survive a blackout. Fed from the main board at sea and from the emergency generator in a blackout.','440 V Bus A → ESB tie → ESB, or EDG → EDG CB → ESB','Live from 440 V Bus A','It stands above the main deck, away from the engine room, so an engine room fire or flood cannot take it out.',505,900,'lv-board',true),
+  n('eg','Emergency Diesel Generator (EDG 440 V)','EMERGENCY DG','emergency-generator',VOLTAGES.lv,'Upper deck emergency compartment','440 V / 600 kW diesel generator that starts by itself after a blackout.','EDG → EDG CB → ESB','Standby; breaker open','It has its own fuel tank, cooling and starting system.',180,835,'generator',true),
+  n('eSteer','Port Steering Gear, Unit 2 (Emergency Switchboard)','STEERING 2','load',VOLTAGES.lv,'Steering gear room','Rudder actuator on the port rudder stock, fed from the emergency switchboard.','ESB → port emergency cable route → steering unit 2','Running; keeps steering in a blackout','The emergency board supplies this unit within seconds of a blackout.',330,975,undefined,true),
+  n('eFire','Emergency Fire Pump','EMCY FIRE PUMP','pump',VOLTAGES.lv,'Forward auxiliary room','Fire pump outside the engine room with its own sea suction.','ESB → emergency fire pump','Feeder open; started when needed','If the engine room is on fire, both main fire pumps may be lost. This one is not.',460,975,'pump',true),
+  n('txEm','TX EM (440 V / 220 V Emergency, 100 kVA)','TX EM','transformer',`${VOLTAGES.lv} / ${VOLTAGES.consumer}`,'Upper deck emergency compartment','Steps the emergency switchboard down to 220 V for emergency lighting and the bridge.','ESB → TX EM feeder → TX EM → emergency 220 V circuits','Connected; 100 kVA rated','Emergency lights and bridge equipment run at 220 V, so the emergency board needs its own transformer.',640,960,'transformer',true),
+  n('eLights','Emergency Lighting & Exit Signals','EMCY LIGHTING','load',VOLTAGES.consumer,'Escape routes & Bridge','Lights escape trunks, boat decks, lifeboats and control stations.','TX EM → emergency lighting feeder','Feeder closed','Stays lit in a blackout.',640,1060,undefined,true),
+  n('eRadio','24V DC Battery UPS (GMDSS / Radio / NavCom)','24 V BATTERY UPS','load',VOLTAGES.lv,'Navigation Bridge','GMDSS satellite communication, VHF distress radios and emergency GPS.','ESB → battery charger → 24 V battery','Feeder closed; floating','Emergency radio communications and distress alerting.',800,975,undefined,true)
 ];
 
 const edge = (id: string, from: string, to: string, name: string, breaker = false, normalClosed = true, model?: ModelType, purpose?: string, lesson?: string): Connection =>
   ({ id, from, to, name, breaker, normalClosed, model, purpose, lesson });
+const cb = (id: string, from: string, to: string, name: string, normalClosed = true, purpose?: string, lesson?: string) => edge(id, from, to, name, true, normalClosed, 'breaker', purpose, lesson);
+
+export const REEFER_KEYS = ['A', 'B', 'C', 'D'] as const;
+export const THRUSTER_FEEDS = ['bowFeed', 'bow2Feed'];
 
 export const connections: Connection[] = [
-  // --- 6.6 kV Generation Circuit Breakers ---
-  edge('gb1','dg1','busA','DG 1 breaker',true,true,'breaker'),
-  edge('gb2','dg2','busA','DG 2 breaker',true,true,'breaker'),
-  edge('shoreBreaker','shore','busA','Shore-connection breaker',true,false,'breaker','Connects 6.6 kV port cold-ironing supply to Main Bus A when main generators are isolated.','Interlocked with main generator breakers so ship generators and shore supply are not inadvertently cross-connected out of phase.'),
-  edge('gb3','dg3','busB','DG 3 breaker',true,false,'breaker'),
-  edge('gb4','dg4','busB','DG 4 breaker',true,false,'breaker'),
-  edge('bessBreaker','bess','busB','Hybrid BESS Inverter VCB',true,true,'breaker','Connects the 1.2 MW / 1.5 MWh LiFePO4 Battery ESS to 6.6 kV Bus B for peak shaving and spinning reserve.','Automatically discharges during load spikes or motor starts and recharges when generator load is low.'),
+  // --- 6.6 kV sources ---
+  cb('gb1','dg1','busA','DG 1 breaker'),
+  cb('gb2','dg2','busA','DG 2 breaker',false),
+  cb('shoreBreaker','shore','busA','Shore-connection breaker',false,'Connects the 6.6 kV shore supply to Bus A.','Interlocked with the ship generators, so the two are never connected out of phase.'),
+  cb('gb3','dg3','busB','DG 3 breaker',false),
+  cb('gb4','dg4','busB','DG 4 breaker',false),
+  cb('bessBreaker','bess','busB','Hybrid BESS Inverter VCB',true,'Connects the 1.2 MW battery to Bus B.','The battery discharges during load spikes and recharges when load is low.'),
+  cb('tie','busA','busB','6.6 kV Bus-Tie vacuum breaker (VCB)',true,'Joins or separates the two 6.6 kV sections.','Closed, one source can feed both sections. Open, a fault on one side cannot reach the other.'),
 
-  // --- 6.6 kV Bus Tie ---
-  edge('tie','busA','busB','6.6 kV Bus-Tie vacuum breaker (VCB)',true,true,'breaker','Joins or separates the two main 6.6 kV bus sections.','A closed tie can energize both sections from one running generator. Open it to isolate the sections in split-bus mode.'),
+  // --- Main engine, shaft generator and propeller ---
+  ...SHAFT_LINES.flatMap((l, i) => [
+    edge(l.engineLink,l.engine,l.gen,`${l.label} intermediate shaft`),
+    edge(l.propLink,l.gen,l.prop,`${l.label} propeller shaft`),
+    cb(l.breaker,l.bus,l.converter,`SHAFT GENERATOR ${i + 1} VCB`,true,`Connects shaft generator converter ${i + 1} to ${i ? 'Bus B' : 'Bus A'}.`,'Power crosses this breaker either way: to the board in PTO, from the board in PTI.'),
+    edge(l.cable,l.converter,l.gen,`Shaft generator ${i + 1} cable`)
+  ]),
 
-  // --- 6.6 kV Feeders (Drives & Transformers) ---
-  edge('propFeed','busA','drive','PROPULSION VFD 1 VCB',true,true,'breaker'),
-  edge('driveMotor','drive','motor','Drive 1 output'),
-  edge('shaft','motor','prop','Propeller shaft'),
+  // --- Bow thrusters ---
+  cb('bowFeed','busA','bow','BOW THRUSTER 1 VCB',false,'Starts bow thruster 1.','The PMS checks for 2.5 MW of spare capacity first and starts generators if it is missing.'),
+  cb('bow2Feed','busB','bow2','BOW THRUSTER 2 VCB',false,'Starts bow thruster 2.','The PMS checks for 2.5 MW of spare capacity first and starts generators if it is missing.'),
 
-  // Dual Reefer Distribution Transformers (6.6 kV / 440 V, 1.5 MVA)
-  edge('reeferAFeed','busA','txReeferA','TX REEFER A VCB',true,true,'breaker'),
-  edge('txReeferAOut','txReeferA','reeferA','TX REEFER A output'),
-  edge('reeferPlugA','reeferA','reeferUnitA','Reefer Container A supply cable'),
+  // --- Reefer substations ---
+  ...REEFER_KEYS.flatMap(k => [
+    cb(`reefer${k}Feed`, k === 'A' || k === 'C' ? 'busA' : 'busB', `txReefer${k}`, `REEFER SUBSTATION ${k} VCB`),
+    edge(`txReefer${k}Out`, `txReefer${k}`, `reefer${k}`, `TX REEFER ${k} output`),
+    edge(`reeferPlug${k}`, `reefer${k}`, `reeferUnit${k}`, `Reefer socket cables ${k}`)
+  ]),
 
-  // Dual Main Step-Down Transformers (6.6 kV / 440 V, 2.5 MVA)
-  edge('txAFeed','busA','txA','TX A VCB',true,true,'breaker'),
-  edge('txAOut','txA','lvBusA','TX A 440 V ACB',true,true,'breaker'),
+  // --- Main transformers and 440 V bus tie ---
+  cb('txAFeed','busA','txA','TX A VCB'),
+  cb('txAOut','txA','lvBusA','TX A 440 V ACB'),
+  cb('txBFeed','busB','txB','TX B VCB'),
+  cb('txBOut','txB','lvBusB','TX B 440 V ACB'),
+  cb('lvTie','lvBusA','lvBusB','440 V Bus-Tie circuit breaker (ACB)',true,'Joins 440 V Bus A and Bus B.','Lets one main transformer feed both sides if the other trips.'),
 
-  edge('txBFeed','busB','txB','TX B VCB',true,true,'breaker'),
-  edge('txBOut','txB','lvBusB','TX B 440 V ACB',true,true,'breaker'),
-
-  edge('reeferBFeed','busB','txReeferB','TX REEFER B VCB',true,true,'breaker'),
-  edge('txReeferBOut','txReeferB','reeferB','TX REEFER B output'),
-  edge('reeferPlugB','reeferB','reeferUnitB','Reefer Container B supply cable'),
-
-  edge('bowFeed','busB','bow','BOW THRUSTER VCB',true,false,'breaker'),
-
-  // --- 440 V Bus Tie ---
-  edge('lvTie','lvBusA','lvBusB','440 V Bus-Tie circuit breaker (ACB)',true,true,'breaker','Joins Port 440 V Bus A and Starboard 440 V Bus B.','Allows low-voltage power to cross-feed across sides if one main transformer trips.'),
-
-  // --- 440 V Bus A Feeders & Galley Primary Board ---
-  edge('galley440Feed','lvBusA','galley440','440 V Galley Primary ACB (Shunt Trip)',true,true,'breaker','Supplies heavy cooking appliances; interlocked with emergency remote shunt trip.','SOLAS II-2 Reg 9.2: Cooking appliances and exhaust ventilation must have emergency remote shutdown outside the galley.'),
-  edge('fire1Feed','lvBusA','fire1','Fire Pump 1 feeder (ACB)',true,false,'breaker'),
-  edge('cooling1Feed','lvBusA','cooling1','SW Cooling Pump 1 feeder (ACB)',true,true,'breaker'),
-  edge('airCompFeed','lvBusA','airCompressor','Air Compressor feeder (ACB)',true,false,'breaker'),
-  edge('craneFeed','lvBusA','crane','Deck Crane feeder (ACB)',true,false,'breaker'),
-  edge('conAAcb','lvBusA','txConA','TX CON A feeder (ACB)',true,true,'breaker'),
+  // --- 440 V Bus A ---
+  cb('galley440Feed','lvBusA','galley440','440 V Galley Primary ACB (Shunt Trip)',true,'Supplies the cooking appliances; opened by the emergency remote trip.','SOLAS II-2 Reg 9.2: cooking appliances and exhaust ventilation must have emergency remote shutdown outside the galley.'),
+  cb('fire1Feed','lvBusA','fire1','Fire Pump 1 feeder',false),
+  cb('steer1Feed','lvBusA','steer1','Steering Unit 1 feeder'),
+  cb('mcc1Feed','lvBusA','mcc1','MCC 1 feeder'),
+  cb('conAAcb','lvBusA','txConA','TX CON A feeder (ACB)'),
   edge('txConAOut','txConA','consumerA','TX CON A 220 V output'),
 
-  // --- 440 V Bus B Feeders & Control Transformer B ---
-  edge('conBAcb','lvBusB','txConB','TX CON B feeder (ACB)',true,true,'breaker'),
+  // --- MCC 1 ---
+  cb('cooling1Feed','mcc1','cooling1','SW Cooling Pump 1 starter'),
+  cb('lubePump1Feed','mcc1','lubePump1','Lube Oil Pump 1 starter'),
+  cb('fwPump1Feed','mcc1','fwPump1','FW Cooling Pump 1 starter'),
+  cb('purifierFeed','mcc1','purifier','Purifier module feeder'),
+  cb('airCompFeed','mcc1','airCompressor','Air Compressor starter',false),
+  cb('hvacFeed','mcc1','hvac','Air Conditioning Plant feeder'),
+
+  // --- 440 V Bus B ---
+  cb('conBAcb','lvBusB','txConB','TX CON B feeder (ACB)'),
   edge('txConBOut','txConB','consumerB','TX CON B 220 V output'),
-  edge('fire2Feed','lvBusB','fire2','Fire Pump 2 feeder (ACB)',true,false,'breaker'),
-  edge('cooling2Feed','lvBusB','cooling2','SW Cooling Pump 2 feeder (ACB)',true,true,'breaker'),
-  edge('ventFanFeed','lvBusB','ventFan','ER Vent Fan feeder (ACB)',true,true,'breaker'),
-  edge('ballastFeed','lvBusB','ballast','Ballast Pump feeder (ACB)',true,false,'breaker'),
-  edge('bilgeFeed','lvBusB','bilge','Bilge Pump feeder (ACB)',true,false,'breaker'),
+  cb('fire2Feed','lvBusB','fire2','Fire Pump 2 feeder',false),
+  cb('mcc2Feed','lvBusB','mcc2','MCC 2 feeder'),
+  cb('ballastFeed','lvBusB','ballast','Ballast Pump feeder',false),
+  cb('bilgeFeed','lvBusB','bilge','Bilge Pump feeder',false),
 
-  // --- 220 V Bus Tie ---
-  edge('consumerTie','consumerA','consumerB','220 V Bus-Tie circuit breaker',true,true,'breaker','Joins 220 V Sub-Board A and 220 V Sub-Board B.','Provides domestic and bridge lighting cross-feed redundancy.'),
+  // --- MCC 2 ---
+  cb('cooling2Feed','mcc2','cooling2','SW Cooling Pump 2 starter'),
+  cb('lubePump2Feed','mcc2','lubePump2','Lube Oil Pump 2 starter',false),
+  cb('fwPump2Feed','mcc2','fwPump2','FW Cooling Pump 2 starter',false),
+  cb('fuelPumpFeed','mcc2','fuelPump','Fuel Oil Booster Unit feeder'),
+  cb('boilerFeed','mcc2','boiler','Auxiliary Boiler feeder'),
+  cb('ventFanFeed','mcc2','ventFan','ER Ventilation Fan starter'),
 
-  // --- 220 V Feeders ---
-  edge('lightAFeed','consumerA','lightsA','Accommodation Lighting & Outlets feeder (MCB)',true,true,'breaker'),
-  edge('galleySmallFeed','consumerA','galleySmall','Galley Small Appliances feeder (MCB)',true,true,'breaker'),
-  edge('navFeed','consumerB','nav','Navigation Bridge Electronics feeder (MCB)',true,true,'breaker'),
+  // --- 220 V ---
+  cb('consumerTie','consumerA','consumerB','220 V Bus-Tie circuit breaker',true,'Joins the two 220 V sub-boards.','Either control transformer can feed both sub-boards.'),
+  cb('lightAFeed','consumerA','lightsA','Accommodation Lighting & Outlets feeder (MCB)'),
+  cb('galleySmallFeed','consumerA','galleySmall','Galley Small Appliances feeder (MCB)'),
+  cb('navFeed','consumerB','nav','Navigation Bridge Electronics feeder (MCB)'),
 
-  // --- 440 V Emergency Switchboard (ESB) Connections ---
-  edge('esbTieFeed','lvBusA','eBus','ESB Tie Breaker (Interlocked)',true,true,'breaker','Feeds Emergency Switchboard from 440 V Bus A during normal navigation.','Opens automatically on blackout via undervoltage release before EDG starts.'),
-  edge('egBreaker','eg','eBus','Emergency DG breaker (EDG CB)',true,false,'breaker'),
-  edge('eSteerFeed','eBus','eSteer','Emergency Steering feeder (MCB)',true,true,'breaker'),
-  edge('eFireFeed','eBus','eFire','Emergency Fire Pump feeder (MCB)',true,true,'breaker'),
-  edge('eLightFeed','eBus','eLights','Emergency Lighting & Exit Signals feeder (MCB)',true,true,'breaker'),
-  edge('eRadioFeed','eBus','eRadio','24V DC Battery UPS feeder (MCB)',true,true,'breaker'),
-  edge('navEmFeed','eBus','nav','Bridge Navigation ESB / ABT Feeder',true,true,'breaker','Emergency 440V/220V backup supply to Navigation Bridge via Automatic Bus Transfer (ABT) contactor.','SOLAS II-1/42 & 43: Auto-connects Navigation Bridge to Emergency Switchboard when 220 V Bus B fails, backed up by 0ms UPS battery.')
+  // --- 440 V emergency switchboard ---
+  cb('esbTieFeed','lvBusA','eBus','ESB Tie Breaker (Interlocked)',true,'Feeds the emergency switchboard from 440 V Bus A in normal service.','Opens on a blackout before the emergency generator connects.'),
+  cb('egBreaker','eg','eBus','Emergency DG breaker (EDG CB)',false),
+  cb('eSteerFeed','eBus','eSteer','Steering Unit 2 feeder'),
+  cb('eFireFeed','eBus','eFire','Emergency Fire Pump feeder',false),
+  cb('txEmFeed','eBus','txEm','TX EM feeder'),
+  cb('eLightFeed','txEm','eLights','Emergency Lighting feeder (MCB)'),
+  cb('eRadioFeed','eBus','eRadio','24V DC Battery UPS feeder (MCB)'),
+  cb('navEmFeed','txEm','nav','Bridge Navigation ESB / ABT Feeder',true,'Emergency supply to the navigation bridge through an automatic bus transfer (ABT).','SOLAS II-1/42 & 43: connects the bridge to the emergency switchboard when 220 V Bus B fails.')
 ];
 
 export const byId = Object.fromEntries(equipment.map(item => [item.id, item])) as Record<string, Equipment>;
 export const edgeById = Object.fromEntries(connections.map(item => [item.id, item])) as Record<string, Connection>;
-export const sourceIds = ['dg1','dg2','dg3','dg4','eg','bess'];
+export const mainGenIds = ['dg1','dg2','dg3','dg4'] as const;
+export type MainGenId = typeof mainGenIds[number];
+export const breakerOfGen = (id: string) => id === 'eg' ? 'egBreaker' : `gb${id.slice(2)}`;
 export const allSupplyIds = ['dg1','dg2','dg3','dg4','eg','shore','bess'];
+export const BUS_TIES = new Set(['tie', 'lvTie', 'consumerTie']);
+/** Links that carry torque (or, for the generator cable, follow the shaft generator mode) instead of bus voltage. */
+const SHAFT_LINKS = new Set(SHAFT_LINES.flatMap(l => [l.engineLink, l.propLink, l.cable]));
 
 export function initialState(): SimState {
   return {
-    running: Object.fromEntries(allSupplyIds.map(id => [id, id === 'dg1' || id === 'dg2' || id === 'bess'])),
+    running: { ...Object.fromEntries(allSupplyIds.map(id => [id, id === 'dg1' || id === 'bess'])), mainEngine: true, mainEngine2: true },
     closed: Object.fromEntries(connections.filter(c => c.breaker).map(c => [c.id, !!c.normalClosed])),
+    shaft: { port: { mode: 'PTO', ready: true }, stbd: { mode: 'PTO', ready: true } },
     upsBatteryLive: true,
     upsBatterySoc: 100
   };
 }
 
+/** This line's shaft generator is feeding, or able to feed, its 6.6 kV bus section. */
+export const shaftGenSupplies = (state: SimState, l: ShaftLine) => !!state.running[l.engine] && state.shaft[l.key].mode === 'PTO' && state.shaft[l.key].ready && !!state.closed[l.breaker];
+
+const byFrom = new Map<string, Connection[]>(), tiesTo = new Map<string, Connection[]>();
+for (const c of connections) {
+  if (SHAFT_LINKS.has(c.id)) continue;
+  byFrom.set(c.from, [...(byFrom.get(c.from) || []), c]);
+  if (BUS_TIES.has(c.id)) tiesTo.set(c.to, [...(tiesTo.get(c.to) || []), c]);
+}
+
 export function powered(state: SimState): Set<string> {
-  const live = new Set<string>();
-  const queue = allSupplyIds.filter(id => state.running[id]);
-  queue.forEach(id => live.add(id));
+  const live = new Set<string>(allSupplyIds.filter(id => state.running[id]));
+  for (const l of SHAFT_LINES) if (shaftGenSupplies(state, l)) { live.add(l.converter); live.add(l.bus); }
+  const queue = [...live];
+  const visit = (c: Connection, next: string) => {
+    if ((c.breaker && !state.closed[c.id]) || live.has(next) || allSupplyIds.includes(next)) return;
+    live.add(next);
+    queue.push(next);
+  };
+  // Power flows one way through feeders and transformers, and both ways through bus ties.
   for (let i = 0; i < queue.length; i++) {
-    const here = queue[i];
-    for (const c of connections) {
-      if (c.breaker && !state.closed[c.id]) continue;
-      // Flow is directional through converters, transformers, and loads.
-      // Bus ties (6.6 kV tie, 440 V lvTie, 220 V consumerTie) are bidirectional.
-      const isTie = c.id === 'tie' || c.id === 'lvTie' || c.id === 'consumerTie';
-      const next = c.from === here ? c.to : (isTie && c.to === here ? c.from : null);
-      if (!next || live.has(next) || (allSupplyIds.includes(next) && !state.running[next])) continue;
-      live.add(next);
-      queue.push(next);
-    }
+    for (const c of byFrom.get(queue[i]) || []) visit(c, c.to);
+    for (const c of tiesTo.get(queue[i]) || []) visit(c, c.from);
   }
 
-  // SOLAS II-1/42 & 43: Uninterruptible Power Supply (UPS) / 24 V DC Battery Bank
-  // Transitional source of power ensures zero-break (0 ms) continuous supply
-  // to Navigation Bridge Electronics & GMDSS Radios during blackout transitions
-  // until the Emergency Diesel Generator (EDG) energizes the Emergency Switchboard (ESB).
+  // Each shaft line turns with its main engine, whatever the switchboard does.
+  for (const l of SHAFT_LINES) if (state.running[l.engine]) for (const id of [l.engine, l.gen, l.prop]) live.add(id);
+
+  // SOLAS II-1/42 & 43: the 24 V battery keeps the bridge and radios alive without a break
+  // until the emergency generator takes over.
   const upsDepleted = state.upsBatterySoc !== undefined && state.upsBatterySoc <= 0;
   if (!upsDepleted && state.upsBatteryLive !== false) {
     live.add('eRadio');
     live.add('nav');
   }
-
   return live;
 }
 
 export function connectionState(c: Connection, state: SimState, live: Set<string>): 'open'|'live'|'dead' {
   if (c.breaker && !state.closed[c.id]) return 'open';
+  if (SHAFT_LINES.some(l => l.cable === c.id && state.shaft[l.key].mode === 'OFF')) return 'dead';
   return live.has(c.from) && live.has(c.to) ? 'live' : 'dead';
 }
 
+/** True when power runs from `to` back to `from`: a shaft generator feeding the board. */
+export const flowsBackwards = (c: Connection, state: SimState) => SHAFT_LINES.some(l => (c.id === l.breaker || c.id === l.cable) && shaftGenSupplies(state, l));
 
-
+export type VoltageTier = 'hv' | 'lv' | 'consumer' | 'emergency';
+/** Which distribution system a cable belongs to. */
+export function voltageTier(c: Connection): VoltageTier {
+  if (c.to === 'eBus' || c.from === 'eBus' || c.from === 'txEm') return 'emergency';
+  if (/^(txCon|consumer)/.test(c.from)) return 'consumer';
+  if (/^(lvBus|mcc|reefer)/.test(c.from) || (c.from.startsWith('tx') && !c.from.startsWith('txCon'))) return 'lv';
+  return 'hv';
+}

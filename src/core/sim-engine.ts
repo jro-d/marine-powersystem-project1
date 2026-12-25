@@ -4,7 +4,17 @@ import {
   type FeederRelayState,
   type EarthingArchitecture,
   type HvEarthingTelemetry,
+  type ShaftGenMode,
+  type MainGenId,
   powered,
+  shaftGenSupplies,
+  SHAFT_LINES,
+  type ShaftKey,
+  type ShaftLine,
+  mainGenIds,
+  breakerOfGen,
+  REEFER_KEYS,
+  THRUSTER_FEEDS,
   edgeById,
   byId,
   createInitialRelayState,
@@ -24,12 +34,71 @@ import CABLE_TRAYS from '../vessel/cable-trays.json';
 export type LoadPriority = 'essential' | 'non-essential' | 'emergency';
 export type StartingMethod = 'VFD' | 'Soft-Starter' | 'Star-Delta' | 'DOL' | 'Feeder' | 'Transformer';
 
-export type BusKey = 'busA' | 'busB' | 'lvBusA' | 'lvBusB' | 'consumerA' | 'consumerB' | 'reeferA' | 'reeferB' | 'eBus';
+/** Every bus the engine solves, with its label and nominal voltage. */
+const BUSES = {
+  busA: ['6.6 kV Main Bus A (Port)', 6600],
+  busB: ['6.6 kV Main Bus B (Starboard)', 6600],
+  lvBusA: ['440 V Main Bus A (Port)', 440],
+  lvBusB: ['440 V Main Bus B (Starboard)', 440],
+  mcc1: ['440 V MCC 1 (Port auxiliaries)', 440],
+  mcc2: ['440 V MCC 2 (Starboard auxiliaries)', 440],
+  reeferA: ['440 V Reefer Board A', 440],
+  reeferB: ['440 V Reefer Board B', 440],
+  reeferC: ['440 V Reefer Board C', 440],
+  reeferD: ['440 V Reefer Board D', 440],
+  consumerA: ['220 V Sub-Board A (Port)', 220],
+  consumerB: ['220 V Sub-Board B (Starboard)', 220],
+  eBus: ['440 V Emergency Bus (ESB)', 440]
+} as const satisfies Record<string, readonly [string, number]>;
+export type BusKey = keyof typeof BUSES;
+const BUS_KEYS = Object.keys(BUSES) as BusKey[];
+
+/** How a lower bus is fed: from which bus, through which breakers and (if any) transformer. */
+interface BusFeed { bus: BusKey; from: BusKey; breakers: string[]; tx?: string; ratedKva?: number; lossKw: number; lossKvar: number; drop: number }
+const feed = (bus: BusKey, from: BusKey, breakers: string[], tx?: string, ratedKva?: number, lossKw = 0, lossKvar = 0, drop = 0.004): BusFeed =>
+  ({ bus, from, breakers, tx, ratedKva, lossKw, lossKvar, drop });
+interface FeedGroup { feeds: BusFeed[]; tie?: string }
+/** Listed from the ends of the network up to the main board, so each group's load is complete before it is passed on. */
+const FEED_GROUPS: FeedGroup[] = [
+  { tie: 'consumerTie', feeds: [
+    feed('consumerA', 'lvBusA', ['conAAcb'], 'txConA', 500, 0.018, 0.04, 0.015),
+    feed('consumerB', 'lvBusB', ['conBAcb'], 'txConB', 500, 0.018, 0.04, 0.015)
+  ] },
+  { feeds: [
+    feed('mcc1', 'lvBusA', ['mcc1Feed']),
+    feed('mcc2', 'lvBusB', ['mcc2Feed']),
+    feed('eBus', 'lvBusA', ['esbTieFeed']),
+    ...REEFER_KEYS.map((k) => feed(`reefer${k}`, k === 'A' || k === 'C' ? 'busA' : 'busB', [`reefer${k}Feed`], `txReefer${k}`, 1500, 0.015, 0.035, 0.018))
+  ] },
+  { tie: 'lvTie', feeds: [
+    feed('lvBusA', 'busA', ['txAFeed', 'txAOut'], 'txA', 2500, 0.015, 0.04, 0.018),
+    feed('lvBusB', 'busB', ['txBFeed', 'txBOut'], 'txB', 2500, 0.015, 0.04, 0.018)
+  ] }
+];
+const TX_RATED_KVA: Record<string, number> = Object.fromEntries(FEED_GROUPS.flatMap((g) => g.feeds).filter((f) => f.tx).map((f) => [f.tx!, f.ratedKva!]));
+
+/** Each of the two main engines: fixed-pitch propeller, so shaft power follows the cube of speed. */
+export const MAIN_ENGINE = { mcrKw: 30000, ratedRpm: 73, propellerShare: 0.9, serviceSpeedKn: 22.5 };
+/** Shaft generator / motor on each propeller shaft. Below minShaft it cannot hold voltage; below fullShaft it is torque-limited. */
+export const SHAFT_GEN = { ratedKw: 3000, ptiKw: 2000, minShaft: 0.5, fullShaft: 0.75, efficiency: 0.95 };
+/** Reefer plugs on board, and the average draw of one container (compressors cycle, so this is well under nameplate). */
+export const REEFER = { plugs: 800, averageKw: 5 };
+const SHORE_KW = 8000;
+/** Pumps the two main engines share and cannot run without; a list with two entries is a duty/standby pair. */
+const ENGINE_AUX: { label: string; pumps: string[] }[] = [
+  { label: 'lube oil pressure', pumps: ['lubePump1', 'lubePump2'] },
+  { label: 'cooling water flow', pumps: ['fwPump1', 'fwPump2'] },
+  { label: 'fuel supply', pumps: ['fuelPump'] }
+];
+const ENGINE_AUX_TRIP_SEC = 8;
+/** Feeders the PMS drops first when the plant is overloaded, in order. */
+const SHED_ORDER = ['hvacFeed', 'galley440Feed', ...REEFER_KEYS.map((k) => `reefer${k}Feed`), 'ballastFeed', 'galleySmallFeed', ...THRUSTER_FEEDS];
+const HV_SHED_ORDER = [...THRUSTER_FEEDS, ...SHED_ORDER.filter((b) => !THRUSTER_FEEDS.includes(b))];
 
 export interface LoadSpec {
   id: string;
   name: string;
-  busId: BusKey | 'lvBus' | 'consumer';
+  busId: BusKey;
   breakerId?: string;
   nominalVoltageV: number;
   ratedKw: number;
@@ -40,289 +109,49 @@ export interface LoadSpec {
   preferentialTripStage?: 1 | 2;
 }
 
-export const LOAD_SPECS: Record<string, LoadSpec> = {
-  drive: {
-    id: 'drive',
-    name: 'Propulsion VFD Drive 1',
-    busId: 'busA',
-    breakerId: 'propFeed',
-    nominalVoltageV: 6600,
-    ratedKw: 3600,
-    powerFactor: 0.92,
-    priority: 'essential',
-    startingMethod: 'VFD',
-    inrushMultiplier: 1.15
-  },
-  bow: {
-    id: 'bow',
-    name: 'Bow Thruster VFD Drive 2',
-    busId: 'busB',
-    breakerId: 'bowFeed',
-    nominalVoltageV: 6600,
-    ratedKw: 950,
-    powerFactor: 0.85,
-    priority: 'non-essential',
-    startingMethod: 'Soft-Starter',
-    inrushMultiplier: 2.4,
-    preferentialTripStage: 2
-  },
-  reeferA: {
-    id: 'reeferA',
-    name: 'Reefer Distribution Board A (Port)',
-    busId: 'reeferA',
-    breakerId: 'reeferAFeed',
-    nominalVoltageV: 440,
-    ratedKw: 384,
-    powerFactor: 0.84,
-    priority: 'non-essential',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.4,
-    preferentialTripStage: 1
-  },
-  reeferUnitA: {
-    id: 'reeferUnitA',
-    name: 'Reefer Container Load A (Port 40ft)',
-    busId: 'reeferA',
-    nominalVoltageV: 440,
-    ratedKw: 36,
-    powerFactor: 0.82,
-    priority: 'non-essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 3.2
-  },
-  reeferB: {
-    id: 'reeferB',
-    name: 'Reefer Distribution Board B (Starboard)',
-    busId: 'reeferB',
-    breakerId: 'reeferBFeed',
-    nominalVoltageV: 440,
-    ratedKw: 384,
-    powerFactor: 0.84,
-    priority: 'non-essential',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.4,
-    preferentialTripStage: 1
-  },
-  reeferUnitB: {
-    id: 'reeferUnitB',
-    name: 'Reefer Container Load B (Starboard 40ft)',
-    busId: 'reeferB',
-    nominalVoltageV: 440,
-    ratedKw: 36,
-    powerFactor: 0.82,
-    priority: 'non-essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 3.2
-  },
-  fire1: {
-    id: 'fire1',
-    name: 'Fire Pump 1 (Port)',
-    busId: 'lvBusA',
-    breakerId: 'fire1Feed',
-    nominalVoltageV: 440,
-    ratedKw: 95,
-    powerFactor: 0.85,
-    priority: 'essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 5.5
-  },
-  fire2: {
-    id: 'fire2',
-    name: 'Fire Pump 2 (Starboard)',
-    busId: 'lvBusB',
-    breakerId: 'fire2Feed',
-    nominalVoltageV: 440,
-    ratedKw: 95,
-    powerFactor: 0.85,
-    priority: 'essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 5.5
-  },
-  cooling1: {
-    id: 'cooling1',
-    name: 'SW Cooling Pump 1 (Port)',
-    busId: 'lvBusA',
-    breakerId: 'cooling1Feed',
-    nominalVoltageV: 440,
-    ratedKw: 135,
-    powerFactor: 0.86,
-    priority: 'essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 5.0
-  },
-  cooling2: {
-    id: 'cooling2',
-    name: 'SW Cooling Pump 2 (Starboard)',
-    busId: 'lvBusB',
-    breakerId: 'cooling2Feed',
-    nominalVoltageV: 440,
-    ratedKw: 135,
-    powerFactor: 0.86,
-    priority: 'essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 5.0
-  },
-  airCompressor: {
-    id: 'airCompressor',
-    name: 'Main Starting Air Compressor & Receiver Skid',
-    busId: 'lvBusA',
-    breakerId: 'airCompFeed',
-    nominalVoltageV: 440,
-    ratedKw: 30,
-    powerFactor: 0.85,
-    priority: 'essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 4.8
-  },
-  ventFan: {
-    id: 'ventFan',
-    name: 'Engine Room Heavy Axial Ventilation Fan',
-    busId: 'lvBusB',
-    breakerId: 'ventFanFeed',
-    nominalVoltageV: 440,
-    ratedKw: 45,
-    powerFactor: 0.86,
-    priority: 'essential',
-    startingMethod: 'Star-Delta',
-    inrushMultiplier: 3.2
-  },
-  galley440: {
-    id: 'galley440',
-    name: '440 V Galley Primary Board (Ovens, Deep Fryers)',
-    busId: 'lvBusA',
-    breakerId: 'galley440Feed',
-    nominalVoltageV: 440,
-    ratedKw: 130,
-    powerFactor: 0.95,
-    priority: 'non-essential',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.05,
-    preferentialTripStage: 1
-  },
-  crane: {
-    id: 'crane',
-    name: 'Deck Cargo Crane Feeder (Port Bus A)',
-    busId: 'lvBusA',
-    breakerId: 'craneFeed',
-    nominalVoltageV: 440,
-    ratedKw: 180,
-    powerFactor: 0.82,
-    priority: 'non-essential',
-    startingMethod: 'VFD',
-    inrushMultiplier: 1.5,
-    preferentialTripStage: 1
-  },
-  ballast: {
-    id: 'ballast',
-    name: 'Ballast Pump (Starboard Bus B)',
-    busId: 'lvBusB',
-    breakerId: 'ballastFeed',
-    nominalVoltageV: 440,
-    ratedKw: 110,
-    powerFactor: 0.85,
-    priority: 'non-essential',
-    startingMethod: 'Star-Delta',
-    inrushMultiplier: 2.2,
-    preferentialTripStage: 2
-  },
-  bilge: {
-    id: 'bilge',
-    name: 'Machinery Bilge Pump (Starboard Bus B)',
-    busId: 'lvBusB',
-    breakerId: 'bilgeFeed',
-    nominalVoltageV: 440,
-    ratedKw: 45,
-    powerFactor: 0.82,
-    priority: 'essential',
-    startingMethod: 'DOL',
-    inrushMultiplier: 4.5
-  },
-  lightsA: {
-    id: 'lightsA',
-    name: 'Accommodation Lighting & Outlets (Port Bus A)',
-    busId: 'consumerA',
-    breakerId: 'lightAFeed',
-    nominalVoltageV: 220,
-    ratedKw: 55,
-    powerFactor: 0.95,
-    priority: 'essential',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.2
-  },
-  galleySmall: {
-    id: 'galleySmall',
-    name: 'Galley Small Appliances (Port Bus A)',
-    busId: 'consumerA',
-    breakerId: 'galleySmallFeed',
-    nominalVoltageV: 220,
-    ratedKw: 28,
-    powerFactor: 0.92,
-    priority: 'non-essential',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.1,
-    preferentialTripStage: 2
-  },
-  nav: {
-    id: 'nav',
-    name: 'Navigation Bridge Electronics (Dual-Fed / 24V UPS Backed)',
-    busId: 'consumerB',
-    breakerId: 'navFeed',
-    nominalVoltageV: 220,
-    ratedKw: 35,
-    powerFactor: 0.94,
-    priority: 'essential',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.2
-  },
-  eSteer: {
-    id: 'eSteer',
-    name: 'Emergency Steering Gear Unit',
-    busId: 'eBus',
-    breakerId: 'eSteerFeed',
-    nominalVoltageV: 440,
-    ratedKw: 75,
-    powerFactor: 0.83,
-    priority: 'emergency',
-    startingMethod: 'DOL',
-    inrushMultiplier: 4.0
-  },
-  eFire: {
-    id: 'eFire',
-    name: 'Emergency Fire Pump',
-    busId: 'eBus',
-    breakerId: 'eFireFeed',
-    nominalVoltageV: 440,
-    ratedKw: 85,
-    powerFactor: 0.85,
-    priority: 'emergency',
-    startingMethod: 'DOL',
-    inrushMultiplier: 5.0
-  },
-  eLights: {
-    id: 'eLights',
-    name: 'Emergency Lighting & Exit Signals',
-    busId: 'eBus',
-    breakerId: 'eLightFeed',
-    nominalVoltageV: 440,
-    ratedKw: 25,
-    powerFactor: 0.96,
-    priority: 'emergency',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.1
-  },
-  eRadio: {
-    id: 'eRadio',
-    name: '24V DC Battery UPS (GMDSS / Radio / NavCom)',
-    busId: 'eBus',
-    breakerId: 'eRadioFeed',
-    nominalVoltageV: 440,
-    ratedKw: 20,
-    powerFactor: 0.95,
-    priority: 'emergency',
-    startingMethod: 'Feeder',
-    inrushMultiplier: 1.1
-  }
-};
+const load = (id: string, name: string, busId: BusKey, breakerId: string, ratedKw: number, powerFactor: number, priority: LoadPriority,
+  startingMethod: StartingMethod, inrushMultiplier: number, preferentialTripStage?: 1 | 2, nominalVoltageV: number = BUSES[busId][1]): LoadSpec =>
+  ({ id, name, busId, breakerId, nominalVoltageV, ratedKw, powerFactor, priority, startingMethod, inrushMultiplier, preferentialTripStage });
+
+export const LOAD_SPECS: Record<string, LoadSpec> = Object.fromEntries([
+  // The converter is a load only in PTI; demandKw() handles that.
+  ...SHAFT_LINES.map((l, i) => load(l.converter, `Shaft Generator Converter ${i + 1}`, l.bus, l.breaker, SHAFT_GEN.ratedKw, 0.95, 'essential', 'VFD', 1.1)),
+  load('bow', 'Bow Thruster 1', 'busA', 'bowFeed', 2500, 0.85, 'non-essential', 'Soft-Starter', 2.4, 2),
+  load('bow2', 'Bow Thruster 2', 'busB', 'bow2Feed', 2500, 0.85, 'non-essential', 'Soft-Starter', 2.4, 2),
+  ...REEFER_KEYS.map((k) => load(`reeferUnit${k}`, `Refrigerated Containers Group ${k}`, `reefer${k}`, `reefer${k}Feed`,
+    REEFER.plugs / REEFER_KEYS.length * REEFER.averageKw, 0.85, 'non-essential', 'Feeder', 1.4, 1)),
+
+  load('fire1', 'Fire Pump 1 (Port)', 'lvBusA', 'fire1Feed', 95, 0.85, 'essential', 'DOL', 5.5),
+  load('fire2', 'Fire Pump 2 (Starboard)', 'lvBusB', 'fire2Feed', 95, 0.85, 'essential', 'DOL', 5.5),
+  load('steer1', 'Steering Gear Power Unit 1', 'lvBusA', 'steer1Feed', 90, 0.83, 'essential', 'DOL', 4.0),
+  load('galley440', '440 V Galley Primary Board', 'lvBusA', 'galley440Feed', 130, 0.95, 'non-essential', 'Feeder', 1.05, 1),
+  load('ballast', 'Ballast Pump', 'lvBusB', 'ballastFeed', 110, 0.85, 'non-essential', 'Star-Delta', 2.2, 2),
+  load('bilge', 'Machinery Bilge Pump', 'lvBusB', 'bilgeFeed', 45, 0.82, 'essential', 'DOL', 4.5),
+
+  load('cooling1', 'SW Cooling Pump 1', 'mcc1', 'cooling1Feed', 135, 0.86, 'essential', 'DOL', 5.0),
+  load('cooling2', 'SW Cooling Pump 2', 'mcc2', 'cooling2Feed', 135, 0.86, 'essential', 'DOL', 5.0),
+  load('lubePump1', 'Main Lube Oil Pump 1', 'mcc1', 'lubePump1Feed', 160, 0.87, 'essential', 'Star-Delta', 2.4),
+  load('lubePump2', 'Main Lube Oil Pump 2', 'mcc2', 'lubePump2Feed', 160, 0.87, 'essential', 'Star-Delta', 2.4),
+  load('fwPump1', 'Fresh Water Cooling Pump 1', 'mcc1', 'fwPump1Feed', 90, 0.86, 'essential', 'DOL', 5.0),
+  load('fwPump2', 'Fresh Water Cooling Pump 2', 'mcc2', 'fwPump2Feed', 90, 0.86, 'essential', 'DOL', 5.0),
+  load('fuelPump', 'Fuel Oil Supply and Booster Unit', 'mcc2', 'fuelPumpFeed', 45, 0.85, 'essential', 'DOL', 4.0),
+  load('purifier', 'Fuel and Lube Oil Purifiers', 'mcc1', 'purifierFeed', 60, 0.85, 'essential', 'VFD', 1.3),
+  load('hvac', 'Air Conditioning Chiller Plant', 'mcc1', 'hvacFeed', 240, 0.86, 'non-essential', 'Soft-Starter', 2.6, 1),
+  load('boiler', 'Auxiliary Boiler Unit', 'mcc2', 'boilerFeed', 60, 0.85, 'essential', 'DOL', 3.0),
+  load('airCompressor', 'Main Starting Air Compressor', 'mcc1', 'airCompFeed', 75, 0.85, 'essential', 'DOL', 4.8),
+  load('ventFan', 'Engine Room Ventilation Fan', 'mcc2', 'ventFanFeed', 45, 0.86, 'essential', 'Star-Delta', 3.2),
+
+  load('lightsA', 'Accommodation Lighting & Outlets', 'consumerA', 'lightAFeed', 120, 0.95, 'essential', 'Feeder', 1.2),
+  load('galleySmall', 'Galley Small Appliances', 'consumerA', 'galleySmallFeed', 28, 0.92, 'non-essential', 'Feeder', 1.1, 2),
+  load('nav', 'Navigation Bridge Electronics', 'consumerB', 'navFeed', 35, 0.94, 'essential', 'Feeder', 1.2),
+
+  load('eSteer', 'Steering Gear Power Unit 2', 'eBus', 'eSteerFeed', 90, 0.83, 'emergency', 'DOL', 4.0),
+  load('eFire', 'Emergency Fire Pump', 'eBus', 'eFireFeed', 85, 0.85, 'emergency', 'DOL', 5.0),
+  load('eLights', 'Emergency Lighting & Exit Signals', 'eBus', 'eLightFeed', 25, 0.96, 'emergency', 'Feeder', 1.1, undefined, 220),
+  load('eRadio', '24V DC Battery UPS (GMDSS / Radio / NavCom)', 'eBus', 'eRadioFeed', 20, 0.95, 'emergency', 'Feeder', 1.1)
+].map((spec) => [spec.id, spec]));
+
+const LOAD_OF_BREAKER = Object.fromEntries(Object.values(LOAD_SPECS).map((l) => [l.breakerId, l.id]));
 
 export interface GeneratorTelemetry {
   id: string;
@@ -380,8 +209,36 @@ export interface SimAlarm {
   acknowledged: boolean;
 }
 
+export interface MainEngineTelemetry { speed: number; rpm: number; propellerKw: number; powerKw: number; loadPercent: number }
+export interface ShaftGenTelemetry { kw: number; kvar: number; limitKw: number; loadPercent: number; waitingFor: string | null }
+const createMainEngineTelemetry = (speed = 0.8): MainEngineTelemetry =>
+  ({ speed, rpm: speed * MAIN_ENGINE.ratedRpm, propellerKw: 0, powerKw: 0, loadPercent: 0 });
+const perLine = <T>(make: () => T): Record<ShaftKey, T> => ({ port: make(), stbd: make() });
+/** kw is positive when generating (PTO) and negative when motoring (PTI). */
+const createShaftGenTelemetry = (): ShaftGenTelemetry => ({ kw: 0, kvar: 0, limitKw: SHAFT_GEN.ratedKw, loadPercent: 0, waitingFor: null });
+
+interface Island { buses: ('busA' | 'busB')[]; gens: MainGenId[] }
+
 export class MarinePowerSimEngine {
-  public propulsionThrottle = 0.55; // 0.0 to 1.15 (55% = 1,980 kW default)
+  /** Telegraph order for both engines: shaft speed as a fraction of rated main engine speed. */
+  public propulsionThrottle = 0.8;
+  public mainEngines = perLine(createMainEngineTelemetry);
+  public shaftGens = perLine(createShaftGenTelemetry);
+  public shipSpeedKn = 0;
+  /** Engine services lost on both engines, and the seconds left before they shut down. */
+  public missingAux: string | null = null;
+  public auxTripInSec = ENGINE_AUX_TRIP_SEC;
+  /** Refrigerated containers plugged in, spread evenly over the four substations. */
+  public reeferPlugs = 400;
+  /** Thrusters waiting for the PMS to bring enough generators on line. */
+  public heavyRequests = new Set<string>();
+  private pendingSgMode: Record<ShaftKey, ShaftGenMode | null> = { port: null, stbd: null };
+  private engineAuxTimer = 0;
+  private standbyPumpTimer = 0;
+  private dutyPump: Record<string, string> = {};
+  private countedThrusters = new Set<string>();
+  private shedTimer = 0;
+  private sgOverloadTimer: Record<ShaftKey, number> = { port: 0, stbd: 0 };
   public pmsAutoStandby = true;
   public pmsAutoLoadShed = true;
   public pmsAutoEmergency = true;
@@ -426,27 +283,8 @@ export class MarinePowerSimEngine {
   public buses: Record<BusKey, BusTelemetry>;
   public alarms: SimAlarm[] = [];
 
-  // Dual redundant transformers at every voltage transformation tier
-  public transformerLoading: Record<
-    'txA' | 'txB' | 'txReeferA' | 'txReeferB' | 'txConA' | 'txConB' | 'tx220',
-    { kva: number; ratedKva: number; percent: number }
-  > = {
-    txA: { kva: 0, ratedKva: 2500, percent: 0 },
-    txB: { kva: 0, ratedKva: 2500, percent: 0 },
-    txReeferA: { kva: 0, ratedKva: 1500, percent: 0 },
-    txReeferB: { kva: 0, ratedKva: 1500, percent: 0 },
-    txConA: { kva: 0, ratedKva: 500, percent: 0 },
-    txConB: { kva: 0, ratedKva: 500, percent: 0 },
-    tx220: { kva: 0, ratedKva: 500, percent: 0 } // alias for txConA
-  };
-
-  // Backward-compatibility getters
-  public get lvBus(): BusTelemetry {
-    return this.buses.lvBusA;
-  }
-  public get consumer(): BusTelemetry {
-    return this.buses.consumerA;
-  }
+  public transformerLoading: Record<string, { kva: number; ratedKva: number; percent: number }> =
+    Object.fromEntries(Object.entries(TX_RATED_KVA).map(([id, ratedKva]) => [id, { kva: 0, ratedKva, percent: 0 }]));
 
   private inrushTimers: Record<string, { extraKw: number; extraKvar: number; decay: number }> = {};
   private pendingAutoSync = new Set<string>();
@@ -480,7 +318,7 @@ export class MarinePowerSimEngine {
         ratedCurrentAmps: Number(ratedCurrentAmps.toFixed(1)),
         pickupCurrentAmps: Number((ratedCurrentAmps * 1.05).toFixed(1)), // 105% I_rated IDMT pickup I_s
         running,
-        breakerClosed: id === 'dg1' || id === 'dg2',
+        breakerClosed: running,
         runupProgress: running ? 1 : 0,
         govSetpointHz: 60.8,
         avrSetpointPu: 1.015,
@@ -497,11 +335,10 @@ export class MarinePowerSimEngine {
       };
     };
 
-    // 4x 3.5 MW Generators + 1x 600 kW Emergency Generator per single-line diagram
-    // Container ship normal sea configuration: 2 generators (DG 1 & DG 2) online in parallel
+    // Normal sea configuration: the shaft generator carries most of the load, with DG 1 in parallel.
     this.generators = {
       dg1: initGen('dg1', 'DG 1', 'gb1', 'busA', 6600, 3500, true),
-      dg2: initGen('dg2', 'DG 2', 'gb2', 'busA', 6600, 3500, true),
+      dg2: initGen('dg2', 'DG 2', 'gb2', 'busA', 6600, 3500, false),
       dg3: initGen('dg3', 'DG 3', 'gb3', 'busB', 6600, 3500, false),
       dg4: initGen('dg4', 'DG 4', 'gb4', 'busB', 6600, 3500, false),
       eg: initGen('eg', 'EM GEN', 'egBreaker', 'eBus', 440, 600, false)
@@ -547,19 +384,9 @@ export class MarinePowerSimEngine {
       insulationKohm: nominalVoltageV >= 6600 ? 15000 : 3200
     });
 
-    this.buses = {
-      busA: initBus('busA', '6.6 kV Main Bus A (Port)', 6600),
-      busB: initBus('busB', '6.6 kV Main Bus B (Starboard)', 6600),
-      lvBusA: initBus('lvBusA', '440 V Main Bus A (Port)', 440),
-      lvBusB: initBus('lvBusB', '440 V Main Bus B (Starboard)', 440),
-      reeferA: initBus('reeferA', '440 V Reefer Board A (Port)', 440),
-      reeferB: initBus('reeferB', '440 V Reefer Board B (Starboard)', 440),
-      consumerA: initBus('consumerA', '220 V Sub-Board A (Port)', 220),
-      consumerB: initBus('consumerB', '220 V Sub-Board B (Starboard)', 220),
-      eBus: initBus('eBus', '440 V Emergency Bus (ESB)', 440)
-    };
+    this.buses = Object.fromEntries(BUS_KEYS.map((id) => [id, initBus(id, BUSES[id][0], BUSES[id][1])])) as Record<BusKey, BusTelemetry>;
 
-    this.pushAlarm('INFO', 'PMS-INIT', 'Marine Power Management System initialized. DG 1 & DG 2 online in parallel on 6.6 kV Bus.');
+    this.pushAlarm('INFO', 'PMS-INIT', 'Power management system ready. Shaft generator and DG 1 share the 6.6 kV board.');
   }
 
   public queueAutoSync(genId: string): void {
@@ -571,7 +398,19 @@ export class MarinePowerSimEngine {
   }
 
   public reset(): void {
-    this.propulsionThrottle = 0.55;
+    this.propulsionThrottle = 0.8;
+    this.mainEngines = perLine(createMainEngineTelemetry);
+    this.shaftGens = perLine(createShaftGenTelemetry);
+    this.missingAux = null;
+    this.reeferPlugs = 400;
+    this.heavyRequests.clear();
+    this.pendingSgMode = { port: null, stbd: null };
+    this.engineAuxTimer = 0;
+    this.standbyPumpTimer = 0;
+    this.dutyPump = {};
+    this.countedThrusters.clear();
+    this.shedTimer = 0;
+    this.sgOverloadTimer = { port: 0, stbd: 0 };
     this.pmsAutoStandby = true;
     this.pmsAutoLoadShed = true;
     this.pmsAutoEmergency = true;
@@ -606,7 +445,7 @@ export class MarinePowerSimEngine {
     this.alarms = [];
 
     for (const g of Object.values(this.generators)) {
-      const isDefaultRunning = g.id === 'dg1' || g.id === 'dg2';
+      const isDefaultRunning = g.id === 'dg1';
       g.running = isDefaultRunning;
       g.breakerClosed = isDefaultRunning;
       g.runupProgress = isDefaultRunning ? 1 : 0;
@@ -632,7 +471,7 @@ export class MarinePowerSimEngine {
       fr.lastTripReason = null;
     }
 
-    this.pushAlarm('INFO', 'PMS-INIT', 'Marine Power Management System initialized. DG 1 & DG 2 online in parallel on 6.6 kV Bus.');
+    this.pushAlarm('INFO', 'PMS-INIT', 'Power management system ready. Shaft generator and DG 1 share the 6.6 kV board.');
   }
 
   public pushAlarm(severity: SimAlarm['severity'], code: string, message: string): void {
@@ -666,6 +505,8 @@ export class MarinePowerSimEngine {
     _live: Set<string>
   ): { allowed: boolean; reason?: string } {
     const isCurrentlyClosed = !!state.closed[breakerId];
+    // Pressing a waiting thruster again cancels the request.
+    if (this.heavyRequests.delete(breakerId)) return { allowed: false, reason: `Start request for ${byId[edgeById[breakerId].to].name} cancelled.` };
     // Opening a breaker is always permitted
     if (isCurrentlyClosed) {
       if (['gb1', 'gb2', 'gb3', 'gb4'].includes(breakerId)) {
@@ -680,16 +521,16 @@ export class MarinePowerSimEngine {
         state.running.shore = true; // Energize shore supply cable automatically when shore breaker is requested
       }
       const connectedDgs = ['gb1', 'gb2', ...(state.closed.tie ? ['gb3', 'gb4'] : [])];
-      if (connectedDgs.some((gb) => state.closed[gb])) {
+      if (connectedDgs.some((gb) => state.closed[gb]) || this.shaftSupplies(this.islandOf('busA', state), state).length) {
         this.pushAlarm(
           'WARNING',
           'INTLK-SHORE',
-          'Shore Breaker blocked: Open all connected Main Generator breakers before closing Shore Supply (Cold Ironing interlock).'
+          'Shore breaker blocked: open the generator and shaft generator breakers on this section first (cold-ironing interlock).'
         );
         return {
           allowed: false,
           reason:
-            'INTERLOCK BLOCKED: Cannot parallel Shore Supply with ship generators directly. Open main generator breakers first.'
+            'Interlock: the shore supply cannot run in parallel with ship generators. Open their breakers and the shaft generator breakers on this section first.'
         };
       }
       this.pushAlarm('INFO', 'SHORE-ON', '6.6 kV Shore Connection (Cold Ironing) breaker closed onto Main Bus A.');
@@ -744,6 +585,38 @@ export class MarinePowerSimEngine {
       return { allowed: true };
     }
 
+    if (breakerId === 'tie' && state.closed.shoreBreaker && (state.closed.gb3 || state.closed.gb4 || shaftGenSupplies(state, SHAFT_LINES[1]))) {
+      return { allowed: false, reason: 'Interlock: Bus B is on ship generators and Bus A on shore power. Open the Bus B generator and shaft generator breakers first.' };
+    }
+    const line = SHAFT_LINES.find((l) => l.breaker === breakerId);
+    if (line && state.shaft[line.key].mode === 'PTO' && this.onShore(this.islandOf(line.bus, state), state)) {
+      return { allowed: false, reason: 'Interlock: disconnect the shore supply before connecting the shaft generator.' };
+    }
+
+    // Two unsynchronized 6.6 kV islands must not be joined through the lower-voltage boards.
+    const parallel = this.unsafeParallel({ ...state, closed: { ...state.closed, [breakerId]: true } });
+    if (parallel && !this.unsafeParallel(state)) {
+      const reason = `Interlock: closing this would join two unsynchronized systems through the ${edgeById[parallel].name}. Close the upstream bus tie first, or open one transformer.`;
+      this.pushAlarm('WARNING', 'INTLK-PARALLEL', reason);
+      return { allowed: false, reason };
+    }
+
+    // Heavy consumers wait until the online generators can carry them.
+    if (THRUSTER_FEEDS.includes(breakerId)) {
+      const target = byId[edgeById[breakerId].to], needKw = LOAD_SPECS[target.id].ratedKw;
+      const island = this.islandOf(target.id === 'bow' ? 'busA' : 'busB', state);
+      if (this.spareKw(island, state) >= needKw) return { allowed: true };
+      if (this.pmsAutoStandby && this.nextStandby(island, state)) {
+        this.heavyRequests.add(breakerId);
+        const reason = `${target.name} is waiting: the PMS is starting generators to free ${needKw.toLocaleString()} kW. It will start by itself.`;
+        this.pushAlarm('INFO', 'PMS-HEAVY-REQ', reason);
+        return { allowed: false, reason };
+      }
+      const reason = `${target.name} blocked: it needs ${needKw.toLocaleString()} kW and only ${Math.round(Math.max(0, this.spareKw(island, state))).toLocaleString()} kW is spare. Start another generator or cut load.`;
+      this.pushAlarm('WARNING', 'PMS-HEAVY-BLOCK', reason);
+      return { allowed: false, reason };
+    }
+
     // 3. ESB Walking-Beam Interlock: Normal ESB Tie and Emergency DG Breaker cannot both be closed
     if (breakerId === 'esbTieFeed' && state.closed.egBreaker) {
       this.pushAlarm(
@@ -784,6 +657,185 @@ export class MarinePowerSimEngine {
     return { allowed: true };
   }
 
+  /** The two 6.6 kV sections, as one island when the bus tie is closed. */
+  private islands(state: SimState): Island[] {
+    return state.closed.tie
+      ? [{ buses: ['busA', 'busB'], gens: [...mainGenIds] }]
+      : [{ buses: ['busA'], gens: ['dg1', 'dg2'] }, { buses: ['busB'], gens: ['dg3', 'dg4'] }];
+  }
+  private islandOf(bus: 'busA' | 'busB', state: SimState): Island {
+    return this.islands(state).find((i) => i.buses.includes(bus))!;
+  }
+  private onlineGens(island: Island): GeneratorTelemetry[] {
+    return island.gens.map((id) => this.generators[id]).filter((g) => g.running && g.breakerClosed && g.runupProgress >= 0.9);
+  }
+  private dieselKw(island: Island): number {
+    return this.onlineGens(island).reduce((sum, g) => sum + g.ratedKw, 0);
+  }
+  private islandLoadKw(island: Island): number {
+    return island.buses.reduce((sum, b) => sum + this.buses[b].kw, 0);
+  }
+  private onShore(island: Island, state: SimState): boolean {
+    return island.buses.includes('busA') && !!state.running.shore && !!state.closed.shoreBreaker;
+  }
+  private capacityKw(island: Island, state: SimState): number {
+    if (this.onShore(island, state)) return SHORE_KW;
+    return this.dieselKw(island) + this.shaftSupplies(island, state).reduce((sum, l) => sum + this.shaftGens[l.key].limitKw, 0);
+  }
+  /** The shaft lines whose generators feed this island. */
+  private shaftSupplies(island: Island, state: SimState): ShaftLine[] {
+    return SHAFT_LINES.filter((l) => island.buses.includes(l.bus) && shaftGenSupplies(state, l));
+  }
+  private spareKw(island: Island, state: SimState): number {
+    // A thruster that has just been switched on does not show in the bus load yet.
+    const starting = THRUSTER_FEEDS.filter((b) => state.closed[b] && !this.countedThrusters.has(b) && island.buses.includes(edgeById[b].from as 'busA' | 'busB'));
+    return this.capacityKw(island, state) * 0.88 - this.islandLoadKw(island) - starting.reduce((sum, b) => sum + LOAD_SPECS[edgeById[b].to].ratedKw, 0);
+  }
+  private nextStandby(island: Island, state: SimState): MainGenId | undefined {
+    return island.gens.find((id) => !state.closed[breakerOfGen(id)]);
+  }
+  /** Start the next diesel generator unless one is already on its way. Returns it, or undefined if none was started. */
+  private startNext(island: Island, state: SimState): MainGenId | undefined {
+    if (this.pendingAutoSync.size > 0 || this.standbyStartCooldown > 0 || this.onShore(island, state)) return undefined;
+    const id = this.nextStandby(island, state);
+    if (!id) return undefined;
+    this.standbyStartCooldown = 3;
+    state.running[id] = true;
+    this.pendingAutoSync.add(id);
+    return id;
+  }
+  /** The tie breaker that joins two separately supplied boards while the tie above them is open, if any. */
+  private unsafeParallel(state: SimState): string | null {
+    const on = (ids: string[]) => ids.every((b) => state.closed[b]);
+    const live = powered(state);
+    const bothFed = (g: FeedGroup) => g.feeds.every((f) => on(f.breakers) && live.has(f.from));
+    const [consumer, , lv] = FEED_GROUPS;
+    if (!state.closed.tie && state.closed.lvTie && bothFed(lv)) return 'lvTie';
+    if (!state.closed.lvTie && state.closed.consumerTie && bothFed(consumer) && !(state.closed.tie && bothFed(lv))) return 'consumerTie';
+    return null;
+  }
+
+  /** Whether the main engine may start, and what is missing if not. */
+  public engineStartBlock(live: Set<string>): string | null {
+    const missing = ENGINE_AUX.filter((a) => !a.pumps.some((p) => live.has(p))).map((a) => a.label);
+    return missing.length ? `Main engines start blocked: no ${missing.join(', no ')}. Start the pumps on MCC 1 and MCC 2 first.` : null;
+  }
+
+  /** Ask for a shaft generator mode. Leaving PTO waits until the other generators can carry the ship. */
+  public requestShaftGenMode(line: ShaftLine, mode: ShaftGenMode, state: SimState): string {
+    const current = state.shaft[line.key].mode, name = `${line.label} shaft generator`;
+    if (mode === current && !this.pendingSgMode[line.key]) return `${name} is already in ${mode}.`;
+    if (mode === 'PTO' && this.onShore(this.islandOf(line.bus, state), state)) return 'Interlock: disconnect the shore supply before connecting a shaft generator.';
+    this.pendingSgMode[line.key] = mode === current ? null : mode;
+    const names = { PTO: 'PTO: generate for the ship', PTI: 'PTI: boost the propeller', OFF: 'off' };
+    const msg = `${name} ordered to ${names[mode]}.${mode !== 'PTO' && shaftGenSupplies(state, line) ? ' The PMS first moves its load to the other generators.' : ''}`;
+    this.pushAlarm('INFO', 'SG-MODE', msg);
+    return msg;
+  }
+
+  /** What a load draws right now when it is connected, before any start-up surge. */
+  public demandKw(id: string, state: SimState): number {
+    const spec = LOAD_SPECS[id];
+    const line = SHAFT_LINES.find((l) => l.converter === id);
+    if (line) return state.shaft[line.key].mode === 'PTI' ? Math.max(0, -this.shaftGens[line.key].kw) : 0;
+    if (id.startsWith('reeferUnit')) return this.reeferPlugs / REEFER_KEYS.length * REEFER.averageKw;
+    return spec.ratedKw;
+  }
+
+  /** Shaft speed, engine auxiliaries and shaft generator modes. Runs before the network is solved. */
+  private stepPropulsion(dt: number, state: SimState, onStateMutated?: (msg: string) => void): void {
+    const live = powered(state);
+    const report = (severity: SimAlarm['severity'], code: string, msg: string) => { this.pushAlarm(severity, code, msg); onStateMutated?.(msg); };
+
+    // Standby pumps: the pressure switch starts the other pump of the pair when the duty pump stops.
+    const lost = ENGINE_AUX.filter((a) => !a.pumps.some((p) => live.has(p)));
+    for (const a of ENGINE_AUX) this.dutyPump[a.label] = a.pumps.find((p) => live.has(p)) ?? this.dutyPump[a.label] ?? a.pumps[0];
+    const standby = lost.flatMap((a) => a.pumps.filter((p) => p !== this.dutyPump[a.label])).find((p) => !state.closed[`${p}Feed`] && live.has(edgeById[`${p}Feed`].from));
+    this.standbyPumpTimer = this.pmsAutoStandby && standby && !this.waterfall.active ? this.standbyPumpTimer + dt : 0;
+    if (standby && this.standbyPumpTimer > 1.5) {
+      this.standbyPumpTimer = 0;
+      state.closed[`${standby}Feed`] = true;
+      this.notifyBreakerChanged(`${standby}Feed`, true, powered(state));
+      report('WARNING', 'STBY-PUMP', `${byId[standby].name} started automatically: the duty pump stopped.`);
+    }
+
+    // The engines protect themselves: no oil, cooling water or fuel means shutdown.
+    const running = SHAFT_LINES.filter((l) => state.running[l.engine]);
+    this.missingAux = running.length && lost.length ? lost.map((a) => a.label).join(', ') : null;
+    this.engineAuxTimer = this.missingAux ? this.engineAuxTimer + dt : 0;
+    this.auxTripInSec = Math.max(0, ENGINE_AUX_TRIP_SEC - this.engineAuxTimer);
+    if (this.missingAux && this.auxTripInSec <= 0) {
+      for (const l of running) state.running[l.engine] = false;
+      this.engineAuxTimer = 0;
+      report('CRITICAL', 'ME-SHUTDOWN', `${running.length > 1 ? 'Both main engines' : byId[running[0].engine].short} shut down: lost ${this.missingAux}. Restore the pumps, then restart.`);
+      this.missingAux = null;
+    }
+
+    // Before a shaft generator drops off, the generators that stay must be able to carry its island.
+    const order = (l: ShaftLine) => state.running[l.engine] ? this.propulsionThrottle : 0;
+    const slowing = (l: ShaftLine) => order(l) < SHAFT_GEN.minShaft + 0.02;
+    const leaves = (l: ShaftLine) => slowing(l) || !!this.missingAux || (this.pendingSgMode[l.key] !== null && this.pendingSgMode[l.key] !== 'PTO');
+    for (const line of SHAFT_LINES) {
+      const { key, label } = line, sg = this.shaftGens[key], me = this.mainEngines[key], shaft = state.shaft[key];
+      const island = this.islandOf(line.bus, state), supplying = shaftGenSupplies(state, line), pending = this.pendingSgMode[key];
+      const engineOn = !!state.running[line.engine];
+      const staying = this.dieselKw(island) + this.shaftSupplies(island, state).filter((l) => !leaves(l)).reduce((sum, l) => sum + this.shaftGens[l.key].limitKw, 0);
+      const shipKw = this.islandLoadKw(island) + (pending === 'PTI' ? 800 : 0);
+      const covered = staying * 0.88 >= shipKw || !this.pmsAutoStandby || !this.nextStandby(island, state);
+      sg.waitingFor = null;
+      if (supplying && leaves(line) && !covered) {
+        sg.waitingFor = 'other generators to take the load';
+        const started = this.startNext(island, state);
+        if (started) report('INFO', 'PMS-SG-HANDOVER', `PMS starting ${byId[started].short}: it takes over from the ${label.toLowerCase()} shaft generator.`);
+      }
+      if (pending && (!supplying || covered)) {
+        shaft.mode = pending;
+        this.pendingSgMode[key] = null;
+        report('INFO', 'SG-MODE', `${label} shaft generator ${pending === 'PTO' ? `in PTO: feeding ${line.bus === 'busA' ? 'Bus A' : 'Bus B'}` : pending === 'PTI' ? 'in PTI: motoring to boost the propeller' : 'off'}.`);
+      }
+
+      // Shaft speed follows the telegraph; the governor holds minimum generator speed until the handover is done.
+      const hold = engineOn && supplying && slowing(line) && !covered;
+      const target = hold ? Math.max(order(line), SHAFT_GEN.minShaft + 0.01) : order(line);
+      const rate = (engineOn ? 0.06 : 0.09) * dt;
+      me.speed += Math.max(-rate, Math.min(rate, target - me.speed));
+      const ready = me.speed >= SHAFT_GEN.minShaft;
+      if (ready !== shaft.ready) {
+        shaft.ready = ready;
+        if (shaft.mode !== 'OFF') report(ready ? 'INFO' : 'WARNING', 'SG-SPEED', ready ? `${label} shaft speed is high enough: shaft generator available.` : `${label} shaft generator off the board: the shaft is below ${Math.round(SHAFT_GEN.minShaft * MAIN_ENGINE.ratedRpm)} rpm.`);
+      }
+      sg.limitKw = ready ? SHAFT_GEN.ratedKw * Math.min(1, me.speed / SHAFT_GEN.fullShaft) : 0;
+
+      // PTI power is capped by what the island has spare, shared between the machines that are motoring on it.
+      if (shaft.mode === 'PTI') {
+        const motoring = SHAFT_LINES.filter((l) => island.buses.includes(l.bus) && state.shaft[l.key].mode === 'PTI');
+        const drawn = Math.max(0, -sg.kw), allDrawn = motoring.reduce((sum, l) => sum + Math.max(0, -this.shaftGens[l.key].kw), 0);
+        const able = engineOn && ready && live.has(line.converter);
+        const wanted = able ? Math.min(SHAFT_GEN.ptiKw, sg.limitKw) : 0;
+        const room = (this.capacityKw(island, state) * 0.8 - (this.islandLoadKw(island) - allDrawn)) / motoring.length;
+        if (able && room < wanted) {
+          sg.waitingFor = 'diesel generator capacity';
+          const started = this.pmsAutoStandby ? this.startNext(island, state) : undefined;
+          if (started) report('INFO', 'PMS-PTI', `PMS starting ${byId[started].short} to supply the ${label.toLowerCase()} shaft motor.`);
+        }
+        const goal = Math.max(0, Math.min(wanted, room));
+        sg.kw = -(able ? drawn + Math.max(-2500 * dt, Math.min(800 * dt, goal - drawn)) : 0);
+        sg.kvar = 0;
+      } else if (!shaftGenSupplies(state, line)) {
+        sg.kw = 0;
+        sg.kvar = 0;
+      }
+      sg.loadPercent = sg.limitKw > 0 ? Math.round(Math.abs(sg.kw) / sg.limitKw * 100) : 0;
+
+      me.rpm = me.speed * MAIN_ENGINE.ratedRpm;
+      me.propellerKw = MAIN_ENGINE.mcrKw * MAIN_ENGINE.propellerShare * me.speed ** 3;
+      me.powerKw = engineOn ? Math.max(0, me.propellerKw + (sg.kw > 0 ? sg.kw / SHAFT_GEN.efficiency : sg.kw * SHAFT_GEN.efficiency)) : 0;
+      me.loadPercent = Math.round(me.powerKw / MAIN_ENGINE.mcrKw * 100);
+    }
+    // Hull resistance follows the cube of speed as well, so the ship's speed comes from the power of both propellers.
+    this.shipSpeedKn = MAIN_ENGINE.serviceSpeedKn * Math.cbrt(SHAFT_LINES.reduce((sum, l) => sum + this.mainEngines[l.key].speed ** 3, 0) / SHAFT_LINES.length);
+  }
+
   public tripGalleyShunt(state: SimState): string {
     this.galleyShuntTripped = true;
     state.closed.galley440Feed = false;
@@ -805,6 +857,7 @@ export class MarinePowerSimEngine {
     return 'Galley Shunt Trip reset to ARMED. Breaker can now be closed.';
   }
 
+  private lastState: SimState | null = null;
   public notifyBreakerChanged(breakerId: string, isClosed: boolean, live: Set<string>, state?: SimState): void {
     if (!isClosed) return;
     // If main generator breaker is closed manually after a blackout, prevent simultaneous load energization
@@ -820,8 +873,8 @@ export class MarinePowerSimEngine {
 
     // Find any load controlled by this breaker to trigger starting inrush current spike
     for (const spec of Object.values(LOAD_SPECS)) {
-      if (spec.breakerId === breakerId && live.has(spec.busId) && spec.inrushMultiplier > 1.2) {
-        const baseKw = spec.id === 'drive' ? spec.ratedKw * this.propulsionThrottle : spec.ratedKw;
+      if (spec.breakerId === breakerId && live.has(spec.busId) && !SHAFT_LINES.some((l) => l.converter === spec.id) && spec.inrushMultiplier > 1.2) {
+        const baseKw = this.demandKw(spec.id, state ?? this.lastState!);
         const baseKvar = baseKw * Math.tan(Math.acos(spec.powerFactor));
         this.inrushTimers[spec.id] = {
           extraKw: baseKw * Math.min(1.6, (spec.inrushMultiplier - 1) * 0.35),
@@ -869,6 +922,7 @@ export class MarinePowerSimEngine {
     state.running.shore = false;
     state.closed.shoreBreaker = false;
     state.closed.bessBreaker = false;
+    this.heavyRequests.clear();
     this.bessKw = 0;
     this.bessMode = 'OFFLINE';
     this.pendingAutoSync.clear();
@@ -882,7 +936,7 @@ export class MarinePowerSimEngine {
     this.pushAlarm(
       'CRITICAL',
       'BLACKOUT',
-      'MAIN 6.6 kV SWITCHBOARD BLACKOUT! All main generators tripped & main feeders shed via UVR. Emergency generator auto-start initiated.'
+      'MAIN 6.6 kV SWITCHBOARD BLACKOUT! All generators and both shaft generators tripped; main feeders opened on undervoltage. Emergency generator auto-start initiated.'
     );
     this.pushAlarm(
       'INFO',
@@ -963,7 +1017,7 @@ export class MarinePowerSimEngine {
       }
       for (const brk of stg.breakersToClose) {
         state.closed[brk] = true;
-        this.notifyBreakerChanged(brk, true, powered(state));
+        this.notifyBreakerChanged(brk, true, powered(state), state);
       }
 
       this.recoveryStage = `Stage ${stg.stageNumber}/5 (${stg.timeWindowLabel}): ${stg.description}`;
@@ -1056,6 +1110,15 @@ export class MarinePowerSimEngine {
    */
   public step(dt: number, state: SimState, onStateMutated?: (msg: string) => void): void {
     const clampedDt = Math.min(dt, 0.15);
+    this.lastState = state;
+    this.stepPropulsion(clampedDt, state, onStateMutated);
+    const parallel = this.unsafeParallel(state);
+    if (parallel) {
+      state.closed[parallel] = false;
+      const msg = `${edgeById[parallel].name} opened by interlock: the two sides are no longer synchronized.`;
+      this.pushAlarm('WARNING', 'INTLK-PARALLEL', msg);
+      onStateMutated?.(msg);
+    }
     const live = powered(state);
 
     // 1. Update generator start-up / run-up ramps
@@ -1093,7 +1156,7 @@ export class MarinePowerSimEngine {
 
     // SOLAS II-1/42 & 43: Navigation Bridge ABT & 24 V DC Battery UPS State Machine
     const navNormalLive = live.has('consumerB') && !!state.closed.navFeed;
-    const navEmergencyLive = live.has('eBus') && (!!state.closed.navEmFeed || !!state.closed.eRadioFeed);
+    const navEmergencyLive = (live.has('txEm') && !!state.closed.navEmFeed) || (live.has('eBus') && !!state.closed.eRadioFeed);
 
     if (navNormalLive) {
       this.navAbtState = 'NORMAL';
@@ -1131,17 +1194,8 @@ export class MarinePowerSimEngine {
     state.upsBatterySoc = this.upsBatterySoc;
 
     // 3. Calculate active & reactive load on each bus from connected & powered equipment
-    const busLoads: Record<BusKey, { kw: number; kvar: number; essKw: number; nonEssKw: number }> = {
-      busA: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      busB: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      lvBusA: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      lvBusB: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      reeferA: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      reeferB: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      consumerA: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      consumerB: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 },
-      eBus: { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 }
-    };
+    const busLoads = Object.fromEntries(BUS_KEYS.map((id) => [id, { kw: 0, kvar: 0, essKw: 0, nonEssKw: 0 }])) as
+      Record<BusKey, { kw: number; kvar: number; essKw: number; nonEssKw: number }>;
 
     for (const spec of Object.values(LOAD_SPECS)) {
       const fr = spec.breakerId ? this.feederRelays[spec.breakerId] : undefined;
@@ -1149,7 +1203,7 @@ export class MarinePowerSimEngine {
         if (fr) fr.currentAmps = 0;
         continue;
       }
-      let kw = spec.id === 'drive' ? spec.ratedKw * this.propulsionThrottle : spec.ratedKw;
+      let kw = this.demandKw(spec.id, state);
       let kvar = kw * Math.tan(Math.acos(spec.powerFactor));
       const inrush = this.inrushTimers[spec.id];
       if (inrush) {
@@ -1164,7 +1218,7 @@ export class MarinePowerSimEngine {
         const kva = Math.hypot(kw, kvar);
         fr.currentAmps = (kva * 1000) / (Math.sqrt(3) * spec.nominalVoltageV);
       }
-      let targetBus = spec.busId === 'lvBus' ? 'lvBusA' : spec.busId === 'consumer' ? 'consumerA' : spec.busId as BusKey;
+      let targetBus = spec.busId;
       if (spec.id === 'nav') {
         if (this.navAbtState === 'EMERGENCY_ESB') {
           targetBus = 'eBus';
@@ -1183,126 +1237,26 @@ export class MarinePowerSimEngine {
       }
     }
 
-    // 4. Propagate downstream bus loads upstream through dual transformers
-    // 4a. 220 V Sub-Boards -> 440 V Buses through Control Transformers TX CON A & B
-    const txConAFeeding = live.has('consumerA') && state.closed.conAAcb && live.has('lvBusA');
-    if (txConAFeeding) {
-      const lossKw = busLoads.consumerA.kw * 0.018;
-      const lossKvar = busLoads.consumerA.kvar * 0.04;
-      busLoads.lvBusA.kw += busLoads.consumerA.kw + lossKw;
-      busLoads.lvBusA.kvar += busLoads.consumerA.kvar + lossKvar;
-      busLoads.lvBusA.essKw += busLoads.consumerA.essKw;
-      busLoads.lvBusA.nonEssKw += busLoads.consumerA.nonEssKw;
-      const kva = Math.hypot(busLoads.consumerA.kw, busLoads.consumerA.kvar);
-      this.transformerLoading.txConA = { kva, ratedKva: 500, percent: Math.round((kva / 500) * 100) };
-    } else {
-      this.transformerLoading.txConA = { kva: 0, ratedKva: 500, percent: 0 };
-    }
-    this.transformerLoading.tx220 = this.transformerLoading.txConA;
+    this.countedThrusters = new Set(THRUSTER_FEEDS.filter((b) => live.has(edgeById[b].to)));
 
-    const txConBFeeding = live.has('consumerB') && state.closed.conBAcb && live.has('lvBusB');
-    if (txConBFeeding) {
-      const lossKw = busLoads.consumerB.kw * 0.018;
-      const lossKvar = busLoads.consumerB.kvar * 0.04;
-      busLoads.lvBusB.kw += busLoads.consumerB.kw + lossKw;
-      busLoads.lvBusB.kvar += busLoads.consumerB.kvar + lossKvar;
-      busLoads.lvBusB.essKw += busLoads.consumerB.essKw;
-      busLoads.lvBusB.nonEssKw += busLoads.consumerB.nonEssKw;
-      const kva = Math.hypot(busLoads.consumerB.kw, busLoads.consumerB.kvar);
-      this.transformerLoading.txConB = { kva, ratedKva: 500, percent: Math.round((kva / 500) * 100) };
-    } else {
-      this.transformerLoading.txConB = { kva: 0, ratedKva: 500, percent: 0 };
-    }
-
-    // 4b. Reefer Panels -> 6.6 kV Buses through Reefer Transformers TX REEFER A & B
-    const txReeferAFeeding = live.has('reeferA') && state.closed.reeferAFeed && live.has('busA');
-    if (txReeferAFeeding) {
-      const lossKw = busLoads.reeferA.kw * 0.015;
-      const lossKvar = busLoads.reeferA.kvar * 0.035;
-      busLoads.busA.kw += busLoads.reeferA.kw + lossKw;
-      busLoads.busA.kvar += busLoads.reeferA.kvar + lossKvar;
-      busLoads.busA.nonEssKw += busLoads.reeferA.nonEssKw;
-      const kva = Math.hypot(busLoads.reeferA.kw, busLoads.reeferA.kvar);
-      this.transformerLoading.txReeferA = { kva, ratedKva: 1500, percent: Math.round((kva / 1500) * 100) };
-    } else {
-      this.transformerLoading.txReeferA = { kva: 0, ratedKva: 1500, percent: 0 };
-    }
-
-    const txReeferBFeeding = live.has('reeferB') && state.closed.reeferBFeed && live.has('busB');
-    if (txReeferBFeeding) {
-      const lossKw = busLoads.reeferB.kw * 0.015;
-      const lossKvar = busLoads.reeferB.kvar * 0.035;
-      busLoads.busB.kw += busLoads.reeferB.kw + lossKw;
-      busLoads.busB.kvar += busLoads.reeferB.kvar + lossKvar;
-      busLoads.busB.nonEssKw += busLoads.reeferB.nonEssKw;
-      const kva = Math.hypot(busLoads.reeferB.kw, busLoads.reeferB.kvar);
-      this.transformerLoading.txReeferB = { kva, ratedKva: 1500, percent: Math.round((kva / 1500) * 100) };
-    } else {
-      this.transformerLoading.txReeferB = { kva: 0, ratedKva: 1500, percent: 0 };
-    }
-
-    // 4b-bis. Emergency Switchboard (440 V) -> 440 V Bus A when supplied via normal ESB Tie
-    const egSupplyingEBus =
-      this.generators.eg.running && this.generators.eg.breakerClosed && this.generators.eg.runupProgress >= 0.9;
-    if (!egSupplyingEBus && state.closed.esbTieFeed && live.has('lvBusA')) {
-      busLoads.lvBusA.kw += busLoads.eBus.kw;
-      busLoads.lvBusA.kvar += busLoads.eBus.kvar;
-      busLoads.lvBusA.essKw += busLoads.eBus.essKw;
-      busLoads.lvBusA.nonEssKw += busLoads.eBus.nonEssKw;
-    }
-
-    // 4c. Main 440 V Buses -> 6.6 kV Buses through Main Transformers TX A & TX B (2.5 MVA each)
-    const txAFeeding = live.has('busA') && state.closed.txAFeed && live.has('lvBusA');
-    const txBFeeding = live.has('busB') && state.closed.txBFeed && live.has('lvBusB');
-
-    if (state.closed.lvTie && (txAFeeding || txBFeeding)) {
-      const totalLvKw = busLoads.lvBusA.kw + busLoads.lvBusB.kw;
-      const totalLvKvar = busLoads.lvBusA.kvar + busLoads.lvBusB.kvar;
-      const activeTxCount = (txAFeeding ? 1 : 0) + (txBFeeding ? 1 : 0);
-      const shareKw = (totalLvKw * 1.015) / activeTxCount;
-      const shareKvar = (totalLvKvar * 1.04) / activeTxCount;
-      const shareKva = Math.hypot(shareKw, shareKvar);
-
-      if (txAFeeding) {
-        busLoads.busA.kw += shareKw;
-        busLoads.busA.kvar += shareKvar;
-        busLoads.busA.essKw += (busLoads.lvBusA.essKw + busLoads.lvBusB.essKw) / activeTxCount;
-        busLoads.busA.nonEssKw += (busLoads.lvBusA.nonEssKw + busLoads.lvBusB.nonEssKw) / activeTxCount;
-        this.transformerLoading.txA = { kva: shareKva, ratedKva: 2500, percent: Math.round((shareKva / 2500) * 100) };
-      } else {
-        this.transformerLoading.txA = { kva: 0, ratedKva: 2500, percent: 0 };
-      }
-
-      if (txBFeeding) {
-        busLoads.busB.kw += shareKw;
-        busLoads.busB.kvar += shareKvar;
-        busLoads.busB.essKw += (busLoads.lvBusA.essKw + busLoads.lvBusB.essKw) / activeTxCount;
-        busLoads.busB.nonEssKw += (busLoads.lvBusA.nonEssKw + busLoads.lvBusB.nonEssKw) / activeTxCount;
-        this.transformerLoading.txB = { kva: shareKva, ratedKva: 2500, percent: Math.round((shareKva / 2500) * 100) };
-      } else {
-        this.transformerLoading.txB = { kva: 0, ratedKva: 2500, percent: 0 };
-      }
-    } else {
-      if (txAFeeding) {
-        const kvaA = Math.hypot(busLoads.lvBusA.kw * 1.015, busLoads.lvBusA.kvar * 1.04);
-        busLoads.busA.kw += busLoads.lvBusA.kw * 1.015;
-        busLoads.busA.kvar += busLoads.lvBusA.kvar * 1.04;
-        busLoads.busA.essKw += busLoads.lvBusA.essKw;
-        busLoads.busA.nonEssKw += busLoads.lvBusA.nonEssKw;
-        this.transformerLoading.txA = { kva: kvaA, ratedKva: 2500, percent: Math.round((kvaA / 2500) * 100) };
-      } else {
-        this.transformerLoading.txA = { kva: 0, ratedKva: 2500, percent: 0 };
-      }
-
-      if (txBFeeding) {
-        const kvaB = Math.hypot(busLoads.lvBusB.kw * 1.015, busLoads.lvBusB.kvar * 1.04);
-        busLoads.busB.kw += busLoads.lvBusB.kw * 1.015;
-        busLoads.busB.kvar += busLoads.lvBusB.kvar * 1.04;
-        busLoads.busB.essKw += busLoads.lvBusB.essKw;
-        busLoads.busB.nonEssKw += busLoads.lvBusB.nonEssKw;
-        this.transformerLoading.txB = { kva: kvaB, ratedKva: 2500, percent: Math.round((kvaB / 2500) * 100) };
-      } else {
-        this.transformerLoading.txB = { kva: 0, ratedKva: 2500, percent: 0 };
+    // 4. Pass each lower bus's load up to the board that feeds it, adding transformer losses.
+    const feeding = (f: BusFeed) => live.has(f.from) && live.has(f.bus) && f.breakers.every((b) => state.closed[b]);
+    for (const { feeds, tie } of FEED_GROUPS) {
+      const active = feeds.filter(feeding);
+      const shared = !!tie && !!state.closed[tie];
+      for (const f of feeds) {
+        // Joined boards share their combined load between the feeds that are in service.
+        const from = !active.includes(f) ? [] : shared ? feeds : [f], split = shared ? Math.max(1, active.length) : 1;
+        const sum = (key: 'kw' | 'kvar' | 'essKw' | 'nonEssKw') => from.reduce((acc, c) => acc + busLoads[c.bus][key], 0) / split;
+        const kw = sum('kw') * (1 + f.lossKw), kvar = sum('kvar') * (1 + f.lossKvar), up = busLoads[f.from];
+        up.kw += kw;
+        up.kvar += kvar;
+        up.essKw += sum('essKw');
+        up.nonEssKw += sum('nonEssKw');
+        if (f.tx) {
+          const kva = Math.hypot(kw, kvar);
+          this.transformerLoading[f.tx] = { kva, ratedKva: f.ratedKva!, percent: Math.round((kva / f.ratedKva!) * 100) };
+        }
       }
     }
 
@@ -1313,83 +1267,94 @@ export class MarinePowerSimEngine {
       this.bessMode = state.running.bess ? 'STANDBY' : 'OFFLINE';
     }
 
-    const solveHvIsland = (busIds: ('busA' | 'busB')[], genIds: ('dg1' | 'dg2' | 'dg3' | 'dg4')[]) => {
+    // Battery dispatch: shave peaks and motor starts, recharge when the plant is lightly loaded.
+    const hasActiveInrush = totalInrushKvarHv > 100 || totalInrushKvarLv > 100;
+    const dispatchBess = (loadKw: number, capacityKw: number): number => {
+      if (this.bessPeakShaving && this.bessSoc > 8 && (loadKw > 0.74 * capacityKw || hasActiveInrush)) {
+        this.bessKw = Math.min(this.bessRatedKw, Math.max(0, loadKw - 0.74 * capacityKw) + (hasActiveInrush ? 220 : 0));
+        this.bessMode = 'PEAK_SHAVING';
+        this.bessSoc = Math.max(5, this.bessSoc - (this.bessKw / 1500) * clampedDt * 0.35);
+      } else if (loadKw < 0.58 * capacityKw && this.bessSoc < 95) {
+        this.bessKw = -180;
+        this.bessMode = 'CHARGING';
+        this.bessSoc = Math.min(100, this.bessSoc + clampedDt * 0.22);
+      } else {
+        this.bessKw = 0;
+        this.bessMode = 'STANDBY';
+      }
+      return this.bessKw;
+    };
+
+    const solveHvIsland = (island: Island) => {
+      const busIds = island.buses;
       const totalKw = busIds.reduce((acc, b) => acc + busLoads[b].kw, 0);
       const totalKvar = busIds.reduce((acc, b) => acc + busLoads[b].kvar, 0);
-      const onlineGens = genIds
-        .map((id) => this.generators[id])
-        .filter((g) => g.running && g.breakerClosed && g.runupProgress >= 0.9);
-
-      const shoreConnected =
-        busIds.includes('busA') && state.running.shore && state.closed.shoreBreaker;
+      const onlineGens = this.onlineGens(island);
+      const sgs = this.shaftSupplies(island, state).map((l) => this.shaftGens[l.key]), sgOn = sgs.length > 0;
+      const sgLimitKw = sgs.reduce((sum, g) => sum + g.limitKw, 0);
       const bessOnIsland = busIds.includes('busB') && bessConnectedGlobally;
-
-      if (shoreConnected) {
-        // Shore connection acts as a stiff 60.0 Hz / 6.60 kV port grid
-        if (bessOnIsland) {
-          if (this.bessSoc < 98) {
-            this.bessKw = -260;
-            this.bessMode = 'CHARGING';
-            this.bessSoc = Math.min(100, this.bessSoc + clampedDt * 0.28);
-          } else {
-            this.bessKw = 0;
-            this.bessMode = 'STANDBY';
-          }
-        }
+      const setBuses = (live: boolean, frequencyHz: number, voltageV: number) => {
         for (const b of busIds) {
-          this.buses[b].live = true;
-          this.buses[b].frequencyHz = 60.0;
-          this.buses[b].voltageV = 6600;
-          this.buses[b].voltageDipPercent = 0;
+          Object.assign(this.buses[b], { live, frequencyHz, voltageV, voltageDipPercent: live ? Number(((1 - voltageV / 6600) * 100).toFixed(1)) : 0 });
         }
+      };
+
+      if (this.onShore(island, state)) {
+        // The port grid is stiff: 60.0 Hz and 6.60 kV whatever the ship draws.
+        if (bessOnIsland) dispatchBess(totalKw, SHORE_KW);
+        setBuses(true, 60, 6600);
         return;
       }
 
-      if (onlineGens.length === 0) {
+      const sumRatedKw = onlineGens.reduce((sum, g) => sum + g.ratedKw, 0);
+      const sumRatedKva = onlineGens.reduce((sum, g) => sum + g.ratedKva, 0);
+      const inrushDip = (kva: number, relief: number) => Math.min(0.145, ((totalInrushKvarHv + totalInrushKvarLv * 0.85) / Math.max(2200, kva)) * 0.14) * relief;
+
+      if (onlineGens.length === 0 && !sgOn) {
         if (bessOnIsland && this.bessSoc > 5.0 && totalKw <= this.bessRatedKw * 1.1) {
-          // Hybrid BESS Spinning Reserve carries light/harbor island cleanly at 60.00 Hz / 6.6 kV
+          // The battery alone can hold a lightly loaded board for a while.
           this.bessKw = Math.min(this.bessRatedKw, totalKw);
           this.bessMode = 'SPINNING_RESERVE';
           this.bessSoc = Math.max(0, this.bessSoc - (this.bessKw / 1500) * clampedDt * 0.45);
-          for (const b of busIds) {
-            this.buses[b].live = true;
-            this.buses[b].frequencyHz = 60.0;
-            this.buses[b].voltageV = 6590;
-            this.buses[b].voltageDipPercent = 0.2;
+          setBuses(true, 60, 6590);
+        } else {
+          if (bessOnIsland && totalKw > this.bessRatedKw * 1.1) {
+            this.bessKw = 0;
+            this.bessMode = 'OFFLINE';
+            state.closed.bessBreaker = false;
+            this.pushAlarm('CRITICAL', 'BESS-OVERLOAD', `Battery breaker tripped: ${Math.round(totalKw)} kW is more than the ${this.bessRatedKw} kW inverter can carry alone.`);
+            onStateMutated?.('Battery breaker tripped on overload.');
           }
-          return;
-        }
-        for (const b of busIds) {
-          this.buses[b].live = false;
-          this.buses[b].frequencyHz = 0;
-          this.buses[b].voltageV = 0;
-          this.buses[b].voltageDipPercent = 0;
+          setBuses(false, 0, 0);
         }
         return;
       }
 
-      // Hybrid BESS Peak Shaving & Light-Load Recharging on this island
-      const sumRatedKw = onlineGens.reduce((s, g) => s + g.ratedKw, 0);
-      let netGenKw = totalKw;
-      let bessDipRelief = 1.0;
-      if (bessOnIsland) {
-        const hasActiveInrush = totalInrushKvarHv > 100 || totalInrushKvarLv > 100;
-        if (this.bessPeakShaving && this.bessSoc > 8.0 && (totalKw > 0.74 * sumRatedKw || hasActiveInrush)) {
-          const excess = Math.max(0, totalKw - 0.74 * sumRatedKw);
-          const inrushBoost = hasActiveInrush ? 220 : 0;
-          this.bessKw = Math.min(this.bessRatedKw, excess + inrushBoost);
-          netGenKw = Math.max(0, totalKw - this.bessKw);
-          this.bessMode = 'PEAK_SHAVING';
-          this.bessSoc = Math.max(5.0, this.bessSoc - (this.bessKw / 1500) * clampedDt * 0.35);
-          bessDipRelief = 0.52; // Inverter reactive support cuts motor-start voltage dip nearly in half!
-        } else if (totalKw < 0.58 * sumRatedKw && this.bessSoc < 95.0) {
-          this.bessKw = -180;
-          netGenKw = totalKw + 180;
-          this.bessMode = 'CHARGING';
-          this.bessSoc = Math.min(100, this.bessSoc + clampedDt * 0.22);
-        } else {
-          this.bessKw = 0;
-          this.bessMode = 'STANDBY';
+      const bessKw = bessOnIsland ? dispatchBess(totalKw, sumRatedKw + sgLimitKw) : 0;
+      const bessDipRelief = bessKw > 0 ? 0.52 : 1; // the inverter also supplies reactive power
+      const plantKw = Math.max(0, totalKw - bessKw);
+
+      // With shaft generators in PTO, diesel generators in parallel run at their 30% minimum and the shafts carry the rest.
+      // Their converters hold 60 Hz, so a diesel generator that loses its fuel rack is motored by the board (ANSI 32).
+      let netGenKw = plantKw, genKvar = totalKvar;
+      if (sgOn) {
+        const sick = onlineGens.filter((g) => this.dgGovernorFaults[g.id]);
+        const motoringKw = sick.reduce((sum, g) => sum + g.ratedKw * 0.09, 0);
+        const minDiesel = (sumRatedKw - sick.reduce((sum, g) => sum + g.ratedKw, 0)) * 0.3;
+        const shaftKw = minDiesel > 0 ? Math.max(0, Math.min(sgLimitKw * 0.9, plantKw + motoringKw - minDiesel)) : plantKw + motoringKw;
+        netGenKw = plantKw - shaftKw;
+        const sgKva = sgLimitKw / 0.95, shaftKvar = totalKvar * sgKva / (sgKva + sumRatedKva);
+        genKvar = totalKvar - shaftKvar;
+        // Machines in parallel share in proportion to what each shaft speed allows.
+        for (const sg of sgs) {
+          const share = sg.limitKw / Math.max(1, sgLimitKw);
+          sg.kw = shaftKw * share;
+          sg.kvar = shaftKvar * share;
+          sg.loadPercent = Math.round(sg.kw / Math.max(1, sg.limitKw) * 100);
+        }
+        if (onlineGens.length === 0) {
+          setBuses(true, 60, 6600 * Math.max(0.76, 1 - 0.01 * shaftKw / (SHAFT_GEN.ratedKw * sgs.length) - inrushDip(sgKva, bessDipRelief)));
+          return;
         }
       }
 
@@ -1404,18 +1369,16 @@ export class MarinePowerSimEngine {
         Math.min(62.5, (weightedNlHz - droopR * 60.0 * netGenKw) / sumRatedKw)
       );
       // Isochronous mode holds bus frequency dead-flat at 60.00 Hz (unless an active governor fault disturbs the island)
-      const islandFreqHz = (this.pmsIsochronousMode && !hasGovFault) ? 60.0 : droopFreqHz;
+      const islandFreqHz = sgOn || (this.pmsIsochronousMode && !hasGovFault) ? 60.0 : droopFreqHz;
 
       // 2.5% AVR voltage droop + realistic dynamic motor-starting voltage dip + Loss of Field (ANSI 40)
       const avrDroop = 0.025;
-      const sumRatedKva = onlineGens.reduce((s, g) => s + g.ratedKva, 0);
-      const totalInrushKvar = totalInrushKvarHv + totalInrushKvarLv * 0.85;
-      const inrushDipPu = Math.min(0.145, (totalInrushKvar / Math.max(2200, sumRatedKva)) * 0.14) * bessDipRelief;
+      const inrushDipPu = inrushDip(sumRatedKva + sgLimitKw, bessDipRelief);
       const hasFieldLoss = onlineGens.some((g) => g.relays.fieldLossInjected);
       const avgAvrPu =
         onlineGens.reduce((s, g) => s + (g.relays.fieldLossInjected ? 0.76 : g.avrSetpointPu), 0) /
         onlineGens.length;
-      const rawIslandVoltagePu = avgAvrPu - avrDroop * (totalKvar / sumRatedKva) - inrushDipPu;
+      const rawIslandVoltagePu = avgAvrPu - avrDroop * (genKvar / sumRatedKva) - inrushDipPu;
       const islandVoltagePu = hasFieldLoss
         ? Math.min(0.81, Math.max(0.74, rawIslandVoltagePu)) // Sags below 85% nominal (5.61 kV) during field loss
         : Math.max(0.76, Math.min(1.05, rawIslandVoltagePu));
@@ -1423,15 +1386,18 @@ export class MarinePowerSimEngine {
 
       // Distribute kW and kVAr across online generators (Isochronous equal sharing vs. 4% Droop curve)
       for (const g of onlineGens) {
-        const rawKw = (this.pmsIsochronousMode && !hasGovFault)
-          ? netGenKw * (g.ratedKw / sumRatedKw)
-          : ((effSetpoint(g) - islandFreqHz) / (droopR * 60.0)) * g.ratedKw;
+        const sick = this.dgGovernorFaults[g.id], healthyKw = sumRatedKw - onlineGens.reduce((sum, o) => sum + (this.dgGovernorFaults[o.id] ? o.ratedKw : 0), 0);
+        const rawKw = sgOn
+          ? sick ? -0.09 * g.ratedKw : (netGenKw + 0.09 * (sumRatedKw - healthyKw)) * (g.ratedKw / healthyKw)
+          : this.pmsIsochronousMode && !hasGovFault
+            ? netGenKw * (g.ratedKw / sumRatedKw)
+            : ((effSetpoint(g) - islandFreqHz) / (droopR * 60.0)) * g.ratedKw;
         g.kw = rawKw;
         const effectiveAvrPu = g.relays.fieldLossInjected ? 0.76 : g.avrSetpointPu;
         const avrCirculatingKvar = ((effectiveAvrPu - avgAvrPu) / avrDroop) * g.ratedKvar;
         g.kvar = g.relays.fieldLossInjected
           ? -0.32 * g.ratedKvar // Draws negative VARs (< -0.20 * Q_rated) when excitation field collapses
-          : totalKvar * (g.ratedKva / sumRatedKva) + avrCirculatingKvar;
+          : genKvar * (g.ratedKva / sumRatedKva) + avrCirculatingKvar;
         g.kva = Math.hypot(g.kw, g.kvar);
         g.powerFactor = g.kva > 1 ? Math.abs(g.kw) / g.kva : 1.0;
         g.frequencyHz = islandFreqHz;
@@ -1450,23 +1416,17 @@ export class MarinePowerSimEngine {
         }
       }
 
-      for (const b of busIds) {
-        this.buses[b].live = true;
-        this.buses[b].frequencyHz = islandFreqHz;
-        this.buses[b].voltageV = islandVoltageV;
-        this.buses[b].voltageDipPercent = Number(((1.0 - islandVoltageV / 6600) * 100).toFixed(1));
-      }
+      setBuses(true, islandFreqHz, islandVoltageV);
     };
 
-    if (state.closed.tie) {
-      solveHvIsland(['busA', 'busB'], ['dg1', 'dg2', 'dg3', 'dg4']);
-    } else {
-      solveHvIsland(['busA'], ['dg1', 'dg2']);
-      solveHvIsland(['busB'], ['dg3', 'dg4']);
+    for (const island of this.islands(state)) solveHvIsland(island);
+    for (const l of SHAFT_LINES) if (state.shaft[l.key].mode === 'PTO') {
+      const relay = this.feederRelays[l.breaker], sg = this.shaftGens[l.key];
+      relay.currentAmps = Math.hypot(sg.kw, sg.kvar) * 1000 / (Math.sqrt(3) * 6600) * (relay.overcurrentInjected ? 2.25 : 1);
     }
 
     // Update Standby running generators (running but breaker open)
-    for (const id of ['dg1', 'dg2', 'dg3', 'dg4'] as const) {
+    for (const id of mainGenIds) {
       const g = this.generators[id];
       if (g.running && !g.breakerClosed) {
         g.kw = 0;
@@ -1497,110 +1457,35 @@ export class MarinePowerSimEngine {
       this.buses.eBus.live = true;
       this.buses.eBus.frequencyHz = eg.frequencyHz;
       this.buses.eBus.voltageV = eg.voltageV;
-    } else if (state.closed.esbTieFeed && live.has('lvBusA')) {
-      // Normal ESB supply from 440 V Bus A
-      this.buses.eBus.live = true;
-      this.buses.eBus.frequencyHz = this.buses.lvBusA.frequencyHz;
-      this.buses.eBus.voltageV = this.buses.lvBusA.voltageV;
     } else {
       if (eg.running && !eg.breakerClosed) {
         eg.frequencyHz = 60.5 * eg.runupProgress;
         eg.voltageV = 440 * eg.runupProgress;
         eg.status = eg.runupProgress < 0.95 ? 'STARTING' : 'STANDBY';
       }
-      this.buses.eBus.live = false;
-      this.buses.eBus.frequencyHz = 0;
-      this.buses.eBus.voltageV = 0;
     }
 
-    // 6. Populate downstream LV (440 V), Reefer (440 V), and 220 V Sub-Board voltages
+    // 6. Voltage and frequency of the lower boards, from the main board downwards
     const lvInrushDip = Math.min(0.11, (totalInrushKvarLv / 1200) * 0.09);
-
-    // 6a. 440 V Bus A (Port)
-    if (live.has('lvBusA')) {
-      const upBus = this.buses.busA.live ? this.buses.busA : (state.closed.lvTie && this.buses.busB.live ? this.buses.busB : null);
-      if (upBus && upBus.live) {
-        const txDrop = (this.transformerLoading.txA.percent / 100) * 0.018;
-        this.buses.lvBusA.live = true;
-        this.buses.lvBusA.frequencyHz = upBus.frequencyHz;
-        this.buses.lvBusA.voltageV = 440 * (upBus.voltageV / 6600) * (1 - txDrop - lvInrushDip);
-        this.buses.lvBusA.voltageDipPercent = Number(((1.0 - this.buses.lvBusA.voltageV / 440) * 100).toFixed(1));
+    for (const { feeds, tie } of [...FEED_GROUPS].sort((a, b) => (b.tie === 'lvTie' ? 1 : 0) - (a.tie === 'lvTie' ? 1 : 0))) {
+      const fed = feeds.filter((f) => feeding(f) && this.buses[f.from].live);
+      for (const f of feeds) {
+        const own = fed.includes(f);
+        // A joined board without its own feed takes the voltage its neighbour's feed provides.
+        const via = own ? f : tie && state.closed[tie] ? fed[0] : undefined;
+        const bus = this.buses[f.bus];
+        if (f.bus === 'eBus' && eg.running && eg.breakerClosed && eg.runupProgress >= 0.9) continue;
+        if (!via) { Object.assign(bus, { live: false, frequencyHz: 0, voltageV: 0, voltageDipPercent: 0 }); continue; }
+        const up = this.buses[via.from], loading = via.tx ? this.transformerLoading[via.tx].percent / 100 : 0.5;
+        bus.live = true;
+        bus.frequencyHz = up.frequencyHz;
+        bus.voltageV = bus.nominalVoltageV * (up.voltageV / up.nominalVoltageV) * (1 - loading * via.drop - (tie === 'lvTie' ? lvInrushDip : 0));
+        bus.voltageDipPercent = Number(((1 - bus.voltageV / bus.nominalVoltageV) * 100).toFixed(1));
       }
-    } else {
-      this.buses.lvBusA.live = false;
-      this.buses.lvBusA.frequencyHz = 0;
-      this.buses.lvBusA.voltageV = 0;
-      this.buses.lvBusA.voltageDipPercent = 0;
     }
 
-    // 6b. 440 V Bus B (Starboard)
-    if (live.has('lvBusB')) {
-      const upBus = this.buses.busB.live ? this.buses.busB : (state.closed.lvTie && this.buses.busA.live ? this.buses.busA : null);
-      if (upBus && upBus.live) {
-        const txDrop = (this.transformerLoading.txB.percent / 100) * 0.018;
-        this.buses.lvBusB.live = true;
-        this.buses.lvBusB.frequencyHz = upBus.frequencyHz;
-        this.buses.lvBusB.voltageV = 440 * (upBus.voltageV / 6600) * (1 - txDrop - lvInrushDip);
-        this.buses.lvBusB.voltageDipPercent = Number(((1.0 - this.buses.lvBusB.voltageV / 440) * 100).toFixed(1));
-      }
-    } else {
-      this.buses.lvBusB.live = false;
-      this.buses.lvBusB.frequencyHz = 0;
-      this.buses.lvBusB.voltageV = 0;
-      this.buses.lvBusB.voltageDipPercent = 0;
-    }
-
-    // 6c. Reefer Distribution Boards (440 V)
-    if (live.has('reeferA') && this.buses.busA.live) {
-      this.buses.reeferA.live = true;
-      this.buses.reeferA.frequencyHz = this.buses.busA.frequencyHz;
-      this.buses.reeferA.voltageV = 440 * (this.buses.busA.voltageV / 6600) * (1 - (this.transformerLoading.txReeferA.percent / 100) * 0.018);
-    } else {
-      this.buses.reeferA.live = false;
-      this.buses.reeferA.frequencyHz = 0;
-      this.buses.reeferA.voltageV = 0;
-    }
-
-    if (live.has('reeferB') && this.buses.busB.live) {
-      this.buses.reeferB.live = true;
-      this.buses.reeferB.frequencyHz = this.buses.busB.frequencyHz;
-      this.buses.reeferB.voltageV = 440 * (this.buses.busB.voltageV / 6600) * (1 - (this.transformerLoading.txReeferB.percent / 100) * 0.018);
-    } else {
-      this.buses.reeferB.live = false;
-      this.buses.reeferB.frequencyHz = 0;
-      this.buses.reeferB.voltageV = 0;
-    }
-
-    // 6d. 220 V Sub-Boards (Port Sub A & Starboard Sub B)
-    if (live.has('consumerA')) {
-      const upLv = this.buses.lvBusA.live ? this.buses.lvBusA : (state.closed.consumerTie && this.buses.lvBusB.live ? this.buses.lvBusB : null);
-      if (upLv && upLv.live) {
-        this.buses.consumerA.live = true;
-        this.buses.consumerA.frequencyHz = upLv.frequencyHz;
-        this.buses.consumerA.voltageV = 220 * (upLv.voltageV / 440) * (1 - (this.transformerLoading.txConA.percent / 100) * 0.015);
-      }
-    } else {
-      this.buses.consumerA.live = false;
-      this.buses.consumerA.frequencyHz = 0;
-      this.buses.consumerA.voltageV = 0;
-    }
-
-    if (live.has('consumerB')) {
-      const upLv = this.buses.lvBusB.live ? this.buses.lvBusB : (state.closed.consumerTie && this.buses.lvBusA.live ? this.buses.lvBusA : null);
-      if (upLv && upLv.live) {
-        this.buses.consumerB.live = true;
-        this.buses.consumerB.frequencyHz = upLv.frequencyHz;
-        this.buses.consumerB.voltageV = 220 * (upLv.voltageV / 440) * (1 - (this.transformerLoading.txConB.percent / 100) * 0.015);
-      }
-    } else {
-      this.buses.consumerB.live = false;
-      this.buses.consumerB.frequencyHz = 0;
-      this.buses.consumerB.voltageV = 0;
-    }
-
-    // Finalize bus power & THD metrics across all 9 buses
-    const allBusKeys: BusKey[] = ['busA', 'busB', 'lvBusA', 'lvBusB', 'reeferA', 'reeferB', 'consumerA', 'consumerB', 'eBus'];
-    for (const bId of allBusKeys) {
+    // Finalize bus power & THD
+    for (const bId of BUS_KEYS) {
       const b = this.buses[bId];
       const ld = busLoads[bId];
       b.kw = b.live ? Math.round(ld.kw) : 0;
@@ -1615,11 +1500,11 @@ export class MarinePowerSimEngine {
       if (!b.live) {
         b.thdPercent = 0;
       } else if (bId === 'busA' || bId === 'busB') {
-        const vfdActive = live.has('drive') ? this.propulsionThrottle * 3.8 : 0;
-        const bowActive = live.has('bow') ? 1.4 : 0;
-        b.thdPercent = Number((1.2 + vfdActive + bowActive).toFixed(1));
+        const converter = SHAFT_LINES.reduce((sum, l) => sum + (state.closed.tie || l.bus === bId ? Math.abs(this.shaftGens[l.key].kw) : 0), 0) / SHAFT_GEN.ratedKw * 1.3;
+        const thrusters = (live.has('bow') ? 1.4 : 0) + (live.has('bow2') ? 1.4 : 0);
+        b.thdPercent = Number((1.2 + converter + thrusters).toFixed(1));
       } else {
-        b.thdPercent = Number((1.8 + (live.has('crane') ? 1.6 : 0)).toFixed(1));
+        b.thdPercent = 1.8;
       }
 
       // IT-system insulation resistance (kOhm)
@@ -1660,6 +1545,7 @@ export class MarinePowerSimEngine {
       const shoreOnThisBus =
         state.closed.shoreBreaker && (genId === 'dg1' || genId === 'dg2' || state.closed.tie);
       if (shoreOnThisBus) {
+        this.pendingAutoSync.delete(genId);
         continue;
       }
       if (gen.runupProgress >= 0.95) {
@@ -1720,6 +1606,8 @@ export class MarinePowerSimEngine {
 
     // 1b. Feeder Breaker ANSI 51 IDMT Overcurrent Relays
     for (const [breakerId, fr] of Object.entries(this.feederRelays)) {
+      // A motor protection relay ignores the starting surge.
+      if (!fr.overcurrentInjected && this.inrushTimers[LOAD_OF_BREAKER[breakerId]]) continue;
       updateFeederIdmtRelay(fr, !!state.closed[breakerId], dt, (_f, alarmMessage) => {
         state.closed[breakerId] = false;
         const targetEq = edgeById[breakerId]?.to || 'busA';
@@ -1737,7 +1625,7 @@ export class MarinePowerSimEngine {
         if (this.busUvTimer >= 1.8) {
           this.busUvTimer = 0;
           const code = refBus.voltageV < 0.80 * 6600 ? 'ANSI-27' : 'ANSI-59';
-          const nonEss = ['bowFeed', 'craneFeed', 'reeferAFeed', 'reeferBFeed'].find((b) => state.closed[b]);
+          const nonEss = HV_SHED_ORDER.find((b) => state.closed[b]);
           if (nonEss) {
             state.closed[nonEss] = false;
             this.faultBurstQueue.push({ eqId: refBus.id, code, label: `${code} tripped ${nonEss}` });
@@ -1753,7 +1641,7 @@ export class MarinePowerSimEngine {
         if (this.busUfTimer >= 1.5) {
           this.busUfTimer = 0;
           const code = refBus.frequencyHz < 57.0 ? 'ANSI-81U' : 'ANSI-81O';
-          const nonEss = ['bowFeed', 'craneFeed', 'galley440Feed'].find((b) => state.closed[b]);
+          const nonEss = HV_SHED_ORDER.find((b) => state.closed[b]);
           if (nonEss) {
             state.closed[nonEss] = false;
             this.faultBurstQueue.push({ eqId: refBus.id, code, label: `${code} tripped ${nonEss}` });
@@ -1769,64 +1657,78 @@ export class MarinePowerSimEngine {
       this.busUfTimer = 0;
     }
 
-    // 2. PMS Preferential Trip (Load Shedding) when any online DG exceeds 94% load
-    const maxGenLoad = Math.max(
-      ...(['dg1', 'dg2', 'dg3', 'dg4'] as const)
-        .map((id) => this.generators[id])
-        .filter((g) => g.running && g.breakerClosed)
-        .map((g) => g.loadPercent),
-      0
-    );
+    // 2. PMS preferential trip when any online source passes 94% load
+    const supplying = SHAFT_LINES.filter((l) => shaftGenSupplies(state, l));
+    const maxGenLoad = Math.max(0, ...supplying.map((l) => this.shaftGens[l.key].loadPercent),
+      ...mainGenIds.map((id) => this.generators[id]).filter((g) => g.running && g.breakerClosed).map((g) => g.loadPercent));
 
-    if (this.pmsAutoLoadShed && maxGenLoad >= 94) {
-      // Shed Stage 1 non-essential feeders first, then Stage 2
-      const stage1Feeders = ['galley440Feed', 'craneFeed', 'reeferAFeed', 'reeferBFeed'];
-      const stage2Feeders = ['ballastFeed', 'galleySmallFeed', 'bowFeed'];
-      const toShed = stage1Feeders.find((b) => state.closed[b]) || stage2Feeders.find((b) => state.closed[b]);
+    // A short delay lets the battery and a starting generator catch a load step first.
+    this.shedTimer = this.pmsAutoLoadShed && maxGenLoad >= 94 ? this.shedTimer + dt : 0;
+    if (this.shedTimer > 1.5) {
+      this.shedTimer = 0.7;
+      const toShed = SHED_ORDER.find((b) => state.closed[b] && live.has(edgeById[b].to));
       if (toShed) {
         state.closed[toShed] = false;
-        this.pushAlarm(
-          'WARNING',
-          'PMS-LOAD-SHED',
-          `PMS Preferential Trip opened ${edgeById[toShed]?.name || toShed} (Generator load reached ${maxGenLoad}%).`
-        );
-        onStateMutated?.(`PMS Preferential Trip shed ${edgeById[toShed]?.name || toShed} to prevent overload blackout.`);
+        this.pushAlarm('WARNING', 'PMS-LOAD-SHED', `PMS preferential trip opened ${edgeById[toShed].name} (source load reached ${maxGenLoad}%).`);
+        onStateMutated?.(`PMS shed ${edgeById[toShed].name} to prevent an overload blackout.`);
       }
     }
 
-    // 3. PMS Automatic Standby Generator Start & Parallel when island load >= 82%
-    if (this.pmsAutoStandby && this.standbyStartCooldown <= 0 && this.pendingAutoSync.size === 0) {
-      const islands: { genIds: ('dg1' | 'dg2' | 'dg3' | 'dg4')[]; hasShore: boolean }[] = state.closed.tie
-        ? [{ genIds: ['dg1', 'dg2', 'dg3', 'dg4'], hasShore: !!(state.running.shore && state.closed.shoreBreaker) }]
-        : [
-            { genIds: ['dg1', 'dg2'], hasShore: !!(state.running.shore && state.closed.shoreBreaker) },
-            { genIds: ['dg3', 'dg4'], hasShore: false }
-          ];
+    // A converter cannot be overloaded for long: it blocks and the shaft generator breaker opens.
+    for (const l of SHAFT_LINES) {
+      const percent = this.shaftGens[l.key].loadPercent;
+      this.sgOverloadTimer[l.key] = supplying.includes(l) && percent > 115 ? this.sgOverloadTimer[l.key] + dt : 0;
+      if (this.sgOverloadTimer[l.key] <= 5) continue;
+      this.sgOverloadTimer[l.key] = 0;
+      state.closed[l.breaker] = false;
+      const msg = `${l.label} shaft generator tripped on overload (${percent}% of what the shaft speed allows).`;
+      this.pushAlarm('CRITICAL', 'SG-OVERLOAD', msg);
+      onStateMutated?.(msg);
+    }
 
-      for (const island of islands) {
-        if (island.hasShore) continue;
-        const islandMaxLoad = Math.max(
-          ...island.genIds
-            .map((id) => this.generators[id])
-            .filter((g) => g.running && g.breakerClosed)
-            .map((g) => g.loadPercent),
-          0
-        );
-        if (islandMaxLoad >= 82) {
-          const nextStandby = island.genIds.find((id) => !state.closed[`gb${id.slice(2)}`]);
-          if (nextStandby) {
-            this.standbyStartCooldown = 5.0;
-            state.running[nextStandby] = true;
-            this.pendingAutoSync.add(nextStandby);
-            this.pushAlarm(
-              'INFO',
-              'PMS-STBY-START',
-              `PMS Load-Dependent Start: High load (${islandMaxLoad}%) detected. Auto-starting & synchronizing ${byId[nextStandby].short}.`
-            );
-            onStateMutated?.(`PMS Auto-Standby started ${byId[nextStandby].short} (Load ${islandMaxLoad}% >= 82%).`);
-            break;
-          }
+    for (const island of this.islands(state)) {
+      const capacity = this.capacityKw(island, state);
+      if (this.onShore(island, state)) continue;
+      if (capacity <= 0) {
+        // One section died while the other is alive (for example, after opening the bus tie): bring in its own generator.
+        const started = this.pmsAutoStandby && (live.has('busA') || live.has('busB')) && !this.waterfall.active ? this.startNext(island, state) : undefined;
+        if (started) {
+          this.pushAlarm('WARNING', 'PMS-DEAD-BUS', `${BUSES[island.buses[0]][0]} has lost its supply: PMS starting ${byId[started].short}.`);
+          onStateMutated?.(`PMS starting ${byId[started].short} for the dead bus section.`);
         }
+        continue;
+      }
+
+      // 3a. Start the next diesel generator when the running sources pass 82%
+      if (this.pmsAutoStandby) {
+        const percent = Math.round(Math.max(this.islandLoadKw(island) / capacity * 100, ...this.onlineGens(island).map((g) => g.loadPercent)));
+        const started = percent >= 82 ? this.startNext(island, state) : undefined;
+        if (started) {
+          this.pushAlarm('INFO', 'PMS-STBY-START', `PMS load-dependent start: sources at ${percent}%. Starting and synchronizing ${byId[started].short}.`);
+          onStateMutated?.(`PMS started ${byId[started].short} (load ${percent}%, limit 82%).`);
+        }
+      }
+
+      // 3b. Release waiting thrusters once their power is available
+      for (const breaker of [...this.heavyRequests]) {
+        const target = edgeById[breaker].to;
+        if (!island.buses.includes(target === 'bow' ? 'busA' : 'busB')) continue;
+        if (this.spareKw(island, state) >= LOAD_SPECS[target].ratedKw) {
+          this.heavyRequests.delete(breaker);
+          state.closed[breaker] = true;
+          this.notifyBreakerChanged(breaker, true, powered(state), state);
+          this.pushAlarm('INFO', 'PMS-HEAVY-OK', `${byId[target].name} started: enough generators are on line.`);
+          onStateMutated?.(`${byId[target].name} started.`);
+          break; // the next one waits until this load shows on the bus
+        }
+        if (!this.pmsAutoStandby || (!this.nextStandby(island, state) && this.pendingAutoSync.size === 0)) {
+          this.heavyRequests.delete(breaker);
+          this.pushAlarm('WARNING', 'PMS-HEAVY-BLOCK', `${byId[target].name} start cancelled: every available generator is on line and there is still not enough spare power.`);
+          onStateMutated?.(`${byId[target].name} start cancelled: not enough power.`);
+          continue;
+        }
+        const started = this.startNext(island, state);
+        if (started) onStateMutated?.(`PMS starting ${byId[started].short} for ${byId[target].name}.`);
       }
     }
 
@@ -1958,19 +1860,17 @@ export class MarinePowerSimEngine {
       const rated = routes[brkId]?.ratedAmps || fr.pickupAmps || 200;
       out[brkId] = fr.currentAmps / Math.max(1, rated);
     }
-    for (const id of ['dg1', 'dg2', 'dg3', 'dg4', 'eg'] as const) {
-      const g = this.generators[id];
-      const rated = routes[g.breakerId]?.ratedAmps || g.ratedCurrentAmps || 300;
-      out[g.breakerId] = g.currentAmps / Math.max(1, rated);
+    for (const l of SHAFT_LINES) out[l.cable] = out[l.breaker];
+    for (const g of Object.values(this.generators)) {
+      out[g.breakerId] = g.currentAmps / Math.max(1, routes[g.breakerId]?.ratedAmps || g.ratedCurrentAmps || 300);
     }
-    out.txAFeed = (this.transformerLoading.txA.percent / 100);
-    out.txAOut = (this.transformerLoading.txA.percent / 100);
-    out.txBFeed = (this.transformerLoading.txB.percent / 100);
-    out.txBOut = (this.transformerLoading.txB.percent / 100);
-    out.reeferAFeed = (this.transformerLoading.txReeferA.percent / 100);
-    out.txReeferAOut = (this.transformerLoading.txReeferA.percent / 100);
-    out.reeferBFeed = (this.transformerLoading.txReeferB.percent / 100);
-    out.txReeferBOut = (this.transformerLoading.txReeferB.percent / 100);
+    for (const { feeds } of FEED_GROUPS) {
+      for (const f of feeds) {
+        const amps = this.buses[f.bus].currentAmps, route = routes[f.breakers[0]];
+        for (const b of f.breakers) out[b] = f.tx ? this.transformerLoading[f.tx].percent / 100 : amps / Math.max(1, route?.ratedAmps || 1000);
+        if (f.tx) out[`${f.tx}Out`] = this.transformerLoading[f.tx].percent / 100;
+      }
+    }
     out.bessBreaker = Math.abs(this.bessKw) / Math.max(1, this.bessRatedKw);
     return out;
   }

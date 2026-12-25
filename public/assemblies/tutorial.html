@@ -222,9 +222,9 @@
       </p>
       <ul>
         <li><strong>Translucent Hull Shell:</strong> Machinery spaces, switchboard flats, and compartmental bulkheads are visible directly through the ship's skin, enhanced with improved opacity and depth-sorting to ensure solid visibility from any orbit angle.</li>
-        <li><strong>Enlarged Propeller &amp; Reefer Cargo:</strong> Features an enlarged (+20%) 4-blade skewed propeller and true-to-scale 40-foot reefer container units A &amp; B aligned with container bay guides.</li>
-        <li><strong>Glowing Red Power Cables:</strong> Any feeder or bus tie that is actively energized glows bright red in both the 3D Vessel View and the Single-Line Diagram.</li>
-        <li><strong>Glowing Yellow Flowing Pulses:</strong> Animated yellow energy pulses travel from the generating source (DGs, Emergency Gen, or Shore Connection) through switchboards, transformers, and drives to every running consumer load.</li>
+        <li><strong>Propulsion and Reefer Cargo:</strong> The ship has two shaft lines, port and starboard, each with a 30 MW main engine, a shaft generator and a four-blade propeller. Four reefer substations stand in the holds beside the containers they feed.</li>
+        <li><strong>Cables by Voltage:</strong> Live cables are red (6.6 kV), blue (440 V), green (220 V) or orange (emergency) in both the 3D ship and the single-line diagram.</li>
+        <li><strong>Power Flow Pulses:</strong> Pulses travel from the source to every running consumer. A shaft generator's cable reverses when the machine boosts its propeller (PTI). <strong>Real wires</strong> shows the physical cables on their ladders instead.</li>
         <li><strong>Camera Navigation:</strong> Left-drag to orbit, right-drag to pan, scroll wheel to zoom, or click any 3D equipment model to focus the camera and open its ETO Inspector card on the right.</li>
       </ul>
       <div class="shot-frame">
@@ -260,10 +260,10 @@
         Switch to the <strong>Single-Line Diagram</strong> tab in the top bar (or press <kbd>2</kbd>) to inspect the symmetrical dual-bus architecture (Port Bus A / Starboard Bus B) with standard IEC 60092 CAD single-line topology:
       </p>
       <ul>
-        <li><strong>Symmetrical Redundancy:</strong> Dual main 2.5 MVA transformers (TX A &amp; TX B), dual 1.5 MVA reefer transformers (TX REEFER A &amp; B), and dual 500 kVA control transformers (TX CON A &amp; B).</li>
+        <li><strong>Symmetrical Redundancy:</strong> Dual main 2.5 MVA transformers (TX A &amp; TX B), four 1.5 MVA reefer substations (TX REEFER A to D), and dual 500 kVA control transformers (TX CON A &amp; B).</li>
         <li><strong>Single Clean Line Per Equipment:</strong> Every feeder drops directly from its busbar through its square <code>[X]</code> circuit breaker and transformer to its equipment box.</li>
-        <li><strong>Dynamic Voltage &amp; Power Flow:</strong> High-contrast voltage coding (6.6 kV Cyan, 440 V Gold, 220 V Green, 440 V ESB Coral Red) with real-time power flow animations.</li>
-        <li><strong>Top-Left Collapsible Legend &amp; Zoom Controls:</strong> An electrical CAD symbology legend card is conveniently positioned in the top-left pane with expand/collapse toggle, alongside dedicated zoom navigation controls (<code>Fit</code>, <code>+</code>, <code>−</code>, <code>100%</code>) and smooth mouse-wheel zoom and drag-pan.</li>
+        <li><strong>Dynamic Voltage &amp; Power Flow:</strong> High-contrast voltage coding (6.6 kV red, 440 V blue, 220 V green, emergency orange) with real-time power flow animations.</li>
+        <li><strong>Collapsible Legend &amp; Zoom Controls:</strong> An electrical CAD symbology legend card is in the bottom-right corner with expand/collapse toggle, alongside dedicated zoom navigation controls (<code>Fit</code>, <code>+</code>, <code>−</code>, <code>100%</code>) and smooth mouse-wheel zoom and drag-pan.</li>
       </ul>
       <div class="shot-frame">
         <img src="../tutorial/tut_03_single_line_flow.png" alt="Symmetrical Dual-Bus Redundant Single-Line Diagram with IEC 60092 CAD Layout" />
@@ -301,7 +301,7 @@
       </p>
       <ul>
         <li><strong>Auto-Standby DG Start:</strong> When enabled, if a blackout occurs or bus load exceeds 85%, the PMS automatically cranks, synchronizes, and closes the next standby generator after a 3.5 s start delay.</li>
-        <li><strong>Pref. Trip (&gt;94%):</strong> Automatically sheds non-essential hotel loads (Accommodation HVAC, Galley, Reefer sub-bus, and 220 V hotel outlets) before an overload trips the main generators.</li>
+        <li><strong>Pref. Trip (&gt;94%):</strong> Automatically sheds non-essential hotel loads (air conditioning, galley, reefer substations and ballast pump) before an overload trips the main generators.</li>
         <li><strong>Trip Online DG:</strong> Simulates an immediate mechanical/electrical trip of an online main generator to test load transfer or blackout recovery.</li>
         <li><strong>6.6 kV &amp; 440 V Earth Fault Injection:</strong> Simulates insulation breakdown (`IR = 0.02 MΩ` on 440 V or `IR = 0.08 MΩ` on 6.6 kV) and triggers an Insulation Monitoring Device (IMD) alarm in the <strong>ETO Alarm Logbook</strong>.</li>
       </ul>
@@ -321,7 +321,7 @@
       </p>
       <ul>
         <li><strong>Dual 6.6 kV / 440 V Main Step-Down Transformers (2.5 MVA each):</strong> <em>TX A (Port)</em> feeds 440 V Bus A; <em>TX B (Starboard)</em> feeds 440 V Bus B. If one transformer trips, the 440 V Bus Tie automatically allows the surviving transformer to carry all critical hotel and auxiliary loads.</li>
-        <li><strong>Dual 6.6 kV / 440 V Dedicated Reefer Transformers (1.5 MVA each):</strong> <em>TX REEFER A &amp; B</em> feed refrigerated container boards directly from 6.6 kV, isolating heavy compressor motor inrushes from sensitive engine room auxiliaries.</li>
+        <li><strong>Four Reefer Substations (1.5 MVA each):</strong> <em>TX REEFER A to D</em> step 6.6 kV down to 440 V in the holds, beside the containers they feed. The long cable runs stay at 6.6 kV, so they carry far less current.</li>
         <li><strong>Dual 440 V / 220 V Control &amp; Hotel Transformers (500 kVA each):</strong> <em>TX CON A &amp; B</em> provide galvanized isolation and voltage step-down for Navigation Bridge electronics, Galley, and Accommodation lighting.</li>
         <li><strong>Three Symmetrical Bus Ties:</strong>
           <ul>
@@ -395,11 +395,11 @@
         Under SOLAS Chapter II-1 regulations, reconnecting all electrical consumers simultaneously upon restoring switchboard busbars causes destructive inrush current spikes and generator blackout re-trips. The simulator enforces a strict 5-stage sequential restoration waterfall:
       </p>
       <ol>
-        <li><strong>Stage 1 (T = 0s – 10s) — Emergency DG to ESB:</strong> Emergency Diesel Generator cranks and connects within 10 seconds to restore Emergency Switchboard (ESB) loads: Steering Gear, Navigation Radios, Radar, and Escape Route Lighting.</li>
-        <li><strong>Stage 2 (T = 10s – 20s) — Main DG &amp; Stage 1 Auxiliaries:</strong> Main DG 1 synchronizes onto the 6.6 kV bus, restoring Main Engine Lube Oil and Jacket Water Circulating pumps.</li>
-        <li><strong>Stage 3 (T = 20s – 30s) — Stage 2 Auxiliaries:</strong> Sea Water Cooling and Heavy Fuel Oil (HFO) Booster supply pumps energize once lube oil pressure stabilizes.</li>
-        <li><strong>Stage 4 (T = 30s – 45s) — Essential Services:</strong> Starting Air Compressors and Auxiliary Boiler feed pumps restart to prepare for full propulsion readiness.</li>
-        <li><strong>Stage 5 (T &gt; 45s) — Non-Essential &amp; Heavy Loads:</strong> Engine Room Ventilation Fans, Air Conditioning Chillers, Deck Cargo Cranes, and Aft / Bow Propulsion Thrusters are released for operation.</li>
+        <li><strong>Stage 1 (T = 0s – 10s) — Emergency DG to ESB:</strong> The 24 V battery holds the bridge and radios. The emergency generator then feeds steering unit 2, emergency lighting, bridge and radios.</li>
+        <li><strong>Stage 2 (T = 10s – 20s) — Main DGs, Cooling, Oil &amp; Fuel:</strong> DG 1 and DG 2 feed the 6.6 kV board. MCC 1 and MCC 2 restart the cooling, lube oil and fuel pumps, and steering unit 1.</li>
+        <li><strong>Stage 3 (T = 20s – 30s) — Control &amp; Domestic:</strong> The 220 V boards, normal bridge supply, lighting and small appliances return.</li>
+        <li><strong>Stage 4 (T = 30s – 45s) — Engine Room Services:</strong> Ventilation, purifiers and boiler restart, then the main engines.</li>
+        <li><strong>Stage 5 (T &gt; 45s) — Reefers, Hotel &amp; Shaft Generator:</strong> Reefer substations, air conditioning and galley return, and the shaft generators reconnect. Bow thrusters stay stopped.</li>
       </ol>
       <p>
         A dynamic visual progress bar at the bottom HUD displays the active stage name, countdown timer, percentage completion, and load shedding indicators during restoration.

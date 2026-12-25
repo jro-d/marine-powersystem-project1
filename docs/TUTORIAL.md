@@ -27,8 +27,8 @@
 When you launch the simulator at **[https://jro-d.github.io/marine-powersystem-project1/](https://jro-d.github.io/marine-powersystem-project1/)**, you enter the **3D Vessel Overview** alongside the **Switchboard Controls** panel (left) and the **Equipment Inspector** (right).
 
 1. **Machinery Compartment Visibility:** The hull's translucent outer shell (enhanced +20% opacity with dual-face depth sorting) and maritime navy blue net reference floor allow direct visual tracing of internal equipment without visual obstruction or disappearing angles.
-2. **Enlarged Propeller & Reefer Bays:** Features a 20% enlarged 4-blade skewed propeller and true-scale 40-foot containerized reefer units A & B.
-3. **Trace Energized Feeders:** Any energized cable glows **bright red** while **glowing yellow pulses** travel along the cable from the active power source (`DG 1`–`DG 4`, `Emergency Generator`, or `Shore Power`) toward the connected loads.
+2. **Propulsion and Reefer Bays:** The ship has two shaft lines, port and starboard, each with a 30 MW main engine, a shaft generator and a four-blade propeller. Four reefer substations stand in the holds beside the containers they feed.
+3. **Trace Energized Feeders:** Live cables are coloured by voltage (red 6.6 kV, blue 440 V, green 220 V, orange emergency), and pulses travel in the direction of the power. A shaft generator's cable reverses in PTI. Click **Real wires** to see the physical cables on their ladders instead of the power flow.
 4. **Inspect Any Equipment:** Click any 3D equipment model in the vessel (or any node in the Single-Line Diagram) to inspect its live voltage, load (`kW` / `kVAr`), power factor, current (`A`), insulation resistance (`MΩ`), and connected breakers.
 5. **Open 3D Universal CAD Assembly:** Click **⚡ Open 3D Engineering Assembly & Specs ↗** at the bottom of the right inspector (or select **Equipment Catalog** in the top bar) to open the unified CAD twin viewer (`universal_viewer.html?eq=<equipment_id>`) for complete parts breakdown and kinematics.
 
@@ -107,12 +107,14 @@ Closing an incoming generator breaker onto a live `6.6 kV` bus out of phase caus
 
 Scroll to **Propulsion & Sea Load** and **PMS & Fault Simulation** in the left panel (or select Scenario **06 · Heavy sea load & PMS**) to test marine protection relays and casualty recovery:
 
-1. **Propulsion VFD Throttle & Load Sharing:**
-   - Drag the **Telegraph / VFD Order** slider (or click **25% Harbor**, **55% Cruise**, **85% Sea**, **108% Flank**) to vary propulsion demand from `0 kW` to `3,000+ kW`.
-   - Watch bus frequency droop (`60.8 Hz → 59.5 Hz`) and voltage regulation respond in real time.
+1. **Main Engine, Shaft Generator & Load Sharing:**
+   - Drag the **Telegraph order** slider (or click **Slow**, **Half**, **Sea speed**, **Full**) to set the speed of both main engines.
+   - At sea each shaft generator (**PTO**) feeds its own 6.6 kV bus section. Below their minimum speed the PMS starts diesel generators first, then the shaft generators stop supplying.
+   - **PTI boost** reverses the machine: the diesel generators drive it as a motor and the propeller gets extra power.
+   - Each **bow thruster** needs 2.5 MW to spare and waits until enough generators are online.
 2. **Automatic Standby Start (`Auto-Standby >82%`) & Preferential Trip (`Pref. Trip >94%`):**
    - When online generator loading exceeds **82%** for several seconds, the PMS automatically starts the next standby diesel generator, synchronizes it, and closes its breaker.
-   - If generator load exceeds **94%**, **Preferential Trip** automatically sheds non-essential hotel/cargo loads (Reefer sub-bus, Galley, Deck Crane, Accommodation outlets) to prevent a main bus blackout.
+   - If generator load exceeds **94%**, **Preferential Trip** automatically sheds non-essential hotel/cargo loads (air conditioning, galley, reefer substations, ballast pump) to prevent a main bus blackout.
 3. **Blackout & Automated Restoration:**
    - Click **🚨 Simulate Blackout** to trip all main generators and de-energize the `6.6 kV` main switchboard.
    - Observe how navigation electronics remain energized via battery bridging, followed by EDG start.
@@ -170,15 +172,15 @@ Toggle between earthing configurations in the **PMS & Earthing** panel:
 Under SOLAS Chapter II-1 regulations, restoring all consumers simultaneously causes excessive voltage drop and inrush currents, triggering a second cascading blackout. The simulator executes an automated 5-stage sequential restoration queue:
 
 1. **Stage 1 (T = 0s – 10s) — Emergency DG to ESB:**
-   - Emergency Diesel Generator starts within 10 seconds to supply the Emergency Switchboard (ESB): Steering Gear, Navigation Radios, Radar, and Emergency Lighting.
-2. **Stage 2 (T = 10s – 20s) — Main DG & Stage 1 Auxiliaries:**
-   - Main DG starts, energizes the 6.6 kV bus, and connects Main Engine Lube Oil and Jacket Water Circulating pumps.
-3. **Stage 3 (T = 20s – 30s) — Stage 2 Auxiliaries:**
-   - Sea Water Cooling and Heavy Fuel Oil (HFO) Booster supply pumps start.
-4. **Stage 4 (T = 30s – 45s) — Essential Services:**
-   - Starting Air Compressors and Auxiliary Boiler feed pumps restart.
-5. **Stage 5 (T > 45s) — Non-Essential & Heavy Loads:**
-   - Engine Room Ventilation Fans, Air Conditioning, Cargo Cranes, and Propulsion Thrusters are released.
+   - The 24 V battery holds the bridge and radios. The emergency generator then feeds steering unit 2, emergency lighting, bridge and radios.
+2. **Stage 2 (T = 10s – 20s) — Main DGs, Cooling, Oil & Fuel:**
+   - DG 1 and DG 2 feed the 6.6 kV board and both main transformers. MCC 1 and MCC 2 restart the cooling, lube oil and fuel pumps, and steering unit 1.
+3. **Stage 3 (T = 20s – 30s) — Control & Domestic:**
+   - The 220 V boards, normal bridge supply, lighting and small appliances return.
+4. **Stage 4 (T = 30s – 45s) — Engine Room Services:**
+   - Ventilation, purifiers and boiler restart, then the main engines.
+5. **Stage 5 (T > 45s) — Reefers, Hotel & Shaft Generator:**
+   - Reefer substations, air conditioning and galley return, and the shaft generators reconnect. Bow thrusters stay stopped.
 6. **Dynamic Bottom HUD Progress Bar:**
    - A live progress bar at the bottom of the screen displays real-time stage name, elapsed timer, progress percentage, and load shed status.
 
