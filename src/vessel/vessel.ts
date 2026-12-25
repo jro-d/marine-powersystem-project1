@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { GENERAL_ARRANGEMENT as GA } from './vessel-layout';
 import CABLE_TRAYS from './cable-trays.json';
 import { ladderWidth, RUNG_TOP } from './cables';
-import { createTanks, createTwinIsland } from './twin-island/ship';
+import { createTwinIsland } from './twin-island/ship';
+import { TankView } from './twin-island/tanks';
 import { addFittings } from './twin-island/fittings';
 import type { Ship } from './twin-island/kit';
 
@@ -55,14 +56,12 @@ export function createVessel(onLoad?: () => void): THREE.Group {
   const hullShell = new THREE.Group();
   hullShell.name = 'VesselHullShell';
   const wireDucts = createWireDucts();
-  const tanksGroup = createTanks();
-  tanksGroup.name = 'VesselTanks';
-  tanksGroup.visible = false;
+  const tanks = new TankView();
   const twinIsland = createTwinIsland();
   hullShell.add(twinIsland.group);
   if (typeof window !== 'undefined') addFittings(twinIsland, onLoad);
-  ship.add(hullShell, wireDucts, tanksGroup);
-  Object.assign(ship.userData, { hullShell, wireDucts, tanksGroup, twinIsland, hullRoot: twinIsland.group });
+  ship.add(hullShell, wireDucts, tanks.group);
+  Object.assign(ship.userData, { hullShell, wireDucts, tanks, twinIsland, hullRoot: twinIsland.group });
   addArcReliefDuct(hullShell, ship);
   return ship;
 }
@@ -70,11 +69,6 @@ export function createVessel(onLoad?: () => void): THREE.Group {
 /** Show or hide the vessel hull & cargo while keeping the 3D segregated wire ducts and bulkhead MCT transits visible. */
 export function setVesselHullVisible(ship: THREE.Group, visible: boolean) {
   (ship.userData.hullShell as THREE.Group).visible = visible;
-}
-
-/** Show or hide the translucent color-coded ballast, fuel, fresh water, lube oil, and sludge tanks. */
-export function setVesselTanksVisible(ship: THREE.Group, visible: boolean) {
-  (ship.userData.tanksGroup as THREE.Group).visible = visible;
 }
 
 /** Open the plating over the bow thruster room on the side seen (-1 port, 1 starboard), or close it (0). Solid look only. */

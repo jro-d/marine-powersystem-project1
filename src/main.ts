@@ -1,6 +1,8 @@
 import './style.css';
 import { animate } from 'animejs';
 import { byId, connections, edgeById, equipment, initialState, powered, connectionState, flowsBackwards, voltageTier, allSupplyIds, VOLTAGES, THRUSTER_FEEDS, REEFER_KEYS, SHAFT_LINES, shaftLineOf, type ShaftLine, type ShaftGenMode, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
+import { CONTENTS, TANKS, TANK_SPEEDS, TankSystem, tankById, type BallastOrder, type TankInfo } from './core/tanks';
+import { SOUNDINGS } from './vessel/twin-island/tank-plan';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
 import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
 import { modelForSelection } from './vessel/equipment-models';
@@ -28,6 +30,7 @@ function icon(name:keyof typeof ICON_PATHS){return `<svg class="icon" viewBox="0
 type View='vessel'|'schematic';
 let state:SimState=initialState();
 let live=powered(state);
+const tanks=new TankSystem(Object.fromEntries(Object.entries(SOUNDINGS).map(([id,s])=>[id,s.capacity])),simEngine);
 let selected='busA';
 let view:View='vessel';
 const START_MESSAGE='At sea: both shaft generators and DG 1 share the load. More generators start by themselves when needed.';
@@ -126,7 +129,7 @@ app.innerHTML=`
           <button id="toggleShell" type="button" aria-pressed="true">Hull</button>
           <button id="toggleSolid" type="button" aria-pressed="false" title="Show the hull solid and painted (hides the machinery inside)">Solid</button>
           <button id="toggleWires" type="button" aria-pressed="false" title="Show the real cables: armoured, three-core, clipped to their ladders, instead of the power flow">Real wires</button>
-          <button id="toggleTanks" type="button" aria-pressed="false" title="Show double-bottom ballast, fuel, fresh water, lube oil, and sludge tanks">Tanks</button>
+          <button id="toggleTanks" type="button" aria-pressed="false" title="Show the ballast, fuel, oil, water and bilge tanks with their pipes">Tanks</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
         <div class="schematic-legend-card hidden" id="schematicLegendCard" aria-label="Single-line diagram legend">
@@ -163,6 +166,7 @@ app.innerHTML=`
             <div class="legend-subnote">CLASS: DNV / BV / SOLAS II-1 · Dual transformers · Galley shunt trip · 381 Ω NER</div>
           </div>
         </div>
+        <section class="tank-card hidden" id="tankCard" aria-label="Tanks"></section>
         <div class="view-tools hidden" id="schematicTools">
           <button id="schematicFit" type="button" title="Fit diagram to view">Fit</button>
           <button id="schematicZoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
@@ -273,7 +277,7 @@ function toggleSource(id:string){
 let lastInspectorSelected: string | undefined = undefined;
 
 function select(id:string){
-  if(!byId[id]&&!edgeById[id])return;
+  if(!byId[id]&&!edgeById[id]&&!tankById[id])return;
   if(selected !== id){
     selected=id;
     lastInspectorSelected=undefined;
@@ -281,9 +285,11 @@ function select(id:string){
   renderInspector();
   renderSchematic();
   vessel.update(state,live,selected);
+  updateTanks();
 }
 function reset(){
   simEngine.reset();
+  tanks.reset();
   state=initialState();
   selected='busA';
   lastInspectorSelected=undefined;
@@ -1318,12 +1324,95 @@ const propulsionReadings=(l:ShaftLine)=>{
 };
 function modelTypeForSelection():ModelType|undefined {return byId[selected]?.model||edgeById[selected]?.model;}
 
+const m3=(v:number)=>`${v<10?v.toFixed(1):Math.round(v).toLocaleString('en-US')} m³`;
+function setTanksShown(on:boolean){
+  showTanks=on;vessel.setTanks(on);
+  document.querySelector('#toggleTanks')!.setAttribute('aria-pressed',String(on));
+  document.querySelector('#tankCard')!.classList.toggle('hidden',!on||view!=='vessel');
+  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',on);
+  if(on&&solidHull)setSolid(false); // the tanks are behind the plating
+  renderTankCard();
+}
+function setSolid(on:boolean){
+  solidHull=on;vessel.setHullSolid(on);document.querySelector('#toggleSolid')!.setAttribute('aria-pressed',String(on));
+  if(on&&showTanks)setTanksShown(false);
+}
+function selectTank(id:string){if(!showTanks)setTanksShown(true);select(id);}
+function relatedTanks(id:string){
+  const list=TANKS.filter(t=>t.serves.includes(id));
+  return list.length?`<div class="detail-copy"><h3>Tanks</h3></div><div class="tank-links">${list.map(t=>`<button type="button" data-tank="${t.id}"><i style="background:${CONTENTS[t.contents].color}"></i>${t.name}</button>`).join('')}</div>`:'';
+}
+/** What is happening to a tank right now, in words. */
+function tankTrend(id:string){
+  const net=tanks.net[id]??0,order=tanks.orders[id];
+  if(order&&!live.has('ballast'))return 'Waiting: the ballast pump has no power';
+  if(Math.abs(net)<0.05)return 'Steady';
+  const hours=(net>0?tanks.capacity[id]-tanks.volume[id]:tanks.volume[id])/Math.abs(net),time=hours<2?`${Math.max(1,Math.round(hours*60))} min`:hours<72?`${Math.round(hours)} h`:`${Math.round(hours/24)} days`;
+  return `${net>0?'Filling':'Emptying'} at ${m3(Math.abs(net))}/h, ${net>0?'full':'empty'} in ${time}`;
+}
+function renderTankInspector(pane:Element){
+  const t=tankById[selected],c=CONTENTS[t.contents],order=tanks.orders[t.id];
+  const marks=[t.low,t.high].filter((x):x is number=>x!==undefined).map(x=>`<b style="left:${x}%"></b>`).join('');
+  pane.innerHTML=`<div class="inspector-header"><h2>${t.name}</h2><div class="zone">${c.label}</div><span class="status-pill" id="tankPill"></span></div>
+    <div class="inspector-scroll">
+      <div class="tank-gauge"><strong id="tankPercent"></strong><div class="tank-bar"><i id="tankFill" style="background:${c.color}"></i>${marks}</div><span id="tankTrend"></span></div>
+      <div class="facts"><div><span>In the tank</span><strong id="tankVolume"></strong></div><div><span>Weight</span><strong id="tankWeight"></strong></div><div><span>Holds</span><strong>${m3(tanks.capacity[t.id])}</strong></div></div>
+      ${t.contents==='ballast'?`<div class="inspector-actions tank-actions"><button class="button ${order==='fill'?'button-primary':'button-secondary'}" type="button" data-ballast="fill" aria-pressed="${order==='fill'}">Fill</button><button class="button ${order==='empty'?'button-primary':'button-secondary'}" type="button" data-ballast="empty" aria-pressed="${order==='empty'}">Empty</button><button class="button button-secondary" type="button" data-ballast="stop" ${order?'':'disabled'}>Stop</button></div>
+      <p class="micro-copy">Sea water, moved by the ballast pump on 440 V Bus B.</p>
+      ${live.has('ballast')?'':`<div class="inspector-actions"><button class="button button-secondary" type="button" data-breaker="ballastFeed">Close ballast pump breaker</button></div>`}`:''}
+      <div class="detail-copy"><h3>Purpose</h3><p>${t.about}</p><h3>Connected machines</h3></div>
+      <div class="tank-links">${t.serves.map(id=>`<button type="button" data-select="${id}">${byId[id].name}</button>`).join('')}</div>
+    </div>`;
+  pane.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
+  pane.querySelectorAll<HTMLButtonElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
+  pane.querySelectorAll<HTMLButtonElement>('[data-ballast]').forEach(b=>b.onclick=()=>{setMessage(tanks.setBallast(t.id,b.dataset.ballast==='stop'?null:b.dataset.ballast as BallastOrder,live));renderInspector();});
+  updateTanks();
+}
+const TANK_GROUPS:[string,(t:TankInfo)=>boolean][]=[['Fuel oil and diesel',t=>t.contents==='fuel'||t.contents==='diesel'],['Ballast',t=>t.contents==='ballast'],['Lubricating oil',t=>t.contents==='lube'],['Fresh water',t=>t.contents==='water'],['Bilge and sludge',t=>t.contents==='waste']];
+function renderTankCard(){
+  const card=document.querySelector('#tankCard')!;if(!showTanks){card.innerHTML='';return;}
+  card.innerHTML=`<div class="tank-card-head"><h3>Tanks</h3><p id="tankEndurance"></p>
+      <label>Fuel in use<select id="tankFuel"><option value="fuel">Fuel oil</option><option value="diesel">Diesel</option></select></label>
+      <label>Tank time<select id="tankSpeed">${TANK_SPEEDS.map(s=>`<option value="${s.value}">${s.label}</option>`).join('')}</select></label>
+      <button type="button" class="button button-secondary" id="tankRefill" title="Set every tank back to its level at departure">Reset levels</button></div>
+    <div class="tank-list">${TANK_GROUPS.map(([title,match])=>`<h4>${title}</h4>${TANKS.filter(match).map(t=>`<button type="button" data-tank="${t.id}"><span>${t.name}</span><b data-level="${t.id}"></b><i><u data-bar="${t.id}" style="background:${CONTENTS[t.contents].color}"></u></i></button>`).join('')}`).join('')}</div>`;
+  const fuel=card.querySelector<HTMLSelectElement>('#tankFuel')!,speed=card.querySelector<HTMLSelectElement>('#tankSpeed')!;
+  fuel.value=tanks.fuelInUse;speed.value=String(tanks.speed);
+  fuel.onchange=()=>setMessage(tanks.setFuel(fuel.value as 'fuel'|'diesel'));
+  speed.onchange=()=>{tanks.speed=Number(speed.value);setMessage(`Tanks run at ${speed.selectedOptions[0].textContent!.toLowerCase()}. The electrical plant stays in real time.`);};
+  card.querySelector<HTMLButtonElement>('#tankRefill')!.onclick=()=>{tanks.refill();setMessage('All tanks are back at their departure levels.');renderInspector();updateTanks();};
+  updateTanks();
+}
+/** Levels in the 3D view, the tank list and the inspector. */
+function updateTanks(){
+  vessel.updateTanks(id=>tanks.shown(id),id=>tanks.percent(id),tanks.flow);
+  const put=(id:string,text:string)=>{const el=document.getElementById(id);if(el&&el.textContent!==text)el.textContent=text;};
+  if(showTanks){
+    const days=tanks.enduranceDays;put('tankEndurance',days===null?'No fuel is being used.':`${days<3?`${Math.round(days*24)} hours`:`${Math.round(days)} days`} of ${tanks.fuelInUse==='fuel'?'fuel oil':'diesel'} left at this power.`);
+    for(const t of TANKS){
+      const row=document.querySelector<HTMLElement>(`#tankCard [data-tank="${t.id}"]`);if(!row)continue;
+      const p=tanks.percent(t.id),alarm=tanks.alarm(t.id),text=alarm?`${alarm==='low'?'Low':'High'}, ${Math.round(p)} %`:`${Math.round(p)} %`,b=row.querySelector('b')!;
+      if(b.textContent!==text)b.textContent=text;
+      row.querySelector<HTMLElement>('u')!.style.width=`${p.toFixed(1)}%`;row.classList.toggle('alarm',!!alarm);
+      if(t.id===selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
+    }
+  }
+  const t=tankById[selected];if(!t||!document.getElementById('tankPercent'))return;
+  const p=tanks.percent(t.id),v=tanks.shown(t.id),alarm=tanks.alarm(t.id),pill=document.getElementById('tankPill')!;
+  put('tankPercent',`${p.toFixed(p<10?1:0)} %`);put('tankVolume',m3(v));put('tankWeight',`${v<10?(v*CONTENTS[t.contents].density).toFixed(1):Math.round(v*CONTENTS[t.contents].density).toLocaleString('en-US')} t`);put('tankTrend',tankTrend(t.id));
+  put('tankPill',alarm==='low'?'Low level':alarm==='high'?'High level':'Normal level');pill.className=`status-pill ${alarm?'open':'normal'}`;
+  document.getElementById('tankFill')!.style.width=`${p.toFixed(1)}%`;
+  const stop=document.querySelector<HTMLButtonElement>('[data-ballast="stop"]');if(stop&&!stop.disabled&&!tanks.orders[t.id])renderInspector(); // the valve closed by itself
+}
+document.addEventListener('click',e=>{const id=(e.target as HTMLElement).closest<HTMLElement>('[data-tank]')?.dataset.tank;if(id)selectTank(id);});
+
 function renderInspector(){
   const pane=document.querySelector('#inspector')!;
   const oldScrollEl=pane.querySelector<HTMLElement>('.inspector-scroll');
   const isSameSelection = lastInspectorSelected === selected;
   const prevScroll = (isSameSelection && oldScrollEl) ? oldScrollEl.scrollTop : 0;
   lastInspectorSelected = selected;
+  if(tankById[selected]){renderTankInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   const e=byId[selected],c=edgeById[selected];
   const model=modelTypeForSelection();
   const detailedModel=modelForSelection(selected);
@@ -1507,7 +1596,7 @@ function renderInspector(){
     <div class="detail-copy"><h3>Purpose</h3><p>${purpose}</p><h3>Power path</h3><p>${path}</p><h3>How it works</h3><p>${lesson}</p></div>
     ${e&&(allSupplyIds.includes(e.id)||e.kind==='engine')?`<div class="inspector-actions"><button class="button button-primary" data-source="${e.id}" type="button">${state.running[e.id]?'Stop':'Start'} ${e.id==='shore'?'shore supply':e.kind==='engine'?'main engine':e.id==='bess'?'battery system':'generator'}</button></div>`:''}
     ${c?.breaker?`<div class="inspector-actions"><button class="button button-primary" data-breaker="${c.id}" type="button">${state.closed[c.id]?'Open':'Close'} breaker</button></div>`:''}
-    ${e?relatedControls(e.id):''}
+    ${e?relatedControls(e.id)+relatedTanks(e.id):''}
     ${detailedModel ? `<div class="inspector-actions" style="margin-top: 6px;"><button id="openLiveTeardown" type="button" class="button button-primary" style="background:#059669; border-color:#047857; color:white; font-weight:600; display:flex; align-items:center; justify-content:center; gap:8px;">${icon('external')}View parts in 3D</button></div>` : (e || c) ? `<div class="inspector-actions" style="margin-top: 6px;"><div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:10px 14px; text-align:center; color:#64748b; font-size:12px; font-weight:500; display:flex; align-items:center; justify-content:center; gap:8px;"><span>🛠️</span> <span>New Teardown model coming soon</span></div></div>` : ''}
     </div>`;
 
@@ -1799,9 +1888,9 @@ document.querySelector('#resetAll')!.addEventListener('click',reset);
 document.querySelector('#resetCamera')!.addEventListener('click',()=>vessel.resetCamera());
 document.querySelector('#focusEquipment')!.addEventListener('click',()=>vessel.focusSelection());
 document.querySelector('#toggleShell')!.addEventListener('click',e=>{showShell=!showShell;vessel.setShell(showShell);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showShell));});
-document.querySelector('#toggleSolid')!.addEventListener('click',e=>{solidHull=!solidHull;vessel.setHullSolid(solidHull);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(solidHull));});
+document.querySelector('#toggleSolid')!.addEventListener('click',()=>setSolid(!solidHull));
 document.querySelector('#toggleWires')!.addEventListener('click',e=>{const on=!vessel.realWires;vessel.setRealWires(on);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(on));});
-document.querySelector('#toggleTanks')!.addEventListener('click',e=>{showTanks=!showTanks;vessel.setTanks(showTanks);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showTanks));});
+document.querySelector('#toggleTanks')!.addEventListener('click',()=>setTanksShown(!showTanks));
 document.querySelector('#toggleLabels')!.addEventListener('click',e=>{showLabels=!showLabels;vessel.setLabels(showLabels);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showLabels));});
 document.querySelectorAll<HTMLButtonElement>('[data-flow-filter]').forEach(btn=>{
   btn.addEventListener('click',()=>{
@@ -1815,6 +1904,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick
   document.querySelector('#vesselHost')!.classList.toggle('hidden',view!=='vessel');
   document.querySelector('#schematicHost')!.classList.toggle('hidden',view!=='schematic');
   document.querySelector('#viewTools')!.classList.toggle('hidden',view!=='vessel');
+  document.querySelector('#tankCard')!.classList.toggle('hidden',view!=='vessel'||!showTanks);
   document.querySelector('#vesselFlowBar')?.classList.toggle('hidden',view!=='vessel');
   document.querySelector('#schematicTools')?.classList.toggle('hidden',view!=='schematic');
   document.querySelector('#schematicLegendCard')?.classList.toggle('hidden',view!=='schematic');
@@ -1836,6 +1926,8 @@ setInterval(()=>{
     setMessage(msg);
     refresh();
   });
+  tanks.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
+  updateTanks();
   drainVisualEvents();
   const ratios = simEngine.getFeederLoadRatios();
   const thermalKey = Object.entries(ratios)
@@ -1849,4 +1941,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, simEngine, select, toggleBreaker, toggleSource, reset, refresh, setLeftPanel, setLeftPanelExpanded, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { vessel, simEngine, tanks, select, toggleBreaker, toggleSource, reset, refresh, setLeftPanel, setLeftPanelExpanded, setRightPanel, getState: () => state, getLive: () => live };

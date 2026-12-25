@@ -271,7 +271,8 @@ function cargo(s: Ship) {
   });
 }
 
-const toScene = (g: THREE.Object3D) => { g.scale.setScalar(1 / M); g.position.set(ux(0), uy(0), 0); g.updateMatrixWorld(true); return g; };
+/** From metres (stern, keel) to scene units. */
+export const toScene = (g: THREE.Object3D) => { g.scale.setScalar(1 / M); g.position.set(ux(0), uy(0), 0); g.updateMatrixWorld(true); return g; };
 
 export function createTwinIsland(): Ship {
   const s = new Ship(OPENINGS);
@@ -279,29 +280,4 @@ export function createTwinIsland(): Ship {
   buildHull(s); cargo(s); aftIsland(s); forwardIsland(s); foremast(s);
   toScene(s.finish().group);
   return s;
-}
-
-const TANK = { ballast: 0x2f7fb5, fuel: 0x8a4b1f, diesel: 0xd08a1e, water: 0x1fa79c, lube: 0xb59a14, sludge: 0x55595c };
-/** Ballast, fuel, fresh water, lube oil and sludge tanks, shaped by the shell around them. */
-export function createTanks(): THREE.Group {
-  const g = new THREE.Group();
-  const tank = (name: string, kind: keyof typeof TANK, x0: number, x1: number, y0: number, y1: number, side = 0) => {
-    const { solid, edges } = hull.room(x0, x1, y0, y1, 0.35, side), color = TANK[kind];
-    const mesh = new THREE.Mesh(solid, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }));
-    mesh.name = `Tank_${name}`; mesh.renderOrder = 3;
-    g.add(mesh, new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8 })));
-  };
-  for (const [side, p] of [[-1, 'P'], [1, 'S']] as const) {
-    tank(`DB_Ballast_1_${p}`, 'ballast', 292, 334, 0.3, 2, side);
-    tank(`DB_Ballast_2_${p}`, 'ballast', 220, 261, 0.3, 2, side);
-    tank(`DB_Ballast_3_${p}`, 'ballast', 134, 218, 0.3, 2, side);
-    tank(`Fuel_Oil_${p}`, 'fuel', 247, 261, 2.4, 20, side);
-  }
-  tank('Fore_Peak_Ballast', 'ballast', 363, 380, 2, 18);
-  tank('Aft_Peak_Ballast', 'ballast', 13, 21.5, 14.6, 17.6);
-  tank('Fresh_Water', 'water', 24, 34, 17, 26);
-  tank('Marine_Diesel', 'diesel', 108, 131, 0.3, 2);
-  tank('Lube_Oil', 'lube', 88, 106, 0.3, 2);
-  tank('Sludge', 'sludge', 78, 87, 0.5, 2);
-  return toScene(g) as THREE.Group;
 }

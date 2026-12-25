@@ -36,6 +36,7 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Twin Engine, Twin Propeller**: Two 30 MW two-stroke main engines each turn their own four-blade, 9.8 m propeller in a twin-skeg stern. A 3 MW machine on each shaft generates for its own 6.6 kV bus section at sea (PTO) or boosts its propeller (PTI) through a two-way frequency converter. The ship can sail on one engine. The engines share one set of lube oil, cooling water and fuel pumps, a simplification.
 * **Real Equipment Sizes**: Every equipment slot is stored in metres (`sizeM` in `src/vessel/general-arrangement.json`) and drawn at the same scale as the 400 m hull. The main engine and propeller follow published data; most other sizes are engineering estimates.
 * **Real Wires View**: The **Real wires** button swaps the power flow for the physical cables: sheathed cables near true diameter, in parallel according to the circuit rating, on steel ladders with cleats and glands.
+* **Live Tanks**: The **Tanks** button shows 32 tanks shaped by the hull, with liquid at its real level and the main pipes between them. Engines, generators and the boiler use up fuel, the purifier module cleans and refills the service tanks, and the ballast and bilge pumps move water while they have power. Volumes are calculated from the drawn shapes.
 * **Manoeuvring & Steering**: Two 2.5 MW bow thrusters on different bus sections, and two steering power units: one on the main board, one on the emergency board.
 * **Reefer Substations by Hold**: Four 6.6 kV / 440 V substations stand beside the containers they feed, so the long cable runs stay at 6.6 kV.
 * **Lightweight Rendering**: The ship carries light versions of the equipment models: only what can be seen from outside, merged into one mesh per machine and shared between identical units. The equipment viewer loads the full part-by-part models.
@@ -216,7 +217,7 @@ marine-powersystem-project1/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
 │   │   ├── vessel.ts             # 3D hull, machinery foundations & animations
 │   │   ├── gltf-loader.ts        # GLB loader with the Draco decoder
-│   │   ├── twin-island/          # 400 m twin-island ship: hull form, painted/translucent looks, tanks
+│   │   ├── twin-island/          # 400 m twin-island ship: hull form, painted/translucent looks, tank shapes, liquid and pipes
 │   │   ├── cable-trays.json      # Cable trays, bulkhead transits and feeder routes
 │   │   ├── general-arrangement.json # Single GA spec: decks, bulkheads, house, bays, equipment slots
 │   │   ├── vessel-layout.ts      # Spatial coordinates & equipment placement

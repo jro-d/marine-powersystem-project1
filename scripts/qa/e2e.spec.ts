@@ -290,6 +290,47 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(errors).toEqual([]);
   });
 
+  test('tanks show their levels, and pumps, engines and the fuel changeover move them', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    await page.goto('/');
+    await page.waitForFunction(() => Boolean((window as any).app?.tanks), null, { timeout: 25_000 });
+    const card = page.locator('#tankCard'), inspector = page.locator('#inspector');
+
+    // The Tanks button opens the list and the 3D tanks, and leaves the solid look, where they cannot be seen
+    await page.locator('#toggleSolid').click(); await page.locator('#toggleTanks').click();
+    await expect(card).toBeVisible(); await expect(card.locator('[data-tank]')).toHaveCount(32); await expect(page.locator('#toggleSolid')).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => (window as any).app.vessel.tanks.group.visible)).toBe(true);
+    await expect(page.locator('.tank-label:visible').first()).toBeVisible();
+
+    // Ballast: nothing moves until the pump has power; then the tank fills and its label follows
+    await card.locator('[data-tank="wbt5P"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast tank 5, port');
+    await inspector.getByRole('button', { name: 'Fill', exact: true }).click(); await expect(page.locator('#tankTrend')).toContainText('no power');
+    await inspector.getByRole('button', { name: 'Close ballast pump breaker' }).click(); await page.locator('#tankSpeed').selectOption('3600');
+    await expect(page.locator('#tankTrend')).toContainText('Filling at 3,000 m³/h'); await expect(card.locator('[data-level="wbt5P"]')).toHaveText('98 %', { timeout: 20_000 });
+    await expect(page.locator('#tankTrend')).toHaveText('Steady'); await expect(inspector.locator('[data-ballast="stop"]')).toBeDisabled();
+
+    // Everything below runs the tank model by itself, hour by hour, on the live plant
+    const r = await page.evaluate(() => {
+      const { app } = window as any, t = app.tanks, state = app.getState(), live = app.getLive(), run = (hours: number, on = live) => { for (let i = 0; i < hours * 10; i++) t.step(0.1, state, on); };
+      t.reset(); t.speed = 3600; const stores = ['fo1P', 'fo1S', 'fo2P', 'fo2S'], fuel = () => t.total([...stores, 'foSettling', 'foService']), start = fuel(), diesel = t.total(['doStorage', 'doService']);
+      run(48); const burnt = start - fuel(), service = t.percent('foService'), sludge = t.volume.sludge > t.capacity.sludge * 0.38, dieselKept = Math.abs(t.total(['doStorage', 'doService']) - diesel) < 1e-6, burn = t.burn;
+      t.setFuel('diesel'); run(10); const dieselBurnt = diesel - t.total(['doStorage', 'doService']);
+      // Without the purifier module nothing refills the service tank, and the engines stop when it is empty
+      t.refill(); t.setFuel('fuel'); const cut = new Set(live); cut.delete('purifier'); run(150, cut);
+      const starved = { level: t.percent('foService'), engine: state.running.mainEngine, dg: state.running.dg1, alarm: app.simEngine.alarms.some((a: any) => a.code === 'FUEL-EMPTY') };
+      const inRange = Object.keys(t.volume).every((id) => t.volume[id] >= -1e-6 && t.volume[id] <= t.capacity[id] + 1e-6); app.reset(); return { burnt, burn, service, sludge, dieselKept, dieselBurnt, starved, inRange, days: t.enduranceDays };
+    });
+    expect(r).toMatchObject({ sludge: true, dieselKept: true, inRange: true, starved: { engine: false, dg: false, alarm: true } });
+    expect(r.burnt).toBeGreaterThan(r.burn * 40); expect(r.burnt).toBeLessThan(r.burn * 56); expect(r.service).toBeGreaterThan(85); expect(r.dieselBurnt).toBeGreaterThan(10); expect(r.starved.level).toBeLessThan(1);
+
+    // From a machine to its tanks and back
+    await page.evaluate(() => (window as any).app.select('purifier')); await inspector.getByRole('button', { name: 'Sludge tank' }).click(); await expect(inspector.locator('h2')).toHaveText('Sludge tank');
+    await inspector.locator('.tank-links [data-select="purifier"]').click(); await expect(inspector.locator('h2')).toHaveText('Fuel and Lube Oil Purifiers');
+    await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
+  });
+
   test('grouped PMS sub-cards, ANSI 40 fault injection, and the equipment viewer', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = [];
