@@ -145,6 +145,39 @@ try {
     const near = Math.min(Math.abs(box.min.z), Math.abs(box.max.z)), far = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
     assert(flat.x.some(([a, b]) => box.min.x >= a && box.max.x <= b) && near >= flat.zInner && far <= flat.zOuter, `${id}: hangs over the edge of its platform`);
   }
+  // Tanks: inside the shell, inside one compartment, clear of each other and of every machine. Pipes: inside the shell and clear of the machines they do not serve.
+  const { TANK_SHAPES, SOUNDINGS, PIPES, insideTank, tankWalls, tankFloor } = await server.ssrLoadModule('/src/vessel/twin-island/tank-plan.ts');
+  const { TANKS } = await server.ssrLoadModule('/src/core/tanks.ts');
+  const m = GA.hull.metresPerUnit, metres = (x, y, z) => [x * m + 200, (y - GA.hull.keel) * m, z * m], units = ([x, y, z]) => new THREE.Vector3((x - 200) / m, y / m + GA.hull.keel, z / m);
+  const problems = [], shapes = Object.entries(TANK_SHAPES), steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  assert.deepEqual(TANKS.map(t => t.id).sort(), Object.keys(TANK_SHAPES).sort(), 'every tank needs both a shape and a description');
+  for (const t of TANKS) for (const id of t.serves) assert(byId[id], `${t.id}: unknown machine ${id}`);
+  const { buildTank } = await server.ssrLoadModule('/src/vessel/twin-island/tanks.ts');
+  for (const [id, t] of shapes) {
+    // The drawn steel is closed, faces outwards, and holds what the sounding table says (less 2 % for frames)
+    const p = buildTank(id).solid.attributes.position, [A, B, C] = [0, 1, 2].map(() => new THREE.Vector3()); let volume = 0;
+    for (let i = 0; i < p.count; i += 3) { A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1); C.fromBufferAttribute(p, i + 2); volume += A.dot(B.cross(C)) / 6; }
+    if (Math.abs(volume * .98 / SOUNDINGS[id].capacity - 1) > .04) problems.push(`${id}: drawn volume ${Math.round(volume)} m3, table ${Math.round(SOUNDINGS[id].capacity)} m3`);
+    assert(SOUNDINGS[id].capacity > 1, `${id}: no volume`);
+    for (const b of bulkheadXs) if ((b * m + 200) > t.x[0] + .05 && (b * m + 200) < t.x[1] - .05 && t.y[0] < 33) problems.push(`${id}: crosses the bulkhead at ${b * m + 200} m`);
+    for (const x of steps(t.x[0] + .05, t.x[1] - .05, 6)) for (const y of steps(tankFloor(t, x) + .02, t.y[1] - .02, 8)) {
+      const [a, b] = tankWalls(t, x, y); if (b - a < .3) problems.push(`${id}: pinched at x ${x.toFixed(1)}, y ${y.toFixed(1)}`);
+      if (y < 33 && b > hull.halfBreadth((x - 200) / m, y / m + GA.hull.keel) * m - .2) problems.push(`${id}: outside the shell at x ${x.toFixed(1)}, y ${y.toFixed(1)}`);
+      for (const z of steps(a + .05, b - .05, 5)) for (const s of t.side ? [t.side] : [-1, 1]) for (const [other, o] of shapes) if (other !== id && insideTank(o, [x, y, s * z])) problems.push(`${id}: overlaps ${other}`);
+    }
+    for (const { id: eq, box } of bounds) for (const x of steps(box.min.x, box.max.x, 5)) for (const y of steps(box.min.y + .06, box.max.y, 5)) for (const z of steps(box.min.z, box.max.z, 5)) if (insideTank(t, metres(x, y, z))) problems.push(`${id}: ${eq} stands in it`);
+  }
+  for (const p of PIPES) for (let i = 1; i < p.path.length; i++) {
+    const a = new THREE.Vector3(...p.path[i - 1]), b = new THREE.Vector3(...p.path[i]), n = Math.ceil(a.distanceTo(b) / .4);
+    for (let k = 0; k <= n; k++) {
+      const q = a.clone().lerp(b, k / n), at = units(q.toArray());
+      if (q.y < 33 && hull.halfBreadth(at.x, at.y) * m < Math.abs(q.z) + p.r) problems.push(`pipe ${p.id}: outside the shell at ${q.toArray().map(v => v.toFixed(1))}`);
+      for (const { id: eq, box } of bounds) if (!p.ends.includes(eq) && box.distanceToPoint(at) < p.r / m) problems.push(`pipe ${p.id}: runs through ${eq} at ${q.toArray().map(v => v.toFixed(1))}`);
+      for (const [id, t] of shapes) if (!p.ends.includes(id) && insideTank(t, q.toArray())) problems.push(`pipe ${p.id}: runs through tank ${id} at ${q.toArray().map(v => v.toFixed(1))}`);
+    }
+  }
+  if (process.env.SIZES) console.log(TANKS.map(t => `${t.id} ${Math.round(SOUNDINGS[t.id].capacity)} m3`).join('\n'));
+  assert.equal(problems.length, 0, `tanks and pipes:\n${[...new Set(problems.map(p => p.replace(/ at .*/, '')))].map(k => problems.find(p => p.startsWith(k))).join('\n')}`);
   // Every cable has a supply route, except short leads and the shaft line.
   for (const c of connections) assert(TRAYS.routes[c.id] || /^((engineS|s)haft2?|egBreaker|reeferPlug.)$/.test(c.id), `${c.id}: no cable route`);
   for (const id of Object.keys(TRAYS.routes)) assert(connections.some(c => c.id === id), `${id}: route without a connection`);

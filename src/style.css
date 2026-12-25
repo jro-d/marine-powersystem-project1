@@ -1551,6 +1551,7 @@ kbd {
 
 .status-pill.live { color: var(--text); }
 .status-pill.live::before { background: var(--energized); }
+.status-pill.normal::before { background: var(--ok); }
 .status-pill.open { color: var(--warn); border-color: var(--warn-line); }
 .status-pill.open::before { background: var(--warn); }
 
@@ -2649,3 +2650,45 @@ input[type="range"]:focus-visible {
   background: rgba(220, 38, 38, 0.08);
   border-color: #dc2626;
 }
+
+/* Tanks: the list on the stage, its labels, and the inspector for one tank */
+.tank-card {
+  position: absolute; left: 10px; top: 46px; bottom: 10px; z-index: 4; width: 252px;
+  display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-pop);
+}
+.tank-card.hidden { display: none; }
+.tank-card-head { padding: 10px 12px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 7px; }
+.tank-card h3 { margin: 0; font: 600 14px/1.2 var(--font-sans); }
+.tank-card p { margin: -3px 0 2px; font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.tank-card label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); }
+.tank-card select { width: 134px; height: 28px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: 500 12px var(--font-sans); }
+.tank-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.tank-list h4 { margin: 12px 6px 3px; font: 600 12px/1.3 var(--font-sans); color: var(--text); }
+.tank-list button { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; width: 100%; padding: 5px 6px 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); font: 400 12px/1.25 var(--font-sans); text-align: left; cursor: pointer; }
+.tank-list button:hover { background: var(--surface-2); color: var(--text); }
+.tank-list button[aria-current] { background: var(--accent-tint); color: var(--text); }
+.tank-list b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.tank-list .alarm b { color: var(--alarm); }
+.tank-list i, .tank-bar { grid-column: 1 / -1; display: block; height: 5px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.tank-list u { display: block; height: 100%; }
+.tank-label[data-contents="ballast"] { border-left: 3px solid #2f9479; }
+.tank-label[data-contents="fuel"] { border-left: 3px solid #6b3f22; }
+.tank-label[data-contents="diesel"] { border-left: 3px solid #b98142; }
+.tank-label[data-contents="lube"] { border-left: 3px solid #e08a1e; }
+.tank-label[data-contents="water"] { border-left: 3px solid #3d8fd6; }
+.tank-label[data-contents="waste"] { border-left: 3px solid #3a4046; }
+.tank-label { pointer-events: auto; cursor: pointer; font-variant-numeric: tabular-nums; }
+.tank-gauge { padding: 14px 0 0; display: grid; gap: 7px; }
+.tank-gauge strong { font: 600 30px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.tank-gauge span { font-size: 13px; color: var(--text-2); }
+.tank-bar { position: relative; height: 16px; border-radius: var(--r-sm); }
+.tank-bar i { display: block; height: 100%; }
+.tank-bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--alarm); }
+.tank-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tank-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0 4px; }
+.detail-copy + .tank-links { margin-top: -14px; padding-top: 8px; background: var(--panel); }
+.tank-links button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: 500 12px/1.2 var(--font-sans); text-align: left; cursor: pointer; }
+.tank-links button:hover { background: var(--surface-2); }
+.tank-links i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+@container stage (max-width: 860px) { .tank-card { top: 80px; } }
+@container stage (max-width: 620px) { .tank-card { top: auto; right: 10px; width: auto; height: 42%; } .tank-card-head { grid-template-columns: 1fr 1fr; } .tank-card-head h3 { display: none; } .tank-card-head p { grid-column: 1 / -1; } .tank-card select { width: auto; } }
