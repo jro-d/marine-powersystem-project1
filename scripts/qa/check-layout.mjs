@@ -4,7 +4,7 @@ import { createServer } from 'vite';
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
 try {
-  const { equipment } = await server.ssrLoadModule('/src/core/network.ts');
+  const { byId, equipment, connections, SHAFT_LINES } = await server.ssrLoadModule('/src/core/network.ts');
   const { vesselLayout, SHIP, CARGO, GENERAL_ARRANGEMENT: GA } = await server.ssrLoadModule('/src/vessel/vessel-layout.ts');
   // The same surface the app draws: half-breadth at any (x, y), and the keel line.
   const { shell: hull } = await server.ssrLoadModule('/src/vessel/twin-island/ship.ts');
@@ -12,16 +12,19 @@ try {
 
   // Hull-owned features (built from the same spec) must line up with their equipment slots.
   for (const id of Object.keys(vesselLayout)) assert(GA.equipment[id], `${id}: missing from general-arrangement.json`);
-  assert.equal(vesselLayout.bow.position[0], GA.bowThruster.x, 'bow thruster slot must sit on the hull tunnel (bowThruster.x)');
-  assert.equal(vesselLayout.prop.position[0], GA.propulsion.propellerX, 'propeller slot must match propulsion.propellerX');
-  assert.equal(vesselLayout.prop.position[1], GA.propulsion.shaftY, 'propeller slot must sit on the shaft line (propulsion.shaftY)');
+  assert.deepEqual([vesselLayout.bow.position[0], vesselLayout.bow2.position[0]], GA.bowThruster.x, 'bow thruster slots must sit on the hull tunnels (bowThruster.x)');
+  assert.equal(TRAYS.routes.bowFeed.waypoints.at(-1)[0], GA.bowThruster.x[0], 'thruster 1 cable must end at its tunnel');
+  // Two shaft lines, port and starboard: propeller, shaft generator, engine, converter and rudder all sit on their own side.
+  const P = GA.propulsion;
+  for (const [l, side, steer] of [[SHAFT_LINES[0], -1, 'eSteer'], [SHAFT_LINES[1], 1, 'steer1']]) {
+    const at = id => vesselLayout[id].position, z = side * P.shaftZ;
+    assert.deepEqual(at(l.prop), [P.propellerX, P.shaftY, z], `${l.prop} must sit at the aft end of its shaft line`);
+    for (const id of [l.engine, l.gen]) assert.equal(at(id)[2], z, `${id} must sit on the ${l.label} shaft line`);
+    assert(at(l.prop)[0] < at(l.gen)[0] && at(l.gen)[0] < at(l.engine)[0], `${l.label} shaft line must run engine, generator, propeller`);
+    assert.deepEqual(at(steer), [P.rudderStockX, GA.steeringGear.flatY + .033, z], `${steer} must stand on the ${l.label} rudder stock, on the steering flat`);
+  }
   for (const b of GA.bulkheads) assert(b.x > hull.xMin && b.x < hull.xMax, `bulkhead ${b.name} outside the hull`);
-  for (const b of GA.bulkheads) assert(hull.halfBreadth(b.x, GA.hull.tankTop) > 0, `bulkhead ${b.name}: no hull at the tank top`);
-  // Steering gear: on the rudder stock, standing on the steering flat, in the room aft of the aft-peak bulkhead.
-  const steer = vesselLayout.eSteer.position;
-  assert.equal(steer[0], GA.propulsion.rudderStockX, 'eSteer must stand on the rudder stock (propulsion.rudderStockX)');
-  assert.equal(steer[2], 0, 'eSteer must stand on the centreline (rudder stock)');
-  assert(Math.abs(steer[1] - (GA.steeringGear.flatY + .033)) < .002, 'eSteer must stand on the steering flat (steeringGear.flatY)');
+  for (const b of GA.bulkheads) assert(hull.halfBreadth(b.x, GA.hull.waterline) > 0, `bulkhead ${b.name}: no hull at the waterline`);
   assert(GA.steeringGear.accessX < GA.bulkheads[0].x, 'steering gear access must be aft of the aft-peak bulkhead');
   // Compartments run transom -> bulkheads -> stem; each 'hull' slot names the one it stands in.
   const bulkheadXs = GA.bulkheads.map(b => b.x);
@@ -30,7 +33,7 @@ try {
   const BULKHEAD_CLEAR = .10;
   const inCompartment = {};
 
-  const { createVesselEquipment } = await server.ssrLoadModule('/src/vessel/vessel.ts');
+  const { createVesselEquipment } = await server.ssrLoadModule('/src/vessel/equipment.ts');
   const tolerance = .015;
   /** World-space vertices of every mesh in a model. */
   const verticesOf = (model) => {
@@ -48,14 +51,17 @@ try {
     const placement = vesselLayout[item.id];
     assert(placement, `Missing vessel placement: ${item.id}`);
     const model = createVesselEquipment(item);
-    const box = new THREE.Box3().setFromObject(model);
+    const box = new THREE.Box3().setFromObject(model, true);
     if (placement.space === 'external') {
-      assert.equal(item.id, 'prop', 'Only the main propeller is external equipment');
+      assert.equal(item.kind, 'propeller', 'Only the propellers are external equipment');
       // The stern is shaped around these spec dimensions; the propeller model must match them.
       const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
       assert(Math.abs(size.y - GA.propulsion.propellerDiameter) <= .03, `prop: model diameter ${size.y.toFixed(3)} differs from propulsion.propellerDiameter`);
       assert(size.x <= GA.propulsion.propellerLength + .03, `prop: model length ${size.x.toFixed(3)} exceeds propulsion.propellerLength`);
       assert(Math.abs(centre.x - GA.propulsion.propellerX) <= .03, 'prop: model is not centred on propulsion.propellerX');
+      // Clear of the hull above it, of the keel line below it, and of the other propeller
+      const tip = P.propellerDiameter / 2, hullAbove = hull.keel(P.propellerX);
+      assert(hullAbove - (P.shaftY + tip) > tip * .2 && P.shaftY - tip > GA.hull.keel && P.shaftZ > tip * 1.2, `${item.id}: propeller tip clearance too small (${(hullAbove - P.shaftY - tip).toFixed(2)})`);
       continue;
     }
     if (placement.space === 'house') {
@@ -107,14 +113,41 @@ try {
     }
     bounds.push({ id: item.id, box });
   }
-  // The propeller shaft runs from the motor to the propeller along the centreline; nothing else may sit in its path.
-  const shaftEnd = id => { const model = createVesselEquipment(equipment.find(e => e.id === id)); const point = model.position.clone(); point.y += id === 'prop' ? 0 : model.userData.height * (id === 'motor' ? .4464 : .5); return point; };
-  const shaftBox = new THREE.Box3().setFromPoints([shaftEnd('motor'), shaftEnd('prop')]).expandByScalar(.06);
-  for (const { id, box } of bounds) if (id !== 'motor') assert(!box.intersectsBox(shaftBox), `${id}: intersects the propeller shaft`);
+  // Each shaft runs level from its engine through the shaft generator to the propeller; nothing else may sit in its path.
+  for (const l of SHAFT_LINES) {
+    const gen = createVesselEquipment(equipment.find(e => e.id === l.gen)), engine = vesselLayout[l.engine];
+    assert(Math.abs(gen.position.y + gen.userData.height * .4464 - P.shaftY) < .02, `${l.gen}: rotor is off the shaft line`);
+    const model = createVesselEquipment(equipment.find(e => e.id === l.engine)), crank = engine.position[1] + model.userData.height * .925 / 3.63;
+    assert(Math.abs(crank - P.shaftY) < .03, `${l.engine}: crankshaft at ${crank.toFixed(3)} is off the shaft line`);
+    const z = vesselLayout[l.prop].position[2];
+    const shaftBox = new THREE.Box3(new THREE.Vector3(P.propellerX, P.shaftY - .12, z - .12), new THREE.Vector3(engine.position[0] - engine.size[0] / 2, P.shaftY + .12, z + .12));
+    for (const { id, box } of bounds) if (id !== l.gen && id !== l.engine) assert(!box.intersectsBox(shaftBox), `${id}: intersects the ${l.label} propeller shaft`);
+  }
+  // No model may be larger than the real machine (plus its plinth). Switchboards are drawn with some doors open, so their depth is free.
+  const report = [];
+  for (const { id, box } of bounds) {
+    const placement = vesselLayout[id], got = box.getSize(new THREE.Vector3()).toArray(), want = [...placement.size];
+    if (Math.abs(Math.sin(placement.rotation ?? 0)) > .5) want.reverse();
+    report.push(`${id} ${got.map(v => (v * 4).toFixed(1)).join('x')}`);
+    // The impeller of a thruster fills the hull's tunnel, below the housing that sizeM describes.
+    if (byId[id].kind === 'thruster') continue;
+    const board = ['bus', 'reefer'].includes(byId[id].kind);
+    assert(got.every((v, i) => (board && i === 2) || v <= want[i] + .12), `${id}: ${got.map(v => (v * 4).toFixed(2))} m is larger than its real size ${want.map(v => (v * 4).toFixed(2))} m`);
+  }
+  if (process.env.SIZES) console.log(report.join('\n'));
   for (let i = 0; i < bounds.length; i++) for (let j = i + 1; j < bounds.length; j++) {
     const overlap = bounds[i].box.clone().intersect(bounds[j].box).getSize(new THREE.Vector3());
     assert(!(overlap.x > .025 && overlap.y > .025 && overlap.z > .025), `${bounds[i].id} overlaps ${bounds[j].id}`);
   }
+  // Reefer substations stand on their platforms.
+  for (const k of 'ABCD') for (const id of [`txReefer${k}`, `reefer${k}`]) {
+    const { box } = bounds.find(b => b.id === id), flat = GA.reeferFlats;
+    const near = Math.min(Math.abs(box.min.z), Math.abs(box.max.z)), far = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
+    assert(flat.x.some(([a, b]) => box.min.x >= a && box.max.x <= b) && near >= flat.zInner && far <= flat.zOuter, `${id}: hangs over the edge of its platform`);
+  }
+  // Every cable has a supply route, except short leads and the shaft line.
+  for (const c of connections) assert(TRAYS.routes[c.id] || /^((engineS|s)haft2?|egBreaker|reeferPlug.)$/.test(c.id), `${c.id}: no cable route`);
+  for (const id of Object.keys(TRAYS.routes)) assert(connections.some(c => c.id === id), `${id}: route without a connection`);
   // Cables: inside the ship, and through a bulkhead only where a transit is fitted.
   const inBox = (b, x, y, z) => x >= b.minX && x <= b.maxX && Math.abs(z) <= b.halfWidth && y >= SHIP.mainDeck && y <= (b.top ?? SHIP.house.roof);
   for (const [id, { waypoints }] of Object.entries(TRAYS.routes)) waypoints.forEach((b, i) => {

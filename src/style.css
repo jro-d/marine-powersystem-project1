@@ -1332,6 +1332,12 @@ details[open] > .feeder-label::before {
 .vessel-label.is-live[data-tier="emergency"] { border-left-color: #ea580c; }
 
 /* 3D Power Flow Filter & Voltage-Tier Legend Bar */
+/* Both strips fit on one row only when the stage is wide; otherwise the tools drop below the filter. */
+.visual-stage { container: stage / inline-size; }
+@container stage (max-width: 860px) {
+  .visual-stage .view-tools { top: 44px; right: auto; left: 10px; }
+}
+
 .vessel-flow-bar {
   position: absolute;
   top: 10px;
@@ -1926,11 +1932,11 @@ body.has-assembly-modal {
   justify-content: center;
 }
 
-/* Schematic Legend Card in the top-left panel of the single-line diagram */
+/* Legend of the single-line diagram, in the corner the drawing leaves empty */
 .schematic-legend-card {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  bottom: 10px;
+  right: 10px;
   z-index: 4;
   width: 260px;
   border: 1px solid var(--line-strong);
@@ -2104,7 +2110,7 @@ body.has-assembly-modal {
 }
 
 .diagram-subtitle {
-  font: 400 11.5px/1 var(--font-sans);
+  font: 400 14.5px/1 var(--font-sans);
   fill: var(--text-3);
 }
 
@@ -2134,7 +2140,7 @@ body.has-assembly-modal {
 }
 
 .busbar-label {
-  font: 600 10.5px/1 var(--font-sans);
+  font: 600 13px/1 var(--font-sans);
   fill: var(--text);
   stroke-width: 4px;
   cursor: pointer;
@@ -2181,20 +2187,20 @@ body.has-assembly-modal {
 }
 
 .gen-title {
-  font: 600 11.5px/1 var(--font-sans);
+  font: 600 14.5px/1 var(--font-sans);
   fill: var(--text);
   text-anchor: middle;
 }
 
 .gen-sub,
 .shore-sub {
-  font: 400 9px/1 var(--font-mono);
+  font: 400 11px/1 var(--font-mono);
   fill: var(--text-3);
   text-anchor: middle;
 }
 
 .shore-title {
-  font: 600 11px/1 var(--font-sans);
+  font: 600 14px/1 var(--font-sans);
   fill: var(--text);
   text-anchor: middle;
 }
@@ -2211,14 +2217,14 @@ body.has-assembly-modal {
 .tx-symbol.selected .tx-coil { stroke: var(--accent) !important; stroke-width: 3; }
 
 .tx-tag {
-  font: 600 10px/1 var(--font-sans);
+  font: 600 12.5px/1 var(--font-sans);
   fill: var(--text);
   stroke-width: 4px;
 }
 
 .tx-ratio,
 .tx-rating {
-  font: 400 8.5px/1 var(--font-mono);
+  font: 400 10.5px/1 var(--font-mono);
   fill: var(--text-3);
   stroke-width: 4px;
 }
@@ -2301,7 +2307,7 @@ body.has-assembly-modal {
 }
 
 .breaker-label {
-  font: 500 8.5px/1 var(--font-mono);
+  font: 500 10.5px/1 var(--font-mono);
   fill: var(--text-2);
   stroke-width: 3.5px;
   user-select: none;
@@ -2321,12 +2327,12 @@ body.has-assembly-modal {
 
 .node-line1,
 .node-single-label {
-  font: 500 9.5px/1 var(--font-sans);
+  font: 500 12px/1 var(--font-sans);
   fill: var(--text);
 }
 
 .node-line2 {
-  font: 400 8.5px/1 var(--font-sans);
+  font: 400 10.5px/1 var(--font-sans);
   fill: var(--text-3);
 }
 
@@ -2336,12 +2342,12 @@ body.has-assembly-modal {
 }
 
 .drive-title {
-  font: 600 10.5px/1 var(--font-sans);
+  font: 600 13px/1 var(--font-sans);
   fill: var(--text);
 }
 
 .drive-sub {
-  font: 400 9px/1 var(--font-mono);
+  font: 400 11px/1 var(--font-mono);
   fill: var(--text-2);
 }
 
@@ -2358,13 +2364,13 @@ body.has-assembly-modal {
 .diagram-node.motor-symbol.selected circle { stroke: var(--accent) !important; stroke-width: 2.5; }
 
 .motor-symbol-m {
-  font: 600 12px/1 var(--font-sans);
+  font: 600 15px/1 var(--font-sans);
   fill: var(--text);
   pointer-events: none;
 }
 
 .motor-symbol-tilde {
-  font: 500 10px/1 var(--font-mono);
+  font: 500 12.5px/1 var(--font-mono);
   fill: var(--text-3);
   pointer-events: none;
 }
@@ -2385,7 +2391,7 @@ body.has-assembly-modal {
 .boundary-box.solas-eg { stroke: #ddb48a; }
 
 .boundary-label {
-  font: 500 9px/1 var(--font-sans);
+  font: 500 11px/1 var(--font-sans);
   fill: var(--text-3);
   stroke-width: 3px;
   user-select: none;
@@ -2405,7 +2411,7 @@ body.has-assembly-modal {
 }
 
 .arc-cowl-label {
-  font: 500 8.5px/1 var(--font-mono);
+  font: 500 10.5px/1 var(--font-mono);
   fill: var(--text-2);
   user-select: none;
 }

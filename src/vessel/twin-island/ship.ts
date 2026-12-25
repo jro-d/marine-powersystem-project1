@@ -13,8 +13,8 @@ const ux = (x: number) => (x - LENGTH / 2) / M, uy = (y: number) => (y - DRAUGHT
 
 const PROP_D = GA.propulsion.propellerDiameter * M;
 export const hull = makeHull({
-  L: LENGTH, B: 61.4, D: DEPTH, T: DRAUGHT, bilge: 5, propD: PROP_D, shaftY: my(GA.propulsion.shaftY),
-  postX: 0.045, transomY: 0.99, transomW: 0.88, runLow: 0.36, runHigh: 0.17, entLow: 0.34, entHigh: 0.21,
+  L: LENGTH, B: 61.4, D: DEPTH, T: DRAUGHT, bilge: 5, shaftY: my(GA.propulsion.shaftY), shaftZ: GA.propulsion.shaftZ * M, postX: 18,
+  transomY: 1, transomW: 0.88, riseX: 84, risePower: 1.25, aftBilge: 10, entLow: 0.34, entHigh: 0.21,
   fp: 387, forefoot: 13, stemRake: 12.5, rise: 5.2, riseFrom: 364, riseTo: 374, bulb: { x: 381, len: 10.5, y: 8.2, h: 7, w: 4.3 }
 });
 
@@ -54,23 +54,26 @@ function buildHull(s: Ship) {
   s.mesh('stripe', h.band(DRAUGHT, DRAUGHT + stripe, 3));
   s.mesh('topsides', h.band(DRAUGHT + stripe, D, 26));
   s.mesh('topsides', h.forecastle());
-  s.mesh('under', h.flat(0, h.postX, h.xEnd(0), 0, 160, true));
+  s.mesh('under', h.flat(0, h.riseX, h.xEnd(0), 0, 160, true));
   s.mesh('under', h.sternCap(0, DRAUGHT));
   s.mesh('stripe', h.sternCap(DRAUGHT, DRAUGHT + stripe, 2));
   s.mesh('topsides', h.sternCap(DRAUGHT + stripe, D, 6));
   const top = (x: number) => D + Math.max(0, h.riseAt(x) - 1.3);
   s.mesh('deck', h.flat(top, h.xStart(D), h.xEnd(top(h.xEnd(D))) - 0.02, 0.05, 300));
 
-  // Stern gear. The propeller itself is an equipment model.
-  const propX = mx(GA.propulsion.propellerX), stockX = mx(GA.propulsion.rudderStockX), shaftY = h.shaftY;
-  const chord = PROP_D * 0.72;
-  s.ball('under', h.postX + PROP_D * 0.55, shaftY, 0, PROP_D * 0.72, PROP_D * 0.13, PROP_D * 0.13);
+  // Stern gear, one set per shaft line. The propellers themselves are equipment models.
+  const propX = mx(GA.propulsion.propellerX), stockX = mx(GA.propulsion.rudderStockX), shaftY = h.shaftY, chord = PROP_D * 0.72;
   let headY = shaftY; while (h.xStart(headY) > stockX - chord * 0.2 && headY < h.knuckleY) headY += 0.05;
-  s.mesh('under', foil(chord, 0.17, headY - 0.4).translate(stockX + chord * 0.25, 1.6, 0));
-  s.tube('steel', [stockX, headY - 1, 0], [stockX, my(GA.steeringGear.flatY), 0], 0.6);
-  const motorX = mx(GA.equipment.motor.position[0]);
-  s.tube('shaft', [propX + 2, shaftY, 0], [motorX - 7, shaftY, 0], 0.45);
-  for (let x = 30; x < motorX - 8; x += 9) s.box('dark', x, shaftY - 0.5, 0, 1.4, 1.6, 1.8);
+  for (const [side, gen] of [[-1, GA.equipment.motor], [1, GA.equipment.motor2]] as const) {
+    const z = side * h.shaftZ, genX = mx(gen.position[0]), genAft = genX - gen.sizeM[0] / 2, base = my(GA.hull.tankTop);
+    s.mesh('under', h.skeg(side));
+    s.mesh('under', foil(chord, 0.17, headY - 0.4).translate(stockX + chord * 0.25, 1.6, z));
+    s.tube('steel', [stockX, headY - 1, z], [stockX, my(GA.steeringGear.flatY), z], 0.45);
+    s.tube('steel', [propX + 1.6, shaftY, z], [h.postX + 1.5, shaftY, z], 0.75); // stern tube end
+    // Plummer blocks where the shaft runs inside the hull, and the shaft generator's foundation
+    for (let x = 50; x < genAft - 4; x += 10) s.box('dark', x, (Math.max(base, h.bottom(x)) + shaftY) / 2, z, 1.2, shaftY - Math.max(base, h.bottom(x)) + 0.9, 1.6);
+    s.box('dark', genX, (base + my(gen.position[1])) / 2, z, gen.sizeM[0] * 0.8, my(gen.position[1]) - base, gen.sizeM[2] * 0.9);
+  }
 
   // Bilge keels, in short lengths that follow the plating
   const keelY = h.bilge * 0.3, keelAt = (x: number) => h.halfBreadth(x, keelY) + 0.15;
@@ -91,16 +94,22 @@ function buildHull(s: Ship) {
   s.lines(h.linesPlan(), 0.1);
   s.lines(h.profile(), 0.7);
   const er = { aft: mx(GA.bulkheads[1].x), fwd: mx(GA.bulkheads[2].x) }, tankTop = my(GA.hull.tankTop);
-  s.mesh('inner', h.flat(tankTop, h.postX + 14, LENGTH * 0.93, 0.4));
+  s.mesh('inner', h.flat(tankTop, h.xStart(tankTop) + 1, LENGTH * 0.93, 0.4));
   s.mesh('platform', h.flat(tankTop, er.aft, er.fwd, 0.4));
   s.mesh('platform', h.flat(my(GA.switchboardFlat.y), er.aft, er.fwd, 0.4));
   s.mesh('platform', h.flat(my(GA.steeringGear.flatY), 1, mx(GA.bulkheads[0].x), 0.4));
   for (const x of [...GA.bulkheads.map((b) => mx(b.x)), 175, 218]) s.mesh('bulkhead', h.bulkhead(x, 0.1, D));
-  // Under-deck passages carrying the long feeders between the two islands
-  for (const z of [-1, 1]) s.box('inner', (er.fwd + mx(GA.house.maxX)) / 2, D - 2.8, z * 28, mx(GA.house.maxX) - er.fwd, 3.4, 3.2, { edge: true });
-  // Bow thruster tunnel through the hull
-  const tx = mx(GA.bowThruster.x), ty = my(GA.bowThruster.y), tz = h.halfBreadth(tx, ty);
-  s.mesh('steel', new THREE.CylinderGeometry(GA.bowThruster.diameter * M / 2, GA.bowThruster.diameter * M / 2, tz * 2, 40, 1, true).rotateX(Math.PI / 2).translate(tx, ty, 0));
+  // Under-deck passages carrying the long feeders, and the reefer substation flats beside them in the holds
+  const px0 = er.fwd, px1 = mx(GA.passages.forwardX), flat = GA.reeferFlats;
+  for (const z of [-1, 1]) {
+    s.box('inner', (px0 + px1) / 2, D - 2.8, z * 28, px1 - px0, 3.4, 3.2, { edge: true });
+    for (const [a, b] of flat.x) s.box('platform', (mx(a) + mx(b)) / 2, my(GA.switchboardFlat.y) - 0.1, z * (flat.zInner + flat.zOuter) / 2 * M, (b - a) * M, 0.2, (flat.zOuter - flat.zInner) * M, { edge: true });
+  }
+  // Bow thruster tunnels through the hull
+  for (const x of GA.bowThruster.x) {
+    const tx = mx(x), ty = my(GA.bowThruster.y), tz = h.halfBreadth(tx, ty), r = GA.bowThruster.diameter * M / 2;
+    s.mesh('steel', new THREE.CylinderGeometry(r, r, tz * 2, 40, 1, true).rotateX(Math.PI / 2).translate(tx, ty, 0));
+  }
 }
 
 function paintMarks(s: Ship) {
@@ -125,12 +134,12 @@ function paintMarks(s: Ship) {
     g.moveTo(w / 2, hh * 0.16); g.lineTo(w / 2, hh * 0.78); g.moveTo(w * 0.27, hh * 0.52);
     g.quadraticCurveTo(w * 0.28, hh * 0.8, w / 2, hh * 0.8); g.quadraticCurveTo(w * 0.72, hh * 0.8, w * 0.73, hh * 0.52); g.stroke();
   };
-  const tx = mx(GA.bowThruster.x), ty = my(GA.bowThruster.y), td = GA.bowThruster.diameter * M;
+  const ty = my(GA.bowThruster.y), td = GA.bowThruster.diameter * M;
   for (const side of [1, -1]) {
     paintDecal(s, hull.decal(368, 29, 27, 27 / 11, side), 1408, 128, text('ASCEND MARINER', 800));
     paintDecal(s, hull.decal(190, 24.5, 84, 12, side, 80, 10), 1792, 256, text('ASCEND', 900), 0.2);
-    paintDecal(s, hull.decal(tx, ty, td, td, side, 24, 24), 256, 256, grille, 0.35);
-    for (const x of [24, 200, 366]) paintDecal(s, hull.decal(x, DRAUGHT - 4, 1.4, 11, side, 4, 30), 64, 512, draughts);
+    for (const x of GA.bowThruster.x) paintDecal(s, hull.decal(mx(x), ty, td, td, side, 24, 24), 256, 256, grille, 0.35);
+    for (const x of [50, 200, 366]) paintDecal(s, hull.decal(x, DRAUGHT - 4, 1.4, 11, side, 4, 30), 64, 512, draughts);
     paintDecal(s, hull.decal(374, 23.5, 4.2, 5.6, side, 16, 20), 192, 256, anchor);
   }
 }
@@ -223,7 +232,7 @@ function aftIsland(s: Ship) {
 export const FUNNEL_TOPS = [-1, 1].map((k) => new THREE.Vector3(ux(lerp(FUNNEL.x0, FUNNEL.x1, 0.3)), GA.casing.top + (0.4 + FUNNEL.height + 3) / M, k * FUNNEL.z / M));
 
 function cargo(s: Ship) {
-  const rand = random(41), reeferX = GA.equipment.reeferUnitA.position[0], reeferZ = Math.abs(GA.equipment.reeferUnitA.position[2]) * M;
+  const rand = random(41), reefers = Object.entries(GA.equipment).filter(([id]) => id.startsWith('reeferUnit')).map(([, e]) => e.position);
   GA.cargo.bays.forEach((bx, b) => {
     const x = mx(bx), tiers = GA.cargo.tiers[b], lash = Math.min(3, tiers - 2);
     const lim = Math.min(hull.halfBreadth(x - BOX_L / 2, D), hull.halfBreadth(x + BOX_L / 2, D)) - 0.4;
@@ -237,8 +246,8 @@ function cargo(s: Ship) {
       let color = CARGO_COLORS[Math.floor(rand() * CARGO_COLORS.length)];
       for (let k = 0; k < height; k++) {
         if (rand() > 0.45) color = CARGO_COLORS[Math.floor(rand() * CARGO_COLORS.length)];
-        // The two outboard bottom slots of the first midship bay hold the reefer container models.
-        if (k === 0 && bx === reeferX && Math.abs(Math.abs(z) - reeferZ) < 0.1) continue;
+        // Slots taken by the detailed refrigerated containers
+        if (k === 0 && reefers.some(([x, , rz]) => x === bx && Math.abs(rz * M - z) < 0.1)) continue;
         s.box('box', x, STACK_Y + (k + 0.5) * (BOX_H + 0.02), z, BOX_L, BOX_H, BOX_W, { color });
       }
     }
@@ -281,6 +290,6 @@ export function createTanks(): THREE.Group {
   tank('Fresh_Water', 'water', 24, 34, 17, 26);
   tank('Marine_Diesel', 'diesel', 108, 131, 0.3, 2);
   tank('Lube_Oil', 'lube', 88, 106, 0.3, 2);
-  tank('Sludge', 'sludge', 70, 86, 0.3, 2);
+  tank('Sludge', 'sludge', 78, 87, 0.5, 2);
   return toScene(g) as THREE.Group;
 }

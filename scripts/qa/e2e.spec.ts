@@ -123,13 +123,12 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     const isochFreq = await page.evaluate(() => (window as any).app.simEngine.buses.busA.frequencyHz);
     expect(isochFreq).toBeCloseTo(60.0, 2);
 
-    // 3. Test Hybrid BESS Peak Shaving (1 DG online at 105% throttle -> BESS discharges!)
+    // 3. Hybrid BESS peak shaving: DG 1 carries the ship alone, just above its rating, and the battery takes the peak
     await page.evaluate(() => {
       const app = (window as any).app;
       app.simEngine.pmsAutoStandby = false;
-      app.simEngine.propulsionThrottle = 1.05;
-      app.toggleSource('dg2');
-      app.simEngine.step(0.2, app.getState());
+      app.toggleBreaker('propFeed'); app.toggleBreaker('prop2Feed');
+      for (let i = 0; i < 20; i++) app.simEngine.step(0.1, app.getState());
       app.refresh();
     });
     const bessState = await page.evaluate(() => ({
@@ -139,7 +138,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(bessState.mode).toBe('PEAK_SHAVING');
     expect(bessState.kw).toBeGreaterThan(100);
 
-    // Reset back to clean parallel 2-DG state for fault tests
+    // Reset to the normal sea state for the fault tests
     await page.locator('#resetAll').dispatchEvent('click');
 
     // 4. Test ANSI 50 Short-Circuit & ANSI 87T Differential Protection trips + three.quarks arc-flash VFX
@@ -189,6 +188,93 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     const heapMb = (perf.metrics.find((m) => m.name === 'JSHeapUsedSize')?.value ?? 0) / (1024 * 1024);
     console.log(`[CDP QA] JSHeapUsedSize: ${heapMb.toFixed(1)} MB | console/page errors: ${errors.length}`);
     expect(heapMb).toBeLessThan(350);
+    expect(errors).toEqual([]);
+  });
+
+  test('shaft generator, bow thrusters, reefers and main engine drive the power plant', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.goto('/');
+    await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
+
+    // Runs the simulation for some seconds and returns the readings the tests look at
+    const run = (seconds: number) => page.evaluate((s) => {
+      const { simEngine: e, getState, getLive, refresh } = (window as any).app;
+      for (let i = 0; i < s * 10; i++) e.step(0.1, getState());
+      refresh();
+      const st = getState(), live = getLive();
+      return {
+        dgs: ['dg1', 'dg2', 'dg3', 'dg4'].filter((g) => st.running[g] && live.has(g)).length,
+        sg: e.shaftGens.port.kw > 0 as boolean, sg2: e.shaftGens.stbd.kw > 0 as boolean, knots: e.shipSpeedKn as number,
+        rpm: e.mainEngines.port.rpm as number, rpm2: e.mainEngines.stbd.rpm as number, engine: st.running.mainEngine as boolean, engine2: st.running.mainEngine2 as boolean,
+        bow: live.has('bow') as boolean, bow2: live.has('bow2') as boolean, boards: live.has('busA') && live.has('busB') as boolean,
+        codes: e.alarms.map((a: any) => a.code) as string[]
+      };
+    }, seconds);
+    const setSlider = (id: string, value: string) => page.locator(id).evaluate((el: HTMLInputElement, v) => {
+      el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
+    const reset = () => page.locator('#resetAll').dispatchEvent('click');
+
+    // The crane is gone; every circuit of the network is in the ship and in the diagram
+    const drawn = await page.evaluate(() => ({ cables: (window as any).app.vessel.cables.runs.size, crane: document.querySelectorAll('[data-select="crane"]').length, sld: document.querySelectorAll('#schematicHost .diagram-path').length }));
+    expect(drawn.crane).toBe(0);
+    expect(drawn.sld).toBe(drawn.cables);
+
+    // Real wires: solid cables replace the power flow, follow the filter, and the flow comes back
+    const wires = () => page.evaluate(() => {
+      const c = (window as any).app.vessel.cables;
+      return { on: c.realWires, built: c.wires.size, shown: [...c.wires.values()].filter((w: any) => w.visible).length, wire: c.wireGroup.visible, flow: c.flowGroup.visible };
+    });
+    await page.locator('#toggleWires').dispatchEvent('click');
+    let view = await wires();
+    expect(view).toMatchObject({ on: true, wire: true, flow: false });
+    expect(view.built).toBe(drawn.cables - 4); // all but the four shafts
+    await page.locator('[data-flow-filter="hv"]').dispatchEvent('click');
+    expect((await wires()).shown).toBeLessThan(view.built / 2);
+    await page.locator('[data-flow-filter="all"]').dispatchEvent('click');
+    await page.locator('#toggleWires').dispatchEvent('click');
+    view = await wires();
+    expect(view).toMatchObject({ on: false, wire: false, flow: true });
+
+    // At sea: both shaft generators plus one diesel generator
+    let now = await run(5);
+    expect(now).toMatchObject({ sg: true, sg2: true, dgs: 1, engine: true, engine2: true });
+
+    // One engine out: the ship slows down on the other shaft, which still generates
+    const fullSpeed = now.knots;
+    await page.evaluate(() => { (window as any).app.getState().running.mainEngine2 = false; });
+    now = await run(90);
+    expect(now).toMatchObject({ sg: true, sg2: false, engine: true, engine2: false, boards: true });
+    expect(now.knots).toBeLessThan(fullSpeed * 0.9);
+    await reset();
+
+
+    // Too slow for the shaft generators: diesel generators take over without a blackout
+    await page.evaluate(() => { (window as any).app.simEngine.propulsionThrottle = 0.3; });
+    now = await run(90);
+    expect(now).toMatchObject({ sg: false, sg2: false, boards: true });
+    expect(now.dgs).toBeGreaterThanOrEqual(2);
+
+    // Both thrusters start once enough generators are online
+    await page.evaluate(() => { const app = (window as any).app; app.toggleBreaker('bowFeed'); app.toggleBreaker('bow2Feed'); });
+    now = await run(90);
+    expect(now).toMatchObject({ bow: true, bow2: true, boards: true });
+    expect(now.dgs).toBeGreaterThanOrEqual(3);
+
+    // A full reefer deck
+    await reset();
+    await setSlider('#reeferSlider', '800');
+    now = await run(60);
+    expect(now.boards).toBe(true);
+    expect(await page.evaluate(() => (window as any).app.simEngine.reeferPlugs)).toBe(800);
+
+    // No lube oil: both main engines shut down and the board stays alive on diesel generators
+    await reset();
+    await page.evaluate(() => { const st = (window as any).app.getState(); st.closed.mcc1Feed = false; st.closed.mcc2Feed = false; });
+    now = await run(60);
+    expect(now).toMatchObject({ engine: false, engine2: false, sg: false, sg2: false, boards: true });
+    expect(now.codes).toContain('ME-SHUTDOWN');
     expect(errors).toEqual([]);
   });
 

@@ -1,9 +1,9 @@
 import './style.css';
 import { animate } from 'animejs';
-import { byId, connections, edgeById, equipment, initialState, powered, connectionState, allSupplyIds, VOLTAGES, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
+import { byId, connections, edgeById, equipment, initialState, powered, connectionState, flowsBackwards, voltageTier, allSupplyIds, VOLTAGES, THRUSTER_FEEDS, REEFER_KEYS, SHAFT_LINES, shaftLineOf, type ShaftLine, type ShaftGenMode, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
 import { resolveAssemblyUrl, resolveTeardownUrl } from './vessel/assets';
-import { simEngine, LOAD_SPECS } from './core/sim-engine';
+import { simEngine, LOAD_SPECS, MAIN_ENGINE, SHAFT_GEN, REEFER } from './core/sim-engine';
 
 // Stroke icons (24px grid, drawn with currentColor) used in place of unicode glyphs.
 const ICON_PATHS={
@@ -29,7 +29,7 @@ let state:SimState=initialState();
 let live=powered(state);
 let selected='busA';
 let view:View='vessel';
-let message='DG 1 and DG 2 are running in parallel. Additional DGs auto-start on high load demand.';
+const START_MESSAGE='At sea: both shaft generators and DG 1 share the load. More generators start by themselves when needed.';
 let showShell=true,showLabels=true,solidHull=false,showTanks=false;
 let leftPanelOpen=true;
 let leftPanelExpanded=false;
@@ -52,7 +52,7 @@ app.innerHTML=`
       </div>
     </div>
     <div class="top-telemetry" id="topTelemetry" aria-label="Plant summary">
-      <div class="telemetry-pill"><span class="telemetry-label">Generators</span><strong id="topGenCount">2 / 4 ONLINE</strong></div>
+      <div class="telemetry-pill"><span class="telemetry-label">Generators</span><strong id="topGenCount">SG + 1 / 4 DG</strong></div>
       <div class="telemetry-pill"><span class="telemetry-label">6.6 kV bus</span><strong id="topBusFreq">60.00 Hz · 6.56 kV</strong></div>
       <div class="telemetry-pill"><span class="telemetry-label">Total load</span><strong id="topTotalKw">0 kW · PF 0.89</strong></div>
       <div class="telemetry-pill"><span class="telemetry-label">Bus tie</span><strong id="topTieState" class="is-closed">CLOSED</strong></div>
@@ -78,7 +78,8 @@ app.innerHTML=`
         </div>
       </div>
       <section class="control-section" id="secGenerators"><div class="section-heading"><h3>Generation and shore</h3><span class="subtle">${VOLTAGES.hv} · auto-sync</span></div><div id="generators"></div></section>
-      <section class="control-section" id="secThrottle"><div class="section-heading"><h3>Propulsion load</h3><span class="subtle">VFD order</span></div><div id="throttleSection"></div></section>
+      <section class="control-section" id="secThrottle"><div class="section-heading"><h3>Main engines and shaft generators</h3><span class="subtle">PTO / PTI</span></div><div id="throttleSection"></div></section>
+      <section class="control-section" id="secHeavy"><div class="section-heading"><h3>Bow thrusters and reefers</h3><span class="subtle">Heavy consumers</span></div><div id="heavySection"></div></section>
       <section class="control-section" id="secPms"><div class="section-heading"><h3>PMS, earthing &amp; faults</h3><span class="subtle">ANSI / IMD</span></div><div id="pmsSection"></div></section>
       <section class="control-section" id="secTie"><div class="section-heading"><h3>Bus ties</h3><span class="subtle">A ↔ B</span></div><div id="tieControl"></div></section>
       <section class="control-section" id="secEmergency"><div class="section-heading"><h3>Emergency supply</h3><span class="subtle">SOLAS 440 V</span></div><div id="emergencyControls"></div></section>
@@ -123,6 +124,7 @@ app.innerHTML=`
           <button id="focusEquipment" type="button">Focus selection</button>
           <button id="toggleShell" type="button" aria-pressed="true">Hull</button>
           <button id="toggleSolid" type="button" aria-pressed="false" title="Show the hull solid and painted (hides the machinery inside)">Solid</button>
+          <button id="toggleWires" type="button" aria-pressed="false" title="Show the real cables: armoured, three-core, clipped to their ladders, instead of the power flow">Real wires</button>
           <button id="toggleTanks" type="button" aria-pressed="false" title="Show double-bottom ballast, fuel, fresh water, lube oil, and sludge tanks">Tanks</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
@@ -170,7 +172,7 @@ app.innerHTML=`
     </section>
     <aside class="right-panel panel" id="inspector"></aside>
   </main>
-  <footer class="footer"><span>Quasi-steady-state PMS and protection model · for training, not for operational use</span><span><kbd>[</kbd> controls <kbd>E</kbd> widen <kbd>]</kbd> inspector <kbd>Esc</kbd> close</span></footer>
+  <footer class="footer"><span id="statusMessage" role="status" title="Quasi-steady-state model for training, not for operational use"></span><span><kbd>[</kbd> controls <kbd>E</kbd> widen <kbd>]</kbd> inspector <kbd>Esc</kbd> close</span></footer>
   <div id="assemblyModal" class="assembly-modal hidden" role="dialog" aria-modal="true" aria-labelledby="assemblyModalTitle">
     <div class="assembly-modal-backdrop" id="assemblyBackdrop"></div>
     <div class="assembly-modal-dialog">
@@ -218,7 +220,7 @@ document.querySelector('#secPms')?.addEventListener('toggle', (ev) => {
   }
 }, { capture: true });
 
-function setMessage(text:string){message=text;}
+function setMessage(text:string){const el=document.querySelector('#statusMessage');if(el&&el.textContent!==text)el.textContent=text;}
 function statusText(id:string){return live.has(id)?'POWERED':'NOT POWERED';}
 function toggleBreaker(id:string){
   const check=simEngine.validateBreakerToggle(id,state,live);
@@ -235,6 +237,15 @@ function toggleBreaker(id:string){
   refresh();
 }
 function toggleSource(id:string){
+  if(SHAFT_LINES.some(l=>l.engine===id)&&!state.running[id]){
+    const block=simEngine.engineStartBlock(live);
+    if(block){
+      simEngine.pushAlarm('WARNING','ME-START-BLOCK',block);
+      setMessage(block);
+      refresh();
+      return;
+    }
+  }
   state.running[id]=!state.running[id];
   if(id==='shore'&&!state.running.shore){
     state.closed.shoreBreaker=false;
@@ -278,7 +289,7 @@ function reset(){
   lastInspectorSelected=undefined;
   refresh();
   vessel.resetCamera();
-  setMessage('Simulation reset. DG 1 and DG 2 are running in parallel.');
+  setMessage('Simulation reset. Both shaft generators and DG 1 share the load.');
 }
 
 function sourceRow(id:string){
@@ -318,25 +329,74 @@ function sourceRow(id:string){
     </div>`:`<div class="gen-telemetry-subrow"><span class="gen-metrics-text">Port 6.6 kV Cold Ironing · Interlocked with Main DGs</span></div>`}
   </div>`;
 }
+const telegraphText=()=>`${Math.round(simEngine.propulsionThrottle*100)}% · ${Math.round(simEngine.propulsionThrottle*MAIN_ENGINE.ratedRpm)} rpm`;
+const engineText=(l:ShaftLine)=>{
+  const m=simEngine.mainEngines[l.key];
+  if(simEngine.missingAux&&state.running[l.engine])return `LOST ${simEngine.missingAux.toUpperCase()} · shutdown in ${simEngine.auxTripInSec.toFixed(0)} s`;
+  return `${m.rpm.toFixed(0)} rpm · ${(m.powerKw/1000).toFixed(1)} MW (${m.loadPercent}%)`;
+};
+const shaftGenText=(l:ShaftLine)=>{
+  const g=simEngine.shaftGens[l.key],{mode,ready}=state.shaft[l.key];
+  if(g.waitingFor)return `Waiting for ${g.waitingFor}`;
+  if(mode==='OFF')return 'Off';
+  if(!ready)return `Shaft too slow (needs ${Math.round(SHAFT_GEN.minShaft*MAIN_ENGINE.ratedRpm)} rpm)`;
+  if(!state.closed[l.breaker])return 'Breaker open';
+  return g.kw<0?`Boosting the propeller with ${Math.round(-g.kw).toLocaleString()} kW`:`Supplying ${Math.round(g.kw).toLocaleString()} kW of ${Math.round(g.limitKw).toLocaleString()} kW (${g.loadPercent}%)`;
+};
+const shipSpeedText=()=>`${simEngine.shipSpeedKn.toFixed(1)} kn`;
+const reeferText=()=>`${simEngine.reeferPlugs} of ${REEFER.plugs} · ${(simEngine.reeferPlugs*REEFER.averageKw).toLocaleString()} kW`;
+let draggingSlider=false;
+document.addEventListener('pointerdown',e=>{draggingSlider=e.target instanceof HTMLInputElement&&e.target.type==='range';});
+for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{if(draggingSlider){draggingSlider=false;setTimeout(renderControls);}});
 function renderControls(){
+  if(draggingSlider)return; // rebuilding the panel would drop the slider in mid-drag
   document.querySelector('#generators')!.innerHTML=['dg1','dg2','dg3','dg4','bess','shore'].map(sourceRow).join('');
 
-  // Propulsion & Heavy Load Throttle
-  const pct=Math.round(simEngine.propulsionThrottle*100);
-  const propKw=Math.round(LOAD_SPECS.drive.ratedKw*simEngine.propulsionThrottle);
+  // Telegraph for both engines, then one block per shaft line
+  const sgModes=(l:ShaftLine):[ShaftGenMode,string,string][]=>{const bus=l.bus==='busA'?'Bus A':'Bus B';return [['PTO','PTO generate',`The main engine drives the generator and feeds ${bus}`],['OFF','Off','The machine idles on the shaft'],['PTI','PTI boost',`${bus} drives the machine as a motor and helps the main engine`]];};
   document.querySelector('#throttleSection')!.innerHTML=`
     <div class="throttle-card">
       <div class="throttle-header">
-        <span>Telegraph order</span>
-        <strong id="propThrottleVal">${pct}% · ${propKw} kW</strong>
+        <span>Telegraph, both engines</span>
+        <strong id="propThrottleVal">${telegraphText()}</strong>
       </div>
-      <input type="range" id="propThrottleSlider" min="0" max="1.15" step="0.01" value="${simEngine.propulsionThrottle}" aria-label="Propulsion Load Throttle">
+      <input type="range" id="propThrottleSlider" min="0" max="1" step="0.01" value="${simEngine.propulsionThrottle}" aria-label="Speed order for both main engines">
       <div class="throttle-presets">
-        <button type="button" class="preset-btn" data-throttle="0.25">25% harbour</button>
-        <button type="button" class="preset-btn" data-throttle="0.55">55% cruise</button>
-        <button type="button" class="preset-btn" data-throttle="0.85">85% sea</button>
-        <button type="button" class="preset-btn" data-throttle="1.08">108% flank</button>
+        <button type="button" class="preset-btn" data-throttle="0.3">Slow</button>
+        <button type="button" class="preset-btn" data-throttle="0.55">Half</button>
+        <button type="button" class="preset-btn" data-throttle="0.8">Sea speed</button>
+        <button type="button" class="preset-btn" data-throttle="1">Full</button>
       </div>
+      <div class="throttle-header"><span>Ship speed</span><strong id="shipSpeedVal">${shipSpeedText()}</strong></div>
+      ${SHAFT_LINES.map((l,i)=>{const on=!!state.running[l.engine],closed=!!state.closed[l.breaker],sg=simEngine.shaftGens[l.key],mode=state.shaft[l.key].mode;return `
+      <div class="generator-row">
+        <button class="item-name" data-select="${l.engine}" type="button"><span class="state-dot ${on?'on':''}"></span>${byId[l.engine].short} (${l.key==='port'?'PORT':'STBD'})</button>
+        <button class="mini-toggle ${on?'on':''}" data-source="${l.engine}" type="button" aria-pressed="${on}" aria-label="${on?'Stop':'Start'} main engine ${i+1}">${on?'RUNNING':'STOPPED'}</button>
+      </div>
+      <span class="gen-metrics-text" id="meMetrics-${l.key}">${engineText(l)}</span>
+      <div class="generator-row">
+        <button class="item-name" data-select="${l.gen}" type="button"><span class="state-dot ${sg.kw?'on':''}"></span>${byId[l.gen].short}</button>
+        <button class="mini-toggle ${closed?'closed':''}" data-breaker="${l.breaker}" type="button" aria-pressed="${closed}" aria-label="${closed?'Open':'Close'} shaft generator ${i+1} breaker">CB ${closed?'CLOSED':'OPEN'}</button>
+      </div>
+      <div class="earthing-arch-toggle sg-mode-toggle" role="group" aria-label="Shaft generator ${i+1} mode">
+        ${sgModes(l).map(([m,label,tip])=>`<button type="button" class="earthing-arch-btn ${mode===m?'active':''}" data-sg-line="${l.key}" data-sg-mode="${m}" aria-pressed="${mode===m}" title="${tip}">${label}</button>`).join('')}
+      </div>
+      <div class="gen-load-bar-track"><div class="gen-load-bar-fill" id="sgBar-${l.key}" style="width:${Math.min(100,sg.loadPercent)}%"></div></div>
+      <span class="gen-metrics-text" id="sgMetrics-${l.key}">${shaftGenText(l)}</span>`;}).join('')}
+    </div>`;
+
+  // Bow thrusters and reefer containers
+  document.querySelector('#heavySection')!.innerHTML=`
+    <div class="throttle-card">
+      ${THRUSTER_FEEDS.map(b=>{const id=edgeById[b].to,on=!!state.closed[b],waiting=simEngine.heavyRequests.has(b);return `<div class="generator-row">
+        <button class="item-name" data-select="${id}" type="button"><span class="state-dot ${live.has(id)?'on':''}"></span>${byId[id].short}</button>
+        <button class="mini-toggle ${on?'on':''}" data-breaker="${b}" type="button" aria-pressed="${on}" aria-label="${on?'Stop':waiting?'Cancel start of':'Start'} ${byId[id].short}">${on?'RUNNING':waiting?'WAITING FOR POWER':'STOPPED'}</button>
+      </div>`;}).join('')}
+      <div class="throttle-header">
+        <span>Reefers plugged in</span>
+        <strong id="reeferVal">${reeferText()}</strong>
+      </div>
+      <input type="range" id="reeferSlider" min="0" max="${REEFER.plugs}" step="20" value="${simEngine.reeferPlugs}" aria-label="Refrigerated containers plugged in">
     </div>`;
 
   // PMS, Earthing & Fault Switchboard (grouped collapsible sub-cards)
@@ -448,17 +508,27 @@ function renderControls(){
     {
       key: 'hv',
       title: `${VOLTAGES.hv} feeders`,
-      ids: ['propFeed', 'reeferAFeed', 'txAFeed', 'txBFeed', 'reeferBFeed', 'bowFeed']
+      ids: ['propFeed', 'prop2Feed', 'txAFeed', 'txBFeed', 'reeferAFeed', 'reeferBFeed', 'reeferCFeed', 'reeferDFeed', 'bowFeed', 'bow2Feed']
     },
     {
       key: 'lvA',
       title: `${VOLTAGES.lv} bus A (port)`,
-      ids: ['galley440Feed', 'fire1Feed', 'cooling1Feed', 'airCompFeed', 'craneFeed', 'conAAcb', 'esbTieFeed']
+      ids: ['mcc1Feed', 'steer1Feed', 'fire1Feed', 'galley440Feed', 'conAAcb', 'esbTieFeed']
+    },
+    {
+      key: 'mcc1',
+      title: 'MCC 1 (port auxiliaries)',
+      ids: ['cooling1Feed', 'lubePump1Feed', 'fwPump1Feed', 'purifierFeed', 'airCompFeed', 'hvacFeed']
     },
     {
       key: 'lvB',
       title: `${VOLTAGES.lv} bus B (starboard)`,
-      ids: ['conBAcb', 'fire2Feed', 'cooling2Feed', 'ventFanFeed', 'ballastFeed', 'bilgeFeed']
+      ids: ['mcc2Feed', 'fire2Feed', 'ballastFeed', 'bilgeFeed', 'conBAcb']
+    },
+    {
+      key: 'mcc2',
+      title: 'MCC 2 (starboard auxiliaries)',
+      ids: ['cooling2Feed', 'lubePump2Feed', 'fwPump2Feed', 'fuelPumpFeed', 'boilerFeed', 'ventFanFeed']
     },
     {
       key: 'consumer',
@@ -468,7 +538,7 @@ function renderControls(){
     {
       key: 'esb',
       title: '440 V emergency switchboard',
-      ids: ['eSteerFeed', 'eFireFeed', 'eLightFeed', 'eRadioFeed', 'navEmFeed']
+      ids: ['eSteerFeed', 'eFireFeed', 'txEmFeed', 'eLightFeed', 'navEmFeed', 'eRadioFeed']
     }
   ];
   const allFeederIds=groups.flatMap(g=>g.ids);
@@ -511,22 +581,26 @@ function renderControls(){
     renderInspector();
   });
   const propSlider=document.querySelector<HTMLInputElement>('#propThrottleSlider');
-  propSlider?.addEventListener('input',ev=>{
-    simEngine.propulsionThrottle=parseFloat((ev.target as HTMLInputElement).value);
-    const pctVal=Math.round(simEngine.propulsionThrottle*100);
-    const kwVal=Math.round(LOAD_SPECS.drive.ratedKw*simEngine.propulsionThrottle);
-    const lbl=document.querySelector('#propThrottleVal');
-    if(lbl)lbl.textContent=`${pctVal}% · ${kwVal} kW`;
-  });
+  const setOrder=(order:number)=>{
+    simEngine.propulsionThrottle=order;
+    if(propSlider)propSlider.value=String(order);
+    document.querySelector('#propThrottleVal')!.textContent=telegraphText();
+  };
+  propSlider?.addEventListener('input',()=>setOrder(parseFloat(propSlider.value)));
   document.querySelectorAll<HTMLButtonElement>('[data-throttle]').forEach(b=>b.onclick=()=>{
-    simEngine.propulsionThrottle=parseFloat(b.dataset.throttle||'0.55');
-    if(propSlider)propSlider.value=String(simEngine.propulsionThrottle);
-    const pctVal=Math.round(simEngine.propulsionThrottle*100);
-    const kwVal=Math.round(LOAD_SPECS.drive.ratedKw*simEngine.propulsionThrottle);
-    const lbl=document.querySelector('#propThrottleVal');
-    if(lbl)lbl.textContent=`${pctVal}% · ${kwVal} kW`;
-    setMessage(`Propulsion VFD order set to ${pctVal}% (${kwVal} kW).`);
+    setOrder(parseFloat(b.dataset.throttle!));
+    setMessage(`Both main engines ordered to ${telegraphText()}.`);
   });
+  document.querySelectorAll<HTMLButtonElement>('[data-sg-mode]').forEach(b=>b.onclick=()=>{
+    setMessage(simEngine.requestShaftGenMode(SHAFT_LINES.find(l=>l.key===b.dataset.sgLine)!,b.dataset.sgMode as ShaftGenMode,state));
+    refresh();
+  });
+  const reeferSlider=document.querySelector<HTMLInputElement>('#reeferSlider');
+  reeferSlider?.addEventListener('input',()=>{
+    simEngine.reeferPlugs=parseInt(reeferSlider.value,10);
+    document.querySelector('#reeferVal')!.textContent=reeferText();
+  });
+  reeferSlider?.addEventListener('change',()=>renderSchematic());
   document.querySelector<HTMLButtonElement>('#btnBessPeakShave')?.addEventListener('click',()=>{
     simEngine.bessPeakShaving=!simEngine.bessPeakShaving;
     setMessage(`Hybrid BESS peak shaving ${simEngine.bessPeakShaving?'enabled':'disabled'}.`);
@@ -554,7 +628,7 @@ function renderControls(){
     renderInspector();
   });
   document.querySelector<HTMLButtonElement>('#btnAnsi50Fault')?.addEventListener('click',()=>{
-    const targetBrk=state.closed.bowFeed?'bowFeed':state.closed.craneFeed?'craneFeed':'propFeed';
+    const targetBrk=THRUSTER_FEEDS.find(b=>state.closed[b])??'propFeed';
     setMessage(simEngine.injectAnsi50ShortCircuit(targetBrk,state));
     refresh();
   });
@@ -593,222 +667,40 @@ interface RouteDef {
   breaker?: { pos: [number, number]; orientation: 'h' | 'v' };
 }
 
-const SVG_BASE_WIDTH = 1500;
-const SVG_BASE_HEIGHT = 960;
+const SVG_BASE_WIDTH = 2040;
+const SVG_BASE_HEIGHT = 1120;
 
-const ORTHOGONAL_ROUTES: Record<string, RouteDef> = {
-  // --- 6.6 kV Generation Sources (Straight vertical lines down to 6.6 kV bus) ---
-  gb1: {
-    points: [[110, 134], [110, 180]],
-    breaker: { pos: [110, 155], orientation: 'v' }
-  },
-  gb2: {
-    points: [[240, 134], [240, 180]],
-    breaker: { pos: [240, 155], orientation: 'v' }
-  },
-  shoreBreaker: {
-    points: [[380, 134], [380, 180]],
-    breaker: { pos: [380, 155], orientation: 'v' }
-  },
-  bessBreaker: {
-    points: [[1050, 126], [1050, 180]],
-    breaker: { pos: [1050, 155], orientation: 'v' }
-  },
-  gb3: {
-    points: [[1190, 134], [1190, 180]],
-    breaker: { pos: [1190, 155], orientation: 'v' }
-  },
-  gb4: {
-    points: [[1320, 134], [1320, 180]],
-    breaker: { pos: [1320, 155], orientation: 'v' }
-  },
-
-  // --- 6.6 kV Bus Tie ---
-  tie: {
-    points: [[710, 180], [790, 180]],
-    breaker: { pos: [750, 180], orientation: 'h' }
-  },
-
-  // --- 6.6 kV Feeders & Heavy Machinery ---
-  propFeed: {
-    points: [[480, 180], [480, 251]],
-    breaker: { pos: [480, 215], orientation: 'v' }
-  },
-  driveMotor: {
-    points: [[480, 299], [480, 324]]
-  },
-  shaft: {
-    points: [[480, 356], [480, 383]]
-  },
-
-  // Reefer Distribution Transformers A & B (6.6 kV / 440 V, 1.5 MVA)
-  reeferAFeed: {
-    points: [[580, 180], [580, 246]],
-    breaker: { pos: [580, 215], orientation: 'v' }
-  },
-  txReeferAOut: {
-    points: [[580, 274], [580, 326]]
-  },
-  reeferPlugA: {
-    points: [[580, 354], [580, 381]]
-  },
-
-  // Main Step-Down Transformers A & B (6.6 kV / 440 V, 2.5 MVA)
-  txAFeed: {
-    points: [[680, 180], [680, 246]],
-    breaker: { pos: [680, 215], orientation: 'v' }
-  },
-  txAOut: {
-    points: [[680, 274], [680, 440]],
-    breaker: { pos: [680, 350], orientation: 'v' }
-  },
-
-  txBFeed: {
-    points: [[820, 180], [820, 246]],
-    breaker: { pos: [820, 215], orientation: 'v' }
-  },
-  txBOut: {
-    points: [[820, 274], [820, 440]],
-    breaker: { pos: [820, 350], orientation: 'v' }
-  },
-
-  reeferBFeed: {
-    points: [[920, 180], [920, 246]],
-    breaker: { pos: [920, 215], orientation: 'v' }
-  },
-  txReeferBOut: {
-    points: [[920, 274], [920, 326]]
-  },
-  reeferPlugB: {
-    points: [[920, 354], [920, 381]]
-  },
-
-  bowFeed: {
-    points: [[1250, 180], [1250, 251]],
-    breaker: { pos: [1250, 215], orientation: 'v' }
-  },
-
-  // --- 440 V Bus Tie ---
-  lvTie: {
-    points: [[710, 440], [790, 440]],
-    breaker: { pos: [750, 440], orientation: 'h' }
-  },
-
-  // --- 440 V Bus A Feeders & Control TX A ---
-  galley440Feed: {
-    points: [[110, 440], [110, 514]],
-    breaker: { pos: [110, 478], orientation: 'v' }
-  },
-  fire1Feed: {
-    points: [[230, 440], [230, 514]],
-    breaker: { pos: [230, 478], orientation: 'v' }
-  },
-  cooling1Feed: {
-    points: [[350, 440], [350, 514]],
-    breaker: { pos: [350, 478], orientation: 'v' }
-  },
-  airCompFeed: {
-    points: [[290, 440], [290, 600], [274, 600]],
-    breaker: { pos: [290, 478], orientation: 'v' }
-  },
-  craneFeed: {
-    points: [[470, 440], [470, 514]],
-    breaker: { pos: [470, 478], orientation: 'v' }
-  },
-  conAAcb: {
-    points: [[600, 440], [600, 546]],
-    breaker: { pos: [600, 492], orientation: 'v' }
-  },
-  txConAOut: {
-    points: [[600, 574], [600, 650]]
-  },
-  esbTieFeed: {
-    points: [[80, 440], [80, 840]],
-    breaker: { pos: [80, 640], orientation: 'v' }
-  },
-
-  // --- 440 V Bus B Feeders & Control TX B ---
-  conBAcb: {
-    points: [[900, 440], [900, 546]],
-    breaker: { pos: [900, 492], orientation: 'v' }
-  },
-  txConBOut: {
-    points: [[900, 574], [900, 650]]
-  },
-  fire2Feed: {
-    points: [[1030, 440], [1030, 514]],
-    breaker: { pos: [1030, 478], orientation: 'v' }
-  },
-  cooling2Feed: {
-    points: [[1150, 440], [1150, 514]],
-    breaker: { pos: [1150, 478], orientation: 'v' }
-  },
-  ventFanFeed: {
-    points: [[1090, 440], [1090, 600], [1074, 600]],
-    breaker: { pos: [1090, 478], orientation: 'v' }
-  },
-  ballastFeed: {
-    points: [[1270, 440], [1270, 514]],
-    breaker: { pos: [1270, 478], orientation: 'v' }
-  },
-  bilgeFeed: {
-    points: [[1390, 440], [1390, 514]],
-    breaker: { pos: [1390, 478], orientation: 'v' }
-  },
-
-  // --- 220 V Bus Tie & Feeders ---
-  consumerTie: {
-    points: [[710, 650], [790, 650]],
-    breaker: { pos: [750, 650], orientation: 'h' }
-  },
-  lightAFeed: {
-    points: [[520, 650], [520, 706]],
-    breaker: { pos: [520, 678], orientation: 'v' }
-  },
-  galleySmallFeed: {
-    points: [[650, 650], [650, 706]],
-    breaker: { pos: [650, 678], orientation: 'v' }
-  },
-  navFeed: {
-    points: [[900, 650], [900, 706]],
-    breaker: { pos: [900, 678], orientation: 'v' }
-  },
-
-  // --- 440 V SOLAS Emergency Switchboard (ESB) Connections ---
-  egBreaker: {
-    points: [[150, 804], [150, 840]],
-    breaker: { pos: [150, 818], orientation: 'v' }
-  },
-  eSteerFeed: {
-    points: [[260, 840], [260, 901]],
-    breaker: { pos: [260, 870], orientation: 'v' }
-  },
-  eFireFeed: {
-    points: [[400, 840], [400, 899]],
-    breaker: { pos: [400, 870], orientation: 'v' }
-  },
-  eLightFeed: {
-    points: [[540, 840], [540, 901]],
-    breaker: { pos: [540, 870], orientation: 'v' }
-  },
-  eRadioFeed: {
-    points: [[680, 840], [680, 901]],
-    breaker: { pos: [680, 870], orientation: 'v' }
-  },
-  navEmFeed: {
-    points: [[900, 840], [900, 736]],
-    breaker: { pos: [900, 788], orientation: 'v' }
-  }
+/** Links that are not a plain drop from a busbar. */
+const SPECIAL_ROUTES: Record<string, RouteDef> = {
+  tie: { points: [[960, 180], [1080, 180]], breaker: { pos: [1020, 180], orientation: 'h' } },
+  lvTie: { points: [[960, 440], [1080, 440]], breaker: { pos: [1020, 440], orientation: 'h' } },
+  consumerTie: { points: [[985, 650], [1055, 650]], breaker: { pos: [1020, 650], orientation: 'h' } },
+  engineShaft: { points: [[295, 350], [279, 350]] },
+  shaft: { points: [[161, 350], [137, 350]] },
+  engineShaft2: { points: [[1735, 350], [1751, 350]] },
+  shaft2: { points: [[1869, 350], [1893, 350]] },
+  mcc1Feed: { points: [[570, 440], [570, 610]], breaker: { pos: [570, 500], orientation: 'v' } },
+  mcc2Feed: { points: [[1475, 440], [1475, 610]], breaker: { pos: [1475, 500], orientation: 'v' } },
+  esbTieFeed: { points: [[60, 440], [60, 900]], breaker: { pos: [60, 800], orientation: 'v' } },
+  navEmFeed: { points: [[640, 1012], [1130, 1012], [1130, 736]], breaker: { pos: [1130, 850], orientation: 'v' } }
 };
 
+/** Half the height of a symbol on the single-line diagram, so lines stop at its edge. */
+function symbolHalfHeight(e: Equipment): number {
+  if (e.kind === 'transformer') return 22;
+  if (e.kind === 'generator' || e.kind === 'emergency-generator') return e.id === 'bess' ? 16 : 24;
+  if (e.kind === 'future') return 0;
+  if (e.kind === 'drive' || e.kind === 'thruster') return 24;
+  if (e.kind === 'motor' || e.kind === 'propeller') return 14;
+  return 16;
+}
+
 function getRoute(c: Connection, a: Equipment, b: Equipment): RouteDef {
-  if (ORTHOGONAL_ROUTES[c.id]) return ORTHOGONAL_ROUTES[c.id];
-  const midX = Math.round((a.sx + b.sx) / 2);
-  const points: [number, number][] = [[a.sx, a.sy], [midX, a.sy], [midX, b.sy], [b.sx, b.sy]];
-  return {
-    points,
-    breaker: c.breaker ? { pos: [midX, Math.round((a.sy + b.sy) / 2)], orientation: 'v' } : undefined
-  };
+  if (SPECIAL_ROUTES[c.id]) return SPECIAL_ROUTES[c.id];
+  const fromBus = BUSBARS.some(bar => bar.id === a.id), toBus = BUSBARS.some(bar => bar.id === b.id);
+  const x = toBus ? a.sx : b.sx;
+  const y0 = fromBus ? a.sy : a.sy + symbolHalfHeight(a), y1 = toBus ? b.sy : b.sy - symbolHalfHeight(b);
+  return { points: [[x, y0], [x, y1]], breaker: c.breaker ? { pos: [x, fromBus ? y0 + Math.min(38, (y1 - y0) / 2) : (y0 + y1) / 2], orientation: 'v' } : undefined };
 }
 
 const schematicState = {
@@ -1016,13 +908,15 @@ interface BusbarDef {
 }
 
 const BUSBARS: BusbarDef[] = [
-  { id: 'busA', x1: 80, x2: 710, y: 180, label: '6.6 kV MAIN SWITCHBOARD - BUS A (PORT)', voltageType: 'hv' },
-  { id: 'busB', x1: 790, x2: 1420, y: 180, label: '6.6 kV MAIN SWITCHBOARD - BUS B (STARBOARD)', voltageType: 'hv' },
-  { id: 'lvBusA', x1: 80, x2: 710, y: 440, label: '440 V MAIN SWITCHBOARD - BUS A (PORT)', voltageType: 'lv' },
-  { id: 'lvBusB', x1: 790, x2: 1420, y: 440, label: '440 V MAIN SWITCHBOARD - BUS B (STARBOARD)', voltageType: 'lv' },
-  { id: 'consumerA', x1: 480, x2: 710, y: 650, label: '220 V SUB-BOARD - BUS A (PORT)', voltageType: 'consumer' },
-  { id: 'consumerB', x1: 790, x2: 1020, y: 650, label: '220 V SUB-BOARD - BUS B (STARBOARD)', voltageType: 'consumer' },
-  { id: 'eBus', x1: 80, x2: 920, y: 840, label: '440 V EMERGENCY SWITCHBOARD (ESB)', voltageType: 'emergency' }
+  { id: 'busA', x1: 50, x2: 960, y: 180, label: '6.6 kV MAIN SWITCHBOARD - BUS A (PORT)', voltageType: 'hv' },
+  { id: 'busB', x1: 1080, x2: 1990, y: 180, label: '6.6 kV MAIN SWITCHBOARD - BUS B (STARBOARD)', voltageType: 'hv' },
+  { id: 'lvBusA', x1: 50, x2: 960, y: 440, label: '440 V MAIN SWITCHBOARD - BUS A (PORT)', voltageType: 'lv' },
+  { id: 'lvBusB', x1: 1080, x2: 1990, y: 440, label: '440 V MAIN SWITCHBOARD - BUS B (STARBOARD)', voltageType: 'lv' },
+  { id: 'mcc1', x1: 330, x2: 800, y: 610, label: '440 V MCC 1 - PORT AUXILIARIES', voltageType: 'lv' },
+  { id: 'mcc2', x1: 1235, x2: 1715, y: 610, label: '440 V MCC 2 - STARBOARD AUXILIARIES', voltageType: 'lv' },
+  { id: 'consumerA', x1: 825, x2: 985, y: 650, label: '220 V BUS A (PORT)', voltageType: 'consumer' },
+  { id: 'consumerB', x1: 1055, x2: 1205, y: 650, label: '220 V BUS B (STBD)', voltageType: 'consumer' },
+  { id: 'eBus', x1: 50, x2: 960, y: 900, label: '440 V EMERGENCY SWITCHBOARD (ESB)', voltageType: 'emergency' }
 ];
 
 const GENERATOR_IDS = ['dg1', 'dg2', 'dg3', 'dg4', 'eg'];
@@ -1036,46 +930,36 @@ interface TxDef {
 }
 
 const TRANSFORMERS: TxDef[] = [
-  { id: 'txA', name: 'TX A', ratio: '(6.6kV/440V)', rating: '2.5 MVA', labelSide: 'left' },
-  { id: 'txB', name: 'TX B', ratio: '(6.6kV/440V)', rating: '2.5 MVA', labelSide: 'right' },
-  { id: 'txReeferA', name: 'TX REEFER A', ratio: '(6.6kV/440V)', rating: '1.5 MVA', labelSide: 'left' },
-  { id: 'txReeferB', name: 'TX REEFER B', ratio: '(6.6kV/440V)', rating: '1.5 MVA', labelSide: 'right' },
-  { id: 'txConA', name: 'TX CON A', ratio: '(440V/220V)', rating: '500 kVA', labelSide: 'left' },
-  { id: 'txConB', name: 'TX CON B', ratio: '(440V/220V)', rating: '500 kVA', labelSide: 'right' }
+  { id: 'txA', name: 'TX A', ratio: '2.5 MVA', rating: '', labelSide: 'right' },
+  { id: 'txB', name: 'TX B', ratio: '2.5 MVA', rating: '', labelSide: 'right' },
+  ...REEFER_KEYS.map(k => ({ id: `txReefer${k}`, name: `TX REEFER ${k}`, ratio: '1.5 MVA', rating: '', labelSide: 'right' as const })),
+  { id: 'txConA', name: 'TX CON A', ratio: '500 kVA', rating: '', labelSide: 'left' },
+  { id: 'txConB', name: 'TX CON B', ratio: '500 kVA', rating: '', labelSide: 'right' },
+  { id: 'txEm', name: 'TX EM', ratio: '100 kVA', rating: '', labelSide: 'right' }
 ];
 
 const BREAKER_LABELS: Record<string, { label: string; offset: [number, number]; anchor: 'start' | 'end' | 'middle' }> = {
   tie: { label: '6.6kV BUS TIE', offset: [0, -16], anchor: 'middle' },
   lvTie: { label: '440V BUS TIE', offset: [0, -16], anchor: 'middle' },
   consumerTie: { label: '220V BUS TIE', offset: [0, -16], anchor: 'middle' },
-  txAFeed: { label: 'TX A VCB', offset: [-14, 4], anchor: 'end' },
-  txAOut: { label: 'TX A 440V ACB', offset: [16, 4], anchor: 'start' },
+  txAFeed: { label: 'TX A VCB', offset: [16, 4], anchor: 'start' },
+  txAOut: { label: 'TX A ACB', offset: [16, 4], anchor: 'start' },
   txBFeed: { label: 'TX B VCB', offset: [16, 4], anchor: 'start' },
-  txBOut: { label: 'TX B 440V ACB', offset: [16, 4], anchor: 'start' },
-  reeferAFeed: { label: 'REEFER A VCB', offset: [-14, 4], anchor: 'end' },
-  reeferBFeed: { label: 'REEFER B VCB', offset: [16, 4], anchor: 'start' },
-  propFeed: { label: 'DRIVE 1 VCB', offset: [16, 4], anchor: 'start' },
-  bowFeed: { label: 'THRUSTER VCB', offset: [16, 4], anchor: 'start' },
-  galley440Feed: { label: 'GALLEY 440V ACB', offset: [-14, 4], anchor: 'end' },
+  txBOut: { label: 'TX B ACB', offset: [16, 4], anchor: 'start' },
+  ...Object.fromEntries(REEFER_KEYS.map(k => [`reefer${k}Feed`, { label: `REEFER ${k}`, offset: [16, 4] as [number, number], anchor: 'start' as const }])),
+  propFeed: { label: 'SHAFT GEN 1', offset: [16, 4], anchor: 'start' },
+  prop2Feed: { label: 'SHAFT GEN 2', offset: [16, 4], anchor: 'start' },
+  bowFeed: { label: 'THRUSTER 1', offset: [16, 4], anchor: 'start' },
+  bow2Feed: { label: 'THRUSTER 2', offset: [16, 4], anchor: 'start' },
+  mcc1Feed: { label: 'MCC 1 FEEDER', offset: [16, 4], anchor: 'start' },
+  mcc2Feed: { label: 'MCC 2 FEEDER', offset: [16, 4], anchor: 'start' },
+  galley440Feed: { label: 'GALLEY ACB', offset: [16, 4], anchor: 'start' },
   conAAcb: { label: 'CON A ACB', offset: [-14, 4], anchor: 'end' },
   conBAcb: { label: 'CON B ACB', offset: [16, 4], anchor: 'start' },
-  esbTieFeed: { label: 'ESB TIE ACB (Norm. Closed)', offset: [16, 4], anchor: 'start' },
+  esbTieFeed: { label: 'ESB TIE', offset: [16, 32], anchor: 'start' },
   egBreaker: { label: 'EDG CB', offset: [16, 4], anchor: 'start' },
   navEmFeed: { label: 'NAV ABT (ESB FEED)', offset: [16, 4], anchor: 'start' }
 };
-
-function connectionVoltageType(c: Connection): 'hv' | 'lv' | 'consumer' | 'emergency' {
-  if (['esbTieFeed', 'egBreaker', 'eSteerFeed', 'eFireFeed', 'eLightFeed', 'eRadioFeed', 'navEmFeed'].includes(c.id)) {
-    return 'emergency';
-  }
-  if (['txConAOut', 'txConBOut', 'consumerTie', 'lightAFeed', 'galleySmallFeed', 'navFeed'].includes(c.id)) {
-    return 'consumer';
-  }
-  if (['txAOut', 'txBOut', 'lvTie', 'galley440Feed', 'fire1Feed', 'cooling1Feed', 'craneFeed', 'conAAcb', 'conBAcb', 'fire2Feed', 'cooling2Feed', 'ballastFeed', 'bilgeFeed'].includes(c.id)) {
-    return 'lv';
-  }
-  return 'hv';
-}
 
 function renderSchematic(){
   const host=document.querySelector('#schematicHost')!;
@@ -1083,18 +967,22 @@ function renderSchematic(){
   // 1. Compartment / Fire Bulkhead Enclosures (Rev A Architecture)
   const compartmentsSvg = `
     <g class="compartment-boundaries">
-      <rect x="50" y="145" width="1400" height="495" class="boundary-box a60" rx="8" />
-      <text x="750" y="162" class="boundary-label a60" text-anchor="middle">[A-60 FIRE BULKHEAD] ENGINE CONTROL ROOM &amp; MAIN SWITCHBOARD ENCLOSURE</text>
+      <rect x="25" y="145" width="1990" height="600" class="boundary-box a60" rx="8" />
+      <text x="40" y="738" class="boundary-label a60">[A-60 FIRE BULKHEAD] ENGINE ROOM &amp; MAIN SWITCHBOARD FLAT</text>
 
-      <path d="M 750 145 L 750 88" class="arc-duct-line" />
-      <rect x="715" y="68" width="70" height="20" class="arc-cowl-box" rx="3" />
-      <text x="750" y="82" class="arc-cowl-label" text-anchor="middle">[ARC DUCT] → OPEN AIR</text>
+      <path d="M 1020 145 L 1020 108" class="arc-duct-line" />
+      <rect x="985" y="88" width="70" height="20" class="arc-cowl-box" rx="3" />
+      <text x="1020" y="102" class="arc-cowl-label" text-anchor="middle">[ARC DUCT] → OPEN AIR</text>
 
-      <rect x="1185" y="215" width="135" height="150" class="boundary-box watertight" rx="6" />
-      <text x="1252" y="232" class="boundary-label watertight" text-anchor="middle">[WATERTIGHT] BOW THRUSTER</text>
+      ${['bow', 'bow2'].map(id => `<rect x="${byId[id].sx - 74}" y="232" width="148" height="80" class="boundary-box watertight" rx="6" />
+      <text x="${byId[id].sx}" y="246" class="boundary-label watertight" text-anchor="middle">[BOW ROOM]</text>`).join('')}
+      ${[[556, 239, 677], [1245, 270, 1367]].map(([x, w, labelX]) => `<rect x="${x}" y="232" width="${w + 20}" height="186" class="boundary-box watertight" rx="6" />
+      <text x="${labelX}" y="304" class="boundary-label watertight" text-anchor="middle">[HOLDS]</text>`).join('')}
+      <rect x="812" y="505" width="406" height="238" class="boundary-box watertight" rx="6" />
+      <text x="1020" y="520" class="boundary-label watertight" text-anchor="middle">[ACCOMMODATION]</text>
 
-      <rect x="50" y="745" width="780" height="200" class="boundary-box solas-eg" rx="8" />
-      <text x="440" y="762" class="boundary-label solas-eg" text-anchor="middle">EMERGENCY GENERATOR ROOM (ABOVE BULKHEAD DECK · SOLAS II-1)</text>
+      <rect x="25" y="765" width="960" height="330" class="boundary-box solas-eg" rx="8" />
+      <text x="560" y="784" class="boundary-label solas-eg" text-anchor="middle">EMERGENCY GENERATOR ROOM (ABOVE MAIN DECK · SOLAS II-1)</text>
     </g>
   `;
 
@@ -1126,8 +1014,8 @@ function renderSchematic(){
     const r = 24;
     return `
       <g class="gen-symbol ${isEg ? 'emergency' : 'hv'} ${isLive ? 'live' : isRunning ? 'running' : 'dead'} ${isSel ? 'selected' : ''}" data-select="${gid}" tabindex="0" role="button" aria-label="Inspect ${svgEsc(e.name)}">
-        <text class="gen-sub" x="${e.sx}" y="${e.sy - 36}">${subText}</text>
-        <text class="gen-title" x="${e.sx}" y="${e.sy - 26}">${svgEsc(e.short)}</text>
+        <text class="gen-sub" x="${e.sx}" y="${e.sy - 46}">${subText}</text>
+        <text class="gen-title" x="${e.sx}" y="${e.sy - 30}">${svgEsc(e.short)}</text>
         <circle cx="${e.sx}" cy="${e.sy}" r="${r}" />
         <path class="gen-sine" d="M ${e.sx - 12} ${e.sy} Q ${e.sx - 6} ${e.sy - 8} ${e.sx} ${e.sy} T ${e.sx + 12} ${e.sy}" />
         <title>${svgEsc(e.name)} · ${isRunning ? 'RUNNING' : 'STOPPED'} · ${isLive ? 'POWERED' : 'NOT POWERED'}</title>
@@ -1142,7 +1030,7 @@ function renderSchematic(){
   const isShoreSel = selected === 'shore';
   const shoreSvg = `
     <g class="shore-symbol ${isShoreLive ? 'live' : 'dead'} ${isShoreSel ? 'selected' : ''}" data-select="shore" tabindex="0" role="button" aria-label="Inspect ${svgEsc(shoreEq?.name || 'Shore Connection')}">
-      <text class="shore-title" x="${shoreEq.sx}" y="${shoreEq.sy - 24}">SHORE POWER</text>
+      <text class="shore-title" x="${shoreEq.sx}" y="${shoreEq.sy - 28}">SHORE POWER</text>
       <text class="shore-sub" x="${shoreEq.sx}" y="${shoreEq.sy - 12}">(6.6kV Cold Ironing)</text>
       <title>${svgEsc(shoreEq?.name || 'Shore Connection')} · ${isShoreRunning ? 'CONNECTED' : 'DISCONNECTED'}</title>
     </g>
@@ -1174,7 +1062,7 @@ function renderSchematic(){
     `;
   }).join('');
 
-  // 6. Equipment Nodes: Motor (M) circles for Pumps/Cranes, Boxes for Boards, Shunt Trip Station for Galley
+  // 6. Equipment Nodes: Motor (M) circles for pumps, Boxes for Boards, Shunt Trip Station for Galley
   const skipEquipmentIds = new Set([
     ...BUSBARS.map(b => b.id),
     ...GENERATOR_IDS,
@@ -1187,10 +1075,10 @@ function renderSchematic(){
   const equipmentSvg = equipment.filter(e => !skipEquipmentIds.has(e.id)).map(e => {
     const isLive = live.has(e.id);
     const isSel = selected === e.id;
-    const isPumpOrCrane = e.kind === 'pump' || e.id === 'crane';
+    const isPump = e.kind === 'pump';
 
-    // Pumps & Cranes: Circular motor symbol (M) with ~ wave per standard single-line CAD
-    if (isPumpOrCrane) {
+    // Pumps: Circular motor symbol (M) with ~ wave per standard single-line CAD
+    if (isPump) {
       const r = 16;
       const vType = e.id === 'eFire' ? 'emergency' : 'lv';
       return `
@@ -1198,7 +1086,7 @@ function renderSchematic(){
           <circle cx="${e.sx}" cy="${e.sy}" r="${r}" />
           <text class="motor-symbol-m" x="${e.sx}" y="${e.sy + 2}" text-anchor="middle">M</text>
           <text class="motor-symbol-tilde" x="${e.sx}" y="${e.sy + 8}" text-anchor="middle">~</text>
-          <text class="node-single-label" x="${e.sx}" y="${e.sy + 28}" text-anchor="middle">${svgEsc(e.short)}</text>
+          <text class="node-single-label" x="${e.sx}" y="${e.sy + 31}" text-anchor="middle">${svgEsc(e.short)}</text>
           <title>${svgEsc(e.name)} · ${isLive ? 'POWERED' : 'NOT POWERED'}</title>
         </g>
       `;
@@ -1208,38 +1096,43 @@ function renderSchematic(){
     if (e.id === 'galley440') {
       shuntStationSvg = `
         <g class="sld-shunt-station ${simEngine.galleyShuntTripped ? 'tripped' : 'armed'}" id="sldShuntTripBtn" data-select="galley440Feed" tabindex="0" role="button" aria-label="Emergency Shunt Trip Pushbutton (SOLAS II-2 Reg 9.2)">
-          <rect x="156" y="508" width="46" height="44" rx="5" class="shunt-station-housing" />
-          <circle cx="179" cy="526" r="12" class="shunt-mushroom-btn" />
-          <circle cx="179" cy="526" r="7" class="shunt-mushroom-center" />
-          <text x="179" y="546" text-anchor="middle" class="shunt-station-label">${simEngine.galleyShuntTripped ? 'RESET' : 'TRIP'}</text>
+          <rect x="181" y="508" width="46" height="44" rx="5" class="shunt-station-housing" />
+          <circle cx="204" cy="526" r="12" class="shunt-mushroom-btn" />
+          <circle cx="204" cy="526" r="7" class="shunt-mushroom-center" />
+          <text x="204" y="546" text-anchor="middle" class="shunt-station-label">${simEngine.galleyShuntTripped ? 'RESET' : 'TRIP'}</text>
           <title>440 V Galley Emergency Remote Shunt Trip (SOLAS II-2 Reg 9.2 / BV NR467) · Click to ${simEngine.galleyShuntTripped ? 'Reset' : 'Trip'}</title>
         </g>
       `;
     }
 
-    const isDriveOrBow = e.id === 'drive' || e.id === 'bow';
-    const isMotorOrProp = e.id === 'motor' || e.id === 'prop';
-    const w = isDriveOrBow ? 116 : isMotorOrProp ? 84 : 88;
-    const h = isDriveOrBow ? 48 : isMotorOrProp ? 24 : 32;
+    const big = e.kind === 'drive' || e.kind === 'thruster';
+    const w = big ? 132 : e.kind === 'motor' ? 118 : e.kind === 'reefer' ? 104 : e.kind === 'engine' ? 100 : e.kind === 'propeller' ? 84 : 88;
+    const h = symbolHalfHeight(e) * 2;
     const rx = 4;
     const x = e.sx - w / 2;
     const y = e.sy - h / 2;
 
+    const TWO_LINES: Record<string, [string, string]> = {
+      drive: ['SHAFT GEN 1', '3 MW CONVERTER'],
+      drive2: ['SHAFT GEN 2', '3 MW CONVERTER'],
+      bow: ['BOW THRUSTER 1', '2.5 MW'],
+      bow2: ['BOW THRUSTER 2', '2.5 MW']
+    };
     let content = '';
-    if (e.id === 'drive') {
+    if (TWO_LINES[e.id]) {
       content = `
-        <text class="drive-title" x="${e.sx}" y="${e.sy - 4}" text-anchor="middle">PROPULSION</text>
-        <text class="drive-sub" x="${e.sx}" y="${e.sy + 12}" text-anchor="middle">VFD DRIVE 1</text>
+        <text class="drive-title" x="${e.sx}" y="${e.sy - 2}" text-anchor="middle">${TWO_LINES[e.id][0]}</text>
+        <text class="drive-sub" x="${e.sx}" y="${e.sy + 14}" text-anchor="middle">${TWO_LINES[e.id][1]}</text>
       `;
-    } else if (e.id === 'bow') {
+    } else if (e.kind === 'motor') {
+      content = `<text class="node-single-label" x="${e.sx}" y="${e.sy + 4}" text-anchor="middle">${e.short} · ${state.shaft[shaftLineOf(e.id)!.key].mode}</text>`;
+    } else if (e.kind === 'propeller') {
+      content = `<text class="node-single-label" x="${e.sx}" y="${e.sy + 4}" text-anchor="middle">${e.id==='prop'?'PORT':'STBD'} PROP</text>`;
+    } else if (e.kind === 'reefer-container') {
       content = `
-        <text class="drive-title" x="${e.sx}" y="${e.sy - 4}" text-anchor="middle">BOW THRUSTER</text>
-        <text class="drive-sub" x="${e.sx}" y="${e.sy + 12}" text-anchor="middle">VFD DRIVE 2</text>
+        <text class="node-line1" x="${e.sx}" y="${e.sy - 3}" text-anchor="middle">${svgEsc(e.short)}</text>
+        <text class="node-line2" x="${e.sx}" y="${e.sy + 10}" text-anchor="middle">${Math.round(simEngine.reeferPlugs / REEFER_KEYS.length)} plugged in</text>
       `;
-    } else if (e.id === 'motor') {
-      content = `<text class="node-single-label" x="${e.sx}" y="${e.sy + 4}" text-anchor="middle">MOTOR 6.6kV</text>`;
-    } else if (e.id === 'prop') {
-      content = `<text class="node-single-label" x="${e.sx}" y="${e.sy + 4}" text-anchor="middle">PROP SHAFT</text>`;
     } else {
       const nameParts = e.short.split(' ');
       let line1 = e.short;
@@ -1254,8 +1147,8 @@ function renderSchematic(){
 
       if (line2) {
         content = `
-          <text class="node-line1" x="${e.sx}" y="${e.sy - 2}" text-anchor="middle">${svgEsc(line1)}</text>
-          <text class="node-line2" x="${e.sx}" y="${e.sy + 9}" text-anchor="middle">${svgEsc(line2)}</text>
+          <text class="node-line1" x="${e.sx}" y="${e.sy - 3}" text-anchor="middle">${svgEsc(line1)}</text>
+          <text class="node-line2" x="${e.sx}" y="${e.sy + 10}" text-anchor="middle">${svgEsc(line2)}</text>
         `;
       } else {
         content = `
@@ -1278,8 +1171,8 @@ function renderSchematic(){
     const a = byId[c.from], b = byId[c.to];
     const status = connectionState(c, state, live);
     const route = getRoute(c, a, b);
-    const d = 'M ' + route.points.map(p => `${p[0]} ${p[1]}`).join(' L ');
-    const vType = connectionVoltageType(c);
+    const d = 'M ' + (flowsBackwards(c, state) ? [...route.points].reverse() : route.points).map(p => `${p[0]} ${p[1]}`).join(' L ');
+    const vType = voltageTier(c);
     const isDashed = vType === 'emergency';
 
     let breaker = '';
@@ -1327,8 +1220,8 @@ function renderSchematic(){
   // 8. Header
   const headerSvg = `
     <g class="diagram-header">
-      <text class="diagram-main-title" x="750" y="44" text-anchor="middle">Main power distribution — single-line diagram</text>
-      <text class="diagram-subtitle" x="750" y="66" text-anchor="middle">Split 6.6 kV / 440 V / 220 V switchboards with SOLAS emergency supply</text>
+      <text class="diagram-main-title" x="1020" y="44" text-anchor="middle">Main power distribution — single-line diagram</text>
+      <text class="diagram-subtitle" x="1020" y="66" text-anchor="middle">Split 6.6 kV / 440 V / 220 V boards, twin main engines with shaft generators, reefer substations and SOLAS emergency supply</text>
     </g>
   `;
 
@@ -1383,6 +1276,10 @@ interface AssemblyPageInfo {
 
 
 function getAssemblyPage(selectedId: string, model: ModelType | undefined): AssemblyPageInfo | null {
+  // Machinery without a teardown page of its own
+  const target = edgeById[selectedId]?.to ?? selectedId;
+  if (['mainEngine', 'mainEngine2', 'purifier', 'boiler', 'hvac', 'bess', 'bessBreaker', 'engineShaft', 'engineShaft2'].includes(selectedId) || ['purifier', 'boiler', 'hvac'].includes(target)) return null;
+
   // 1. Main Diesel Generators (DG 1-4)
   if (['dg1', 'dg2', 'dg3', 'dg4'].includes(selectedId) || (model === 'generator' && selectedId !== 'eg')) {
     return {
@@ -1415,9 +1312,7 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
 
   // 4. 6.6 kV Medium-Voltage Switchboard Lineup & Withdrawable VCBs
   if (
-    ['gb1', 'gb2', 'gb3', 'gb4', 'tie', 'shoreBreaker', 'propFeed', 'bowFeed', 'txAFeed', 'txBFeed', 'reeferAFeed', 'reeferBFeed', 'busA', 'busB'].includes(selectedId) ||
-    model === 'hv-board' ||
-    (model === 'breaker' && !['lvTie', 'txAOut', 'txBOut', 'conAAcb', 'conBAcb', 'consumerTie', 'egBreaker'].includes(selectedId))
+    ['busA', 'busB'].includes(selectedId) || (edgeById[selectedId]?.breaker && voltageTier(edgeById[selectedId]) === 'hv')
   ) {
     return {
       url: resolveTeardownUrl('vcb.html'),
@@ -1429,8 +1324,8 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
 
   // 5. 440 V / 220 V Main Low-Voltage Switchboard & Withdrawable ACB
   if (
-    ['lvBusA', 'lvBusB', 'consumerA', 'consumerB', 'lvTie', 'txAOut', 'txBOut', 'conAAcb', 'conBAcb', 'consumerTie', 'lightsA', 'lightAFeed'].includes(selectedId) ||
-    model === 'lv-board'
+    ['lvTie', 'txAOut', 'txBOut', 'mcc1Feed', 'mcc2Feed', 'conAAcb', 'conBAcb', 'consumerTie', 'lightsA', 'lightAFeed'].includes(selectedId) ||
+    (model === 'lv-board' && selectedId !== 'eBus')
   ) {
     return {
       url: resolveTeardownUrl('lv_acb.html'),
@@ -1451,7 +1346,7 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
   }
 
   // 7. Marine Distribution & Reefer Transformers (6.6 kV / 440 V / 220 V)
-  if (['txA', 'txB', 'txReeferA', 'txReeferB', 'txConA', 'txConB', 'txReeferAOut', 'txReeferBOut', 'txConAOut', 'txConBOut'].includes(selectedId) || model === 'transformer') {
+  if (/^tx(Reefer.|Con.)Out$/.test(selectedId) || selectedId === 'txEmFeed' || model === 'transformer') {
     return {
       url: resolveTeardownUrl('tx.html'),
       title: 'Marine Dry-Type Cast Resin Distribution Transformer (6.6 kV / 440 V)',
@@ -1461,27 +1356,27 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
   }
 
   // 8. Propulsion VFD Converter
-  if (selectedId === 'drive' || selectedId === 'driveMotor' || model === 'drive') {
+  if (['driveMotor', 'drive2Motor'].includes(selectedId) || model === 'drive') {
     return {
       url: resolveTeardownUrl('propulsion_vfd.html'),
-      title: 'Marine Propulsion VFD Frequency Converter (6.6 kV / 6,000 kW)',
+      title: 'Shaft Generator Converter: 6.6 kV / 3,000 kW Marine Frequency Converter',
       subtitle: 'Medium-Voltage PWM Converter · Water-Cooled IGBT Inverter Stacks · DC-Link Capacitors · AFE Rectifier',
-      tag: 'PROPULSION VFD DIGITAL TWIN'
+      tag: 'FREQUENCY CONVERTER DIGITAL TWIN'
     };
   }
 
   // 9. Electric Propulsion Motor
-  if (selectedId === 'motor' || model === 'motor') {
+  if (model === 'motor') {
     return {
       url: resolveTeardownUrl('prop_motor.html'),
-      title: 'Marine Electric Propulsion Motor (5.6 kV / 6,000 kW TEWAC)',
+      title: 'Shaft Generator / Motor: 3,000 kW TEWAC Electrical Machine',
       subtitle: '6.6 kV Form-Wound Stator · Laminated Squirrel-Cage Rotor · TEWAC Heat Exchanger · Sleeve Bearings',
-      tag: 'PROPULSION MOTOR DIGITAL TWIN'
+      tag: 'SHAFT MACHINE DIGITAL TWIN'
     };
   }
 
   // 10. Propeller, Tailshaft & Stern Tube
-  if (selectedId === 'prop' || selectedId === 'shaft' || model === 'propeller') {
+  if (['shaft', 'shaft2'].includes(selectedId) || model === 'propeller') {
     return {
       url: resolveTeardownUrl('prop_shaft.html'),
       title: 'Marine Propulsion Shaftline & Fixed-Pitch NAB Propeller',
@@ -1491,17 +1386,17 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
   }
 
   // 11. Bow Tunnel Thruster
-  if (selectedId === 'bow' || model === 'thruster') {
+  if (model === 'thruster') {
     return {
       url: resolveTeardownUrl('bow_thruster.html'),
-      title: 'Marine 6.6 kV / 1,200 kW Bow Tunnel Thruster',
+      title: 'Marine 6.6 kV Bow Tunnel Thruster',
       subtitle: 'Right-Angle Spiral Bevel Gearbox · 4-Blade Kaplan Bronze Propeller · Shaft Lip Seals · Pod Housing',
       tag: 'BOW THRUSTER DIGITAL TWIN'
     };
   }
 
   // 12. Reefer Distribution Switchboard
-  if (['reefer', 'reeferA', 'reeferB'].includes(selectedId) || model === 'reefer') {
+  if (model === 'reefer') {
     return {
       url: resolveTeardownUrl('reefer_board.html'),
       title: '440 V Cargo Reefer Distribution Switchboard & Socket Rack',
@@ -1511,7 +1406,7 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
   }
 
   // 13. 40-Foot High-Cube Reefer Container
-  if (['reeferUnitA', 'reeferUnitB', 'reeferPlugA', 'reeferPlugB'].includes(selectedId)) {
+  if (/^reefer(Unit|Plug)/.test(selectedId)) {
     return {
       url: resolveTeardownUrl('reefer_container.html'),
       title: '40-Foot High-Cube Marine Refrigerated Container (ISO Reefer)',
@@ -1527,16 +1422,6 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
       title: '440 V / 30-Bar Marine Starting Air Compressor & Receiver Skid',
       subtitle: 'Two-Stage Water-Cooled Reciprocating Compressor · Finned Copper Intercooler · 30-Bar Receiver Bottle',
       tag: 'STARTING AIR COMPRESSOR DIGITAL TWIN'
-    };
-  }
-
-  // 15. Electro-Hydraulic Deck Cargo Crane
-  if (['crane', 'craneFeed'].includes(selectedId)) {
-    return {
-      url: resolveTeardownUrl('deck_crane.html'),
-      title: '40-Ton SWL Marine Electro-Hydraulic Pedestal Deck Crane',
-      subtitle: 'Internal 440 V HPU · 3-Row Roller Slewing Ring · Luffing Cylinders · Hoist Winch & Operator Cabin',
-      tag: 'DECK CRANE DIGITAL TWIN'
     };
   }
 
@@ -1561,11 +1446,11 @@ function getAssemblyPage(selectedId: string, model: ModelType | undefined): Asse
   }
 
   // 18. SW Cooling & Fire Centrifugal Pumps
-  if (['cooling', 'cooling1', 'cooling2', 'fire', 'fire1', 'fire2', 'eFire', 'cooling1Feed', 'cooling2Feed', 'fire1Feed', 'fire2Feed', 'eFireFeed'].includes(selectedId) || model === 'pump') {
+  if (byId[target]?.model === 'pump') {
     return {
       url: resolveTeardownUrl('centrifugal_pump.html'),
       title: '440 V / 75 kW Marine Centrifugal Pump & Motor Skid',
-      subtitle: 'Sea Water Cooling & Fire Main Service · Cast Bronze Volute Casing · Mechanical Seal · TEFC Motor',
+      subtitle: 'Cooling, Fire, Lube Oil & Fuel Service · Cast Bronze Volute Casing · Mechanical Seal · TEFC Motor',
       tag: 'CENTRIFUGAL PUMP DIGITAL TWIN'
     };
   }
@@ -1649,6 +1534,13 @@ window.addEventListener('message', (ev) => {
   }
 });
 
+const propulsionReadings=(l:ShaftLine)=>{
+  const m=simEngine.mainEngines[l.key];
+  return [['Shaft speed / ship speed',`${m.rpm.toFixed(0)} rpm · ${shipSpeedText()}`],
+    [`${l.label} main engine output`,`${(m.powerKw/1000).toFixed(1)} of ${MAIN_ENGINE.mcrKw/1000} MW (${m.loadPercent}%)`],
+    ['Propeller takes',`${(m.propellerKw/1000).toFixed(1)} MW`],
+    [`Shaft generator (${state.shaft[l.key].mode})`,shaftGenText(l)]].map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('');
+};
 function modelForSelection():ModelType|undefined {return byId[selected]?.model||edgeById[selected]?.model;}
 
 function renderInspector(){
@@ -1676,9 +1568,16 @@ function renderInspector(){
   const feederRelay=c?.breaker?simEngine.feederRelays[c.id]:undefined;
 
   let electricalSpecCard='';
-  if(loadSpec){
+  const shaftLine=shaftLineOf(selected);
+  if(shaftLine){
+    electricalSpecCard=`
+      <div class="eto-elec-card">
+        <h3 class="block-title">${shaftLine.label} shaft line</h3>
+        <div class="eto-elec-grid" id="propulsionReadings">${propulsionReadings(shaftLine)}</div>
+      </div>`;
+  } else if(loadSpec){
     const isPowered=live.has(loadSpec.id);
-    const activeKw=isPowered?Math.round(loadSpec.id==='drive'?loadSpec.ratedKw*simEngine.propulsionThrottle:loadSpec.ratedKw):0;
+    const activeKw=isPowered?Math.round(simEngine.demandKw(loadSpec.id,state)):0;
     const activeKvar=isPowered?Math.round(activeKw*Math.tan(Math.acos(loadSpec.powerFactor))):0;
     const activeAmps=isPowered?Math.round((Math.hypot(activeKw,activeKvar)*1000)/(Math.sqrt(3)*loadSpec.nominalVoltageV)):0;
     electricalSpecCard=`
@@ -1833,7 +1732,7 @@ function renderInspector(){
     ${galleyShuntCard}
     ${upsBridgeCard}
     <div class="detail-copy"><h3>Purpose</h3><p>${purpose}</p><h3>Power path</h3><p>${path}</p><h3>How it works</h3><p>${lesson}</p></div>
-    ${e&&allSupplyIds.includes(e.id)?`<div class="inspector-actions"><button class="button button-primary" data-source="${e.id}" type="button">${state.running[e.id]?'Stop':'Start'} ${e.id==='shore'?'shore supply':'generator'}</button></div>`:''}
+    ${e&&(allSupplyIds.includes(e.id)||e.kind==='engine')?`<div class="inspector-actions"><button class="button button-primary" data-source="${e.id}" type="button">${state.running[e.id]?'Stop':'Start'} ${e.id==='shore'?'shore supply':e.kind==='engine'?'main engine':e.id==='bess'?'battery system':'generator'}</button></div>`:''}
     ${c?.breaker?`<div class="inspector-actions"><button class="button button-primary" data-breaker="${c.id}" type="button">${state.closed[c.id]?'Open':'Close'} breaker</button></div>`:''}
     ${e?relatedControls(e.id):''}
     ${isTeardownEligible ? `<div class="inspector-actions" style="margin-top: 6px;"><button id="openLiveTeardown" type="button" class="button button-primary" style="background:#059669; border-color:#047857; color:white; font-weight:600; display:flex; align-items:center; justify-content:center; gap:8px;">${icon('external')}Inspect Live 3D Teardown</button></div>` : (e || c) ? `<div class="inspector-actions" style="margin-top: 6px;"><div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:10px 14px; text-align:center; color:#64748b; font-size:12px; font-weight:500; display:flex; align-items:center; justify-content:center; gap:8px;"><span>🛠️</span> <span>New Teardown model coming soon</span></div></div>` : ''}
@@ -1970,6 +1869,23 @@ function updateLiveTelemetryDOM(){
     }
   }
 
+  const speedTxt=document.getElementById('shipSpeedVal');
+  if(speedTxt)speedTxt.textContent=shipSpeedText();
+  for(const l of SHAFT_LINES){
+    const percent=simEngine.shaftGens[l.key].loadPercent;
+    const meTxt=document.getElementById(`meMetrics-${l.key}`);
+    if(meTxt)meTxt.textContent=engineText(l);
+    const sgTxt=document.getElementById(`sgMetrics-${l.key}`);
+    if(sgTxt)sgTxt.textContent=shaftGenText(l);
+    const sgBar=document.getElementById(`sgBar-${l.key}`);
+    if(sgBar){
+      sgBar.style.width=`${Math.min(100,percent)}%`;
+      sgBar.className=`gen-load-bar-fill ${percent>95?'crit':percent>80?'warn':''}`;
+    }
+  }
+  const propReadings=document.getElementById('propulsionReadings'),selectedLine=shaftLineOf(selected);
+  if(propReadings&&selectedLine)propReadings.innerHTML=propulsionReadings(selectedLine);
+
   // 1b. Update Hybrid BESS & 24 V DC UPS telemetry readouts
   const bessBar=document.getElementById('bessSocBar');
   if(bessBar)bessBar.style.width=`${Math.round(simEngine.bessSoc)}%`;
@@ -2024,7 +1940,8 @@ function updateLiveTelemetryDOM(){
   const topGen=document.querySelector('#topGenCount');
   if(topGen){
     const onlineCnt=['dg1','dg2','dg3','dg4'].filter(id=>state.running[id]&&state.closed[`gb${id.slice(2)}`]).length;
-    topGen.textContent=state.closed.shoreBreaker?'SHORE POWER':`${onlineCnt} / 4 ONLINE`;
+    const sgCnt=SHAFT_LINES.filter(l=>simEngine.shaftGens[l.key].kw>0).length;
+    topGen.textContent=state.closed.shoreBreaker?'SHORE POWER':`${sgCnt?`${sgCnt} SG + `:''}${onlineCnt} / 4 DG`;
   }
   const topBusFreq=document.querySelector('#topBusFreq');
   if(topBusFreq){
@@ -2068,6 +1985,7 @@ function drainVisualEvents(){
     vessel.triggerFaultBurst(evt.eqId);
   }
   vessel.setFeederLoadRatios(simEngine.getFeederLoadRatios());
+  vessel.shaftRpm={port:simEngine.mainEngines.port.rpm,stbd:simEngine.mainEngines.stbd.rpm};
   vessel.setBessVisualState(simEngine.bessMode);
 }
 
@@ -2119,6 +2037,7 @@ document.querySelector('#resetCamera')!.addEventListener('click',()=>vessel.rese
 document.querySelector('#focusEquipment')!.addEventListener('click',()=>vessel.focusSelection());
 document.querySelector('#toggleShell')!.addEventListener('click',e=>{showShell=!showShell;vessel.setShell(showShell);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showShell));});
 document.querySelector('#toggleSolid')!.addEventListener('click',e=>{solidHull=!solidHull;vessel.setHullSolid(solidHull);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(solidHull));});
+document.querySelector('#toggleWires')!.addEventListener('click',e=>{const on=!vessel.realWires;vessel.setRealWires(on);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(on));});
 document.querySelector('#toggleTanks')!.addEventListener('click',e=>{showTanks=!showTanks;vessel.setTanks(showTanks);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showTanks));});
 document.querySelector('#toggleLabels')!.addEventListener('click',e=>{showLabels=!showLabels;vessel.setLabels(showLabels);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showLabels));});
 document.querySelectorAll<HTMLButtonElement>('[data-flow-filter]').forEach(btn=>{
@@ -2144,6 +2063,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick
   }
 });
 initSchematicInteractions();
+setMessage(START_MESSAGE);
 refresh();
 
 // Run continuous 100ms quasi-steady-state electrical simulation loop

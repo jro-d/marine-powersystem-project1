@@ -16,96 +16,28 @@ import {
   Bezier,
   Vector4 as QuarksVector4
 } from 'three.quarks';
-import { connections, equipment, type SimState, type ModelType, type Connection, connectionState } from '../core/network';
-import { createModel, type ModelInstance } from '../assemblies/models';
-import {
-  createVessel,
-  setVesselHullLook,
-  setVesselHullVisible,
-  setVesselTanksVisible,
-  createVesselEquipment,
-  propellerAssembly,
-  transformerAssembly,
-  driveAssembly,
-  motorAssembly,
-  steeringAssembly,
-  reeferAssembly,
-  pumpAssembly,
-  esbCubicleAssembly,
-  batterySystemAssembly,
-  airCompressorAssembly,
-  ventFanAssembly,
-  ballastOwsAssembly,
-  galleyBoardAssembly,
-  shorePowerAssembly,
-  bridgeNavComAssembly
-} from './vessel';
-import { equipmentScale, vesselLayout, SHIP } from './vessel-layout';
+import { byId, connections, equipment, flowsBackwards, shaftLineOf, type ShaftKey, type SimState, type Connection, connectionState } from '../core/network';
+import { createVessel, setVesselHullLook, setVesselHullVisible, setVesselTanksVisible, setWireDuctLook } from './vessel';
+import { animateEquipment, createVesselEquipment } from './equipment';
+import { CABLE_COLOR, CableNetwork, LANE, LANES, TIER_STYLE, connectionTier, isMechanical, type CableEnd, type ConnectionTier } from './cables';
+import { vesselLayout, GENERAL_ARRANGEMENT as GA, SHIP } from './vessel-layout';
 import { FUNNEL_TOPS, shell } from './twin-island/ship';
-import CABLE_TRAYS from './cable-trays.json';
 
-export type ConnectionTier = 'hv' | 'lv' | 'consumer' | 'emergency' | 'mechanical';
 export type FlowFilterMode = 'all' | 'focus' | 'hv' | 'lv' | 'consumer' | 'emergency';
 
-const C = { live: 0xdc2626, dead: 0x6b7f8f, open: 0xdf8a1c, selected: 0x0b2a3b };
-const BG = { vessel: 0xf8fafc, exploded: 0xeceef0 };
+const C = { dead: CABLE_COLOR.dead, selected: 0x0b2a3b };
+const BACKGROUND = 0xf8fafc;
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
-const TIER_STYLE: Record<ConnectionTier, { live: number; aura: number; pulse: number; pulseHalo: number; radius: number }> = {
-  hv:         { live: 0xdc2626, aura: 0xef4444, pulse: 0xfef08a, pulseHalo: 0xfacc15, radius: 0.034 },
-  lv:         { live: 0x2563eb, aura: 0x3b82f6, pulse: 0xe0f2fe, pulseHalo: 0x38bdf8, radius: 0.026 },
-  consumer:   { live: 0x16a34a, aura: 0x22c55e, pulse: 0xdcfce7, pulseHalo: 0x4ade80, radius: 0.022 },
-  emergency:  { live: 0xea580c, aura: 0xf97316, pulse: 0xfef3c7, pulseHalo: 0xfbbf24, radius: 0.028 },
-  mechanical: { live: 0x5f7a8b, aura: 0x5f7a8b, pulse: 0x5f7a8b, pulseHalo: 0x5f7a8b, radius: 0.13 }
-};
-
-const HV_CONN_IDS = new Set([
-  'gb1', 'gb2', 'shoreBreaker', 'gb3', 'gb4', 'bessBreaker', 'tie',
-  'propFeed', 'driveMotor', 'reeferAFeed', 'txAFeed', 'txBFeed', 'reeferBFeed', 'bowFeed'
-]);
-const CONSUMER_CONN_IDS = new Set([
-  'txConAOut', 'txConBOut', 'consumerTie', 'lightAFeed', 'galleySmallFeed', 'navFeed'
-]);
-const EMERGENCY_CONN_IDS = new Set([
-  'esbTieFeed', 'egBreaker', 'eSteerFeed', 'eFireFeed', 'eLightFeed', 'eRadioFeed', 'navEmFeed'
-]);
-
-export function getConnectionTier(c: Connection): ConnectionTier {
-  if (c.id === 'shaft') return 'mechanical';
-  if (EMERGENCY_CONN_IDS.has(c.id)) return 'emergency';
-  if (CONSUMER_CONN_IDS.has(c.id)) return 'consumer';
-  if (HV_CONN_IDS.has(c.id)) return 'hv';
-  return 'lv';
-}
-
-export function getEquipmentTier(id: string): ConnectionTier {
-  if (id === 'prop') return 'mechanical';
-  if (['eg', 'eBus', 'eSteer', 'eFire', 'eLights', 'eRadio'].includes(id)) return 'emergency';
-  if (['txConA', 'txConB', 'consumerA', 'consumerB', 'lightsA', 'galleySmall', 'nav'].includes(id)) return 'consumer';
-  if (['dg1', 'dg2', 'dg3', 'dg4', 'bess', 'shore', 'busA', 'busB', 'drive', 'motor', 'bow', 'txA', 'txB', 'txReeferA', 'txReeferB'].includes(id)) return 'hv';
-  return 'lv';
-}
-
-/**
- * Cable route between two pieces of equipment: up from one, along its trays in cable-trays.json, and down to the other.
- * Connections without a tray route (the shaft, the emergency generator breaker, the reefer plugs) run directly.
- */
-function buildCableWaypoints(c: Connection, a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[] {
-  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const route = (CABLE_TRAYS.routes as Record<string, { waypoints: number[][] }>)[c.id]?.waypoints;
-  if (route?.length) {
-    const offset = (p: THREE.Vector3, wp: number[]) => Math.abs(p.x - wp[0]) > .04 || Math.abs(p.z - wp[2]) > .04;
-    const first = route[0], last = route[route.length - 1];
-    return [
-      a, ...(offset(a, first) ? [V(a.x, first[1], a.z)] : []),
-      ...route.map(wp => V(wp[0], wp[1], wp[2])),
-      ...(offset(b, last) ? [V(b.x, last[1], b.z)] : []), b
-    ];
-  }
-  // Flexible plug lead to a reefer container
-  if (c.id.startsWith('reeferPlug')) return [a, V(b.x, a.y, a.z), V(b.x, a.y, b.z), b];
-  return [a, b];
-}
+/** The voltage tier an equipment item is coloured and filtered by: the one it is supplied at, or feeds. */
+const EQUIPMENT_TIER = new Map<string, ConnectionTier>(equipment.map((e) => {
+  if (e.kind === 'propeller' || e.kind === 'engine') return [e.id, 'mechanical'];
+  if (e.id === 'eBus' || e.id === 'eg') return [e.id, 'emergency'];
+  const feed = connections.find((c) => c.to === e.id && !isMechanical(c)) ?? connections.find((c) => c.from === e.id);
+  const tier = connectionTier(feed!), out = connections.find((c) => c.from === e.id);
+  return [e.id, e.kind === 'bus' && out ? connectionTier(out) : tier];
+}));
+export const getEquipmentTier = (id: string): ConnectionTier => EQUIPMENT_TIER.get(id) ?? 'lv';
 
 /**
  * Traces the active upstream supply chain and downstream branches for a selected equipment or connection.
@@ -116,7 +48,7 @@ function computeFocusedCircuit(selection: string, state: SimState, live: Set<str
   if (!selection) return { edges, nodes };
 
   const TIE_IDS = new Set(['tie', 'lvTie', 'consumerTie']);
-  const BUS_IDS = new Set(['busA', 'busB', 'lvBusA', 'lvBusB', 'consumerA', 'consumerB', 'eBus', 'reeferA', 'reeferB']);
+  const BUS_IDS = new Set(equipment.filter(e => ['bus', 'emergency-bus', 'reefer'].includes(e.kind)).map(e => e.id));
 
   const selConn = connections.find(c => c.id === selection);
   const startNodes = selConn ? [selConn.from, selConn.to] : [selection];
@@ -229,33 +161,6 @@ function lights(scene: THREE.Scene): { key: THREE.DirectionalLight; hemi: THREE.
   scene.add(rim);
   return { key, hemi, rim };
 }
-function lineBetween(a: THREE.Vector3, b: THREE.Vector3, radius = .012, auraColor = 0xff3b3b): THREE.Mesh {
-  const diff = b.clone().sub(a);
-  const len = Math.max(.001, diff.length());
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, len, 8),
-    new THREE.MeshBasicMaterial({ color: C.dead, transparent: true, opacity: .5, depthWrite: false })
-  );
-  // Outer voltage-tinted glow aura mesh (visible when energized)
-  const glow = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 1.85, radius * 1.85, len, 8),
-    new THREE.MeshBasicMaterial({
-      color: auraColor,
-      transparent: true,
-      opacity: 0.26,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  );
-  glow.userData.glowAura = true;
-  glow.visible = false;
-  mesh.add(glow);
-  mesh.position.copy(a).add(b).multiplyScalar(.5);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), diff.normalize());
-  mesh.userData.path = true;
-  return mesh;
-}
-
 /**
  * Clean white ocean floor with a subtle engineering grid texture and soft radial falloff.
  * Provides a bright, unobstructed backdrop so the ship hull, interior equipment, and
@@ -331,11 +236,14 @@ function createNetFloor(): THREE.Mesh {
 export class VesselView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(43, 1, .2, 500);
+  private camera = new THREE.PerspectiveCamera(43, 1, .1, 500);
   private controls: OrbitControls;
   private hull = createVessel();
   private objects = new Map<string, THREE.Group>();
-  private paths = new Map<string, THREE.Group>();
+  private cables!: CableNetwork;
+  private interior: THREE.Object3D[] = [];
+  private solid = false;
+  private hullShown = true;
   private labels = new Map<string, HTMLDivElement>();
   private ray = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -363,7 +271,7 @@ export class VesselView {
 
   constructor(private host: HTMLElement) {
     this.renderer = renderer(host);
-    this.scene.background = new THREE.Color(BG.vessel);
+    this.scene.background = new THREE.Color(BACKGROUND);
     // Studio softbox IBL (Visualize Engine A pattern) so PBR roughness/normal/metallic maps read crisply
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -388,7 +296,7 @@ export class VesselView {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 3, 0);
     this.controls.enableDamping = true;
-    this.controls.minDistance = 3;
+    this.controls.minDistance = .6;
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
@@ -396,15 +304,16 @@ export class VesselView {
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
-      const group = createVesselEquipment(e);
+      const group = createVesselEquipment(e, () => this.applyShadows());
       const placement = vesselLayout[e.id];
-      const size = placement.size.map(v => v * equipmentScale(e.id)), inContainer = placement.space === 'cargo';
-      const radius = e.id === 'crane' ? .58 : inContainer ? .22 : Math.max(.12, Math.max(size[0], size[2]) / 2 + .04);
-      const halo = new THREE.Mesh(new THREE.RingGeometry(radius, radius + .04, 48), new THREE.MeshBasicMaterial({ color: C.dead, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
+      const { size } = placement, inContainer = placement.space === 'cargo';
+      const radius = inContainer ? .22 : Math.max(.12, Math.max(size[0], size[2]) / 2 + .04);
+      const halo = new THREE.Mesh(new THREE.RingGeometry(radius, radius + .025, 48), new THREE.MeshBasicMaterial({ color: C.dead, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
       halo.rotation.x = -Math.PI / 2; halo.position.y = .012; halo.userData.halo = true;
       // A container's ring sits just outside its refrigeration end, which faces -x when the container is rotated half a turn.
       if (inContainer) halo.position.x = (placement.rotation === Math.PI ? -1 : 1) * (size[0] / 2 + .15);
       group.add(halo);
+      if (['hull', 'house', 'casing'].includes(placement.space)) this.interior.push(group);
       this.objects.set(e.id, group); this.scene.add(group);
       const label = document.createElement('div'); label.className = 'vessel-label'; label.textContent = e.short;
       label.dataset.defaultVisible = String(!!e.label3d);
@@ -417,87 +326,53 @@ export class VesselView {
       });
       this.host.appendChild(label); this.labels.set(e.id, label);
     }
+    this.cables = new CableNetwork((id, c) => this.endpoint(id, c));
+    this.scene.add(this.cables.group);
+    this.interior.push(this.cables.group, this.hull.userData.wireDucts);
     this.setHullSolid(false);
-    for (const c of connections) {
-      const a = this.endpoint(c.from), b = this.endpoint(c.to);
-      const tier = getConnectionTier(c);
-      const style = TIER_STYLE[tier];
-      const group = new THREE.Group();
-      const points = buildCableWaypoints(c, a, b);
-      const route = new THREE.CurvePath<THREE.Vector3>();
-      for (let i = 1; i < points.length; i++) {
-        if (points[i - 1].distanceTo(points[i]) < .015) continue;
-        route.add(new THREE.LineCurve3(points[i - 1], points[i]));
-        group.add(lineBetween(points[i - 1], points[i], style.radius, style.aura));
-      }
-      const routeLen = route.getLength();
-      const pulseCount = THREE.MathUtils.clamp(Math.round(routeLen / 3), 1, 12);
-      const pulseOffsets = Array.from({ length: pulseCount }, (_, i) => i / pulseCount);
-      const pulseLen = Math.min(0.42, Math.max(0.16, routeLen * 0.14));
-      const pulseRad = style.radius * 1.18;
-      for (const offset of pulseOffsets) {
-        // Tapered directional pulse capsule oriented along the cable tangent
-        const pulse = new THREE.Mesh(
-          new THREE.CylinderGeometry(pulseRad * 0.45, pulseRad * 1.15, pulseLen, 8),
-          new THREE.MeshBasicMaterial({ color: style.pulse, transparent: true, opacity: 0.96 })
-        );
-        const pulseHalo = new THREE.Mesh(
-          new THREE.CylinderGeometry(pulseRad * 1.1, pulseRad * 1.65, pulseLen * 1.12, 8),
-          new THREE.MeshBasicMaterial({
-            color: style.pulseHalo,
-            transparent: true,
-            opacity: 0.36,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
-          })
-        );
-        pulse.add(pulseHalo);
-        pulse.userData.pulse = true;
-        pulse.userData.route = route;
-        pulse.userData.offset = offset;
-        pulse.userData.rate = Math.min(.38, 3 / routeLen);
-        group.add(pulse);
-      }
-      const gap = new THREE.Mesh(new THREE.TorusGeometry(.09, .02, 6, 16), new THREE.MeshBasicMaterial({ color: C.open, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
-      if (route.curves.length > 0) gap.position.copy(route.getPoint(.45));
-      gap.userData.gap = true; group.add(gap);
-      this.paths.set(c.id, group); this.scene.add(group);
-    }
     this.renderer.domElement.addEventListener('pointerdown', e => this.pointerDown.set(e.clientX, e.clientY));
     this.renderer.domElement.addEventListener('click', e => this.click(e));
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize(); this.resetCamera(); this.animate(0);
   }
-  private endpoint(id: string) {
-    const object = this.objects.get(id)!;
-    if (id === 'reeferUnit' || id === 'reeferUnitA' || id === 'reeferUnitB') {
+  /** Where a connection meets an equipment item, and the height of the enclosure's top, where its cable gland sits. */
+  private endpoint(id: string, c: Connection): CableEnd {
+    const object = this.objects.get(id)!, { size, rotation } = vesselLayout[id], e = byId[id], height = object.userData.height as number;
+    const point = object.position.clone(), top = point.y + height;
+    if (id.startsWith('reeferUnit')) {
       // The supply plugs into the inlet on the refrigeration end of the container.
-      const placement = vesselLayout[id], direction = placement.rotation === Math.PI ? -1 : 1;
-      return object.position.clone().add(new THREE.Vector3(direction * (placement.size[0] / 2 + .05), .28, 0));
+      const direction = rotation === Math.PI ? -1 : 1;
+      return { point: point.add(new THREE.Vector3(direction * (size[0] / 2 + .05), .28, 0)), top: Infinity };
     }
-    if (id === 'prop') {
-      return object.position.clone();
+    if (e.kind === 'propeller') return { point, top };
+    // The shaft line meets the main engine at its aft flange.
+    if (e.kind === 'engine') return { point: new THREE.Vector3(point.x - size[0] / 2, GA.propulsion.shaftY, point.z), top };
+    if (['bus', 'emergency-bus', 'reefer'].includes(e.kind)) {
+      // Every circuit has its own cubicle along the board, and keeps its lane above it.
+      const circuits = connections.filter(k => k.from === id || k.to === id);
+      point.x += size[0] * .86 * ((circuits.indexOf(c) + .5) / circuits.length - .5);
+      point.z += THREE.MathUtils.clamp((LANES[c.id] ?? 0) * LANE, -size[2] * .4, size[2] * .4);
     }
-    if (id === 'crane') {
-      // Anchor cable at the crane deck pedestal base rather than mid-air on the boom
-      return object.position.clone().add(new THREE.Vector3(0, 0.22, 0));
-    }
-    const point = object.position.clone(); point.y += object.userData.height * (id === 'motor' ? .4464 : .5); return point;
+    point.y += height * (e.kind === 'motor' ? .4464 : .5);
+    return { point, top };
   }
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
+    // Resizing clears the canvas after this frame was drawn; draw again so it never shows blank.
+    this.renderer.render(this.scene, this.camera);
   }
   private click(event: MouseEvent) {
     if (this.pointerDown.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 5) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
     this.ray.setFromCamera(this.pointer, this.camera);
-    const hit = this.ray.intersectObjects([...this.objects.values()], true).find(h => h.object.userData.eqId);
-    if (hit) this.onSelect(hit.object.userData.eqId as string);
+    const wires = this.realWires ? [...this.cables.wires.values()].filter(w => w.visible) : [];
+    const hit = this.ray.intersectObjects([...this.objects.values(), ...wires], true).find(h => h.object.userData.eqId || h.object.userData.edgeId);
+    if (hit) this.onSelect((hit.object.userData.eqId ?? hit.object.userData.edgeId) as string);
   }
   private isConnectionHighlighted(c: Connection): boolean {
-    const tier = getConnectionTier(c);
+    const tier = connectionTier(c);
     if (this.flowFilter === 'focus') return this.focusedEdges.has(c.id);
     if (this.flowFilter === 'hv') return tier === 'hv' || tier === 'mechanical';
     if (this.flowFilter === 'lv') return tier === 'lv';
@@ -614,6 +489,8 @@ export class VesselView {
     });
   }
 
+  /** Speed of each main engine, which turns its propeller, shaft generator and flywheel. */
+  shaftRpm: Record<ShaftKey, number> = { port: 0, stbd: 0 };
   private feederLoadRatios: Record<string, number> = {};
   setFeederLoadRatios(ratios: Record<string, number>) {
     this.feederLoadRatios = ratios;
@@ -636,71 +513,41 @@ export class VesselView {
       (halo.material as THREE.MeshBasicMaterial).opacity =
         id === selection ? .95 : !inFilter ? .08 : inFocus ? .55 : .28;
     }
-    for (const rId of ['reeferUnit', 'reeferUnitA', 'reeferUnitB']) {
-      const reeferOn = live.has(rId);
-      this.objects.get(rId)?.traverse(o => {
+    for (const e of equipment) if (e.kind === 'reefer-container') {
+      const on = live.has(e.id);
+      this.objects.get(e.id)!.traverse(o => {
         if (!o.userData.statusLight) return;
         const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
-        material.color.setHex(reeferOn ? 0x41ff9a : 0x7a2a2a); material.emissive.setHex(reeferOn ? 0x1fb868 : 0x000000);
+        material.color.setHex(on ? 0x41ff9a : 0x7a2a2a); material.emissive.setHex(on ? 0x1fb868 : 0x000000);
       });
     }
-    for (const c of connections) {
-      const status = connectionState(c, state, live);
-      const tier = getConnectionTier(c);
-      const style = TIER_STYLE[tier];
-      const inFocus = this.focusedEdges.has(c.id);
-      const inFilter = this.isConnectionHighlighted(c);
-      const isLiveCable = status === 'live' && c.id !== 'shaft';
-      const isOverviewBus = selection === 'busA' || selection === 'busB';
-
-      for (const child of this.paths.get(c.id)!.children) {
-        if (child.userData.pulse) {
-          child.visible = isLiveCable && inFilter;
-          const pulseScale = (this.flowFilter === 'all' && !inFocus) ? (isOverviewBus ? 0.88 : 0.65) : 1.08;
-          child.scale.setScalar(pulseScale);
-          continue;
-        }
-        if (child.userData.gap) {
-          child.visible = status === 'open' && inFilter;
-          continue;
-        }
-        const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
-        const loadRatio = this.feederLoadRatios[c.id] ?? 0;
-        const thermalColor =
-          loadRatio > 1.05 ? 0xff2a00 :
-          loadRatio > 0.85 ? 0xf59e0b :
-          style.live;
-        mat.color.setHex(
-          c.id === 'shaft' ? style.live : status === 'live' ? thermalColor : status === 'open' ? C.open : C.dead
-        );
-        if (!inFilter) {
-          mat.opacity = status === 'live' ? .07 : .03;
-        } else if (c.id === 'shaft') {
-          mat.opacity = inFocus ? .95 : .55;
-        } else if (status === 'live') {
-          const heavyGlow = loadRatio > 0.85 ? 0.96 : 0;
-          mat.opacity = Math.max(heavyGlow, (this.flowFilter === 'all' && !inFocus) ? (isOverviewBus ? .78 : .34) : .98);
-        } else if (status === 'open') {
-          mat.opacity = inFocus ? .30 : .10;
-        } else {
-          mat.opacity = inFocus ? .34 : .12;
-        }
-        const aura = child.children.find(ch => ch.userData.glowAura) as THREE.Mesh | undefined;
-        if (aura) {
-          const thermalAlert = isLiveCable && loadRatio > 0.85;
-          aura.visible = isLiveCable && inFilter && (thermalAlert || inFocus || isOverviewBus || this.flowFilter !== 'all');
-          if (aura.material instanceof THREE.MeshBasicMaterial) {
-            aura.material.color.setHex(thermalAlert ? thermalColor : style.aura);
-            aura.material.opacity = loadRatio > 1.05 ? 0.52 : loadRatio > 0.85 ? 0.36 : inFocus ? 0.32 : 0.14;
-          }
-        }
+    const overview = selection === 'busA' || selection === 'busB';
+    this.cables.flowing.clear();
+    for (const [id, { connection, tier, mesh, gap }] of this.cables.runs) {
+      const status = connectionState(connection, state, live), live_ = status === 'live', shaft = tier === 'mechanical';
+      const inFocus = this.focusedEdges.has(id), inFilter = this.isConnectionHighlighted(connection), load = this.feederLoadRatios[id] ?? 0;
+      const wire = this.cables.wires.get(id);
+      if (wire) {
+        // Real sheath colours; the selected circuit is lit, filtered circuits are hidden, and an overloaded cable glows.
+        wire.visible = inFilter;
+        const lit = inFocus && !overview;
+        wire.material.emissive.setHex(load > 1.05 ? 0xff2a00 : lit ? TIER_STYLE[tier].pulse : 0);
+        wire.material.emissiveIntensity = load > 1.05 ? .7 : lit ? .32 : 0;
       }
+      const quiet = this.flowFilter === 'all' && !inFocus;
+      gap.visible = status === 'open' && inFilter;
+      if (live_ && !shaft && inFilter) this.cables.flowing.set(id, { backwards: flowsBackwards(connection, state), scale: quiet ? (overview ? .88 : .7) : 1.08 });
+      mesh.material.color.setHex(shaft ? TIER_STYLE.mechanical.live : status === 'open' ? CABLE_COLOR.open : !live_ ? CABLE_COLOR.dead :
+        load > 1.05 ? 0xff2a00 : load > .85 ? 0xf59e0b : TIER_STYLE[tier].live);
+      mesh.material.opacity = !inFilter ? (live_ ? .07 : .03) : shaft ? (inFocus ? .95 : .55) :
+        live_ ? Math.max(load > .85 ? .96 : 0, quiet ? (overview ? .85 : .5) : .98) : status === 'open' ? (inFocus ? .3 : .12) : (inFocus ? .34 : .14);
     }
   }
-  setShell(visible: boolean) { setVesselHullVisible(this.hull, visible); }
+  setShell(visible: boolean) { this.hullShown = visible; setVesselHullVisible(this.hull, visible); }
   setTanks(visible: boolean) { setVesselTanksVisible(this.hull, visible); }
   /** Solid: the painted hull with soft grounded shadows & crisp sunlit PBR contrast; otherwise translucent glass look. */
   setHullSolid(solid: boolean) {
+    this.solid = solid;
     setVesselHullLook(this.hull, solid ? 'solid' : 'glass');
     this.shadowPlane.visible = solid;
     this.keyLight.castShadow = solid;
@@ -709,38 +556,21 @@ export class VesselView {
     this.hemiLight.intensity = solid ? 0.38 : 1.35;
     this.rimLight.intensity = solid ? 0.48 : 0.9;
     this.scene.environmentIntensity = solid ? 1.48 : 0.85;
-    // The deck crane follows the hull's look
-    const crane = this.objects.get('crane');
-    if (crane) {
-      crane.traverse((o) => {
-        if (!(o instanceof THREE.Mesh) || o.userData.halo) return;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) {
-          if (!m.userData.craneLooks) {
-            m.userData.craneLooks = {
-              solid: { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, side: m.side },
-              glass: { transparent: true, opacity: 0.20, depthWrite: false, side: THREE.FrontSide }
-            };
-          }
-          Object.assign(m, m.userData.craneLooks[solid ? 'solid' : 'glass']);
-          m.needsUpdate = true;
-        }
-        o.castShadow = solid;
-        o.receiveShadow = solid;
-        o.renderOrder = solid ? 0 : 4;
-      });
-    }
-    // Cast crisp shadows from deck gear in solid mode only
-    for (const id of ['bess', 'reeferUnitA', 'reeferUnitB']) {
-      this.objects.get(id)?.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.castShadow = solid;
-          o.receiveShadow = solid;
-        }
-      });
-    }
-    // The ship does not move, so its shadows are drawn once per change of look instead of every frame.
+    this.applyShadows();
+  }
+  /** Deck gear casts shadows in the solid look. The ship does not move, so shadows are drawn once per change, not per frame. */
+  private applyShadows() {
+    for (const [id, group] of this.objects) if (['deck', 'cargo'].includes(vesselLayout[id].space)) group.traverse(o => {
+      if (o instanceof THREE.Mesh && !o.userData.halo) o.castShadow = o.receiveShadow = this.solid;
+    });
     this.renderer.shadowMap.needsUpdate = true;
+  }
+  get realWires() { return this.cables.realWires; }
+  /** Show the physical cables on their ladders instead of the power flow. */
+  setRealWires(on: boolean) {
+    this.cables.setRealWires(on);
+    setWireDuctLook(this.hull, on);
+    if (this.state) this.update(this.state, this.live, this.selection);
   }
   setLabels(visible: boolean) { this.labelsVisible = visible; }
   setFlowFilter(mode: FlowFilterMode) {
@@ -753,7 +583,7 @@ export class VesselView {
     if (!id) return;
     const bounds = new THREE.Box3().setFromObject(this.objects.get(id)!);
     const target = bounds.getCenter(new THREE.Vector3());
-    const distance = Math.max(4.2, bounds.getSize(new THREE.Vector3()).length() * 2.5);
+    const distance = Math.max(1.4, bounds.getSize(new THREE.Vector3()).length() * 2.2);
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
     this.controls.target.copy(target); this.camera.position.copy(target).addScaledVector(direction, distance); this.controls.update();
   }
@@ -801,98 +631,16 @@ export class VesselView {
     const dt = Math.min(.05, (time - this.lastTime) / 1000);
     this.phase += dt; this.lastTime = time;
     if (!this.host.clientWidth || !this.host.clientHeight) return;
-    // The reefer's condenser fan turns only while the container is supplied.
-    for (const rId of ['reeferUnit', 'reeferUnitA', 'reeferUnitB']) {
-      if (this.live.has(rId)) {
-        this.objects.get(rId)?.traverse(o => { if (o.userData.spin) o.rotation.x += dt * 9; });
-      }
-    }
-    // Main propulsion propeller spins when propulsion is energized, or continuously in inspect mode
-    const isPropulsionActive = this.live.has('prop') || this.live.has('motor');
-    const isInspectingPropeller = this.selection === 'prop';
-    if (isPropulsionActive || isInspectingPropeller) {
-      propellerAssembly.updateRotation(dt, isPropulsionActive ? 45 : 18);
-    }
-    // Update explosion lerp interpolation smoothly every frame
-    propellerAssembly.updateExplosion(dt);
-    // Update transformer cooling fans when energized, or during inspection
-    const isTxActive = ['txA', 'txB', 'txReeferA', 'txReeferB', 'txConA', 'txConB'].some(id => this.live.has(id));
-    const isInspectingTx = ['txA', 'txB', 'txReeferA', 'txReeferB', 'txConA', 'txConB'].includes(this.selection);
-    if (isTxActive || isInspectingTx) {
-      transformerAssembly.updateRotation(dt, isTxActive ? 1200 : 600);
-    }
-    // Update transformer explosion lerp interpolation smoothly every frame
-    transformerAssembly.updateExplosion(dt);
-    // Update drive cooling pump when energized, or during inspection
-    const isDriveActive = this.live.has('drive');
-    const isInspectingDrive = this.selection === 'drive';
-    if (isDriveActive || isInspectingDrive) {
-      driveAssembly.updateRotation(dt, isDriveActive ? 1800 : 900);
-    }
-    // Update drive explosion lerp interpolation smoothly every frame
-    driveAssembly.updateExplosion(dt);
-    // Update electric propulsion motor rotor and cooling fan when energized, or during inspection
-    const isMotorActive = this.live.has('motor') || this.live.has('prop');
-    const isInspectingMotor = this.selection === 'motor';
-    if (isMotorActive || isInspectingMotor) {
-      motorAssembly.updateRotation(dt, isMotorActive ? 250 : 80);
-    }
-    // Update motor explosion lerp interpolation smoothly every frame
-    motorAssembly.updateExplosion(dt);
-    // Update steering gear kinematics (rudder oscillation and hydraulic ram pistons)
-    const isSteeringActive = this.live.has('steering') || this.live.has('eSteer');
-    const isInspectingSteering = this.selection === 'steering' || this.selection === 'eSteer';
-    if (isSteeringActive || isInspectingSteering) {
-      steeringAssembly.updateKinematics(dt, isSteeringActive ? 1.0 : 0.4);
-    }
-    // Update steering gear explosion lerp interpolation smoothly every frame
-    steeringAssembly.updateExplosion(dt);
-    // Update reefer distribution panel explosion lerp smoothly every frame
-    reeferAssembly.updateExplosion(dt);
-    // Update pumps rotation and explosion
-    pumpAssembly.updateRotation(dt, this.live);
-    pumpAssembly.updateExplosion(dt);
-    // Kinematic updates for 8 consumer assemblies
-    esbCubicleAssembly.updateKinematics(dt, 0, this.live.has('eBus'));
-    batterySystemAssembly.updateKinematics(dt, 0, this.live.has('eRadio'));
-    airCompressorAssembly.updateKinematics(dt, 1200, this.live.has('airCompressor'));
-    ventFanAssembly.updateKinematics(dt, 1750, this.live.has('ventFan'));
-    ballastOwsAssembly.updateKinematics(dt, 1800, this.live.has('ballast'));
-    galleyBoardAssembly.updateKinematics(dt, 0, this.live.has('galley440'));
-    shorePowerAssembly.updateKinematics(dt, 8, this.live.has('shore'));
-    bridgeNavComAssembly.updateKinematics(dt, 24, this.live.has('nav'));
-
-    // Explosion updates for 8 consumer assemblies
-    esbCubicleAssembly.updateExplosion(dt);
-    batterySystemAssembly.updateExplosion(dt);
-    airCompressorAssembly.updateExplosion(dt);
-    ventFanAssembly.updateExplosion(dt);
-    ballastOwsAssembly.updateExplosion(dt);
-    galleyBoardAssembly.updateExplosion(dt);
-    shorePowerAssembly.updateExplosion(dt);
-    bridgeNavComAssembly.updateExplosion(dt);
-
-    // Bow thruster spins when energized
-    if (this.live.has('bow')) {
-      this.objects.get('bow')?.traverse(o => { if (o.userData.spinImpeller) o.rotation.x += dt * 18; });
-    }
+    // Behind solid plating the machinery cannot be seen, so it is neither moved nor drawn (unless the camera is inside).
+    const eye = this.camera.position;
+    const showInterior = !this.solid || !this.hullShown || (eye.x > shell.xMin && eye.x < shell.xMax && Math.abs(eye.z) < shell.halfBeam && eye.y < SHIP.house.roof);
+    for (const o of this.interior) o.visible = showInterior;
+    animateEquipment(dt, this.live, this.shaftRpm);
     this.controls.update(); this.updateLabels();
-    if (this.state) for (const c of connections) {
-      if (connectionState(c, this.state, this.live) !== 'live') continue;
-      for (const child of this.paths.get(c.id)!.children) if (child.userData.pulse && child.visible) {
-        const route = child.userData.route as THREE.CurvePath<THREE.Vector3>;
-        const offset = child.userData.offset || 0;
-        const t = (this.phase * child.userData.rate + offset) % 1;
-        child.position.copy(route.getPoint(t));
-        const tangent = route.getTangent(t);
-        if (tangent && tangent.lengthSq() > 0.0001) {
-          child.quaternion.setFromUnitVectors(UP_AXIS, tangent);
-        }
-      }
-    }
+    if (showInterior) this.cables.animate(this.phase);
     // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)
     if (this.state) {
-      const anyDgRunning = ['dg1', 'dg2', 'dg3', 'dg4'].some(id => !!this.state.running[id]);
+      const anyDgRunning = ['mainEngine', 'mainEngine2', 'dg1', 'dg2', 'dg3', 'dg4'].some(id => !!this.state.running[id]);
       for (const system of this.exhaustSystems) system.emissionOverTime = new ConstantValue(anyDgRunning ? 8 : 0);
     }
     for (let i = this.activeBursts.length - 1; i >= 0; i--) {
@@ -905,120 +653,6 @@ export class VesselView {
       }
     }
     this.vfxBatch.update(dt);
-    this.renderer.render(this.scene, this.camera);
-  };
-}
-
-export class ExplodedView {
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(43, 1, .1, 100);
-  private controls: OrbitControls;
-  private ray = new THREE.Raycaster();
-  private pointer = new THREE.Vector2();
-  private instance?: ModelInstance;
-  private exploded = false;
-  private selectedPart?: string;
-  private focused = false;
-  private partLabel = document.createElement('div');
-  private pointerStart = new THREE.Vector2();
-  onPart: (id: string) => void = () => {};
-
-  constructor(private host: HTMLElement) {
-    this.renderer = renderer(host); this.scene.background = new THREE.Color(BG.exploded); lights(this.scene);
-    this.camera.position.set(5.6, 3.5, 7.8);
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true; this.controls.minDistance = .5; this.controls.maxDistance = 90;
-    this.partLabel.className='equipment-part-label';this.partLabel.hidden=true;host.appendChild(this.partLabel);
-    this.renderer.domElement.addEventListener('pointerdown',e=>this.pointerStart.set(e.clientX,e.clientY));
-    this.renderer.domElement.addEventListener('click', e => this.click(e));
-    new ResizeObserver(() => this.resize()).observe(host); this.resize(); this.animate();
-  }
-  element() { return this.host; }
-  private resize() {
-    const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
-    if(this.focused)this.focusPart();else this.fitModelView();
-  }
-  setModel(type?: ModelType) {
-    if (this.instance) {
-      this.scene.remove(this.instance.group);
-      this.instance.group.traverse(o => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
-          o.geometry.dispose(); const materials = Array.isArray(o.material) ? o.material : [o.material]; materials.forEach(m => m.dispose());
-        }
-      });
-    }
-    this.instance = type ? createModel(type) : undefined; this.exploded = false; this.selectedPart = undefined;
-    this.partLabel.hidden=true;
-    if (this.instance) this.scene.add(this.instance.group);
-    this.fitModelView();
-  }
-  private fitModelView() {
-    if (!this.instance) return;
-    this.focused=false;
-    const bounds = new THREE.Box3();
-    const boxes:THREE.Box3[]=[];
-    for (const part of this.instance.parts) {
-      part.group.visible=true;
-      const box = new THREE.Box3().setFromObject(part.group);
-      const target = this.exploded ? part.exploded : part.base;
-      box.translate(target.clone().sub(part.group.position)); bounds.union(box);boxes.push(box);
-    }
-    this.frameBounds(bounds,boxes);
-  }
-  private frameBounds(bounds: THREE.Box3,boxes:THREE.Box3[]=[bounds]) {
-    const center = bounds.getCenter(new THREE.Vector3());
-    const direction = new THREE.Vector3(1,.6,1.6).normalize();
-    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),direction).normalize();
-    const up = new THREE.Vector3().crossVectors(direction,right);
-    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov/2));
-    let distance = 1;
-    for(const box of boxes)for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){
-      const corner=new THREE.Vector3(x,y,z).sub(center),depth=corner.dot(direction);
-      distance=Math.max(distance,depth+Math.abs(corner.dot(right))/(tan*this.camera.aspect),depth+Math.abs(corner.dot(up))/tan);
-    }
-    distance*=1.1;
-    this.controls.target.copy(center);
-    this.camera.position.copy(center).addScaledVector(direction,distance);
-    this.controls.update();
-  }
-  resetView() { this.fitModelView(); }
-  focusPart() {
-    const part=this.instance?.parts.find(p=>p.spec.id===this.selectedPart);
-    if(!part)return;
-    this.focused=true;
-    // Snap to the chosen assembly state before fitting a small component.
-    for(const p of this.instance!.parts){p.group.position.copy(this.exploded?p.exploded:p.base);p.group.visible=p===part;}
-    this.frameBounds(new THREE.Box3().setFromObject(part.group));
-  }
-  setExploded(value: boolean) { this.exploded = value; this.fitModelView(); }
-  isExploded() { return this.exploded; }
-  setPart(id?: string) {
-    this.selectedPart = id;
-    const index=this.instance?.parts.findIndex(p=>p.spec.id===id)??-1;
-    this.partLabel.hidden=index<0;
-    if(index>=0)this.partLabel.textContent=`${String(index+1).padStart(2,'0')} · ${this.instance!.parts[index].spec.name}`;
-    if(this.focused&&index>=0)this.focusPart();
-  }
-  private click(event: MouseEvent) {
-    if (!this.instance) return;
-    if(this.pointerStart.distanceTo(new THREE.Vector2(event.clientX,event.clientY))>5)return;
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
-    this.ray.setFromCamera(this.pointer, this.camera);
-    const hit = this.ray.intersectObject(this.instance.group, true).find(h => h.object.userData.partId && (!this.focused || h.object.userData.partId===this.selectedPart));
-    const id = hit?.object.userData.partId as string | undefined;
-    if (id) { this.setPart(id); this.onPart(id); }
-  }
-  private animate = () => {
-    requestAnimationFrame(this.animate);
-    if (!this.host.isConnected || !this.host.clientWidth || !this.host.clientHeight) return;
-    this.controls.update();
-    if (this.instance) for (const part of this.instance.parts) {
-      part.group.position.lerp(this.exploded ? part.exploded : part.base, .13);
-      part.group.traverse(o => { if (o instanceof THREE.Mesh) (o.material as THREE.MeshStandardMaterial).emissive.setHex(part.spec.id === this.selectedPart ? 0x365443 : 0x000000); });
-    }
     this.renderer.render(this.scene, this.camera);
   };
 }
