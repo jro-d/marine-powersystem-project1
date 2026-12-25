@@ -56,9 +56,9 @@ try {
       assert.equal(item.kind, 'propeller', 'Only the propellers are external equipment');
       // The stern is shaped around these spec dimensions; the propeller model must match them.
       const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-      assert(Math.abs(size.y - GA.propulsion.propellerDiameter) <= .03, `prop: model diameter ${size.y.toFixed(3)} differs from propulsion.propellerDiameter`);
+      assert(Math.abs(model.userData.radius * 2 - GA.propulsion.propellerDiameter) <= .03, `prop: model diameter ${(model.userData.radius * 2).toFixed(3)} differs from propulsion.propellerDiameter`);
       assert(size.x <= GA.propulsion.propellerLength + .03, `prop: model length ${size.x.toFixed(3)} exceeds propulsion.propellerLength`);
-      assert(Math.abs(centre.x - GA.propulsion.propellerX) <= .03, 'prop: model is not centred on propulsion.propellerX');
+      assert(box.min.x < GA.propulsion.propellerX && box.max.x > GA.propulsion.propellerX && Math.abs(centre.y - P.shaftY) <= .03, 'prop: the hub is not on propulsion.propellerX and the shaft line');
       // Clear of the hull above it, of the keel line below it, and of the other propeller
       const tip = P.propellerDiameter / 2, hullAbove = hull.keel(P.propellerX);
       assert(hullAbove - (P.shaftY + tip) > tip * .2 && P.shaftY - tip > GA.hull.keel && P.shaftZ > tip * 1.2, `${item.id}: propeller tip clearance too small (${(hullAbove - P.shaftY - tip).toFixed(2)})`);
@@ -115,10 +115,10 @@ try {
   }
   // Each shaft runs level from its engine through the shaft generator to the propeller; nothing else may sit in its path.
   for (const l of SHAFT_LINES) {
-    const gen = createVesselEquipment(equipment.find(e => e.id === l.gen)), engine = vesselLayout[l.engine];
-    assert(Math.abs(gen.position.y + gen.userData.height * .4464 - P.shaftY) < .02, `${l.gen}: rotor is off the shaft line`);
-    const model = createVesselEquipment(equipment.find(e => e.id === l.engine)), crank = engine.position[1] + model.userData.height * .925 / 3.63;
-    assert(Math.abs(crank - P.shaftY) < .03, `${l.engine}: crankshaft at ${crank.toFixed(3)} is off the shaft line`);
+    const engine = vesselLayout[l.engine], up = (id, metres) => vesselLayout[id].position[1] + metres / GA.hull.metresPerUnit;
+    // Height of the shaft in each model, above its origin (scripts/blender/equipment/propulsion.py)
+    assert(Math.abs(up(l.gen, 1.6) - P.shaftY) < .01, `${l.gen}: rotor is off the shaft line`);
+    assert(Math.abs(up(l.engine, 3.35) - P.shaftY) < .01, `${l.engine}: crankshaft is off the shaft line`);
     const z = vesselLayout[l.prop].position[2];
     const shaftBox = new THREE.Box3(new THREE.Vector3(P.propellerX, P.shaftY - .12, z - .12), new THREE.Vector3(engine.position[0] - engine.size[0] / 2, P.shaftY + .12, z + .12));
     for (const { id, box } of bounds) if (id !== l.gen && id !== l.engine) assert(!box.intersectsBox(shaftBox), `${id}: intersects the ${l.label} propeller shaft`);

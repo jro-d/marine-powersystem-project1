@@ -30,7 +30,7 @@ When you launch the simulator at **[https://jro-d.github.io/marine-powersystem-p
 2. **Propulsion and Reefer Bays:** The ship has two shaft lines, port and starboard, each with a 30 MW main engine, a shaft generator and a four-blade propeller. Four reefer substations stand in the holds beside the containers they feed.
 3. **Trace Energized Feeders:** Live cables are coloured by voltage (red 6.6 kV, blue 440 V, green 220 V, orange emergency), and pulses travel in the direction of the power. A shaft generator's cable reverses in PTI. Click **Real wires** to see the physical cables on their ladders instead of the power flow.
 4. **Inspect Any Equipment:** Click any 3D equipment model in the vessel (or any node in the Single-Line Diagram) to inspect its live voltage, load (`kW` / `kVAr`), power factor, current (`A`), insulation resistance (`MΩ`), and connected breakers.
-5. **Open 3D Universal CAD Assembly:** Click **⚡ Open 3D Engineering Assembly & Specs ↗** at the bottom of the right inspector (or select **Equipment Catalog** in the top bar) to open the unified CAD twin viewer (`universal_viewer.html?eq=<equipment_id>`) for complete parts breakdown and kinematics.
+5. **See the parts:** Click **View parts in 3D** at the bottom of the right inspector, or **Catalog** in the top bar, to open the equipment viewer.
 
 ---
 
@@ -202,19 +202,14 @@ In compliance with IEC 60092-503 high-voltage safety standards, inspecting, open
 
 ---
 
-## 11. Unified Universal CAD Twin Viewer (`universal_viewer.html`)
+## 11. Equipment Viewer
 
-Access any marine engineering assembly by clicking **Open 3D Engineering Assembly** or visiting `universal_viewer.html?eq=<equipment_id>`:
+Click **View parts in 3D** in the inspector to open the selected machine, or **Catalog** to browse all 34 models.
 
-- **Equipment Switcher:** Select from 18 fully articulated equipment models in the top-right dropdown:
-  - `bowThruster`, `propeller`, `propulsionMotor`, `propulsionDrive`, `transformer`, `steeringGear`, `coolingPump`, `firePump`, `ballastPump`, `bilgePump`, `reefer`, `ventFan`, `navBridge`, `eBus`, `battery`, `airCompressor`, `galley440`, `shore`.
-- **Interactive BOM Sidebar:** Click any part in the left sidebar to isolate it in the 3D viewport, read its marine alloy material spec, and view its explosion vector.
-- **Dynamic 3D Leader Lines:** Callout badges follow camera rotation, drawing crisp SVG lines to part anchors and hiding when parts are unexploded or occluded.
-- **Live Kinematics:** Test operational controls directly inside the CAD viewer:
-  - **Bow Thruster:** Port / Starboard thrust order, 1200 RPM, and Tunnel Cutaway toggle.
-  - **Propeller:** Ahead / Astern order, 110 RPM, Kaplan pitch display.
-  - **Steering Gear:** Interactive rudder stock and hydraulic ram helm slider (-35° Port to +35° Stbd).
-  - **Radar Scanner:** 24 RPM normal scan, 12 RPM long range, standby mode.
+- **Exploded view:** Drag the slider at the bottom, or press **Assembled** or **Exploded**, to pull the machine apart.
+- **Focus view:** Click a part in the picture or in the list. It stays solid while the other parts turn translucent, and a short text says what it does.
+- **Previous part / Next part** step through the machine. **Show all parts** or **Esc** goes back.
+- Drag to turn the model and scroll to zoom.
 
 ---
 

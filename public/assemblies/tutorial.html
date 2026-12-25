@@ -452,18 +452,15 @@
     <section class="step-card">
       <div class="step-header">
         <span class="step-num">SECTION 12</span>
-        <h2>Unified Universal CAD Twin Viewer (universal_viewer.html)</h2>
+        <h2>Equipment Viewer</h2>
       </div>
       <p>
-        The simulator consolidates all 3D equipment inspection into a unified, high-performance CAD Twin viewer modeled after the Bow Thruster engineering template:
+        Click <strong>View parts in 3D</strong> in the inspector to open the selected machine, or <strong>Catalog</strong> in the top bar to browse all 34 models:
       </p>
       <ul>
-        <li><strong>Dynamic URL Routing:</strong> Launch any assembly via <code>universal_viewer.html?eq=&lt;equipment_id&gt;</code> or select from 18 equipment models using the top header dropdown (e.g., <code>bowThruster</code>, <code>propeller</code>, <code>propulsionMotor</code>, <code>propulsionDrive</code>, <code>transformer</code>, <code>steeringGear</code>, <code>coolingPump</code>, <code>firePump</code>, <code>ballastPump</code>, <code>ventFan</code>, <code>navBridge</code>, <code>eBus</code>, <code>battery</code>).</li>
-        <li><strong>Interactive BOM Sidebar:</strong> Explores detailed classification materials, part codes (<code>PRT-0X</code>), and lets you isolate (<code>Iso</code>) any individual component.</li>
-        <li><strong>3D Floating Callouts &amp; SVG Leader Lines:</strong> Badges follow the camera orbit with real-time SVG leader lines connected to 3D anchor points.</li>
-        <li><strong>Raycasting &amp; Emissive Highlighting:</strong> Clicking or hovering any 3D part highlights it with an active emissive glow (<code>#f97316</code>) and synchronizes with the inspector card.</li>
-        <li><strong>Dynamic Kinematics Controls:</strong> Adjust operational controls in real time — Bow Thruster thrust order and tunnel cutaway mode, Propeller ahead/astern RPM, Steering Gear rudder stock &amp; hydraulic ram helm slider (-35° to +35°), Pump DOL starter, and S-band Radar scan speed.</li>
-        <li><strong>Smooth LERP Explosion:</strong> Drag the explosion slider from 0% to 100% or click quick presets (0% Assembled, 45% Sub-Assy, 100% Exploded).</li>
+        <li><strong>Exploded view:</strong> Drag the slider, or press Assembled or Exploded, to pull the machine apart.</li>
+        <li><strong>Focus view:</strong> Click a part in the picture or in the list. It stays solid while the other parts turn translucent, and a short text says what it does.</li>
+        <li><strong>Stepping through:</strong> Previous part and Next part move through the machine. Show all parts or <kbd>Esc</kbd> goes back.</li>
       </ul>
     </section>
 

@@ -1,0 +1,130 @@
+// Surfaces of the detailed equipment models. The GLB files carry a colour, metalness, roughness and a `kind`; the fine
+// detail (paint texture, casting grain, brushed metal, weave...) is projected from three sides, so the models need no UVs.
+import * as THREE from 'three';
+
+type Kind = 'paint' | 'cast' | 'brushed' | 'galv' | 'lam' | 'winding' | 'fabric' | 'checker' | 'plain' | 'glass' | 'lamp' | 'decal';
+/** tile: size of one texture repeat in metres; bump: how deep it looks; tone: how much it changes colour and gloss. */
+const DETAIL: Partial<Record<Kind, { tile: number; bump: number; tone: number }>> = {
+  paint: { tile: .16, bump: .035, tone: .02 }, cast: { tile: .09, bump: .42, tone: .16 }, brushed: { tile: .14, bump: .05, tone: .1 },
+  galv: { tile: .16, bump: .02, tone: .14 }, lam: { tile: .05, bump: .5, tone: .4 }, winding: { tile: .05, bump: .22, tone: .22 },
+  fabric: { tile: .035, bump: .6, tone: .24 }, checker: { tile: .12, bump: .9, tone: .12 }, plain: { tile: .1, bump: .03, tone: .05 }
+};
+const SIZE = 256;
+
+function rand(x: number, y: number, s: number) { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); }
+/** Smooth noise that repeats after nx by ny cells. */
+function noise(u: number, v: number, nx: number, ny: number, seed: number) {
+  const x = u * nx, y = v * ny, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, f = a * a * (3 - 2 * a), g = b * b * (3 - 2 * b);
+  const p = (q: number, r: number) => rand((q + nx) % nx, (r + ny) % ny, seed);
+  return (p(i, j) * (1 - f) + p(i + 1, j) * f) * (1 - g) + (p(i, j + 1) * (1 - f) + p(i + 1, j + 1) * f) * g;
+}
+const HEIGHT: Record<string, (u: number, v: number) => [height: number, tone: number]> = {
+  paint: (u, v) => { const n = noise(u, v, 40, 40, 1) * .6 + noise(u, v, 80, 80, 2) * .4; return [n, noise(u, v, 6, 6, 3)]; },
+  cast: (u, v) => { const n = noise(u, v, 26, 26, 4) * .4 + noise(u, v, 60, 60, 5) * .4 + noise(u, v, 120, 120, 6) * .2; return [n, n * .7 + noise(u, v, 5, 5, 7) * .3]; },
+  brushed: (u, v) => { const n = noise(u, v, 4, 110, 8) * .6 + noise(u, v, 9, 128, 9) * .4; return [n, n]; },
+  galv: (u, v) => {
+    let d = 9, id = 0; const n = 7, x = u * n, y = v * n;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const cx = Math.floor(x) + i, cy = Math.floor(y) + j, mx = (cx + n) % n, my = (cy + n) % n, e = Math.hypot(cx + rand(mx, my, 1) - x, cy + rand(mx, my, 2) - y); if (e < d) { d = e; id = rand(mx, my, 3); } }
+    return [id * .6 + noise(u, v, 60, 60, 4) * .4, id * .75 + noise(u, v, 8, 8, 5) * .25];
+  },
+  lam: (u, v) => { const t = (u * 16) % 1, g = t < .22 ? 0 : 1; return [g, g * .8 + noise(u, v, 64, 6, 6) * .2]; },
+  winding: (u, v) => { const n = noise(u, v, 20, 20, 3); return [n, noise(u, v, 8, 8, 2)]; },
+  fabric: (u, v) => { const a = Math.sin(u * Math.PI * 16), b = Math.sin(v * Math.PI * 16), over = (Math.floor(u * 16) + Math.floor(v * 16)) % 2; const h = over ? Math.abs(a) : Math.abs(b); return [h, h * .6 + noise(u, v, 30, 30, 1) * .4]; },
+  checker: (u, v) => {
+    let h = 0;
+    for (const [cx, cy, s] of [[.25, .25, 1], [.75, .75, 1], [.75, .25, -1], [.25, .75, -1]]) { const x = u - cx, y = v - cy, p = (x + s * y) * .707, q = (x - s * y) * .707; h = Math.max(h, 1 - ((p / .17) ** 2 + (q / .045) ** 2)); }
+    return [THREE.MathUtils.smoothstep(h, 0, .45), .4 + .4 * Math.min(1, Math.max(0, h * 2)) + noise(u, v, 20, 20, 2) * .2];
+  },
+  plain: (u, v) => [noise(u, v, 50, 50, 1), noise(u, v, 6, 6, 2)],
+  grime: (u, v) => { const n = noise(u, v, 3, 3, 11) * .5 + noise(u, v, 7, 7, 12) * .3 + noise(u, v, 17, 17, 13) * .2; return [n, n]; }
+};
+const maps = new Map<string, THREE.DataTexture>();
+/** Slope of the surface in red and green, colour variation in blue. */
+function detailMap(kind: string) {
+  let t = maps.get(kind); if (t) return t;
+  const f = HEIGHT[kind], h = new Float32Array(SIZE * SIZE), data = new Uint8Array(SIZE * SIZE * 4);
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) { const [a, b] = f((x + .5) / SIZE, (y + .5) / SIZE); h[y * SIZE + x] = a; data[(y * SIZE + x) * 4 + 2] = Math.round(255 * Math.min(1, Math.max(0, b))); }
+  const at = (x: number, y: number) => h[((y + SIZE) % SIZE) * SIZE + (x + SIZE) % SIZE];
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) { const i = (y * SIZE + x) * 4; data[i] = 128 + 127 * Math.max(-1, Math.min(1, at(x + 1, y) - at(x - 1, y))); data[i + 1] = 128 + 127 * Math.max(-1, Math.min(1, at(x, y + 1) - at(x, y - 1))); data[i + 3] = 255; }
+  t = new THREE.DataTexture(data, SIZE, SIZE); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  maps.set(kind, t); return t;
+}
+function addDetail(m: THREE.MeshStandardMaterial, kind: Kind) {
+  const d = DETAIL[kind]!;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uDetail: { value: detailMap(kind) }, uGrime: { value: detailMap('grime') }, uTile: { value: 1 / d.tile }, uBump: { value: d.bump }, uTone: { value: d.tone } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vOP; varying vec3 vON; uniform mat3 normalMatrix; uniform sampler2D uDetail, uGrime; uniform float uTile, uBump, uTone; vec3 dSlope; float dTone, dGrime;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec3 w = pow(abs(normalize(vON)), vec3(6.)); w /= w.x + w.y + w.z; vec3 p = vOP * uTile;
+          vec3 a = texture2D(uDetail, p.zy).rgb, b = texture2D(uDetail, p.xz).rgb, c = texture2D(uDetail, p.xy).rgb;
+          vec2 sa = a.rg * 2. - 1.004, sb = b.rg * 2. - 1.004, sc = c.rg * 2. - 1.004;
+          dSlope = w.x * vec3(0., sa.y, sa.x) + w.y * vec3(sb.x, 0., sb.y) + w.z * vec3(sc.x, sc.y, 0.);
+          dTone = dot(w, vec3(a.b, b.b, c.b)) - .5; vec3 g = vOP * .55;
+          dGrime = dot(w, vec3(texture2D(uGrime, g.zy).b, texture2D(uGrime, g.xz).b, texture2D(uGrime, g.xy).b)) - .5;
+          diffuseColor.rgb *= 1. + dTone * uTone * 1.6 + dGrime * .09; }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + dTone * uTone + dGrime * .14, .05, 1.);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal - normalMatrix * dSlope * uBump * 2.5);');
+  };
+  m.customProgramCacheKey = () => 'triplanar';
+}
+
+// ---------- pictures: dials, screens, plates
+function picture(kind: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas'), wide = !/^(gauge|meter|hv|level|rudder|radar)$/.test(kind); c.width = 512; c.height = wide ? 320 : 512;
+  const g = c.getContext('2d')!, W = c.width, H = c.height, fill = (col: string, x = 0, y = 0, w = W, h = H) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const text = (t: string, x: number, y: number, px: number, col: string, align: CanvasTextAlign = 'center') => { g.fillStyle = col; g.font = `600 ${px}px "IBM Plex Sans", Arial, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+  const line = (col: string, w: number, ...p: number[]) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+  const arc = (col: string, w: number, r: number, a = 0, b = Math.PI * 2, x = W / 2, y = H / 2) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, a, b); g.stroke(); };
+  if (kind.startsWith('text:') || kind.startsWith('dark:')) {
+    const dark = kind.startsWith('dark:'), rows = kind.slice(5).split('/'); fill(dark ? '#20262a' : '#f3f3ee'); line(dark ? '#889' : '#444', 6, 10, 10, W - 10, 10, W - 10, H - 10, 10, H - 10, 10, 7);
+    rows.forEach((r, i) => { let px = Math.min(150, (H - 60) / rows.length * .8); g.font = `600 ${px}px Arial`; px *= Math.min(1, (W - 70) / g.measureText(r).width); text(r, W / 2, H / 2 + (i - (rows.length - 1) / 2) * ((H - 60) / rows.length), px, dark ? '#f1f1ea' : '#1c2226'); });
+  } else if (kind === 'gauge') {
+    fill('#f5f5f0'); arc('#222', 5, 225); const a0 = Math.PI * .75, sp = Math.PI * 1.5; arc('#2f8f4e', 16, 196, a0 + sp * .25, a0 + sp * .7); arc('#c2352b', 16, 196, a0 + sp * .85, a0 + sp);
+    for (let i = 0; i <= 30; i++) { const a = a0 + sp * i / 30, l = i % 5 ? 18 : 36; line('#1b1b1b', i % 5 ? 4 : 8, 256 + 215 * Math.cos(a), 256 + 215 * Math.sin(a), 256 + (215 - l) * Math.cos(a), 256 + (215 - l) * Math.sin(a)); if (!(i % 5)) text(String(i / 5 * 2), 256 + 148 * Math.cos(a), 256 + 148 * Math.sin(a), 38, '#1b1b1b'); }
+    text('bar', 256, 360, 40, '#333'); const n = a0 + sp * .55; line('#b02018', 11, 256 - 40 * Math.cos(n), 256 - 40 * Math.sin(n), 256 + 180 * Math.cos(n), 256 + 180 * Math.sin(n)); g.fillStyle = '#222'; g.beginPath(); g.arc(256, 256, 22, 0, 7); g.fill();
+  } else if (kind === 'meter') {
+    fill('#f7f7f2'); line('#222', 10, 5, 5, 507, 5, 507, 507, 5, 507, 5, 0); const ox = 440, oy = 440, a0 = Math.PI, sp = Math.PI / 2;
+    for (let i = 0; i <= 20; i++) { const a = a0 + sp * i / 20, l = i % 5 ? 20 : 42; line('#1b1b1b', i % 5 ? 4 : 8, ox + 370 * Math.cos(a), oy + 370 * Math.sin(a), ox + (370 - l) * Math.cos(a), oy + (370 - l) * Math.sin(a)); }
+    const n = a0 + sp * .62; line('#111', 8, ox, oy, ox + 340 * Math.cos(n), oy + 340 * Math.sin(n)); fill('#222', 380, 380, 122, 122); text('kA', 250, 400, 70, '#222');
+  } else if (kind === 'level') { fill('#c9a24a'); fill('#efe9da', 0, 0, W, 200); line('#b02018', 12, 60, 256, 452, 256); arc('#333', 26, 243); }
+  else if (kind === 'rudder') { fill('#f5f5f0'); arc('#222', 6, 235); arc('#c2352b', 18, 205, Math.PI / 2, Math.PI / 2 + 1.22); arc('#2f8f4e', 18, 205, Math.PI / 2 - 1.22, Math.PI / 2); text('RUDDER', 256, 130, 52, '#222'); line('#111', 12, 256, 215, 256, 420); for (let i = -7; i <= 7; i++) { const a = Math.PI / 2 + i * 10 * Math.PI / 180; line('#222', 7, 256 + 225 * Math.cos(a), 256 + 225 * Math.sin(a), 256 + 185 * Math.cos(a), 256 + 185 * Math.sin(a)); } }
+  else if (kind === 'hv') { fill('#f4c51f'); g.fillStyle = '#111'; g.beginPath(); g.moveTo(256, 40); g.lineTo(490, 455); g.lineTo(22, 455); g.fill(); g.fillStyle = '#f4c51f'; g.beginPath(); g.moveTo(256, 100); g.lineTo(438, 425); g.lineTo(74, 425); g.fill(); g.fillStyle = '#111'; g.beginPath(); for (const [x, y] of [[285, 160], [205, 300], [250, 300], [225, 408], [310, 262], [262, 262]]) g.lineTo(x, y); g.fill(); }
+  else if (kind === 'plate') { fill('#c4c8c9'); line('#33393c', 6, 14, 14, 498, 14, 498, 306, 14, 306, 14, 11); fill('#2a3338', 26, 26, 460, 52); for (let i = 0; i < 6; i++) { line('#59636a', 3, 26, 108 + i * 36, 486, 108 + i * 36); fill('#3a444a', 34, 90 + i * 36, 90 + (i * 37) % 60, 9); fill('#3a444a', 270, 90 + i * 36, 70 + (i * 53) % 90, 9); } line('#59636a', 3, 256, 78, 256, 294); }
+  else if (kind === 'hmi' || kind === 'mimic') {
+    fill('#101c24'); fill('#1d3341', 0, 0, W, 38); text(kind === 'mimic' ? 'POWER' : 'OVERVIEW', 20, 20, 22, '#d8e7ef', 'left');
+    if (kind === 'mimic') { line('#e0453a', 8, 40, 100, 472, 100); for (let i = 0; i < 5; i++) { const x = 80 + i * 88; line('#e0453a', 5, x, 100, x, 220); fill(i % 2 ? '#101c24' : '#3cc472', x - 13, 145, 26, 26); g.strokeStyle = '#d8e7ef'; g.lineWidth = 3; g.strokeRect(x - 13, 145, 26, 26); arc('#8fd0f0', 4, 24, 0, 7, x, 244); } }
+    else { for (let i = 0; i < 3; i++) { arc('#28495c', 16, 46, Math.PI * .8, Math.PI * 2.2, 90 + i * 166, 118); arc(['#43c97b', '#4fb4e8', '#f0b53c'][i], 16, 46, Math.PI * .8, Math.PI * (1.3 + i * .2), 90 + i * 166, 118); fill('#dbe9f0', 72 + i * 166, 112, 36, 14); } const p: number[] = []; for (let i = 0; i < 24; i++) p.push(24 + i * 20, 240 + 26 * Math.sin(i * .7) + 12 * Math.sin(i * 1.9)); line('#4fb4e8', 4, ...p); line('#28495c', 2, 24, 284, 488, 284); }
+  } else if (kind === 'radar') { fill('#04120d'); for (let i = 1; i < 5; i++) arc('#1f7a4d', 3, i * 56); line('#1f7a4d', 2, 256, 20, 256, 492); line('#1f7a4d', 2, 20, 256, 492, 256); g.fillStyle = 'rgba(70,230,140,.25)'; g.beginPath(); g.moveTo(256, 256); g.arc(256, 256, 226, -1.2, -.6); g.fill(); g.fillStyle = '#f3d34a'; for (const [x, y, r] of [[330, 180, 8], [180, 320, 10], [370, 330, 6], [140, 170, 7]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#c9a23a'; g.beginPath(); for (const [x, y] of [[20, 60], [130, 40], [100, 110], [150, 140], [60, 190], [20, 170]]) g.lineTo(x, y); g.fill(); }
+  else if (kind === 'ecdis') { fill('#a9d3e8'); g.fillStyle = '#e8d79a'; g.beginPath(); for (const [x, y] of [[0, 0], [190, 0], [150, 70], [210, 120], [120, 190], [60, 180], [0, 240]]) g.lineTo(x, y); g.fill(); g.fillStyle = '#7fb9d6'; g.fillRect(260, 0, 252, 320); line('#e0453a', 5, 230, 310, 290, 220, 350, 150, 480, 60); for (const [x, y] of [[290, 220], [350, 150]]) arc('#e0453a', 4, 11, 0, 7, x, y); g.fillStyle = '#111'; g.beginPath(); g.moveTo(262, 250); g.lineTo(276, 280); g.lineTo(248, 276); g.fill(); fill('#22333d', 430, 0, 82, 320); for (let i = 0; i < 8; i++) fill('#9fc2d2', 440, 16 + i * 36, 60, 12); }
+  else if (kind === 'scope') { fill('#081418'); for (let i = 1; i < 8; i++) { line('#17323b', 2, i * 64, 0, i * 64, H); line('#17323b', 2, 0, i * 40, W, i * 40); } for (const [k, col] of ['#e9c23d', '#46c47c', '#4fa6e8'].entries()) { const p: number[] = []; for (let i = 0; i <= 64; i++) p.push(i * 8, 160 + 90 * Math.sin(i * .2 + k * 2.094)); line(col, 4, ...p); } }
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+const cache = new Map<string, THREE.Material>();
+/** The finished material for one loaded from a GLB file. */
+export function surface(source: THREE.MeshStandardMaterial): THREE.Material {
+  const name = source.name, hit = cache.get(name); if (hit) return hit;
+  let m: THREE.MeshStandardMaterial;
+  if (name.startsWith('decal|')) {
+    const kind = name.slice(6), lit = /^(hmi|mimic|radar|ecdis|scope)$/.test(kind), map = picture(kind);
+    m = new THREE.MeshStandardMaterial(lit ? { color: 0x000000, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .9, roughness: .15 } : { map, roughness: .5 });
+    m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1;
+  } else {
+    const kind = source.userData.kind as Kind;
+    m = new THREE.MeshStandardMaterial({ color: source.color, metalness: source.metalness * .74, roughness: source.roughness });
+    if (kind === 'glass') Object.assign(m, { transparent: true, opacity: .28, roughness: .04, depthWrite: false, side: THREE.DoubleSide });
+    else if (kind === 'lamp') { m.emissive = source.color.clone(); m.emissiveIntensity = .55; }
+    else addDetail(m, kind);
+  }
+  m.name = name; cache.set(name, m); return m;
+}
+
+/** What the other parts look like while one is in focus: clear in the middle, a soft outline at the edges. */
+export const ghost = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color(0x3c5a70) } },
+  vertexShader: 'varying vec3 n, v; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'uniform vec3 color; varying vec3 n, v; void main(){ float e = 1. - abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(color, .022 + .2 * e * e * e); }'
+});

@@ -18,7 +18,8 @@ import {
 } from 'three.quarks';
 import { byId, connections, equipment, flowsBackwards, shaftLineOf, type ShaftKey, type SimState, type Connection, connectionState } from '../core/network';
 import { createVessel, setVesselHullLook, setVesselHullVisible, setVesselTanksVisible, setWireDuctLook } from './vessel';
-import { animateEquipment, createVesselEquipment } from './equipment';
+import { animateEquipment, createRadars, createVesselEquipment } from './equipment';
+import { RADARS } from './twin-island/ship';
 import { CABLE_COLOR, CableNetwork, LANE, LANES, TIER_STYLE, connectionTier, isMechanical, type CableEnd, type ConnectionTier } from './cables';
 import { vesselLayout, GENERAL_ARRANGEMENT as GA, SHIP } from './vessel-layout';
 import { FUNNEL_TOPS, shell } from './twin-island/ship';
@@ -326,6 +327,7 @@ export class VesselView {
       });
       this.host.appendChild(label); this.labels.set(e.id, label);
     }
+    this.scene.add(createRadars(RADARS));
     this.cables = new CableNetwork((id, c) => this.endpoint(id, c));
     this.scene.add(this.cables.group);
     this.interior.push(this.cables.group, this.hull.userData.wireDucts);
@@ -345,15 +347,17 @@ export class VesselView {
       return { point: point.add(new THREE.Vector3(direction * (size[0] / 2 + .05), .28, 0)), top: Infinity };
     }
     if (e.kind === 'propeller') return { point, top };
+    // Steering gear: one of its two pump units, beside the rudder stock.
+    if (id === 'steer1' || id === 'eSteer') return { point: point.add(new THREE.Vector3(id === 'steer1' ? -.33 : .33, .2, -.375)), top: object.position.y + .28 };
     // The shaft line meets the main engine at its aft flange.
     if (e.kind === 'engine') return { point: new THREE.Vector3(point.x - size[0] / 2, GA.propulsion.shaftY, point.z), top };
     if (['bus', 'emergency-bus', 'reefer'].includes(e.kind)) {
       // Every circuit has its own cubicle along the board, and keeps its lane above it.
       const circuits = connections.filter(k => k.from === id || k.to === id);
       point.x += size[0] * .86 * ((circuits.indexOf(c) + .5) / circuits.length - .5);
-      point.z += THREE.MathUtils.clamp((LANES[c.id] ?? 0) * LANE, -size[2] * .4, size[2] * .4);
+      point.z += THREE.MathUtils.clamp((LANES[c.id] ?? 0) * LANE, -size[2] * .25, size[2] * .25);
     }
-    point.y += height * (e.kind === 'motor' ? .4464 : .5);
+    point.y = e.kind === 'motor' ? GA.propulsion.shaftY : point.y + height * .5;
     return { point, top };
   }
   private resize() {

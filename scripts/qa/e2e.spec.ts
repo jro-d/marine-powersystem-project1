@@ -25,6 +25,9 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
     await page.waitForTimeout(800);
 
+    // 0. Every machine on the ship has its model in place of the box that holds its place while loading
+    await page.waitForFunction(() => [...(window as any).app.vessel.objects.values()].every((g: any) => { let real = false; g.traverse((o: any) => { real ||= Boolean(o.geometry?.attributes?.tint); }); return real; }), null, { timeout: 25_000 });
+
     // 1. Verify wire ducts & bulkhead MCT meshes exist and remain visible when Hull is toggled off
     const ductNames = await page.evaluate(() => {
       const ductsRoot = (window as any).app.vessel.hull.userData.wireDucts;
@@ -278,7 +281,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(errors).toEqual([]);
   });
 
-  test('grouped PMS sub-cards, ANSI 40 fault injection, and unified equipment catalog without iframe navigation bugs', async ({ page }) => {
+  test('grouped PMS sub-cards, ANSI 40 fault injection, and the equipment viewer', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
@@ -314,51 +317,32 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       await snap(cdp, 'qa_01_pms_subcards.png');
     }
 
-    // 2. Open Unified Equipment Catalog modal and verify all 25 items + no Back-to-vessel iframe bug
+    // 2. The catalog opens the equipment viewer with every model, pulls one apart and focuses on a part
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
-    const catalogFrame = page.frameLocator('#assemblyFrame');
-    await expect(catalogFrame.locator('.catalog-item-btn')).toHaveCount(25, { timeout: 15_000 });
-    await expect(catalogFrame.locator('#btnBackToVessel')).toBeHidden();
-
-    if (ARTIFACT_DIR) {
-      await page.waitForTimeout(800);
-      await snap(cdp, 'qa_02_catalog_pump_cad.png');
-    }
-
-    // 3. Switch to Hybrid BESS (procedural 3D assembly) and test explosion + mode switch
-    await catalogFrame.locator('.catalog-item-btn[data-eq-id="bess"]').dispatchEvent('click');
-    await expect(catalogFrame.locator('#equipment-title-left')).toContainText('Hybrid Battery ESS');
-    await expect(catalogFrame.locator('#bess-status-readout')).toContainText('PEAK SHAVE');
-    await catalogFrame.locator('#explode-slider').evaluate((el: HTMLInputElement) => {
-      el.value = '75';
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await page.waitForTimeout(450);
-    if (ARTIFACT_DIR) {
-      await snap(cdp, 'qa_03_catalog_bess_exploded.png');
-    }
-
-    // 4. Switch to teardown-only item (Diesel Generator) and verify catalog sidebar stays persistent (no window.location redirect)
-    await catalogFrame.locator('.catalog-item-btn[data-eq-id="generator"]').dispatchEvent('click');
-    await expect(catalogFrame.locator('#teardown-stage')).toBeVisible();
-    await expect(catalogFrame.locator('.catalog-sidebar')).toBeVisible();
-    const tdSrc = await catalogFrame.locator('#teardown-frame').getAttribute('src');
-    expect(tdSrc).toContain('../teardowns/dg.html');
-    await page.waitForTimeout(800);
-    if (ARTIFACT_DIR) {
-      await snap(cdp, 'qa_04_catalog_generator_teardown.png');
-    }
-
-    // 5. Verify teardown with embedded Back-to-vessel link (tx.html) suppresses it when embedded
-    await catalogFrame.locator('.catalog-item-btn[data-eq-id="transformer"]').dispatchEvent('click');
-    await catalogFrame.locator('#btnModeTeardown').dispatchEvent('click');
-    await expect(catalogFrame.locator('#teardown-stage')).toBeVisible();
-    const nestedTxFrame = catalogFrame.frameLocator('#teardown-frame');
-    await expect(nestedTxFrame.locator('[data-back-to-vessel]')).toBeHidden({ timeout: 15_000 });
-
-    // 6. Close modal cleanly and confirm main simulator stays intact
+    const viewer = page.frameLocator('#assemblyFrame');
+    await expect(viewer.locator('nav button')).toHaveCount(34, { timeout: 15_000 });
+    await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
+    await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
+    await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
+    await viewer.locator('#apart').dispatchEvent('click');
+    await expect(viewer.locator('#amount')).toHaveValue('100');
+    await viewer.locator('#parts button').first().dispatchEvent('click');
+    await expect(viewer.locator('#focus')).toBeVisible();
+    if (ARTIFACT_DIR) await snap(cdp, 'qa_02_equipment_viewer.png');
     await page.locator('#assemblyClose').dispatchEvent('click');
+
+    // 3. A selected machine, and a breaker, open on their own model; the small galley appliances have none
+    for (const [id, model] of [['ventFan', 'engine_room_fan'], ['gb1', 'hv_switchboard'], ['fire1Feed', 'fire_pump']]) {
+      await page.evaluate((id) => (window as any).app.select(id), id);
+      await page.locator('#openLiveTeardown').dispatchEvent('click');
+      await expect(viewer.locator(`canvas[data-ready="${model}"]`)).toBeVisible({ timeout: 30_000 });
+      await page.locator('#assemblyClose').dispatchEvent('click');
+    }
+    await page.evaluate(() => (window as any).app.select('galleySmall'));
+    await expect(page.locator('#openLiveTeardown')).toHaveCount(0);
+
+    // 4. The simulator stays intact behind the closed dialog
     await expect(page.locator('#assemblyModal')).toBeHidden();
     expect(errors).toEqual([]);
   });

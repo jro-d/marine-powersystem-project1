@@ -1,0 +1,444 @@
+[
+ {
+  "id": "main_engine",
+  "title": "Two-stroke main engine",
+  "group": "Propulsion",
+  "parts": 39,
+  "pieces": 144,
+  "tris": 375748,
+  "size": [
+   14.08,
+   13.5,
+   7.66
+  ]
+ },
+ {
+  "id": "shaft_generator",
+  "title": "Shaft generator / motor",
+  "group": "Propulsion",
+  "parts": 14,
+  "pieces": 17,
+  "tris": 81134,
+  "size": [
+   4.54,
+   4.04,
+   4.02
+  ]
+ },
+ {
+  "id": "propeller",
+  "title": "Propeller and shaft line",
+  "group": "Propulsion",
+  "parts": 19,
+  "pieces": 19,
+  "tris": 33998,
+  "size": [
+   15.62,
+   9.33,
+   9.33
+  ]
+ },
+ {
+  "id": "bow_thruster",
+  "title": "Bow thruster",
+  "group": "Propulsion",
+  "parts": 29,
+  "pieces": 31,
+  "tris": 78484,
+  "size": [
+   3.17,
+   5.54,
+   3.44
+  ]
+ },
+ {
+  "id": "steering_gear",
+  "title": "Steering gear",
+  "group": "Propulsion",
+  "parts": 31,
+  "pieces": 43,
+  "tris": 100138,
+  "size": [
+   4.23,
+   2.84,
+   3.39
+  ]
+ },
+ {
+  "id": "diesel_generator",
+  "title": "Diesel generator set",
+  "group": "Generation and storage",
+  "parts": 36,
+  "pieces": 102,
+  "tris": 183490,
+  "size": [
+   8.89,
+   3.41,
+   2.58
+  ]
+ },
+ {
+  "id": "emergency_generator",
+  "title": "Emergency generator",
+  "group": "Generation and storage",
+  "parts": 37,
+  "pieces": 74,
+  "tris": 88056,
+  "size": [
+   3.97,
+   1.84,
+   1.36
+  ]
+ },
+ {
+  "id": "hv_switchboard",
+  "title": "6.6 kV main switchboard",
+  "group": "Switchboards and power conversion",
+  "parts": 26,
+  "pieces": 112,
+  "tris": 229900,
+  "size": [
+   3.06,
+   2.61,
+   1.74
+  ]
+ },
+ {
+  "id": "lv_switchboard",
+  "title": "440 V main switchboard",
+  "group": "Switchboards and power conversion",
+  "parts": 24,
+  "pieces": 75,
+  "tris": 69488,
+  "size": [
+   3.06,
+   2.22,
+   1.34
+  ]
+ },
+ {
+  "id": "motor_control_centre",
+  "title": "440 V motor control centre",
+  "group": "Switchboards and power conversion",
+  "parts": 18,
+  "pieces": 242,
+  "tris": 188246,
+  "size": [
+   3.06,
+   2.22,
+   0.84
+  ]
+ },
+ {
+  "id": "emergency_switchboard",
+  "title": "440 V emergency switchboard",
+  "group": "Switchboards and power conversion",
+  "parts": 30,
+  "pieces": 60,
+  "tris": 49488,
+  "size": [
+   3.06,
+   2.12,
+   1.04
+  ]
+ },
+ {
+  "id": "frequency_converter",
+  "title": "Shaft generator converter",
+  "group": "Switchboards and power conversion",
+  "parts": 27,
+  "pieces": 96,
+  "tris": 103638,
+  "size": [
+   5.26,
+   2.36,
+   1.34
+  ]
+ },
+ {
+  "id": "transformer",
+  "title": "Dry-type transformer",
+  "group": "Switchboards and power conversion",
+  "parts": 20,
+  "pieces": 43,
+  "tris": 34974,
+  "size": [
+   2.86,
+   2.55,
+   1.74
+  ]
+ },
+ {
+  "id": "reefer_board",
+  "title": "Reefer container socket board",
+  "group": "Switchboards and power conversion",
+  "parts": 19,
+  "pieces": 116,
+  "tris": 98300,
+  "size": [
+   3.26,
+   2.31,
+   1.03
+  ]
+ },
+ {
+  "id": "distribution_board",
+  "title": "220 V distribution board",
+  "group": "Switchboards and power conversion",
+  "parts": 18,
+  "pieces": 47,
+  "tris": 69938,
+  "size": [
+   2.06,
+   2.14,
+   0.64
+  ]
+ },
+ {
+  "id": "battery_24v",
+  "title": "24 V emergency battery and charger",
+  "group": "Generation and storage",
+  "parts": 12,
+  "pieces": 84,
+  "tris": 44740,
+  "size": [
+   1.62,
+   1.3,
+   0.73
+  ]
+ },
+ {
+  "id": "battery_container",
+  "title": "Battery energy storage container",
+  "group": "Generation and storage",
+  "parts": 14,
+  "pieces": 148,
+  "tris": 108288,
+  "size": [
+   6.26,
+   2.62,
+   2.47
+  ]
+ },
+ {
+  "id": "shore_connection",
+  "title": "Shore power cable reel",
+  "group": "Generation and storage",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 51358,
+  "size": [
+   2.8,
+   2.2,
+   2.4
+  ]
+ },
+ {
+  "id": "led_light",
+  "title": "LED light fitting",
+  "group": "Bridge, deck and accommodation",
+  "parts": 12,
+  "pieces": 20,
+  "tris": 8278,
+  "size": [
+   1.37,
+   0.15,
+   0.16
+  ]
+ },
+ {
+  "id": "cooling_pump",
+  "title": "Sea water cooling pump",
+  "group": "Pumps",
+  "parts": 27,
+  "pieces": 29,
+  "tris": 89010,
+  "size": [
+   2.64,
+   1.33,
+   1.03
+  ]
+ },
+ {
+  "id": "fire_pump",
+  "title": "Fire pump",
+  "group": "Pumps",
+  "parts": 26,
+  "pieces": 28,
+  "tris": 95280,
+  "size": [
+   2.28,
+   1.01,
+   1.66
+  ]
+ },
+ {
+  "id": "ballast_pump",
+  "title": "Ballast pump",
+  "group": "Pumps",
+  "parts": 23,
+  "pieces": 24,
+  "tris": 79246,
+  "size": [
+   1.88,
+   2.61,
+   1.03
+  ]
+ },
+ {
+  "id": "bilge_pump",
+  "title": "Bilge pump",
+  "group": "Pumps",
+  "parts": 23,
+  "pieces": 27,
+  "tris": 72468,
+  "size": [
+   1.71,
+   0.7,
+   0.51
+  ]
+ },
+ {
+  "id": "lube_oil_pump",
+  "title": "Lubricating oil screw pump",
+  "group": "Pumps",
+  "parts": 26,
+  "pieces": 28,
+  "tris": 142736,
+  "size": [
+   2.47,
+   1.12,
+   0.79
+  ]
+ },
+ {
+  "id": "fuel_pump",
+  "title": "Fuel oil supply pump unit",
+  "group": "Pumps",
+  "parts": 26,
+  "pieces": 32,
+  "tris": 70980,
+  "size": [
+   1.84,
+   0.69,
+   0.65
+  ]
+ },
+ {
+  "id": "oily_water_separator",
+  "title": "Oily water separator",
+  "group": "Pumps",
+  "parts": 27,
+  "pieces": 28,
+  "tris": 78428,
+  "size": [
+   2.2,
+   1.68,
+   1.2
+  ]
+ },
+ {
+  "id": "purifier",
+  "title": "Fuel oil purifier",
+  "group": "Engine room auxiliaries",
+  "parts": 33,
+  "pieces": 40,
+  "tris": 125576,
+  "size": [
+   3.2,
+   2.18,
+   1.9
+  ]
+ },
+ {
+  "id": "air_compressor",
+  "title": "Starting air compressor",
+  "group": "Engine room auxiliaries",
+  "parts": 36,
+  "pieces": 39,
+  "tris": 108058,
+  "size": [
+   2.2,
+   1.22,
+   1.17
+  ]
+ },
+ {
+  "id": "boiler",
+  "title": "Auxiliary steam boiler",
+  "group": "Engine room auxiliaries",
+  "parts": 35,
+  "pieces": 37,
+  "tris": 162212,
+  "size": [
+   3.72,
+   5.0,
+   3.76
+  ]
+ },
+ {
+  "id": "chiller",
+  "title": "Air-conditioning chiller",
+  "group": "Engine room auxiliaries",
+  "parts": 30,
+  "pieces": 35,
+  "tris": 147798,
+  "size": [
+   3.8,
+   2.02,
+   1.85
+  ]
+ },
+ {
+  "id": "engine_room_fan",
+  "title": "Engine room supply fan",
+  "group": "Engine room auxiliaries",
+  "parts": 23,
+  "pieces": 27,
+  "tris": 96868,
+  "size": [
+   2.13,
+   1.71,
+   1.62
+  ]
+ },
+ {
+  "id": "reefer_container",
+  "title": "Refrigerated container",
+  "group": "Bridge, deck and accommodation",
+  "parts": 27,
+  "pieces": 29,
+  "tris": 58264,
+  "size": [
+   12.23,
+   2.59,
+   2.46
+  ]
+ },
+ {
+  "id": "navigation_console",
+  "title": "Navigation console",
+  "group": "Bridge, deck and accommodation",
+  "parts": 22,
+  "pieces": 46,
+  "tris": 45310,
+  "size": [
+   3.68,
+   1.95,
+   1.02
+  ]
+ },
+ {
+  "id": "radar_scanner",
+  "title": "Radar scanner",
+  "group": "Bridge, deck and accommodation",
+  "parts": 15,
+  "pieces": 16,
+  "tris": 23966,
+  "size": [
+   3.74,
+   1.11,
+   0.66
+  ]
+ }
+]

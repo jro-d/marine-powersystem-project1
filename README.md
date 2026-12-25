@@ -19,7 +19,7 @@ An interactive, browser-based 3D digital twin and marine electrical power simula
 The **Marine Power System Simulator** is a full-featured educational platform engineered for marine engineers, Electro-Technical Officers (ETOs), naval architects, and maritime simulator instructors. It bridges the gap between abstract 2D single-line diagrams and physical shipboard equipment layouts by combining:
 
 1. **Interactive 3D Vessel Machinery Spaces**: A spatial 3D model of the container vessel's hull, compartments, foundation chocks, equipment placement, and real-time animated electric power flow tracing.
-2. **Complete Suite of 22 Standalone 3D CAD Teardown Digital Twins**: Dedicated interactive CAD models for every major machine on board—featuring continuous 0% to 100% exploded assembly sliders, internal X-Ray cutaways, 3D raycasting inspection, animated kinematics, and classification-accurate Bills of Materials (BOM).
+2. **Equipment Viewer with 34 Detailed Models**: Pull any major machine on board apart into its named parts, or focus on one part with the rest translucent.
 3. **Synchronized Dynamic Single-Line Diagram (SLD)**: A zoomable, pan-enabled vector schematic displaying real-time busbar energization, circuit breaker contact positions, load currents, voltage drops, and bus frequency.
 4. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of generator paralleling, synchroscope phase-angle slip, ANSI 25/32/40/51/67N protective relay tripping curves, High-Resistance Earthing (NER 381 Ω), SOLAS 5-stage blackout recovery cascades, and IEC 60092-503 5-step Lockout/Tagout (LOTO) workflows.
 
@@ -38,16 +38,13 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Real Wires View**: The **Real wires** button swaps the power flow for the physical cables: sheathed cables near true diameter, in parallel according to the circuit rating, on steel ladders with cleats and glands.
 * **Manoeuvring & Steering**: Two 2.5 MW bow thrusters on different bus sections, and two steering power units: one on the main board, one on the emergency board.
 * **Reefer Substations by Hold**: Four 6.6 kV / 440 V substations stand beside the containers they feed, so the long cable runs stay at 6.6 kV.
-* **Lightweight Rendering**: Ship models are merged by material and shared between identical units. The teardown pages keep the full part-by-part models.
+* **Lightweight Rendering**: The ship carries light versions of the equipment models: only what can be seen from outside, merged into one mesh per machine and shared between identical units. The equipment viewer loads the full part-by-part models.
 * **Active Power Flow Visualization**: Real-time cable tracing with glowing red energized conduits, pulsing yellow directional current particles, and de-energized standby pathways.
 
-### 2. Standalone 3D CAD Teardown Digital Twins (22 Interactive Models)
-Every equipment on board can be opened directly from the vessel view, the single-line diagram, or the unified catalog. Each teardown model provides:
-* **Continuous LERP Explosion Slider**: Explode any machine smoothly from 0% (Fully Assembled) to 45% (Sub-Assemblies) to 100% (Fully Exploded) along physically accurate assembly axes.
-* **X-Ray / Cutaway Viewing**: Toggle casing and enclosure opacity to inspect internal rotating shafts, vacuum interrupter ceramic bottles, transformer core laminations, or piston assemblies.
-* **Interactive 3D Raycasting & Emissive Highlight**: Hover or click any part in 3D to trigger an active glow (`#f97316`), highlighting the component's name, classification material, and engineering role in the Bill of Materials.
-* **Dynamic Bill of Materials (BOM)**: Real-time itemized parts table with part codes (`PRT-0X`), marine metallurgy descriptions, and component isolation toggles (`Iso`).
-* **Operational Kinematics**: Interactive sliders and controls to spin impellers, reciprocate compressor pistons, rack circuit breaker trucks in and out, operate hydraulic steering rams, rotate radar scanners, and modulate ventilation dampers.
+### 2. Equipment Viewer (34 Models)
+Select any machine and press **View parts in 3D**, or open **Catalog**. The viewer (`equipment.html`) does two things:
+* **Exploded view**: drag the slider, or press Assembled / Exploded, to pull a machine apart. Models have 12 to 39 named parts, each with a short explanation.
+* **Focus view**: click a part, or pick it from the list. It stays solid while the rest turns translucent. Previous and Next step through the parts.
 
 ### 3. Dynamic Vector Single-Line Diagram (SLD)
 * **Real-Time Electrical Topology**: Displays 6.6 kV primary generation, 440 V essential distribution, 220 V hotel/domestic circuits, and isolated 440 V / 24 V DC SOLAS emergency systems.
@@ -77,34 +74,25 @@ Every equipment on board can be opened directly from the vessel view, the single
 
 ---
 
-## 📦 Equipment Teardown Suite (22 Models)
+## 📦 Equipment Models (34)
 
-The table below lists all 22 production 3D CAD digital twins integrated into the simulator:
+| Group | Models |
+| :--- | :--- |
+| Propulsion | Two-stroke main engine, shaft generator / motor, propeller and shaft line, bow thruster, steering gear |
+| Generation and storage | Diesel generator set, emergency generator, 24 V battery and charger, battery container, shore power cable reel |
+| Switchboards and conversion | 6.6 kV main, 440 V main and 440 V emergency switchboards, motor control centre, shaft generator converter, dry-type transformer, reefer socket board, 220 V distribution board |
+| Pumps | Sea water cooling, fire, ballast, bilge, lubricating oil and fuel pumps, oily water separator |
+| Engine room auxiliaries | Purifier, starting air compressor, boiler, chiller, supply fan |
+| Bridge, deck and accommodation | Navigation console, radar scanner, refrigerated container, LED light fitting |
 
-| # | Equipment Model | Rating / Specs | Standards | Teardown Features & Kinematics |
-| :-: | :--- | :--- | :--- | :--- |
-| **01** | **6.6 kV Marine Diesel Generator (Argon)** | 2,500 kVA, 6.6 kV, 60 Hz, 720 RPM | IEC 60092-503, SOLAS II-1/40 | 12-cylinder V-engine, turbocharger, alternator rotor/stator, AVR excitation, resilient mount chocks. |
-| **02** | **SOLAS Emergency Diesel Generator (EDG)** | 600 kW, 440 V, 60 Hz, 1,800 RPM | SOLAS II-1/43 | Radiator cooling, dual electric/hydraulic starters, independent fuel day tank, vibration dampers. |
-| **03** | **6.6 kV HVSC Shore Power Reel & Switchboard** | 6.6 kV, 1,600 kVA, Cold Ironing | IEC/ISO/IEEE 80005-1 | Motorized cable spooling reel, slip ring assembly, pilot wire interlocking safety circuit breaker. |
-| **04** | **3-Cubicle 6.6 kV Switchboard & VCB** | 6.6 kV, 1,250 A, 40 kA Breaking | IEC 62271-200, Form 4b | 3-bay line-up (Incomer, Bus-Tie, Feeder), withdrawable cassette truck, ceramic vacuum interrupters, automatic shutters. |
-| **05** | **440 V Main LV Switchboard & Withdrawable ACB** | 440 V, 3,200 A, 65 kA Breaking | IEC 60947-2, IEC 60092-302 | 3-pole drawout Air Circuit Breaker, arc chutes, racking mechanism, busbar compartment. |
-| **06** | **SOLAS Emergency Switchboard (ESB)** | 440 V / 220 V, 1,200 A, Auto-Transfer | SOLAS II-1/43 | Automatic Bus Transfer (ABT) interlocked breakers, non-blackout emergency bus, DC control rack. |
-| **07** | **6.6 kV / 440 V Cast-Resin Distribution Transformer** | 1,500 kVA, Dyn11, Class F/H | IEC 60076-11 | Step-lap silicon steel core, vacuum-cast epoxy HV coils, temperature monitoring PT100 sensors. |
-| **08** | **Marine Propulsion Inverter VFD** | 6,000 kW, 6.6 kV, 12-Pulse Topology | IEC 61800-4 | Phase-shifting transformer input, diode rectifier bridge, DC-link water-cooled foil capacitor bank, IGBT inverter phase legs. |
-| **09** | **6,000 kW TEWAC Marine Propulsion Motor** | 6,000 kW, 6.6 kV, 140 RPM, Dual Winding | IEC 60092-503 | Water-cooled air heat exchanger, PT100 RTD stator windings, insulated sleeve bearings, grounding brush. |
-| **10** | **Propulsion Shaftline & Ni-Al Bronze Propeller** | 650 mm dia. forged shaft, 4.8 m propeller | DNV Rules for Ships Pt.4 Ch.2 | 4-blade skewed Kaplan propeller, fairing cone, stern tube white metal bearings, mechanical face seals, plummer blocks. |
-| **11** | **6.6 kV Bow Tunnel Thruster Assembly** | 1,200 kW, 6.6 kV, Athwartships Duct | SOLAS II-1 / Classification | Transverse tunnel casing, bevel gear pod, skewed Kaplan impeller, jaw coupling, vertical electric drive motor. |
-| **12** | **440 V Cargo Reefer Switchboard & Socket Rack** | 440 V, 800 A, 32 A CEE 17 Outlets | ISO 1496-2, IEC 60309 | Weatherproof IP67 socket modules, individual 32 A thermal-magnetic breakers, pilot indicator lamps. |
-| **13** | **40-Foot High-Cube ISO Reefer Container** | 40 ft HC, 380–460 V 3-Phase, −30°C to +30°C | ISO 668, ISO 1496-2 | Scroll refrigeration compressor, finned air condenser, evaporator fans, micro-channel coils, insulated sandwich walls. |
-| **14** | **30 Bar Starting Air Compressor & Receiver Skid** | 30 bar (3.0 MPa), 45 kW, 2-Stage Skid | Class Rules (Machinery) | V-twin cast iron cylinders, concentric disc valves, intercooler & aftercooler, 1,000 L cylindrical air receiver. |
-| **15** | **40 t Electro-Hydraulic Pedestal Deck Crane** | 40 t SWL @ 28 m outreach, 440 V | ILO Convention No. 152 | Slew bearing ring, planetary slew drive, luffing hydraulic cylinders, telescopic lattice boom, hoist winch drum. |
-| **16** | **45 kW Axial Engine Room Vent Fan & Fire Damper** | 45 kW, 440 V, Reversible Aerofoil | SOLAS II-2/Reg 5 | Welded cylindrical duct, 8-blade cast aluminium aerofoil impeller, pneumatic fire damper with fusible link. |
-| **17** | **Vertical Ballast Pump & 15 ppm OWS Skid** | 450 m³/h, 440 V, IMO MEPC.107(49) | MARPOL Annex I | Vertical split-case centrifugal pump, bronze impeller, 2-stage coalescer pack, oil content monitor (OCM). |
-| **18** | **75 kW Centrifugal Cooling SW/FW Pump Skid** | 75 kW, 440 V, 250 m³/h @ 3.5 bar | IEC 60034-1, ISO 5199 | Volute casing, closed double-curvature bronze impeller, mechanical shaft seal, TEFC marine motor skid. |
-| **19** | **440 V Marine Galley Board & Cooking Island** | 440 V / 220 V with Remote Shunt Trip | SOLAS II-2/Reg 5 | Marine deep fryers, induction range, stainless steel extraction canopy, ANSUL fire suppression shunt-trip breaker. |
-| **20** | **Integrated Navigation Bridge Console & Radar** | Dual ECDIS, 24 RPM S-Band ARPA Radar | SOLAS V/19, IEC 62288 | Console desk modules, trackballs, rudder tiller, autopilot, gyro repeater, GMDSS VHF suite, turning radar scanner. |
-| **21** | **Twin-Ram Electro-Hydraulic Steering Gear** | 1,200 kN·m torque, 440 V Dual PPU | SOLAS II-1/29 | Dual hydraulic rams, central rudder tiller, variable-delivery axial piston pumps, hunting gear feedback lever. |
-| **22** | **24 V DC 600 Ah VRLA Battery Bank & Charger** | 24 V DC, 600 Ah, Dual Float/Boost Units | SOLAS II-1/42, IEEE 45 | Acid-resistant battery racks, AGM sealed cells, thyristor rectifier/charger, battery isolator switchboard. |
+The models are generic, not copies of a brand. They are drawn by Python scripts in `scripts/blender/equipment/`. To rebuild them:
+
+```bash
+npm run build:equipment                      # all models
+npm run build:equipment -- cooling_pump      # one model
+```
+
+Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view.
 
 ---
 
@@ -190,53 +178,25 @@ marine-powersystem-project1/
 ├── .github/
 │   └── workflows/
 │       └── deploy.yml            # Automated GitHub Actions Pages deployment
+├── equipment.html                # Equipment viewer (code in src/equipment-review)
 ├── docs/
 │   └── TUTORIAL.md               # In-depth maritime electrical training manual
 ├── public/
 │   ├── assemblies/
-│   │   ├── universal_viewer.html # Data-driven Three.js 3D CAD Twin Viewer
 │   │   └── tutorial.html         # Interactive in-app visual operating guide
 │   ├── draco/                    # Draco decoder (from three/examples/jsm/libs/draco/gltf) for compressed GLBs
-│   ├── manifests/
-│   │   └── equipment_catalog.json# Technical catalog metadata for 3D equipment
-│   ├── models/                   # Production 3D GLB models (machinery)
-│   │   ├── blender-hull-V8C.glb  # Previous hull (V8-C feeder), no longer loaded by the app
-│   │   ├── marine_propulsion_motor.glb
-│   │   ├── marine_propeller_assembly.glb
-│   │   ├── marine_drive.glb
-│   │   ├── marine_transformer.glb
-│   │   ├── marine_steering_gear.glb
-│   │   └── *.glb
-│   ├── teardowns/                # 22 interactive 3D CAD teardown simulators
-│   │   ├── dg.html               # 6.6 kV 2,500 kVA Marine Diesel Generator
-│   │   ├── vcb.html              # 3-Cubicle 6.6 kV Main Switchboard & VCB
-│   │   ├── lv_acb.html           # 440 V 3,200 A LV Switchboard & ACB
-│   │   ├── tx.html               # 6.6 kV / 440 V Cast-Resin Transformer
-│   │   ├── propulsion_vfd.html   # 6,000 kW Propulsion VFD Inverter
-│   │   ├── prop_motor.html       # 6,000 kW TEWAC Propulsion Motor
-│   │   ├── prop_shaft.html       # Propulsion Shaftline & Propeller
-│   │   ├── bow_thruster.html     # 1,200 kW Bow Tunnel Thruster
-│   │   ├── steering_gear.html    # Twin-Ram Steering Gear
-│   │   ├── edg.html              # 600 kW Emergency Diesel Generator
-│   │   ├── esb.html              # SOLAS Emergency Switchboard
-│   │   ├── shore_power.html      # 6.6 kV HVSC Shore Power Reel
-│   │   ├── air_compressor.html   # 30 Bar Air Compressor Skid
-│   │   ├── deck_crane.html       # 40 t Deck Crane
-│   │   ├── vent_fan.html         # 45 kW Engine Room Vent Fan
-│   │   ├── ballast_ows_pump.html # Ballast Pump & 15 ppm OWS Skid
-│   │   ├── centrifugal_pump.html # 75 kW Centrifugal Cooling Pump
-│   │   ├── galley.html           # 440 V Galley Board with Shunt Trip
-│   │   ├── nav_bridge.html       # Bridge Console & S-Band Radar
-│   │   ├── battery_24v.html      # 24 V DC Battery Bank & Charger
-│   │   ├── reefer_board.html     # 440 V Reefer Distribution Board
-│   │   └── reefer_container.html # 40 ft High-Cube ISO Reefer Container
+│   ├── models/
+│   │   ├── equipment/            # Detailed equipment models, for the viewer
+│   │   ├── ship/                 # Light versions, for the vessel view
+│   │   └── blender-hull-V8C.glb  # Previous hull (V8-C feeder), no longer loaded by the app
 │   └── tutorial/                 # Tutorial screenshot assets & visual figures
 ├── scripts/
 │   ├── blender/                  # Parametric Python geometry generators
 │   │   ├── hull_lib.py           # Previous V8 hull generator (reads the frozen v8c-*.json specs)
 │   │   ├── generate_hull_v8c.py  # Previous V8-C feeder hull
 │   │   ├── run-blender.mjs       # Finds Blender and runs generators (npm run build:hull:v8c)
-│   │   ├── generate_propeller.py
+│   │   ├── equipment/            # Current equipment models (npm run build:equipment)
+│   │   ├── generate_propeller.py # This and the generators below made the previous equipment models
 │   │   ├── generate_propulsion_motor.py
 │   │   ├── generate_transformer.py
 │   │   ├── generate_steering_gear.py
@@ -248,6 +208,7 @@ marine-powersystem-project1/
 │   ├── core/
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
 │   │   └── sim-engine.ts         # Electrical solver, load specs & telemetry
+│   ├── equipment-review/         # Equipment viewer: exploded and focus views
 │   ├── vessel/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
 │   │   ├── vessel.ts             # 3D hull, machinery foundations & animations
@@ -257,7 +218,6 @@ marine-powersystem-project1/
 │   │   ├── general-arrangement.json # Single GA spec: decks, bulkheads, house, bays, equipment slots
 │   │   ├── vessel-layout.ts      # Spatial coordinates & equipment placement
 │   │   └── assets.ts             # Dynamic URL resolution for Pages hosting
-│   ├── assemblies/               # Procedural assembly models & LOTO managers
 │   ├── main.ts                   # Application entry point & DOM event wiring
 │   └── style.css                 # Clean maritime styling & responsive layout
 ├── index.html                    # Application main HTML host
