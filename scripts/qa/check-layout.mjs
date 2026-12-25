@@ -145,6 +145,19 @@ try {
     const near = Math.min(Math.abs(box.min.z), Math.abs(box.max.z)), far = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
     assert(flat.x.some(([a, b]) => box.min.x >= a && box.max.x <= b) && near >= flat.zInner && far <= flat.zOuter, `${id}: hangs over the edge of its platform`);
   }
+  // The rudders face outwards, sit below the counter and do not reach the propellers at any helm angle; the ladder ends just above the water
+  const { rudderPlan } = await server.ssrLoadModule('/src/vessel/twin-island/ship.ts'), { LADDER } = await server.ssrLoadModule('/src/vessel/twin-island/deck-life.ts');
+  const { addRudders } = await server.ssrLoadModule('/src/vessel/twin-island/rudder.ts'), RUDDERS = addRudders({ mesh: (_, g) => new THREE.Mesh(g) }, rudderPlan());
+  assert.equal(RUDDERS.length, 6, 'two rudders in three materials');
+  for (const r of RUDDERS) {
+    const p = r.geometry.attributes.position, [A, B, C] = [0, 1, 2].map(() => new THREE.Vector3()); let volume = 0;
+    for (let i = 0; i < p.count; i += 3) { A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1); C.fromBufferAttribute(p, i + 2); volume += A.dot(B.cross(C)) / 6; }
+    assert(volume > 0, 'a rudder surface is inside out');
+    for (const angle of [-20, 0, 20]) { r.rotation.y = angle * Math.PI / 180; r.updateMatrix(); const b = new THREE.Box3().setFromBufferAttribute(p.clone().applyMatrix4(r.matrix)); assert(b.max.x < GA.propulsion.propellerX * 4 + 200 - .5, `rudder reaches the propeller at ${angle} degrees (${b.max.x})`); assert(b.min.y > 0, 'rudder below the keel'); }
+    r.rotation.y = 0;
+  }
+  assert(LADDER.foot[1] - 15.5 > 5 && LADDER.foot[1] - 15.5 <= 9.01, 'the accommodation ladder should end clear of the sea, and at most 9 m up the pilot ladder');
+
   // Tanks: inside the shell, inside one compartment, clear of each other and of every machine. Pipes: inside the shell and clear of the machines they do not serve.
   const { TANK_SHAPES, SOUNDINGS, PIPES, insideTank, tankWalls, tankFloor } = await server.ssrLoadModule('/src/vessel/twin-island/tank-plan.ts');
   const { TANKS } = await server.ssrLoadModule('/src/core/tanks.ts');

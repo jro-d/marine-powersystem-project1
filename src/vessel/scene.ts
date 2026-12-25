@@ -18,13 +18,14 @@ import {
 } from 'three.quarks';
 import { byId, connections, equipment, flowsBackwards, shaftLineOf, type ShaftKey, type SimState, type Connection, connectionState } from '../core/network';
 import { createVessel, setThrusterCutaway, setVesselHullLook, setVesselHullVisible, setWireDuctLook } from './vessel';
-import { animateEquipment, createRadars, createVesselEquipment } from './equipment';
+import { animateEquipment, createRadars, rudderAngle, createVesselEquipment } from './equipment';
 import { TANKS } from '../core/tanks';
 import type { TankView } from './twin-island/tanks';
-import { RADARS } from './twin-island/ship';
+import { RADARS, FUNNEL_TOPS } from './twin-island/islands';
+import { RUDDERS, shell } from './twin-island/ship';
+import { Water, createHarbour } from './surroundings';
 import { CABLE_COLOR, CableNetwork, LANE, LANES, TIER_STYLE, connectionTier, isMechanical, type CableEnd, type ConnectionTier } from './cables';
 import { vesselLayout, GENERAL_ARRANGEMENT as GA, SHIP } from './vessel-layout';
-import { FUNNEL_TOPS, shell } from './twin-island/ship';
 
 export type FlowFilterMode = 'all' | 'focus' | 'hv' | 'lv' | 'consumer' | 'emergency';
 
@@ -164,80 +165,10 @@ function lights(scene: THREE.Scene): { key: THREE.DirectionalLight; hemi: THREE.
   scene.add(rim);
   return { key, hemi, rim };
 }
-/**
- * Clean white ocean floor with a subtle engineering grid texture and soft radial falloff.
- * Provides a bright, unobstructed backdrop so the ship hull, interior equipment, and
- * animated electrical power flows read cleanly without dark color cast.
- */
-function createNetFloor(): THREE.Mesh {
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: `
-      varying vec3 vWorld;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorld = world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vWorld;
-      void main() {
-        vec2 p = vWorld.xz;
-
-        // Net grid lines every unit (4 m) and every five units (20 m)
-        vec2 gridFine = abs(fract(p - 0.5) - 0.5) / fwidth(p);
-        float lineFine = 1.0 - min(min(gridFine.x, gridFine.y), 1.0);
-
-        vec2 gridMajor = abs(fract(p / 5.0 - 0.5) - 0.5) / fwidth(p / 5.0);
-        float lineMajor = 1.0 - min(min(gridMajor.x, gridMajor.y), 1.0);
-
-        // Subtle intersection accents
-        vec2 knotDelta = abs(fract(p - 0.5) - 0.5);
-        float knots = smoothstep(0.10, 0.0, length(knotDelta)) * 0.25;
-
-        // Combined subtle grid line intensity
-        float net = clamp(max(lineFine * 0.30, lineMajor * 0.65) + knots, 0.0, 1.0);
-
-        // Soft radial fade so the floor blends seamlessly into the light horizon
-        float dist = length(p);
-        float fade = smoothstep(190.0, 60.0, dist);
-
-        // Pure white ocean floor base transitioning gently toward studio horizon
-        vec3 coreWhite = vec3(1.0, 1.0, 1.0);       // #ffffff
-        vec3 outerWhite = vec3(0.973, 0.980, 0.988); // #f8fafc
-        vec3 floorBase = mix(coreWhite, outerWhite, smoothstep(20.0, 130.0, dist));
-
-        // Crisp, subtle architectural slate grid lines on white
-        vec3 netFineColor = vec3(0.886, 0.910, 0.941);  // #e2e8f0
-        vec3 netMajorColor = vec3(0.796, 0.835, 0.882); // #cbd5e1
-        vec3 knotColor = vec3(0.720, 0.780, 0.845);
-
-        vec3 netCol = mix(netFineColor, netMajorColor, lineMajor);
-        netCol = mix(netCol, knotColor, clamp(knots * 2.0, 0.0, 1.0));
-
-        vec3 col = mix(floorBase, netCol, net);
-
-        // Solid crisp white floor fading smoothly at far perimeter
-        float alpha = fade * 0.98;
-        gl_FragColor = vec4(col, alpha);
-      }
-    `
-  });
-
-  const geometry = new THREE.PlaneGeometry(400, 400);
-  geometry.rotateX(-Math.PI / 2);
-  const floor = new THREE.Mesh(geometry, material);
-  floor.position.y = SHIP.keel - 0.05;
-  floor.renderOrder = -100;
-  floor.frustumCulled = false;
-  return floor;
-}
-
 /** Machines that keep their labels in the tank view: they fill, empty or treat tanks. */
 const TANK_MACHINES = new Set(TANKS.flatMap((t) => t.serves));
+/** Shaft speed at sea speed, for the wake. */
+const SEA_RPM = 60;
 const THRUSTERS = new Set(['bow', 'bow2']);
 export class VesselView {
   private renderer: THREE.WebGLRenderer;
@@ -265,8 +196,7 @@ export class VesselView {
   private focusedEdges = new Set<string>();
   private focusedNodes = new Set<string>();
   private phase = 0;
-  private floor = createNetFloor();
-  private shadowPlane: THREE.Mesh;
+  private water = new Water();
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
@@ -290,18 +220,6 @@ export class VesselView {
     this.keyLight = rig.key;
     this.hemiLight = rig.hemi;
     this.rimLight = rig.rim;
-    // Soft grounded shadow-catcher plane shown only in Solid view
-    const shadowGeo = new THREE.PlaneGeometry(200, 120);
-    shadowGeo.rotateX(-Math.PI / 2);
-    this.shadowPlane = new THREE.Mesh(
-      shadowGeo,
-      new THREE.ShadowMaterial({ color: 0x1e293b, opacity: 0.16, depthWrite: false })
-    );
-    this.shadowPlane.position.y = SHIP.keel - 0.042;
-    this.shadowPlane.receiveShadow = true;
-    this.shadowPlane.visible = false;
-    this.shadowPlane.renderOrder = -90;
-    this.scene.add(this.shadowPlane);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 3, 0);
     this.controls.enableDamping = true;
@@ -309,7 +227,7 @@ export class VesselView {
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
-    this.scene.add(this.floor);
+    this.scene.add(this.water.group, createHarbour());
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
@@ -566,7 +484,7 @@ export class VesselView {
         live_ ? Math.max(load > .85 ? .96 : 0, quiet ? (overview ? .85 : .5) : .98) : status === 'open' ? (inFocus ? .3 : .12) : (inFocus ? .34 : .14);
     }
   }
-  setShell(visible: boolean) { this.hullShown = visible; setVesselHullVisible(this.hull, visible); }
+  setShell(visible: boolean) { this.hullShown = visible; setVesselHullVisible(this.hull, visible); this.water.setSolid(this.solid && visible); this.applyShadows(); }
   /** The tank view: tanks and pipes in, power cables out (unless the real wires are on). */
   setTanks(visible: boolean) { this.tanksShown = visible; this.tanks.group.visible = visible; this.resize(); if (this.state) this.update(this.state, this.live, this.selection); }
   /** `shown` gives a tank's volume in m³, `flow` the m³/h through each pipe. */
@@ -579,7 +497,7 @@ export class VesselView {
   setHullSolid(solid: boolean) {
     this.solid = solid;
     setVesselHullLook(this.hull, solid ? 'solid' : 'glass');
-    this.shadowPlane.visible = solid;
+    this.water.setSolid(solid && this.hullShown);
     this.keyLight.castShadow = solid;
     // Rebalance solid-mode ambient toward RoomEnvironment IBL so baked Cycles contact AO carves crisp crevices.
     this.keyLight.intensity = solid ? 2.10 : 1.9;
@@ -685,6 +603,8 @@ export class VesselView {
     // A selected bow thruster is shown through a cutaway on the side the camera is on.
     setThrusterCutaway(this.hull, this.solid && THRUSTERS.has(this.selectedEquipment() ?? '') ? (eye.z < 0 ? -1 : 1) : 0);
     animateEquipment(dt, this.live, this.shaftRpm);
+    for (const r of RUDDERS) r.rotation.y = rudderAngle;
+    this.water.tick(dt, (this.shaftRpm.port + this.shaftRpm.stbd) / 2 / SEA_RPM); this.hull.userData.waveFlag?.(this.phase);
     this.controls.update(); this.updateLabels();
     if (showCables) this.cables.animate(this.phase);
     // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)

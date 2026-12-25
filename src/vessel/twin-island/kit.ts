@@ -1,6 +1,7 @@
 // Shipbuilding kit: batches thousands of parts into a few instanced meshes, and gives every
 // material a solid look and a translucent look so one toggle switches the whole ship consistently.
 import * as THREE from 'three';
+import { COLOR, HULL_ORANGE, RUST_RED } from './brand';
 
 const FRESNEL = {
   vertexShader: `
@@ -25,6 +26,39 @@ const FRESNEL = {
 };
 /** Holes through the plating, in metres: spheres [x, y, |z|, radius], athwartship tunnels [x, y, radius], and the window [x, y, half length, half height] opened for the cutaway. */
 export interface Openings { holes: [number, number, number, number][]; tunnels: [number, number, number][]; window: [number, number, number, number] }
+/**
+ * Paint that has been to sea, worked out per pixel from the place on the hull, so it needs no texture: plates of slightly different tone
+ * with weld seams between them, sun-faded patches, runs below the deck edge, grime at the waterline, specks of rust and a matte grain.
+ */
+const WORN = {
+  head: `float hullHash(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+    float hullNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hullHash(i), hullHash(i + vec2(1., 0.)), f.x), mix(hullHash(i + vec2(0., 1.)), hullHash(i + 1.), f.x), f.y); }
+    float hullCloud(vec2 p) { return .5 * hullNoise(p) + .3 * hullNoise(p * 2.3 + 17.) + .2 * hullNoise(p * 5.1 + 41.); }
+    float hullWear, hullSeam;
+  `,
+  color: `
+    { vec2 h = vec2(vHull.x + vHull.z + 200., vHull.y); float px = max(fwidth(h.x), fwidth(h.y)), near = smoothstep(.5, .08, px), mid = smoothstep(2.5, .5, px);
+      float row = floor(h.y / 3.6), across = h.x / 17. + hullHash(vec2(row, 5.)); vec2 plate = vec2(floor(across), row);
+      vec2 d = vec2(min(fract(across), 1. - fract(across)) * 17., min(fract(h.y / 3.6), 1. - fract(h.y / 3.6)) * 3.6);
+      hullSeam = max(smoothstep(.03 + px * .7, .008, d.y), .6 * smoothstep(.03 + px * .7, .008, d.x)) * smoothstep(.9, .1, px) * (.45 + .55 * hullNoise(h * .4));
+      float cloud = hullCloud(h * vec2(.045, .12)), patchy = hullCloud(h * vec2(.35, .6) + 9.), grain = mix(.5, hullNoise(h * 9.) * .5 + hullNoise(h * 23.) * .5, near);
+      float runs = smoothstep(.52, .86, hullNoise(vec2(h.x * 1.15, h.y * .07)) * .65 + hullNoise(vec2(h.x * 3.7, h.y * .13 + 5.)) * .35) * mix(.35, 1., smoothstep(20., 33., h.y)) * mid;
+      float grime = smoothstep(4.5, 0., abs(h.y - 16.) - .4) * (.4 + .6 * patchy), rust = smoothstep(.70, .82, hullCloud(h * vec2(1.7, 1.1) + 60.)) * smoothstep(.45, .7, hullNoise(h * 5.3)) * mid;
+      vec3 c = diffuseColor.rgb; float grey = dot(c, vec3(.3, .55, .15));
+      c *= .85 + .32 * cloud + .16 * (patchy - .5) + .16 * (grain - .5) + .09 * (hullHash(plate + 3.) - .5);
+      c = mix(c, vec3(grey) * 1.25 + c * .25, .26 * smoothstep(.45, .75, cloud));
+      c = mix(c, c * vec3(.58, .50, .47), .42 * runs); c = mix(c, c * vec3(.62, .58, .56), .5 * grime); c = mix(c, vec3(.17, .055, .025), .5 * rust); c *= 1. - .2 * hullSeam;
+      diffuseColor.rgb = c; hullWear = clamp(.5 * grain + .5 * patchy + .3 * rust, 0., 1.); }
+  `,
+  rough: `
+    roughnessFactor = clamp(.74 + .24 * (hullWear - .4) + .1 * hullSeam, .6, 1.);
+  `,
+  // Plates are never quite flat between their frames
+  normal: `
+    { vec2 h = vec2(vHull.x + vHull.z + 200., vHull.y); float e = .35, a = hullNoise(h * vec2(.5, .7)); vec2 g = vec2(hullNoise((h + vec2(e, 0.)) * vec2(.5, .7)) - a, hullNoise((h + vec2(0., e)) * vec2(.5, .7)) - a) / e;
+      normal = normalize(normal - mat3(viewMatrix) * vec3(g.x, g.y, 0.) * .05); }
+  `
+};
 /** Cut the openings out of a hull material: the plating is dropped where a hole is, so edges are exact whatever the mesh. */
 function pierce(m: THREE.Material, o: Openings, side: { value: number }, what: 'topsides' | 'under' | 'tunnel') {
   const n = (v: number) => v.toFixed(3), [wx, wy, hw, hh] = o.window;
@@ -36,8 +70,9 @@ function pierce(m: THREE.Material, o: Openings, side: { value: number }, what: '
     s.uniforms.cutSide = side;
     s.vertexShader = `varying vec3 vHull;\n${s.vertexShader}`.replace('void main() {', 'void main() { vHull = position;');
     s.fragmentShader = `varying vec3 vHull; uniform float cutSide;\n${s.fragmentShader}`.replace('void main() {', `void main() { ${test}`);
+    if (what !== 'tunnel' && !(m instanceof THREE.ShaderMaterial)) s.fragmentShader = s.fragmentShader.replace('void main() {', `${WORN.head}void main() {`).replace('#include <color_fragment>', `#include <color_fragment>${WORN.color}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${WORN.rough}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${WORN.normal}`);
     // Painted edge round the cutaway, and pale primer inside the shell
-    if (what === 'under') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(.12, .14, .15); if (cutEdge < .16) diffuseColor.rgb = vec3(.9, .24, .06);');
+    if (what === 'under') s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(.12, .14, .15); if (cutEdge < .16) diffuseColor.rgb = vec3(.9, .24, .06);');
   };
   if (m instanceof THREE.ShaderMaterial) patch(m); else { m.onBeforeCompile = patch; m.customProgramCacheKey = () => `pierce-${what}`; }
   return m;
@@ -49,7 +84,7 @@ const xray = (color: number, base: number, rim: number, power = 2.4) => new THRE
 const paint = (color: number, roughness = 0.55, metalness = 0.05, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
-function canvasTexture(w: number, h: number, draw: Draw, srgb = true) {
+export function canvasTexture(w: number, h: number, draw: Draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d')!, w, h);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
@@ -62,30 +97,56 @@ const corrugation = () => canvasTexture(1024, 128, (g, w, h) => {
   g.strokeStyle = '#8b8b8b'; g.lineWidth = 7; g.strokeRect(2, 2, w - 4, h - 4);
 });
 
+/** Machinery end of a refrigerated container: condenser fan, grille, controller and its cable. */
+const refrigerationUnit = () => canvasTexture(128, 136, (g, w, h) => {
+  g.fillStyle = '#eef0f1'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8a9299'; g.lineWidth = 5; g.strokeRect(2, 2, w - 4, h - 4);
+  g.fillStyle = '#c9ced2'; g.fillRect(12, 8, w - 24, 34); g.fillStyle = '#6e7880'; for (let i = 0; i < 2; i++) g.fillRect(20 + i * 48, 14, 40, 22); // evaporator covers
+  g.fillStyle = '#30383e'; g.fillRect(12, 48, 70, 62); g.fillStyle = '#11161a'; g.beginPath(); g.arc(47, 79, 27, 0, 7); g.fill();
+  g.strokeStyle = '#8f9aa1'; g.lineWidth = 2; for (const r of [9, 17, 25]) { g.beginPath(); g.arc(47, 79, r, 0, 7); g.stroke(); } g.lineWidth = 5; for (let i = 0; i < 5; i++) { const a = i * 1.257; g.beginPath(); g.moveTo(47, 79); g.lineTo(47 + Math.cos(a) * 21, 79 + Math.sin(a) * 21); g.stroke(); }
+  g.fillStyle = '#dfe3e5'; g.fillRect(88, 48, 30, 40); g.fillStyle = '#1b6ef3'; g.fillRect(92, 53, 22, 10); g.fillStyle = '#10a37f'; g.fillRect(93, 69, 7, 7);
+  g.fillStyle = '#565f66'; g.fillRect(12, 115, w - 24, 12);
+});
+
 type Look = [solid: THREE.Material | null, glass: THREE.Material | null];
-/** Navy topsides, oxide-red underbody, orange accents. Each entry is [solid look, translucent look]. */
+/** Claude orange topsides, rust red underbody, forest green decks, cream houses (see brand.ts). Each entry is [solid look, translucent look]. */
 function makeMaterials() {
-  const line = 0x12304a, glass = 0x1f5f88, orange = 0xe4572e;
+  const line = 0x12304a, glass = 0x235fa8;
   return {
-    topsides: [paint(0x12304a, 0.42, 0.05, { side: THREE.DoubleSide }), xray(glass, 0.05, 0.55)],
-    under: [paint(0x8a2a24, 0.62, 0.05, { side: THREE.DoubleSide }), xray(0x8a2a24, 0.05, 0.5)],
-    stripe: [paint(0xe9eded, 0.5), xray(glass, 0.3, 0.5)],
-    deck: [paint(0x7b3a31, 0.85), xray(glass, 0.02, 0.06)],
+    topsides: [paint(HULL_ORANGE, 0.42, 0.05, { side: THREE.DoubleSide }), xray(glass, 0.05, 0.55)],
+    under: [paint(RUST_RED, 0.62, 0.05, { side: THREE.DoubleSide }), xray(RUST_RED, 0.06, 0.5)],
+    stripe: [paint(COLOR.cream, 0.5), xray(glass, 0.3, 0.5)],
+    deck: [paint(0x07503d, 0.85), xray(glass, 0.02, 0.06)],
     platform: [null, xray(line, 0.1, 0.06)],
-    house: [paint(0xf1f3f2, 0.5), xray(0x33566d, 0.03, 0.09)],
-    accent: [paint(orange, 0.5), xray(orange, 0.25, 0.35)],
+    house: [paint(COLOR.white, 0.5), xray(0x33566d, 0.03, 0.09)],
+    accent: [paint(COLOR.blue, 0.5), xray(COLOR.blue, 0.25, 0.35)],
+    green: [paint(COLOR.green, 0.5), xray(COLOR.green, 0.25, 0.35)],
+    clay: [paint(COLOR.terracotta, 0.5), xray(COLOR.terracotta, 0.25, 0.35)],
     window: [paint(0x14222c, 0.12, 0.4), xray(line, 0.08, 0.08)],
     steel: [paint(0x8e979c, 0.6, 0.2), xray(line, 0.04, 0.12)],
-    dark: [paint(0x2a3136, 0.65, 0.2), xray(line, 0.16, 0.25)],
+    dark: [paint(COLOR.charcoal, 0.65, 0.2), xray(line, 0.16, 0.25)],
     rail: [paint(0xe4e8e8, 0.6), xray(line, 0.07, 0)],
-    hatch: [paint(0x7b3a31, 0.75), xray(glass, 0.015, 0.04)],
-    boat: [paint(0xe8641b, 0.45), xray(0xe8641b, 0.35, 0.5)],
+    hatch: [paint(COLOR.slate, 0.75), xray(glass, 0.015, 0.04)],
+    boat: [paint(COLOR.rust, 0.45), xray(COLOR.rust, 0.35, 0.5)],
     shaft: [paint(0xc79a4b, 0.28, 0.85), paint(0xc79a4b, 0.28, 0.85)],
     box: [paint(0xffffff, 0.7, 0.05, { map: corrugation() }), null],
+    reeferEnd: [paint(0xffffff, 0.6, 0.05, { map: refrigerationUnit() }), null],
+    reeferGhost: [null, xray(COLOR.cyan, 0.07, 0.2)],
     boxGhost: [null, xray(glass, 0.02, 0.1)],
     bulkhead: [null, xray(line, 0.07, 0.08)],
     inner: [null, xray(line, 0.03, 0.08)],
     tunnel: [paint(0x7c8a90, 0.6, 0.1, { side: THREE.DoubleSide }), xray(line, 0.05, 0.2)],
+    // Same in both looks: small things worth seeing in either
+    gear: [paint(0xd5dadc, 0.45, 0.3), paint(0xd5dadc, 0.45, 0.3)],
+    zinc: [paint(0xb9c0c2, 0.5, 0.4), xray(line, 0.12, 0.2)],
+    door: [paint(0xc9d0d2, 0.5), xray(line, 0.05, 0.05)],
+    teak: [paint(0x9a6b41, 0.7), xray(0x9a6b41, 0.12, 0.1)],
+    wood: [paint(0xb07a45, 0.8), paint(0xb07a45, 0.8)],
+    rope: [paint(0xd8cba2, 0.9), paint(0xd8cba2, 0.9)],
+    screen: [paint(0xbfdbe6, 0.08, 0, { transparent: true, opacity: 0.3, depthWrite: false }), xray(line, 0.05, 0.05)],
+    bore: [paint(0x07090a, 1), xray(line, 0.2, 0.1)],
+    lamp: [paint(0xfff6dd, 0.4, 0, { emissive: 0xfff0c8, emissiveIntensity: 0.5 }), xray(0xd9a53a, 0.35, 0.3)],
+    redLight: [paint(0xe01b1b, 0.3, 0, { emissive: 0xe01b1b, emissiveIntensity: 0.9 }), paint(0xe01b1b, 0.3, 0, { emissive: 0xe01b1b, emissiveIntensity: 0.9 })],
+    greenLight: [paint(0x0fae5a, 0.3, 0, { emissive: 0x0fae5a, emissiveIntensity: 0.9 }), paint(0x0fae5a, 0.3, 0, { emissive: 0x0fae5a, emissiveIntensity: 0.9 })],
     room: [paint(0x566268, 0.85, 0, { side: THREE.DoubleSide }), null]
   } satisfies Record<string, Look>;
 }
@@ -95,6 +156,8 @@ const lineMat = (color: number, opacity: number) => new THREE.LineBasicMaterial(
 const UNIT = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 14),
+  /** For rails, rungs and wires: too thin for more sides or end caps to show. */
+  rod: new THREE.CylinderGeometry(1, 1, 1, 6, 1, true),
   ball: new THREE.SphereGeometry(1, 20, 14)
 };
 const EDGES = new THREE.EdgesGeometry(UNIT.box).attributes.position;
@@ -136,7 +199,13 @@ export class Ship {
   block(key: Paint, x0: number, x1: number, y0: number, y1: number, w: number, opt?: BoxOptions) { this.box(key, (x0 + x1) / 2, (y0 + y1) / 2, 0, x1 - x0, y1 - y0, w, opt); }
   tube(key: Paint, a: V3, b: V3, r: number) {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), l = d.length();
-    this.put('cyl', key, A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(r, l, r));
+    this.put(r < 0.07 ? 'rod' : 'cyl', key, A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(r, l, r));
+  }
+  /** Flat bar from a to b, `h` high and `t` thick. */
+  beam(key: Paint, a: V3, b: V3, h: number, t: number) {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), X = B.clone().sub(A), l = X.length(); X.normalize();
+    const Z = X.clone().cross(UP).normalize(), Y = Z.clone().cross(X);
+    this.put('box', key, A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)), new THREE.Vector3(l, h, t));
   }
   ball(key: Paint, x: number, y: number, z: number, rx: number, ry = rx, rz = rx) { this.put('ball', key, new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(rx, ry, rz)); }
   mesh(paintOrLook: Paint | Look, geometry: THREE.BufferGeometry, { shadow = true, order = 0, receive = true, cutaway = false } = {}) {
@@ -151,13 +220,13 @@ export class Ship {
     l.userData.look = 'glass'; l.renderOrder = 6; l.raycast = () => {}; this.group.add(l); return l;
   }
   // Three-bar rail along a path of [x, y, z] points.
-  rail(pts: V3[], h = 1.15, step = 2.4) {
+  rail(pts: V3[], h = 1.15, step = 2.4, key: Paint = 'rail') {
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       if (len < 0.05) continue;
-      for (const k of [0.36, 0.68, 1]) this.tube('rail', [a[0], a[1] + h * k, a[2]], [b[0], b[1] + h * k, b[2]], k === 1 ? 0.055 : 0.035);
+      for (const k of [0.36, 0.68, 1]) this.tube(key, [a[0], a[1] + h * k, a[2]], [b[0], b[1] + h * k, b[2]], k === 1 ? 0.055 : 0.035);
       const n = Math.max(1, Math.round(len / step));
-      for (let j = 0; j < n; j++) { const t = j / n, p = a.map((v, c) => v + (b[c] - v) * t) as V3; this.tube('rail', p, [p[0], p[1] + h, p[2]], 0.045); }
+      for (let j = 0; j < n; j++) { const t = j / n, p = a.map((v, c) => v + (b[c] - v) * t) as V3; this.tube(key, p, [p[0], p[1] + h, p[2]], 0.045); }
     }
   }
   railRect(x0: number, x1: number, y: number, w: number) { const h = w / 2; this.rail([[x0, y, -h], [x1, y, -h], [x1, y, h], [x0, y, h], [x0, y, -h]]); }
@@ -191,15 +260,15 @@ export class Ship {
       o.visible = !!mat && (!l.cutaway || this.cutSide.value !== 0);
       if (mat) (o as THREE.Mesh).material = mat;
       o.castShadow = look === 'solid' && l.shadow; o.receiveShadow = look === 'solid' && l.receive !== false;
-      o.renderOrder = look === 'glass' ? 2 + l.order : 0;
+      o.renderOrder = look === 'glass' ? 2 + l.order : Math.min(0, l.order);
     }
   }
 }
 
 /** Lettering or marks painted on the plating. */
-export function paintDecal(ship: Ship, geometry: THREE.BufferGeometry, w: number, h: number, draw: Draw, glassOpacity = 0.75) {
+export function paintDecal(ship: Ship, geometry: THREE.BufferGeometry, w: number, h: number, draw: Draw, glassOpacity = 0.75, order = 3) {
   const map = canvasTexture(w, h, draw);
   const solid = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const glass = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: glassOpacity, depthWrite: false });
-  ship.mesh([solid, glass], geometry, { shadow: false, order: 3 });
+  ship.mesh([solid, glass], geometry, { shadow: false, order });
 }
