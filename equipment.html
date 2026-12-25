@@ -3,20 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1c2024" />
+    <meta name="theme-color" content="#0e2536" />
     <title>Equipment models</title>
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <nav id="models" aria-label="Equipment"></nav>
+    <nav aria-label="Equipment">
+      <input id="search" type="search" placeholder="Find a machine" aria-label="Find a machine" autocomplete="off" />
+      <div id="models"></div>
+      <p id="none" hidden>No machine has that name.</p>
+    </nav>
     <main>
       <canvas id="stage" aria-label="3D model. Drag to turn, scroll to zoom, click a part to focus on it."></canvas>
-      <header><h1 id="title"></h1><p id="facts"></p></header>
+      <svg id="notes" aria-hidden="true"></svg>
+      <div id="tip" aria-hidden="true" hidden></div>
+      <header><h1 id="title"></h1><p id="about"></p><p id="facts"></p></header>
       <p id="status" role="status"></p>
       <section id="focus" aria-live="polite" hidden>
+        <span id="partNumber" aria-hidden="true"></span>
         <h2 id="partName"></h2><p id="partInfo"></p>
         <div><button type="button" id="prev">Previous part</button><button type="button" id="next">Next part</button><button type="button" id="all">Show all parts</button></div>
       </section>
@@ -24,6 +31,7 @@
         <button type="button" id="together">Assembled</button>
         <input id="amount" type="range" min="0" max="100" value="0" aria-label="How far the parts are pulled apart" />
         <button type="button" id="apart">Exploded</button>
+        <label><input type="checkbox" id="labels" checked /> Labels</label>
       </form>
     </main>
     <aside aria-label="Parts"><h2 id="partsTitle">Parts</h2><ol id="parts"></ol></aside>

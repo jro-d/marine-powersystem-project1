@@ -17,7 +17,7 @@ import {
   Vector4 as QuarksVector4
 } from 'three.quarks';
 import { byId, connections, equipment, flowsBackwards, shaftLineOf, type ShaftKey, type SimState, type Connection, connectionState } from '../core/network';
-import { createVessel, setVesselHullLook, setVesselHullVisible, setVesselTanksVisible, setWireDuctLook } from './vessel';
+import { createVessel, setThrusterCutaway, setVesselHullLook, setVesselHullVisible, setVesselTanksVisible, setWireDuctLook } from './vessel';
 import { animateEquipment, createRadars, createVesselEquipment } from './equipment';
 import { RADARS } from './twin-island/ship';
 import { CABLE_COLOR, CableNetwork, LANE, LANES, TIER_STYLE, connectionTier, isMechanical, type CableEnd, type ConnectionTier } from './cables';
@@ -234,12 +234,13 @@ function createNetFloor(): THREE.Mesh {
   return floor;
 }
 
+const THRUSTERS = new Set(['bow', 'bow2']);
 export class VesselView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(43, 1, .1, 500);
   private controls: OrbitControls;
-  private hull = createVessel();
+  private hull = createVessel(() => this.applyShadows());
   private objects = new Map<string, THREE.Group>();
   private cables!: CableNetwork;
   private interior: THREE.Object3D[] = [];
@@ -314,7 +315,7 @@ export class VesselView {
       // A container's ring sits just outside its refrigeration end, which faces -x when the container is rotated half a turn.
       if (inContainer) halo.position.x = (placement.rotation === Math.PI ? -1 : 1) * (size[0] / 2 + .15);
       group.add(halo);
-      if (['hull', 'house', 'casing'].includes(placement.space)) this.interior.push(group);
+      if (['hull', 'house', 'casing'].includes(placement.space) && !THRUSTERS.has(e.id)) this.interior.push(group); // the thrusters show through their tunnels
       this.objects.set(e.id, group); this.scene.add(group);
       const label = document.createElement('div'); label.className = 'vessel-label'; label.textContent = e.short;
       label.dataset.defaultVisible = String(!!e.label3d);
@@ -582,14 +583,18 @@ export class VesselView {
     if (this.state) this.update(this.state, this.live, this.selection);
   }
   getFlowFilter(): FlowFilterMode { return this.flowFilter; }
+  /** The selected machine, or the one the selected connection feeds. */
+  private selectedEquipment() { return this.objects.has(this.selection) ? this.selection : connections.find(c => c.id === this.selection)?.to; }
   focusSelection() {
-    const id = this.objects.has(this.selection) ? this.selection : connections.find(c => c.id === this.selection)?.to;
+    const id = this.selectedEquipment();
     if (!id) return;
     const bounds = new THREE.Box3().setFromObject(this.objects.get(id)!);
     const target = bounds.getCenter(new THREE.Vector3());
     const distance = Math.max(1.4, bounds.getSize(new THREE.Vector3()).length() * 2.2);
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
-    this.controls.target.copy(target); this.camera.position.copy(target).addScaledVector(direction, distance); this.controls.update();
+    // Behind solid plating a bow thruster is only seen from abeam, through its cutaway.
+    if (this.solid && THRUSTERS.has(id)) direction.set(.3, .28, direction.z < 0 ? -1 : 1).normalize();
+    this.controls.target.copy(target); this.camera.position.copy(target).addScaledVector(direction, this.solid && THRUSTERS.has(id) ? distance + 3 : distance); this.controls.update();
   }
   resetCamera() {
     // From the port quarter, where the machinery is: the closest view that keeps the whole ship in frame.
@@ -637,8 +642,10 @@ export class VesselView {
     if (!this.host.clientWidth || !this.host.clientHeight) return;
     // Behind solid plating the machinery cannot be seen, so it is neither moved nor drawn (unless the camera is inside).
     const eye = this.camera.position;
-    const showInterior = !this.solid || !this.hullShown || (eye.x > shell.xMin && eye.x < shell.xMax && Math.abs(eye.z) < shell.halfBeam && eye.y < SHIP.house.roof);
+    const showInterior = !this.solid || !this.hullShown || (Math.abs(eye.z) < shell.halfBreadth(eye.x, eye.y) && eye.y < SHIP.house.roof);
     for (const o of this.interior) o.visible = showInterior;
+    // A selected bow thruster is shown through a cutaway on the side the camera is on.
+    setThrusterCutaway(this.hull, this.solid && THRUSTERS.has(this.selectedEquipment() ?? '') ? (eye.z < 0 ? -1 : 1) : 0);
     animateEquipment(dt, this.live, this.shaftRpm);
     this.controls.update(); this.updateLabels();
     if (showInterior) this.cables.animate(this.phase);

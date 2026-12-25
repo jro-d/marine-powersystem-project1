@@ -3,6 +3,7 @@ import { GENERAL_ARRANGEMENT as GA } from './vessel-layout';
 import CABLE_TRAYS from './cable-trays.json';
 import { ladderWidth, RUNG_TOP } from './cables';
 import { createTanks, createTwinIsland } from './twin-island/ship';
+import { addFittings } from './twin-island/fittings';
 import type { Ship } from './twin-island/kit';
 
 export type HullLook = 'glass' | 'solid';
@@ -48,7 +49,8 @@ function createWireDucts(): THREE.Group {
   return group;
 }
 
-export function createVessel(): THREE.Group {
+/** `onLoad` runs whenever more of the deck gear has loaded. */
+export function createVessel(onLoad?: () => void): THREE.Group {
   const ship = new THREE.Group();
   const hullShell = new THREE.Group();
   hullShell.name = 'VesselHullShell';
@@ -58,6 +60,7 @@ export function createVessel(): THREE.Group {
   tanksGroup.visible = false;
   const twinIsland = createTwinIsland();
   hullShell.add(twinIsland.group);
+  if (typeof window !== 'undefined') addFittings(twinIsland, onLoad);
   ship.add(hullShell, wireDucts, tanksGroup);
   Object.assign(ship.userData, { hullShell, wireDucts, tanksGroup, twinIsland, hullRoot: twinIsland.group });
   addArcReliefDuct(hullShell, ship);
@@ -73,6 +76,9 @@ export function setVesselHullVisible(ship: THREE.Group, visible: boolean) {
 export function setVesselTanksVisible(ship: THREE.Group, visible: boolean) {
   (ship.userData.tanksGroup as THREE.Group).visible = visible;
 }
+
+/** Open the plating over the bow thruster room on the side seen (-1 port, 1 starboard), or close it (0). Solid look only. */
+export function setThrusterCutaway(ship: THREE.Group, side: -1 | 0 | 1) { (ship.userData.twinIsland as Ship).setCutaway(side); }
 
 /** Switch the ship between the translucent 'glass' look, with the machinery visible, and its solid painted look. */
 export function setVesselHullLook(ship: THREE.Group, look: HullLook) {

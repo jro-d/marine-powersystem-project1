@@ -28,6 +28,15 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // 0. Every machine on the ship has its model in place of the box that holds its place while loading
     await page.waitForFunction(() => [...(window as any).app.vessel.objects.values()].every((g: any) => { let real = false; g.traverse((o: any) => { real ||= Boolean(o.geometry?.attributes?.tint); }); return real; }), null, { timeout: 25_000 });
 
+    // 0b. Deck gear is on the ship, and in the solid look a selected bow thruster shows through a cutaway on the camera's side
+    await page.waitForFunction(() => ['Forecastle', 'AftMooringDeck', 'Lifeboats'].every((n) => (window as any).app.vessel.hull.getObjectByName(n)), null, { timeout: 25_000 });
+    const cutaway = await page.evaluate(async () => {
+      const { app } = window as any, v = app.vessel, ship = v.hull.userData.twinIsland, before = app.selected ?? 'busA', frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      v.setHullSolid(true); app.select('bow'); v.focusSelection(); await frame(); const open = ship.cutSide.value, side = Math.sign(v.camera.position.z), seen = v.objects.get('bow').visible, hidden = v.objects.get('dg1').visible;
+      app.select('busA'); await frame(); const closed = ship.cutSide.value; v.setHullSolid(false); v.resetCamera(); await frame(); return { opensOnCameraSide: open === side && open !== 0, seen, hidden, closed, before };
+    });
+    expect(cutaway).toMatchObject({ opensOnCameraSide: true, seen: true, hidden: false, closed: 0 });
+
     // 1. Verify wire ducts & bulkhead MCT meshes exist and remain visible when Hull is toggled off
     const ductNames = await page.evaluate(() => {
       const ductsRoot = (window as any).app.vessel.hull.userData.wireDucts;

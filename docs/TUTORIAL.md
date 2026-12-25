@@ -208,6 +208,7 @@ Click **View parts in 3D** in the inspector to open the selected machine, or **C
 
 - **Exploded view:** Drag the slider at the bottom, or press **Assembled** or **Exploded**, to pull the machine apart.
 - **Focus view:** Click a part in the picture or in the list. It stays solid while the other parts turn translucent, and a short text says what it does.
+- **Numbers and sizes:** The numbers on the exploded model match the parts list. The assembled model shows its real size. **Labels** turns both off.
 - **Previous part / Next part** step through the machine. **Show all parts** or **Esc** goes back.
 - Drag to turn the model and scroll to zoom.
 
