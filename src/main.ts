@@ -1,11 +1,13 @@
 import './style.css';
-import { animate } from 'animejs';
-import { byId, connections, edgeById, equipment, initialState, powered, connectionState, flowsBackwards, voltageTier, allSupplyIds, VOLTAGES, THRUSTER_FEEDS, REEFER_KEYS, SHAFT_LINES, shaftLineOf, type ShaftLine, type ShaftGenMode, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
+import { byId, connections, edgeById, equipment, initialState, powered, connectionState, flowsBackwards, voltageTier, allSupplyIds, VOLTAGES, REEFER_KEYS, SHAFT_LINES, shaftLineOf, type ShaftLine, type ShaftGenMode, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
 import { CONTENTS, TANKS, TANK_SPEEDS, TankSystem, tankById, type BallastOrder, type TankInfo } from './core/tanks';
 import { SOUNDINGS } from './vessel/twin-island/tank-plan';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
 import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
 import { modelForSelection } from './vessel/equipment-models';
+import { GROUPS, MODES, feederOf, groupById, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
+import { SCENES, ScenePlayer } from './core/scenes';
+import { overviewSvg } from './sld-overview';
 import { simEngine, LOAD_SPECS, MAIN_ENGINE, SHAFT_GEN, REEFER } from './core/sim-engine';
 
 // Stroke icons (24px grid, drawn with currentColor) used in place of unicode glyphs.
@@ -16,13 +18,11 @@ const ICON_PATHS={
   chevronRight:'<path d="M9 6l6 6-6 6"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   external:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-  maximize:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
-  minimize:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   warning:'<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/>',
-  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   reset:'<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>',
   book:'<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>',
   grid:'<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>',
+  play:'<path d="M7 4.5v15l12-7.5z"/>',
   mark:'<path d="M3 15c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/><path d="M3 19c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/><path d="M12 3v7M8.5 6.5L12 3l3.5 3.5"/>',
 } as const;
 function icon(name:keyof typeof ICON_PATHS){return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;}
@@ -31,22 +31,25 @@ type View='vessel'|'schematic';
 let state:SimState=initialState();
 let live=powered(state);
 const tanks=new TankSystem(Object.fromEntries(Object.entries(SOUNDINGS).map(([id,s])=>[id,s.capacity])),simEngine);
-let selected='busA';
+/** Nothing is selected until something is clicked. */
+let selected='';
 let view:View='vessel';
-const START_MESSAGE='At sea: both shaft generators and DG 1 share the load. More generators start by themselves when needed.';
-let showShell=true,showLabels=true,solidHull=false,showTanks=false;
-let leftPanelOpen=true;
-let leftPanelExpanded=false;
-let rightPanelOpen=true;
-let feedersDropdownOpen=false;
-const openFeederGroups=new Set<string>(['hv']);
-const openPmsGroups=new Set<string>(['pms','earthing','faults','alarms']);
+/** The open mode; none while the whole ship is shown. */
+let mode:ModeId|null=null;
+/** The open group: its card in the panel, its machines in 3D, its part of the diagram. */
+let openGroup:GroupId|null=null;
+let wholeDiagram=false;
+const START_MESSAGE='At sea: both shaft generators and diesel generator 1 share the load. More generators start by themselves when needed.';
+let showShell=true,showLabels=true,solidHull=true,showTanks=false,showCables=false;
+let leftPanelOpen=false;
+let rightPanelOpen=false;
+const openMore=new Set<string>();
 
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`
   <header class="topbar">
     <div class="brand-cluster">
-      <button class="drawer-toggle-btn active" id="toggleLeftPanel" type="button" aria-expanded="true" title="Show or hide controls ([)">
+      <button class="drawer-toggle-btn hidden" id="toggleLeftPanel" type="button" aria-expanded="false" title="Show or hide controls ([)">
         <span class="drawer-toggle-icon">${icon('panelLeft')}</span>
         <span class="drawer-toggle-text">Controls</span>
       </button>
@@ -55,129 +58,113 @@ app.innerHTML=`
         <h1>Marine Power System <span>Simulator</span></h1>
       </div>
     </div>
-    <div class="top-telemetry" id="topTelemetry" aria-label="Plant summary">
-      <div class="telemetry-pill"><span class="telemetry-label">Generators</span><strong id="topGenCount">SG + 1 / 4 DG</strong></div>
-      <div class="telemetry-pill"><span class="telemetry-label">6.6 kV bus</span><strong id="topBusFreq">60.00 Hz · 6.56 kV</strong></div>
-      <div class="telemetry-pill"><span class="telemetry-label">Total load</span><strong id="topTotalKw">0 kW · PF 0.89</strong></div>
-      <div class="telemetry-pill"><span class="telemetry-label">Bus tie</span><strong id="topTieState" class="is-closed">CLOSED</strong></div>
-      <div class="telemetry-pill"><span class="telemetry-label">Earthing / IMD</span><strong id="topImdState" class="is-closed">HRE · 15.0 MΩ OK</strong></div>
-    </div>
     <div class="top-actions">
-      <button class="button button-quiet" id="openTutorialBtn" type="button" title="Open the tutorial">${icon('book')}<span class="button-label">Tutorial</span></button>
-      <button class="button button-quiet" id="openUniversalCatalog" type="button" title="Open the equipment catalog">${icon('grid')}<span class="button-label">Catalog</span></button>
-      <button class="button button-quiet" id="resetAll" type="button" title="Reset the simulation">${icon('reset')}<span class="button-label">Reset</span></button>
-      <button class="drawer-toggle-btn active" id="toggleRightPanel" type="button" aria-expanded="true" title="Show or hide the inspector (])">
-        <span class="drawer-toggle-text">Inspector</span>
+      <div class="menu-anchor">
+        <button class="button button-quiet" id="openScenes" type="button" aria-expanded="false" aria-controls="scenesMenu">${icon('play')}<span class="button-label">Scenes</span></button>
+        <div class="menu hidden" id="scenesMenu">
+          <p>Each scene plays by itself and starts with the ship at sea.</p>
+          ${SCENES.map(s=>`<button type="button" data-scene="${s.id}"><strong>${s.name}</strong><span>${s.about}</span></button>`).join('')}
+        </div>
+      </div>
+      <div class="menu-anchor">
+        <button class="button button-quiet" id="openAlarms" type="button" aria-expanded="false" aria-controls="alarmsMenu">${icon('warning')}<span class="button-label">Alarms</span><b class="alarm-count hidden" id="alarmCount"></b></button>
+        <div class="menu alarms-menu hidden" id="alarmsMenu">
+          <div class="alarm-log-header"><strong>Alarms and events</strong><button type="button" class="ack-btn" id="btnAckAlarms">Acknowledge all</button></div>
+          <div class="alarm-log-list" id="alarmLogList"></div>
+        </div>
+      </div>
+      <button class="button button-quiet" id="openUniversalCatalog" type="button" title="Take a machine apart">${icon('grid')}<span class="button-label">Machines</span></button>
+      <button class="button button-quiet" id="openTutorialBtn" type="button" title="A short guide to looking around">${icon('book')}<span class="button-label">Guide</span></button>
+      <button class="button button-quiet" id="resetAll" type="button" title="Put the ship back to sea">${icon('reset')}<span class="button-label">Reset</span></button>
+      <button class="drawer-toggle-btn" id="toggleRightPanel" type="button" aria-expanded="false" title="Show or hide details (])">
+        <span class="drawer-toggle-text">Details</span>
         <span class="drawer-toggle-icon">${icon('panelRight')}</span>
       </button>
     </div>
   </header>
-  <main class="workspace" id="workspace">
-    <aside class="left-panel panel" id="leftPanel" aria-label="Switchboard controls">
+  <main class="workspace left-collapsed right-collapsed no-mode" id="workspace">
+    <aside class="left-panel panel" id="leftPanel" aria-label="Controls" inert>
       <div class="panel-heading">
-        <h2>Controls</h2>
-        <div class="panel-heading-right">
-          <button class="panel-expand-btn" id="expandLeftPanel" type="button" title="Widen to two columns (E)" aria-expanded="false">${icon('maximize')}<span>Widen</span></button>
-          <button class="panel-collapse-btn" id="closeLeftPanel" type="button" title="Hide controls ([)" aria-label="Hide controls">${icon('chevronLeft')}</button>
-        </div>
+        <h2 id="modeTitle"></h2>
+        <button class="panel-collapse-btn" id="closeLeftPanel" type="button" title="Hide controls ([)" aria-label="Hide controls">${icon('chevronLeft')}</button>
       </div>
-      <section class="control-section" id="secGenerators"><div class="section-heading"><h3>Generation and shore</h3><span class="subtle">${VOLTAGES.hv} · auto-sync</span></div><div id="generators"></div></section>
-      <section class="control-section" id="secThrottle"><div class="section-heading"><h3>Main engines and shaft generators</h3><span class="subtle">PTO / PTI</span></div><div id="throttleSection"></div></section>
-      <section class="control-section" id="secHeavy"><div class="section-heading"><h3>Bow thrusters and reefers</h3><span class="subtle">Heavy consumers</span></div><div id="heavySection"></div></section>
-      <section class="control-section" id="secPms"><div class="section-heading"><h3>PMS, earthing &amp; faults</h3><span class="subtle">ANSI / IMD</span></div><div id="pmsSection"></div></section>
-      <section class="control-section" id="secTie"><div class="section-heading"><h3>Bus ties</h3><span class="subtle">A ↔ B</span></div><div id="tieControl"></div></section>
-      <section class="control-section" id="secEmergency"><div class="section-heading"><h3>Emergency supply</h3><span class="subtle">SOLAS 440 V</span></div><div id="emergencyControls"></div></section>
-      <section class="control-section" id="secFeeders">
-        <details class="feeders-dropdown" id="feedersDropdown">
-          <summary class="feeders-summary">
-            <span class="feeders-summary-title">Feeders</span>
-            <span class="subtle" id="feedersTotalSummary">0/0 closed</span>
-          </summary>
-          <div id="feeders"></div>
-        </details>
-      </section>
+      <div id="groups"></div>
     </aside>
     <section class="center-panel">
       <button class="left-edge-handle" id="leftEdgeHandle" type="button" title="Show controls ([)" aria-label="Show controls">
-        <span class="handle-arrow" id="leftHandleArrow">${icon('chevronRight')}</span>
+        <span class="handle-arrow">${icon('chevronRight')}</span>
         <span class="handle-label">Controls</span>
       </button>
       <div class="view-header">
-        <div class="view-title-group">
-          <h2 id="viewTitle">Vessel overview</h2>
-        </div>
-        <div class="tabs" role="tablist" aria-label="System views">
-          <button class="tab active" data-view="vessel" role="tab" aria-selected="true">3D vessel</button>
-          <button class="tab" data-view="schematic" role="tab" aria-selected="false">Single-line</button>
+        <h2 id="viewTitle">Whole ship</h2>
+        <nav class="tabs hidden" id="modeTabs" aria-label="Modes">
+          <button class="tab" type="button" data-mode="">Whole ship</button>
+          ${MODES.map(m=>`<button class="tab" type="button" data-mode="${m.id}">${m.name}</button>`).join('')}
+        </nav>
+        <div class="tabs" role="tablist" aria-label="Views">
+          <button class="tab active" data-view="vessel" role="tab" aria-selected="true">3D ship</button>
+          <button class="tab" data-view="schematic" role="tab" aria-selected="false">Diagram</button>
         </div>
       </div>
       <div class="visual-stage" id="visualStage">
-        <div class="vessel-host" id="vesselHost" aria-label="Interactive 3D vessel view"></div>
-        <div class="schematic-host hidden" id="schematicHost" aria-label="Interactive single-line diagram"></div>
-        <div class="vessel-flow-bar" id="vesselFlowBar" role="toolbar" aria-label="3D power flow filter">
-          <span class="vessel-flow-title">Flow filter</span>
-          <button type="button" class="flow-filter-btn active" data-flow-filter="all" title="Show all voltage tiers">All</button>
-          <button type="button" class="flow-filter-btn" data-flow-filter="focus" title="Isolate active supply &amp; load circuit for selected equipment">Focus path</button>
-          <button type="button" class="flow-filter-btn" data-flow-filter="hv" title="Isolate 6.6 kV medium-voltage propulsion &amp; main feeders"><i class="flow-dot hv"></i>6.6 kV</button>
-          <button type="button" class="flow-filter-btn" data-flow-filter="lv" title="Isolate 440 V auxiliary machinery &amp; pump feeders"><i class="flow-dot lv"></i>440 V</button>
-          <button type="button" class="flow-filter-btn" data-flow-filter="consumer" title="Isolate 220 V domestic &amp; bridge sub-circuits"><i class="flow-dot consumer"></i>220 V</button>
-          <button type="button" class="flow-filter-btn" data-flow-filter="emergency" title="Isolate SOLAS 440 V / 24 V DC emergency circuits"><i class="flow-dot emergency"></i>SOLAS</button>
+        <div class="vessel-host" id="vesselHost" aria-label="3D ship"></div>
+        <div class="schematic-host hidden" id="schematicHost" aria-label="Single-line diagram"></div>
+        <div class="vessel-flow-bar hidden" id="vesselFlowBar" role="toolbar" aria-label="Cables shown">
+          <button type="button" class="flow-filter-btn active" data-flow-filter="all">All cables</button>
+          <button type="button" class="flow-filter-btn" data-flow-filter="hv"><i class="flow-dot hv"></i>6.6 kV</button>
+          <button type="button" class="flow-filter-btn" data-flow-filter="lv"><i class="flow-dot lv"></i>440 V</button>
+          <button type="button" class="flow-filter-btn" data-flow-filter="consumer"><i class="flow-dot consumer"></i>220 V</button>
+          <button type="button" class="flow-filter-btn" data-flow-filter="emergency"><i class="flow-dot emergency"></i>Emergency</button>
+          <button type="button" class="flow-filter-btn" data-flow-filter="focus" title="Only the path that feeds the machine you selected">Selected path</button>
+          <button type="button" class="flow-filter-btn" id="toggleWires" aria-pressed="false" title="Show the cables themselves instead of the power flowing in them">Real wires</button>
         </div>
         <div class="view-tools" id="viewTools">
           <button id="resetCamera" type="button">Reset view</button>
-          <button id="focusEquipment" type="button">Focus selection</button>
-          <button id="toggleShell" type="button" aria-pressed="true">Hull</button>
-          <button id="toggleSolid" type="button" aria-pressed="false" title="Show the hull solid and painted (hides the machinery inside)">Solid</button>
-          <button id="toggleWires" type="button" aria-pressed="false" title="Show the real cables: armoured, three-core, clipped to their ladders, instead of the power flow">Real wires</button>
-          <button id="toggleTanks" type="button" aria-pressed="false" title="Show the ballast, fuel, oil, water and bilge tanks with their pipes">Tanks</button>
+          <button id="focusEquipment" type="button" class="hidden">Go to machine</button>
+          <button id="toggleShell" type="button" aria-pressed="true" data-in-mode>Hull</button>
+          <button id="toggleSolid" type="button" aria-pressed="true" title="Painted plating, which hides the machines inside">Solid</button>
+          <button id="toggleCables" type="button" aria-pressed="false" data-in-mode>Cables</button>
+          <button id="toggleTanks" type="button" aria-pressed="false" title="Ballast, fuel, oil, water and bilge tanks with their pipes" data-in-mode>Tanks</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
-        <div class="schematic-legend-card hidden" id="schematicLegendCard" aria-label="Single-line diagram legend">
-          <div class="schematic-legend-header" id="schematicLegendHeader" title="Click to collapse / expand legend">
-            <div class="schematic-legend-title-wrap">
-              <span class="schematic-legend-title">Legend</span>
-              <span class="schematic-legend-sub">DWG NO: MPS-SLD-2026-REV-A</span>
-            </div>
-            <button type="button" class="schematic-legend-toggle" id="toggleSchematicLegend" title="Collapse / expand legend" aria-label="Toggle legend">
-              ${icon('chevronLeft')}
-            </button>
+        <p class="stage-note hidden" id="loadingNote" role="status">Loading machines</p>
+        <div class="mode-start" id="modeStart">
+          ${MODES.map(m=>`<button type="button" data-mode="${m.id}"><strong>${m.name}</strong><span>${m.about}</span></button>`).join('')}
+        </div>
+        <section class="scene-bar hidden" id="sceneBar" aria-label="Scene">
+          <div class="scene-head"><strong id="sceneName"></strong><span id="sceneStep"></span></div>
+          <p id="sceneText" aria-live="polite"></p>
+          <div class="scene-progress"><i id="sceneProgress"></i></div>
+          <div class="scene-actions">
+            <button type="button" class="button button-secondary" id="scenePause">Pause</button>
+            <button type="button" class="button button-secondary" id="sceneEnd">End scene</button>
+          </div>
+        </section>
+        <div class="view-tools diagram-path-bar hidden" id="diagramBar">
+          <button type="button" id="diagramGroups">All groups</button>
+          <button type="button" id="diagramGroup" class="hidden" aria-current="true"></button>
+          <button type="button" id="diagramWhole" aria-pressed="false">Whole diagram</button>
+        </div>
+        <div class="schematic-legend-card hidden" id="schematicLegendCard" aria-label="Diagram legend">
+          <div class="schematic-legend-header" id="schematicLegendHeader">
+            <span class="schematic-legend-title">Legend</span>
+            <button type="button" class="schematic-legend-toggle" id="toggleSchematicLegend" aria-label="Show or hide the legend">${icon('chevronLeft')}</button>
           </div>
           <div class="schematic-legend-content" id="schematicLegendContent">
-            <div class="legend-row">
-              <span class="legend-bar hv"></span>
-              <span class="legend-name">6.6 kV main distribution</span>
-            </div>
-            <div class="legend-row">
-              <span class="legend-bar lv"></span>
-              <span class="legend-name">440 V distribution</span>
-            </div>
-            <div class="legend-row">
-              <span class="legend-bar consumer"></span>
-              <span class="legend-name">220 V control &amp; domestic sub-boards</span>
-            </div>
-            <div class="legend-row">
-              <span class="legend-bar emergency"></span>
-              <span class="legend-name">440 V SOLAS emergency</span>
-            </div>
-            <div class="legend-row">
-              <span class="legend-bar bulkhead"></span>
-              <span class="legend-name">A-60 / watertight bulkheads</span>
-            </div>
-            <div class="legend-subnote">CLASS: DNV / BV / SOLAS II-1 · Dual transformers · Galley shunt trip · 381 Ω NER</div>
+            ${[['hv','6.6 kV'],['lv','440 V'],['consumer','220 V'],['emergency','440 V emergency'],['bulkhead','Fire and watertight walls']].map(([c,t])=>`<div class="legend-row"><span class="legend-bar ${c}"></span><span class="legend-name">${t}</span></div>`).join('')}
           </div>
         </div>
         <section class="tank-card hidden" id="tankCard" aria-label="Tanks"></section>
         <div class="view-tools hidden" id="schematicTools">
-          <button id="schematicFit" type="button" title="Fit diagram to view">Fit</button>
-          <button id="schematicZoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
-          <button id="schematicZoomOut" type="button" title="Zoom out" aria-label="Zoom out">−</button>
-          <button id="schematicReset" type="button" title="Reset zoom">100%</button>
+          <button id="schematicFit" type="button">Fit</button>
+          <button id="schematicZoomIn" type="button" aria-label="Zoom in">+</button>
+          <button id="schematicZoomOut" type="button" aria-label="Zoom out">−</button>
         </div>
       </div>
     </section>
-    <aside class="right-panel panel" id="inspector"></aside>
+    <aside class="right-panel panel" id="inspector" aria-label="Details" inert></aside>
   </main>
-  <footer class="footer"><span id="statusMessage" role="status" title="Quasi-steady-state model for training, not for operational use"></span><span><kbd>[</kbd> controls <kbd>E</kbd> widen <kbd>]</kbd> inspector <kbd>Esc</kbd> close</span></footer>
+  <footer class="footer"><span id="statusMessage" role="status" title="Simplified model for training, not for operational use"></span><span><kbd>[</kbd> controls <kbd>]</kbd> details <kbd>Esc</kbd> close</span></footer>
   <div id="assemblyModal" class="assembly-modal hidden" role="dialog" aria-modal="true" aria-labelledby="assemblyModalTitle">
     <div class="assembly-modal-backdrop" id="assemblyBackdrop"></div>
     <div class="assembly-modal-dialog">
@@ -204,28 +191,9 @@ app.innerHTML=`
 const vessel=new VesselView(document.querySelector('#vesselHost')!);
 vessel.onSelect=id=>select(id);
 
-document.querySelector('#secFeeders')?.addEventListener('toggle', (ev) => {
-  const target = ev.target;
-  if (!(target instanceof HTMLDetailsElement)) return;
-  if (target.id === 'feedersDropdown') {
-    feedersDropdownOpen = target.open;
-  } else if (target.dataset.feederGroup) {
-    if (target.open) openFeederGroups.add(target.dataset.feederGroup);
-    else openFeederGroups.delete(target.dataset.feederGroup);
-  }
-}, { capture: true });
-
-document.querySelector('#secPms')?.addEventListener('toggle', (ev) => {
-  const target = ev.target;
-  if (!(target instanceof HTMLDetailsElement)) return;
-  if (target.dataset.pmsGroup) {
-    if (target.open) openPmsGroups.add(target.dataset.pmsGroup);
-    else openPmsGroups.delete(target.dataset.pmsGroup);
-  }
-}, { capture: true });
+vessel.onOpenGroup=id=>setOpenGroup(id===openGroup?null:id);
 
 function setMessage(text:string){const el=document.querySelector('#statusMessage');if(el&&el.textContent!==text)el.textContent=text;}
-function statusText(id:string){return live.has(id)?'POWERED':'NOT POWERED';}
 function toggleBreaker(id:string){
   const check=simEngine.validateBreakerToggle(id,state,live);
   if(!check.allowed){
@@ -277,7 +245,7 @@ function toggleSource(id:string){
 let lastInspectorSelected: string | undefined = undefined;
 
 function select(id:string){
-  if(!byId[id]&&!edgeById[id]&&!tankById[id])return;
+  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id])return;
   if(selected !== id){
     selected=id;
     lastInspectorSelected=undefined;
@@ -286,60 +254,27 @@ function select(id:string){
   renderSchematic();
   vessel.update(state,live,selected);
   updateTanks();
+  layoutStage();
+  if(id&&!rightPanelOpen)setRightPanel(true);
+}
+/** Put the electrical plant back to sea. The tanks keep their levels. */
+function resetPlant(){
+  simEngine.reset();
+  state=initialState();
+  refresh();
 }
 function reset(){
-  simEngine.reset();
-  tanks.reset();
-  state=initialState();
-  selected='busA';
-  lastInspectorSelected=undefined;
-  refresh();
-  vessel.resetCamera();
-  setMessage('Simulation reset. Both shaft generators and DG 1 share the load.');
+  if(player.scene){player.stop();renderScene();}
+  tanks.reset();resetPlant();select('');setRightPanel(false);
+  setOpenGroup(null);
+  setMessage('Reset. Both shaft generators and diesel generator 1 share the load.');
 }
 
-function sourceRow(id:string){
-  const e=byId[id],breaker=id==='eg'?'egBreaker':id==='shore'?'shoreBreaker':id==='bess'?'bessBreaker':`gb${id.slice(2)}`;
-  const g=simEngine.generators[id];
-  if(id==='bess'){
-    const soc=Math.round(simEngine.bessSoc);
-    const modeLabel=simEngine.bessMode.replace('_',' ');
-    const kwSign=simEngine.bessKw>0?`+${Math.round(simEngine.bessKw)} kW DISCH`:simEngine.bessKw<0?`${Math.round(simEngine.bessKw)} kW CHG`:'0 kW';
-    return `<div class="generator-card bess-card" data-gen-card="bess">
-      <div class="generator-row">
-        <button class="item-name" data-select="bess" type="button"><span class="state-dot ${state.running.bess?'on':''}"></span>${e.short}</button>
-        <button class="mini-toggle ${state.running.bess?'on':''}" data-source="bess" type="button" aria-pressed="${!!state.running.bess}" aria-label="${state.running.bess?'Stop':'Start'} Hybrid BESS">${state.running.bess?'ARMED':'OFFLINE'}</button>
-        <button class="mini-toggle ${state.closed.bessBreaker?'closed':''}" data-breaker="bessBreaker" type="button" aria-pressed="${!!state.closed.bessBreaker}" aria-label="${state.closed.bessBreaker?'Open':'Close'} Hybrid BESS VCB">CB ${state.closed.bessBreaker?'CLOSED':'OPEN'}</button>
-      </div>
-      <div class="gen-telemetry-subrow">
-        <div class="gen-load-bar-track"><div class="gen-load-bar-fill bess-soc-bar" id="bessSocBar" style="width:${soc}%"></div></div>
-        <div class="gen-meta-line bess-meta-row">
-          <span class="gen-metrics-text" id="bessMetrics">${modeLabel} · ${kwSign} · SoC ${soc}%</span>
-          <button type="button" class="mini-toggle mini-chip ${simEngine.bessPeakShaving?'closed':''}" id="btnBessPeakShave" aria-pressed="${simEngine.bessPeakShaving}">Peak shave</button>
-        </div>
-      </div>
-    </div>`;
-  }
-  return `<div class="generator-card" data-gen-card="${id}">
-    <div class="generator-row">
-      <button class="item-name" data-select="${id}" type="button"><span class="state-dot ${state.running[id]?'on':''}"></span>${e.short}</button>
-      <button class="mini-toggle ${state.running[id]?'on':''}" data-source="${id}" type="button" aria-pressed="${!!state.running[id]}" aria-label="${state.running[id]?'Stop':'Start'} ${e.name}">${id==='shore'?(state.running[id]?'PLUGGED':'UNPLUGGED'):(state.running[id]?'RUNNING':'STOPPED')}</button>
-      <button class="mini-toggle ${state.closed[breaker]?'closed':''}" data-breaker="${breaker}" type="button" aria-pressed="${!!state.closed[breaker]}" aria-label="${state.closed[breaker]?'Open':'Close'} ${edgeById[breaker].name}">CB ${state.closed[breaker]?'CLOSED':'OPEN'}</button>
-    </div>
-    ${g?`<div class="gen-telemetry-subrow">
-      <div class="gen-load-bar-track"><div class="gen-load-bar-fill" id="genBar-${id}" style="width:${Math.min(100,Math.max(0,g.loadPercent))}%"></div></div>
-      <div class="gen-meta-line">
-        <span class="gen-metrics-text" id="genMetrics-${id}">${g.status} · ${Math.round(g.kw)} kW (${g.loadPercent}%) · ${g.frequencyHz.toFixed(1)} Hz</span>
-      </div>
-      <div class="gen-relay-line hidden" id="genRelay-${id}"></div>
-    </div>`:`<div class="gen-telemetry-subrow"><span class="gen-metrics-text">Port 6.6 kV Cold Ironing · Interlocked with Main DGs</span></div>`}
-  </div>`;
-}
-const telegraphText=()=>`${Math.round(simEngine.propulsionThrottle*100)}% · ${Math.round(simEngine.propulsionThrottle*MAIN_ENGINE.ratedRpm)} rpm`;
+const telegraphText=()=>`${Math.round(simEngine.propulsionThrottle*100)}%, ${Math.round(simEngine.propulsionThrottle*MAIN_ENGINE.ratedRpm)} rpm`;
 const engineText=(l:ShaftLine)=>{
   const m=simEngine.mainEngines[l.key];
-  if(simEngine.missingAux&&state.running[l.engine])return `LOST ${simEngine.missingAux.toUpperCase()} · shutdown in ${simEngine.auxTripInSec.toFixed(0)} s`;
-  return `${m.rpm.toFixed(0)} rpm · ${(m.powerKw/1000).toFixed(1)} MW (${m.loadPercent}%)`;
+  if(simEngine.missingAux&&state.running[l.engine])return `Lost ${simEngine.missingAux}, stops in ${simEngine.auxTripInSec.toFixed(0)} s`;
+  return state.running[l.engine]?`${m.rpm.toFixed(0)} rpm, ${(m.powerKw/1000).toFixed(1)} MW`:'Stopped';
 };
 const shaftGenText=(l:ShaftLine)=>{
   const g=simEngine.shaftGens[l.key],{mode,ready}=state.shaft[l.key];
@@ -347,324 +282,206 @@ const shaftGenText=(l:ShaftLine)=>{
   if(mode==='OFF')return 'Off';
   if(!ready)return `Shaft too slow (needs ${Math.round(SHAFT_GEN.minShaft*MAIN_ENGINE.ratedRpm)} rpm)`;
   if(!state.closed[l.breaker])return 'Breaker open';
-  return g.kw<0?`Boosting the propeller with ${Math.round(-g.kw).toLocaleString()} kW`:`Supplying ${Math.round(g.kw).toLocaleString()} kW of ${Math.round(g.limitKw).toLocaleString()} kW (${g.loadPercent}%)`;
+  return g.kw<0?`Helps the propeller with ${kw(-g.kw)}`:`Supplies ${kw(g.kw)}`;
 };
 const shipSpeedText=()=>`${simEngine.shipSpeedKn.toFixed(1)} kn`;
-const reeferText=()=>`${simEngine.reeferPlugs} of ${REEFER.plugs} · ${(simEngine.reeferPlugs*REEFER.averageKw).toLocaleString()} kW`;
+const reeferText=()=>`${simEngine.reeferPlugs} of ${REEFER.plugs}`;
+function sourceText(id:string){
+  const g=simEngine.generators[id];
+  if(id==='bess')return `${state.running.bess?simEngine.bessKw>0?`Supplies ${kw(simEngine.bessKw)}`:simEngine.bessKw<0?`Charging with ${kw(-simEngine.bessKw)}`:'Ready':'Off'}, ${Math.round(simEngine.bessSoc)}% charged`;
+  if(id==='shore')return state.closed.shoreBreaker?'Supplies the ship':state.running.shore?'Plugged in':'Not plugged in';
+  if(!state.running[id])return g.relays.lastTripCode?TRIP_NAMES[g.relays.lastTripCode]:id==='eg'?'Ready':'Stopped';
+  if(!state.closed[breakerOf(id)])return g.relays.lastTripCode?TRIP_NAMES[g.relays.lastTripCode]:'Running, not connected';
+  return g.kw<0?`Driven backwards, ${kw(g.kw)}`:`${kw(g.kw)}, ${g.loadPercent}% load`;
+}
+const TRIP_NAMES:Record<string,string>={'ANSI-32':'Tripped: reverse power','ANSI-40':'Tripped: loss of field','ANSI-51':'Tripped: overload'};
+const breakerOf=(id:string)=>id==='eg'?'egBreaker':id==='shore'?'shoreBreaker':id==='bess'?'bessBreaker':`gb${id.slice(2)}`;
+/** A value that follows the simulation: `m:` a machine, `group:` a group, `src:` a source, or a key of TEXTS. */
+const liveText=(key:string,cls='row-status')=>`<span class="${cls}" data-live="${key}"></span>`;
+const TEXTS:Record<string,()=>string>={
+  telegraph:telegraphText,speed:shipSpeedText,plugs:reeferText,
+  reeferKw:()=>kw(REEFER_KEYS.reduce((sum,k)=>sum+(live.has(`reeferUnit${k}`)?simEngine.demandKw(`reeferUnit${k}`,state):0),0)),
+  ups:()=>`${simEngine.upsMode==='DISCHARGING_BATTERY'?'Feeding the bridge':'Ready'}, ${simEngine.upsBatterySoc.toFixed(0)}% charged`,
+  neutral:()=>`${simEngine.hvEarthing.neutralDisplacementV.toLocaleString('en-US')} V`,earthAmps:()=>`${simEngine.hvEarthing.groundFaultCurrentAmps.toFixed(1)} A`,
+  ...Object.fromEntries(SHAFT_LINES.flatMap(l=>[[`me:${l.key}`,()=>engineText(l)],[`sg:${l.key}`,()=>shaftGenText(l)]]))
+};
+/** Text and tone behind a live value. A machine that rests on purpose is neither good nor bad. */
+function liveValue(key:string):{text:string;tone?:string}{
+  const [kind,id]=key.split(':');
+  if(kind==='group')return groupById[id as GroupId].status(state,live);
+  if(kind==='m'){const s=machineStatus(id,state,live);return {text:s.text,tone:s.text==='Standby'?'idle':s.tone};}
+  if(kind==='src'){const text=sourceText(id);return {text,tone:text.startsWith('Tripped')||text.startsWith('Driven')?'alarm':state.running[id]&&(id==='bess'||state.closed[breakerOf(id)])?'ok':'idle'};}
+  if(kind==='me')return {text:TEXTS[key](),tone:state.running[SHAFT_LINES.find(l=>l.key===id)!.engine]?simEngine.missingAux?'warn':'ok':'alarm'};
+  if(kind==='sg')return {text:TEXTS[key](),tone:Math.abs(simEngine.shaftGens[id as 'port'].kw)>0?'ok':'idle'};
+  return {text:TEXTS[key]()};
+}
+function updateLiveTexts(){
+  document.querySelectorAll<HTMLElement>('[data-live]').forEach(el=>{
+    const {text,tone}=liveValue(el.dataset.live!),row=el.closest<HTMLElement|SVGElement>('[data-tone]');
+    if(el.textContent!==text)el.textContent=text;
+    if(tone&&row&&row.dataset.tone!==tone)row.dataset.tone=tone;
+  });
+  document.querySelectorAll<HTMLElement>('[data-bar]').forEach(el=>{
+    const id=el.dataset.gen;if(!id)return;
+    const p=id==='bess'?simEngine.bessSoc:id==='port'||id==='stbd'?simEngine.shaftGens[id].loadPercent:simEngine.generators[id].loadPercent;
+    el.style.width=`${Math.min(100,Math.max(0,p))}%`;el.classList.toggle('crit',id!=='bess'&&p>95);el.classList.toggle('warn',id!=='bess'&&p>80&&p<=95);
+  });
+  for(const g of GROUPS)vessel.setGroupTone(g.id,g.status(state,live).tone);
+}
+const switchHtml=(breaker:string,name:string)=>`<button class="switch ${state.closed[breaker]?'on':''}" type="button" role="switch" data-breaker="${breaker}" aria-checked="${!!state.closed[breaker]}" aria-label="${name}, breaker" title="${state.closed[breaker]?'Open':'Close'} the breaker"><span></span></button>`;
+const nameHtml=(id:string,name=nameOf(id))=>`<button class="item-name" data-select="${id}" type="button"><i class="tone"></i>${name}</button>`;
+/** One machine: its name, what it is doing, and the breaker that feeds it. */
+function machineRow(id:string){
+  const breaker=feederOf(id),waiting=breaker&&simEngine.heavyRequests.has(breaker);
+  return `<div class="row" data-tone="ok">${nameHtml(id)}${liveText(`m:${id}`)}${waiting?`<button class="mini-toggle" type="button" data-breaker="${breaker}">Cancel</button>`:breaker?switchHtml(breaker,nameOf(id)):''}</div>`;
+}
+const breakerRow=(id:string,name:string)=>`<div class="row" data-tone="${state.closed[id]?'ok':'idle'}">${nameHtml(id,name)}<span class="row-status">${state.closed[id]?'Closed':'Open'}</span>${switchHtml(id,name)}</div>`;
+function sourceRow(id:string){
+  const on=!!state.running[id],verb=id==='shore'?on?'Unplug':'Plug in':on?'Stop':'Start';
+  return `<div class="row source" data-tone="idle">${nameHtml(id)}${liveText(`src:${id}`)}<button class="mini-toggle" data-source="${id}" type="button" aria-label="${verb} ${nameOf(id)}">${verb}</button>${switchHtml(breakerOf(id),nameOf(id))}
+    ${id==='shore'?'':`<div class="gen-load-bar-track"><div class="gen-load-bar-fill" data-bar data-gen="${id}"></div></div>`}</div>`;
+}
+const more=(key:string,title:string,body:string)=>`<details class="more" data-more="${key}" ${openMore.has(key)?'open':''}><summary>${title}</summary>${body}</details>`;
+const option=(id:string,on:boolean,name:string,about:string)=>`<label class="option"><input type="checkbox" id="${id}" ${on?'checked':''}><span><strong>${name}</strong>${about}</span></label>`;
+const lineOf=(l:ShaftLine)=>{const sg=state.shaft[l.key].mode;return `
+  <div class="row" data-tone="ok">${nameHtml(l.engine)}${liveText(`me:${l.key}`)}<button class="mini-toggle" data-source="${l.engine}" type="button" aria-label="${state.running[l.engine]?'Stop':'Start'} ${nameOf(l.engine)}">${state.running[l.engine]?'Stop':'Start'}</button></div>
+  <div class="row source" data-tone="ok">${nameHtml(l.gen)}${liveText(`sg:${l.key}`)}${switchHtml(l.breaker,nameOf(l.gen))}
+    <div class="gen-load-bar-track"><div class="gen-load-bar-fill" data-bar data-gen="${l.key}"></div></div>
+    <div class="choices" role="group" aria-label="${nameOf(l.gen)}">${([['PTO','Generate','The main engine drives it, and it feeds the ship'],['OFF','Off','It idles on the shaft'],['PTI','Boost','The ship drives it as a motor to help the propeller']] as [ShaftGenMode,string,string][]).map(([m,label,tip])=>`<button type="button" data-sg-line="${l.key}" data-sg-mode="${m}" aria-pressed="${sg===m}" title="${tip}">${label}</button>`).join('')}</div>
+  </div>`;};
+
+/** The controls of each group, shown while its card is open. */
+const GROUP_BODY:Record<GroupId,()=>string>={
+  generation:()=>['dg1','dg2','dg3','dg4'].map(sourceRow).join('')+more('battery','Battery',sourceRow('bess')+option('optPeakShave',simEngine.bessPeakShaving,'Peak shaving','The battery helps when the generators are nearly full'))+more('shore','Shore power',sourceRow('shore'))+
+    more('pms','Automatic control',option('btnPmsStandby',simEngine.pmsAutoStandby,'Start the next generator','When the running ones pass 82% load')+option('btnPmsLoadShed',simEngine.pmsAutoLoadShed,'Switch off large loads','When the generators pass 94% load')+option('btnPmsIsoch',simEngine.pmsIsochronousMode,'Hold exactly 60 Hz','Otherwise the frequency falls a little as the load rises')),
+  propulsion:()=>`<div class="setting"><div><span>Speed order</span>${liveText('telegraph','value')}</div><input type="range" id="propThrottleSlider" min="0" max="1" step="0.01" value="${simEngine.propulsionThrottle}" aria-label="Speed order for both main engines">
+      <div class="choices" role="group" aria-label="Speed order">${[[0.3,'Slow'],[0.55,'Half'],[0.8,'Sea speed'],[1,'Full']].map(([v,t])=>`<button type="button" data-throttle="${v}" aria-pressed="${Math.abs(simEngine.propulsionThrottle-Number(v))<.005}">${t}</button>`).join('')}</div>
+      <div><span>Ship speed</span>${liveText('speed','value')}</div></div>${SHAFT_LINES.map(lineOf).join('')}${more('bow','Bow thrusters',machineRow('bow')+machineRow('bow2'))}`,
+  boards:()=>breakerRow('tie','6.6 kV bus tie')+breakerRow('lvTie','440 V bus tie')+breakerRow('consumerTie','220 V bus tie')+['busA','busB','lvBusA','lvBusB','txA','txB'].map(machineRow).join('')+
+    more('txOut','440 V side of the transformers',breakerRow('txAOut','Transformer A output')+breakerRow('txBOut','Transformer B output'))+
+    more('earthing','Earthing of the 6.6 kV system',`<div class="setting"><div class="choices" role="group" aria-label="6.6 kV earthing">${([['HRE','Through a resistor'],['IT','Not earthed']] as [EarthingArchitecture,string][]).map(([a,t])=>`<button type="button" data-earthing-arch="${a}" aria-pressed="${simEngine.earthingArchitecture===a}">${t}</button>`).join('')}</div><div><span>Neutral voltage</span>${liveText('neutral','value')}</div><div><span>Current to earth</span>${liveText('earthAmps','value')}</div></div>`),
+  reefers:()=>`<div class="setting"><div><span>Containers plugged in</span>${liveText('plugs','value')}</div><input type="range" id="reeferSlider" min="0" max="${REEFER.plugs}" step="20" value="${simEngine.reeferPlugs}" aria-label="Refrigerated containers plugged in"><div><span>Total load</span>${liveText('reeferKw','value')}</div></div>${REEFER_KEYS.map(k=>machineRow(`txReefer${k}`)).join('')}`,
+  services:()=>groupById.services.members.slice(2).map(machineRow).join('')+more('mcc','Motor control centres',machineRow('mcc1')+machineRow('mcc2')),
+  pumps:()=>groupById.pumps.members.map(machineRow).join(''),
+  accommodation:()=>['lightsA','galley440','galleySmall'].map(machineRow).join('')+more('con','220 V supply',['txConA','txConB','consumerA','consumerB'].map(machineRow).join('')),
+  navigation:()=>machineRow('nav')+breakerRow('navEmFeed','Emergency supply')+`<div class="setting"><div><span>Bridge battery</span>${liveText('ups','value')}</div><button type="button" class="button button-secondary" id="btnTestUpsSwitchover">Try the battery</button></div>`,
+  emergency:()=>sourceRow('eg')+breakerRow('esbTieFeed','Supply from the main board')+['eSteer','eFire','eLights','eRadio','txEm'].map(machineRow).join('')
+};
+
 let draggingSlider=false;
 document.addEventListener('pointerdown',e=>{draggingSlider=e.target instanceof HTMLInputElement&&e.target.type==='range';});
-for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{if(draggingSlider){draggingSlider=false;setTimeout(renderControls);}});
-function renderControls(){
-  if(draggingSlider)return; // rebuilding the panel would drop the slider in mid-drag
-  document.querySelector('#generators')!.innerHTML=['dg1','dg2','dg3','dg4','bess','shore'].map(sourceRow).join('');
+for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{if(draggingSlider){draggingSlider=false;setTimeout(renderPanel);}});
 
-  // Telegraph for both engines, then one block per shaft line
-  const sgModes=(l:ShaftLine):[ShaftGenMode,string,string][]=>{const bus=l.bus==='busA'?'Bus A':'Bus B';return [['PTO','PTO generate',`The main engine drives the generator and feeds ${bus}`],['OFF','Off','The machine idles on the shaft'],['PTI','PTI boost',`${bus} drives the machine as a motor and helps the main engine`]];};
-  document.querySelector('#throttleSection')!.innerHTML=`
-    <div class="throttle-card">
-      <div class="throttle-header">
-        <span>Telegraph, both engines</span>
-        <strong id="propThrottleVal">${telegraphText()}</strong>
-      </div>
-      <input type="range" id="propThrottleSlider" min="0" max="1" step="0.01" value="${simEngine.propulsionThrottle}" aria-label="Speed order for both main engines">
-      <div class="throttle-presets">
-        <button type="button" class="preset-btn" data-throttle="0.3">Slow</button>
-        <button type="button" class="preset-btn" data-throttle="0.55">Half</button>
-        <button type="button" class="preset-btn" data-throttle="0.8">Sea speed</button>
-        <button type="button" class="preset-btn" data-throttle="1">Full</button>
-      </div>
-      <div class="throttle-header"><span>Ship speed</span><strong id="shipSpeedVal">${shipSpeedText()}</strong></div>
-      ${SHAFT_LINES.map((l,i)=>{const on=!!state.running[l.engine],closed=!!state.closed[l.breaker],sg=simEngine.shaftGens[l.key],mode=state.shaft[l.key].mode;return `
-      <div class="generator-row">
-        <button class="item-name" data-select="${l.engine}" type="button"><span class="state-dot ${on?'on':''}"></span>${byId[l.engine].short} (${l.key==='port'?'PORT':'STBD'})</button>
-        <button class="mini-toggle ${on?'on':''}" data-source="${l.engine}" type="button" aria-pressed="${on}" aria-label="${on?'Stop':'Start'} main engine ${i+1}">${on?'RUNNING':'STOPPED'}</button>
-      </div>
-      <span class="gen-metrics-text" id="meMetrics-${l.key}">${engineText(l)}</span>
-      <div class="generator-row">
-        <button class="item-name" data-select="${l.gen}" type="button"><span class="state-dot ${sg.kw?'on':''}"></span>${byId[l.gen].short}</button>
-        <button class="mini-toggle ${closed?'closed':''}" data-breaker="${l.breaker}" type="button" aria-pressed="${closed}" aria-label="${closed?'Open':'Close'} shaft generator ${i+1} breaker">CB ${closed?'CLOSED':'OPEN'}</button>
-      </div>
-      <div class="earthing-arch-toggle sg-mode-toggle" role="group" aria-label="Shaft generator ${i+1} mode">
-        ${sgModes(l).map(([m,label,tip])=>`<button type="button" class="earthing-arch-btn ${mode===m?'active':''}" data-sg-line="${l.key}" data-sg-mode="${m}" aria-pressed="${mode===m}" title="${tip}">${label}</button>`).join('')}
-      </div>
-      <div class="gen-load-bar-track"><div class="gen-load-bar-fill" id="sgBar-${l.key}" style="width:${Math.min(100,sg.loadPercent)}%"></div></div>
-      <span class="gen-metrics-text" id="sgMetrics-${l.key}">${shaftGenText(l)}</span>`;}).join('')}
-    </div>`;
+const panel=document.querySelector<HTMLElement>('#leftPanel')!;
+/** What keeps the keyboard focus when the panel is rebuilt around it. */
+const FOCUS_KEYS=['id','data-open-group','data-breaker','data-source','data-select','data-throttle','data-sg-mode','data-sg-line','data-earthing-arch'];
+function renderPanel(){
+  if(draggingSlider||!mode)return; // rebuilding the panel would drop the slider in mid-drag
+  const at=panel.contains(document.activeElement)?document.activeElement!:null,key=at&&FOCUS_KEYS.filter(k=>at.hasAttribute(k)).map(k=>`[${k}="${at.getAttribute(k)}"]`).join('');
+  document.querySelector('#modeTitle')!.textContent=modeById[mode].name;
+  document.querySelector('#groups')!.innerHTML=modeById[mode].groups.map(id=>{const open=id===openGroup;return `
+    <section class="group ${open?'open':''}" data-tone="ok">
+      <h3><button type="button" data-open-group="${id}" aria-expanded="${open}"><i class="tone"></i><span class="group-name">${groupById[id].name}</span>${liveText(`group:${id}`,'group-status')}</button></h3>
+      ${open?`<div class="group-body">${GROUP_BODY[id]()}</div>`:''}
+    </section>`;}).join('');
+  if(key)panel.querySelector<HTMLElement>(key)?.focus({preventScroll:true});
+  updateLiveTexts();
+}
+panel.addEventListener('toggle',e=>{const d=e.target as HTMLDetailsElement;if(!d.dataset.more)return;if(d.open)openMore.add(d.dataset.more);else openMore.delete(d.dataset.more);},{capture:true});
+panel.addEventListener('click',e=>{
+  const b=(e.target as HTMLElement).closest<HTMLElement>('button');if(!b)return;const d=b.dataset;
+  if(d.openGroup)setOpenGroup(d.openGroup===openGroup?null:d.openGroup as GroupId);
+  else if(d.source)toggleSource(d.source);
+  else if(d.breaker)toggleBreaker(d.breaker);
+  else if(d.select)select(d.select);
+  else if(d.throttle){simEngine.propulsionThrottle=Number(d.throttle);setMessage(`Both main engines ordered to ${telegraphText()}.`);renderPanel();}
+  else if(d.sgMode){setMessage(simEngine.requestShaftGenMode(SHAFT_LINES.find(l=>l.key===d.sgLine)!,d.sgMode as ShaftGenMode,state));refresh();}
+  else if(d.earthingArch){setMessage(simEngine.setEarthingArchitecture(d.earthingArch as EarthingArchitecture));refresh();}
+  else if(b.id==='btnTestUpsSwitchover'){setMessage(simEngine.testUpsSwitchover(state));refresh();}
+});
+panel.addEventListener('input',e=>{
+  const el=e.target as HTMLInputElement;
+  if(el.id==='propThrottleSlider')simEngine.propulsionThrottle=Number(el.value);
+  if(el.id==='reeferSlider')simEngine.reeferPlugs=Number(el.value);
+  updateLiveTexts();
+});
+panel.addEventListener('change',e=>{
+  const el=e.target as HTMLInputElement;
+  if(el.id==='btnPmsStandby')simEngine.pmsAutoStandby=el.checked;
+  else if(el.id==='btnPmsLoadShed')simEngine.pmsAutoLoadShed=el.checked;
+  else if(el.id==='optPeakShave')simEngine.bessPeakShaving=el.checked;
+  else if(el.id==='btnPmsIsoch')setMessage(simEngine.toggleIsochronousMode());
+  renderSchematic();
+});
 
-  // Bow thrusters and reefer containers
-  document.querySelector('#heavySection')!.innerHTML=`
-    <div class="throttle-card">
-      ${THRUSTER_FEEDS.map(b=>{const id=edgeById[b].to,on=!!state.closed[b],waiting=simEngine.heavyRequests.has(b);return `<div class="generator-row">
-        <button class="item-name" data-select="${id}" type="button"><span class="state-dot ${live.has(id)?'on':''}"></span>${byId[id].short}</button>
-        <button class="mini-toggle ${on?'on':''}" data-breaker="${b}" type="button" aria-pressed="${on}" aria-label="${on?'Stop':waiting?'Cancel start of':'Start'} ${byId[id].short}">${on?'RUNNING':waiting?'WAITING FOR POWER':'STOPPED'}</button>
-      </div>`;}).join('')}
-      <div class="throttle-header">
-        <span>Reefers plugged in</span>
-        <strong id="reeferVal">${reeferText()}</strong>
-      </div>
-      <input type="range" id="reeferSlider" min="0" max="${REEFER.plugs}" step="20" value="${simEngine.reeferPlugs}" aria-label="Refrigerated containers plugged in">
-    </div>`;
-
-  // PMS, Earthing & Fault Switchboard (grouped collapsible sub-cards)
-  const earthing=simEngine.hvEarthing;
-  const ansi67nMsg=earthing.ansi67nActive?`ANSI 67N Directional Earth Fault Alarm · ${earthing.faultedPhase||'Phase A-Earth'} (V_N = ${earthing.neutralDisplacementV} V, I_ef = ${earthing.groundFaultCurrentAmps.toFixed(1)} A)`:'ANSI 67N Directional Earth Fault Relay: Normal';
-  const activeEarthFaults=(simEngine.earthFaultHv?1:0)+(simEngine.earthFaultLv?1:0);
-  const dg1FieldLoss=Boolean(simEngine.generators.dg1?.relays?.fieldLossInjected);
-  const activeFaultCount=(simEngine.dgGovernorFaults.dg1?1:0)+(dg1FieldLoss?1:0);
-  const unackAlarms=simEngine.alarms.filter(a=>!a.acknowledged).length;
-  document.querySelector('#pmsSection')!.innerHTML=`
-    <div class="pms-card">
-      <details class="pms-subcard" data-pms-group="pms" ${openPmsGroups.has('pms')?'open':''}>
-        <summary class="pms-subcard-summary">
-          <span>PMS &amp; governor</span>
-          <span class="pms-subcard-meta">${simEngine.pmsIsochronousMode?'Isoch 60 Hz':'4% Droop'}</span>
-        </summary>
-        <div class="pms-subcard-body">
-          <div class="pms-toggles-row">
-            <button type="button" class="mini-toggle ${simEngine.pmsAutoStandby?'closed':''}" id="btnPmsStandby" aria-pressed="${simEngine.pmsAutoStandby}">Auto standby &gt;82%</button>
-            <button type="button" class="mini-toggle ${simEngine.pmsAutoLoadShed?'closed':''}" id="btnPmsLoadShed" aria-pressed="${simEngine.pmsAutoLoadShed}">Preferential trip &gt;94%</button>
-          </div>
-          <div class="pms-single-row">
-            <button type="button" class="mini-toggle ${simEngine.pmsIsochronousMode?'closed':''}" id="btnPmsIsoch" aria-pressed="${simEngine.pmsIsochronousMode}">${simEngine.pmsIsochronousMode?'Isochronous 60.0 Hz':'Speed Droop 4%'}</button>
-          </div>
-          <div class="pms-action-grid">
-            <button type="button" class="button button-danger" id="btnTriggerBlackout">Simulate blackout</button>
-            <button type="button" class="button button-primary" id="btnStartRecovery">Run SOLAS recovery</button>
-          </div>
-          <div class="pms-recovery-banner ${simEngine.recoveryStage?'':'hidden'}" id="pmsRecoveryBanner">${simEngine.recoveryStage||''}</div>
-        </div>
-      </details>
-
-      <details class="pms-subcard" data-pms-group="earthing" ${openPmsGroups.has('earthing')?'open':''}>
-        <summary class="pms-subcard-summary">
-          <span>Earthing &amp; insulation (IMD)</span>
-          <span class="pms-subcard-meta ${activeEarthFaults?'is-fault':''}">${activeEarthFaults?`${simEngine.earthingArchitecture} · FAULT`:`${simEngine.earthingArchitecture} · OK`}</span>
-        </summary>
-        <div class="pms-subcard-body">
-          <div class="earthing-arch-toggle" role="group" aria-label="6.6 kV busbar earthing architecture">
-            <button type="button" class="earthing-arch-btn ${simEngine.earthingArchitecture==='IT'?'active':''}" data-earthing-arch="IT">Unearthed (IT)</button>
-            <button type="button" class="earthing-arch-btn ${simEngine.earthingArchitecture==='HRE'?'active':''}" data-earthing-arch="HRE">High-resistance earthed (HRE)</button>
-          </div>
-          <div class="hre-telemetry-grid" id="hreTelemetryBox">
-            <div><span>Neutral displacement V<sub>N</sub></span><strong id="hreVnVal">${earthing.neutralDisplacementV.toLocaleString()} V</strong></div>
-            <div><span>Earth-fault current I<sub>ef</sub></span><strong id="hreIefVal">${earthing.groundFaultCurrentAmps.toFixed(2)} A ${simEngine.earthingArchitecture==='HRE'?'(381 Ω NER)':'(Capacitive)'}</strong></div>
-          </div>
-          <div class="ansi67n-alarm-badge ${earthing.ansi67nActive?'active':'hidden'}" id="ansi67nBadge">
-            ${ansi67nMsg}
-          </div>
-          <div class="pms-fault-row">
-            <button type="button" class="mini-toggle ${simEngine.earthFaultHv?'fault-active':''}" id="btnFaultHv" aria-pressed="${simEngine.earthFaultHv}">6.6 kV earth fault</button>
-            <button type="button" class="mini-toggle ${simEngine.earthFaultLv?'fault-active':''}" id="btnFaultLv" aria-pressed="${simEngine.earthFaultLv}">440 V earth fault</button>
-          </div>
-        </div>
-      </details>
-
-      <details class="pms-subcard" data-pms-group="faults" ${openPmsGroups.has('faults')?'open':''}>
-        <summary class="pms-subcard-summary">
-          <span>Fault injection</span>
-          <span class="pms-subcard-meta ${activeFaultCount?'is-fault':''}">${activeFaultCount?`${activeFaultCount} ARMED`:'ANSI 32/40/50/87T'}</span>
-        </summary>
-        <div class="pms-subcard-body">
-          <div class="pms-fault-row">
-            <button type="button" class="mini-toggle ${simEngine.dgGovernorFaults.dg1?'fault-active':''}" id="btnDg1GovFault" aria-pressed="${!!simEngine.dgGovernorFaults.dg1}">DG1 Gov Fault (ANSI 32)</button>
-            <button type="button" class="mini-toggle ${dg1FieldLoss?'fault-active':''}" id="btnDg1FieldLoss" aria-pressed="${dg1FieldLoss}">DG1 Field Loss (ANSI 40)</button>
-          </div>
-          <div class="pms-fault-row">
-            <button type="button" class="mini-toggle fault-trigger" id="btnAnsi50Fault">ANSI 50 Short-Circuit</button>
-            <button type="button" class="mini-toggle fault-trigger" id="btnAnsi87Fault">ANSI 87T TX A Diff</button>
-          </div>
-        </div>
-      </details>
-
-      <details class="pms-subcard" data-pms-group="alarms" ${openPmsGroups.has('alarms')?'open':''}>
-        <summary class="pms-subcard-summary">
-          <span>Alarm log</span>
-          <span class="pms-subcard-meta ${unackAlarms?'is-fault':''}" id="alarmUnackCount">${unackAlarms?`${unackAlarms} new`:`${simEngine.alarms.length} total`}</span>
-        </summary>
-        <div class="pms-subcard-body">
-          <div class="alarm-log-header">
-            <span class="subtle">Recent switchboard events</span>
-            <button type="button" class="ack-btn" id="btnAckAlarms">Acknowledge all</button>
-          </div>
-          <div class="alarm-log-list" id="alarmLogList"></div>
-        </div>
-      </details>
-    </div>`;
-
-  document.querySelector('#tieControl')!.innerHTML=`
-    <div class="tie-control-group">
-      <div class="tie-row">
-        <button class="item-name" data-select="tie" type="button">6.6 kV bus tie</button>
-        <button class="switch ${state.closed.tie?'on':''}" id="tieSwitch" type="button" role="switch" aria-checked="${state.closed.tie}" aria-label="6.6 kV Bus tie breaker"><span></span></button>
-        <strong>${state.closed.tie?'CLOSED':'OPEN'}</strong>
-      </div>
-      <div class="tie-row">
-        <button class="item-name" data-select="lvTie" type="button">440 V bus tie</button>
-        <button class="switch ${state.closed.lvTie?'on':''}" id="lvTieSwitch" type="button" role="switch" aria-checked="${state.closed.lvTie}" aria-label="440 V Bus tie breaker"><span></span></button>
-        <strong>${state.closed.lvTie?'CLOSED':'OPEN'}</strong>
-      </div>
-      <div class="tie-row">
-        <button class="item-name" data-select="consumerTie" type="button">220 V bus tie</button>
-        <button class="switch ${state.closed.consumerTie?'on':''}" id="consumerTieSwitch" type="button" role="switch" aria-checked="${state.closed.consumerTie}" aria-label="220 V Bus tie breaker"><span></span></button>
-        <strong>${state.closed.consumerTie?'CLOSED':'OPEN'}</strong>
-      </div>
-    </div>`;
-
-  const groups: { key: string; title: string; ids: string[] }[] = [
-    {
-      key: 'hv',
-      title: `${VOLTAGES.hv} feeders`,
-      ids: ['propFeed', 'prop2Feed', 'txAFeed', 'txBFeed', 'reeferAFeed', 'reeferBFeed', 'reeferCFeed', 'reeferDFeed', 'bowFeed', 'bow2Feed']
-    },
-    {
-      key: 'lvA',
-      title: `${VOLTAGES.lv} bus A (port)`,
-      ids: ['mcc1Feed', 'steer1Feed', 'fire1Feed', 'galley440Feed', 'conAAcb', 'esbTieFeed']
-    },
-    {
-      key: 'mcc1',
-      title: 'MCC 1 (port auxiliaries)',
-      ids: ['cooling1Feed', 'lubePump1Feed', 'fwPump1Feed', 'purifierFeed', 'airCompFeed', 'hvacFeed']
-    },
-    {
-      key: 'lvB',
-      title: `${VOLTAGES.lv} bus B (starboard)`,
-      ids: ['mcc2Feed', 'fire2Feed', 'ballastFeed', 'bilgeFeed', 'conBAcb']
-    },
-    {
-      key: 'mcc2',
-      title: 'MCC 2 (starboard auxiliaries)',
-      ids: ['cooling2Feed', 'lubePump2Feed', 'fwPump2Feed', 'fuelPumpFeed', 'boilerFeed', 'ventFanFeed']
-    },
-    {
-      key: 'consumer',
-      title: `${VOLTAGES.consumer} accommodation and bridge`,
-      ids: ['lightAFeed', 'galleySmallFeed', 'navFeed']
-    },
-    {
-      key: 'esb',
-      title: '440 V emergency switchboard',
-      ids: ['eSteerFeed', 'eFireFeed', 'txEmFeed', 'eLightFeed', 'navEmFeed', 'eRadioFeed']
-    }
-  ];
-  const allFeederIds=groups.flatMap(g=>g.ids);
-  const totalClosed=allFeederIds.filter(id=>state.closed[id]).length;
-  const feedersDropdownEl=document.querySelector<HTMLDetailsElement>('#feedersDropdown');
-  if(feedersDropdownEl)feedersDropdownEl.open=feedersDropdownOpen;
-  const feedersTotalEl=document.querySelector('#feedersTotalSummary');
-  if(feedersTotalEl)feedersTotalEl.textContent=`${totalClosed}/${allFeederIds.length} closed`;
-  document.querySelector('#feeders')!.innerHTML=groups.map(({key,title,ids})=>{
-    const closedCount=ids.filter(id=>state.closed[id]).length;
-    const isOpen=openFeederGroups.has(key);
-    return `<details class="feeder-group" data-feeder-group="${key}" ${isOpen?'open':''}><summary class="feeder-label"><span class="feeder-label-title">${title}</span><span class="feeder-count">${closedCount}/${ids.length} closed</span></summary><div class="feeder-rows">${ids.map(id=>{const c=edgeById[id];const spec=Object.values(LOAD_SPECS).find(ls=>ls.breakerId===id);return `<div class="feeder-row"><button class="feeder-name" data-select="${id}" type="button">${c.name.replace(' feeder breaker','').replace(' breaker','')}${spec?` <small class="feeder-kw-tag">${spec.ratedKw} kW</small>`:''}</button><button class="feeder-state ${state.closed[id]?'closed':''}" data-breaker="${id}" type="button" aria-label="${state.closed[id]?'Open':'Close'} ${c.name}">${state.closed[id]?'CLOSED':'OPEN'}</button></div>`;}).join('')}</div></details>`;
-  }).join('');
-  document.querySelector('#emergencyControls')!.innerHTML=sourceRow('eg')+`
-    <div class="ups-test-box">
-      <div class="ups-test-info">
-        <span class="eyebrow">SOLAS II-1/43 TRANSITIONAL POWER</span>
-        <strong id="upsStatusSummary">24 V DC UPS: ${simEngine.upsBusVoltageV.toFixed(1)} V · ${simEngine.upsBatterySoc.toFixed(1)}% (${simEngine.upsMode === 'DISCHARGING_BATTERY' ? '0ms DISCHARGING' : 'FLOAT'})</strong>
-      </div>
-      <button type="button" class="button button-secondary" id="btnTestUpsSwitchover">Test UPS 0ms transfer</button>
-    </div>
-    <p class="micro-copy">Starts and closes onto the 440 V emergency bus automatically if the main switchboard blacks out. Vital bridge electronics & GMDSS bridged by 24V UPS battery (0 ms break).</p>`;
-
-  document.querySelector<HTMLButtonElement>('#btnTestUpsSwitchover')?.addEventListener('click',()=>{
-    setMessage(simEngine.testUpsSwitchover(state));
-    renderControls();
-    renderInspector();
-  });
-
-  document.querySelector('#tieSwitch')!.addEventListener('click',()=>toggleBreaker('tie'));
-  document.querySelector('#lvTieSwitch')?.addEventListener('click',()=>toggleBreaker('lvTie'));
-  document.querySelector('#consumerTieSwitch')?.addEventListener('click',()=>toggleBreaker('consumerTie'));
-  document.querySelectorAll<HTMLButtonElement>('[data-source]').forEach(b=>b.onclick=()=>toggleSource(b.dataset.source!));
-  document.querySelectorAll<HTMLButtonElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
-  document.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
-  document.querySelectorAll<HTMLButtonElement>('[data-earthing-arch]').forEach(b=>b.onclick=()=>{
-    const arch=b.dataset.earthingArch as EarthingArchitecture;
-    setMessage(simEngine.setEarthingArchitecture(arch));
-    renderControls();
-    renderInspector();
-  });
-  const propSlider=document.querySelector<HTMLInputElement>('#propThrottleSlider');
-  const setOrder=(order:number)=>{
-    simEngine.propulsionThrottle=order;
-    if(propSlider)propSlider.value=String(order);
-    document.querySelector('#propThrottleVal')!.textContent=telegraphText();
-  };
-  propSlider?.addEventListener('input',()=>setOrder(parseFloat(propSlider.value)));
-  document.querySelectorAll<HTMLButtonElement>('[data-throttle]').forEach(b=>b.onclick=()=>{
-    setOrder(parseFloat(b.dataset.throttle!));
-    setMessage(`Both main engines ordered to ${telegraphText()}.`);
-  });
-  document.querySelectorAll<HTMLButtonElement>('[data-sg-mode]').forEach(b=>b.onclick=()=>{
-    setMessage(simEngine.requestShaftGenMode(SHAFT_LINES.find(l=>l.key===b.dataset.sgLine)!,b.dataset.sgMode as ShaftGenMode,state));
-    refresh();
-  });
-  const reeferSlider=document.querySelector<HTMLInputElement>('#reeferSlider');
-  reeferSlider?.addEventListener('input',()=>{
-    simEngine.reeferPlugs=parseInt(reeferSlider.value,10);
-    document.querySelector('#reeferVal')!.textContent=reeferText();
-  });
-  reeferSlider?.addEventListener('change',()=>renderSchematic());
-  document.querySelector<HTMLButtonElement>('#btnBessPeakShave')?.addEventListener('click',()=>{
-    simEngine.bessPeakShaving=!simEngine.bessPeakShaving;
-    setMessage(`Hybrid BESS peak shaving ${simEngine.bessPeakShaving?'enabled':'disabled'}.`);
-    renderControls();
-  });
-  document.querySelector<HTMLButtonElement>('#btnPmsStandby')?.addEventListener('click',()=>{
-    simEngine.pmsAutoStandby=!simEngine.pmsAutoStandby;
-    renderControls();
-  });
-  document.querySelector<HTMLButtonElement>('#btnPmsLoadShed')?.addEventListener('click',()=>{
-    simEngine.pmsAutoLoadShed=!simEngine.pmsAutoLoadShed;
-    renderControls();
-  });
-  document.querySelector<HTMLButtonElement>('#btnPmsIsoch')?.addEventListener('click',()=>{
-    setMessage(simEngine.toggleIsochronousMode());
-    renderControls();
-  });
-  document.querySelector<HTMLButtonElement>('#btnDg1GovFault')?.addEventListener('click',()=>{
-    setMessage(simEngine.toggleGovernorFault('dg1'));
-    renderControls();
-  });
-  document.querySelector<HTMLButtonElement>('#btnDg1FieldLoss')?.addEventListener('click',()=>{
-    setMessage(simEngine.toggleFieldLossFault('dg1'));
-    renderControls();
-    renderInspector();
-  });
-  document.querySelector<HTMLButtonElement>('#btnAnsi50Fault')?.addEventListener('click',()=>{
-    const targetBrk=THRUSTER_FEEDS.find(b=>state.closed[b])??'propFeed';
-    setMessage(simEngine.injectAnsi50ShortCircuit(targetBrk,state));
-    refresh();
-  });
-  document.querySelector<HTMLButtonElement>('#btnAnsi87Fault')?.addEventListener('click',()=>{
-    setMessage(simEngine.injectAnsi87Differential('txA',state));
-    refresh();
-  });
-  document.querySelector<HTMLButtonElement>('#btnTriggerBlackout')?.addEventListener('click',()=>{
-    setMessage(simEngine.triggerBlackout(state));
-    refresh();
-  });
-  document.querySelector<HTMLButtonElement>('#btnStartRecovery')?.addEventListener('click',()=>{
-    setMessage(simEngine.startPmsRecovery(state,0));
-    refresh();
-  });
-  document.querySelector<HTMLButtonElement>('#btnFaultHv')?.addEventListener('click',()=>{
-    setMessage(simEngine.toggleEarthFault('hv'));
-    renderControls();
-    renderInspector();
-  });
-  document.querySelector<HTMLButtonElement>('#btnFaultLv')?.addEventListener('click',()=>{
-    setMessage(simEngine.toggleEarthFault('lv'));
-    renderControls();
-    renderInspector();
-  });
-  document.querySelector<HTMLButtonElement>('#btnAckAlarms')?.addEventListener('click',()=>{
-    simEngine.acknowledgeAllAlarms();
-    updateLiveTelemetryDOM();
-  });
-  updateLiveTelemetryDOM();
+// Modes, groups and scenes
+const pressed=(id:string,on:boolean)=>document.querySelector(id)!.setAttribute('aria-pressed',String(on));
+const show=(id:string,on:boolean)=>document.querySelector(id)!.classList.toggle('hidden',!on);
+/** Everything on the stage that depends on the mode, the view and what is switched on. */
+function layoutStage(){
+  const ship=view==='vessel',overview=!wholeDiagram&&!openGroup;
+  document.querySelector('#workspace')!.classList.toggle('no-mode',!mode);
+  show('#viewTitle',!mode);show('#modeTabs',!!mode);show('#modeStart',!mode&&ship&&!player.scene);show('#toggleLeftPanel',!!mode);
+  show('#vesselHost',ship);show('#schematicHost',!ship);show('#viewTools',ship);show('#schematicTools',!ship);
+  show('#vesselFlowBar',ship&&!!mode&&showCables);show('#tankCard',ship&&showTanks);show('#focusEquipment',!!selected);
+  show('#diagramBar',!ship);show('#schematicLegendCard',!ship&&!overview);show('#diagramGroup',!!openGroup&&!wholeDiagram);
+  if(openGroup)document.querySelector('#diagramGroup')!.textContent=groupById[openGroup].name;
+  pressed('#diagramWhole',wholeDiagram);
+  // The ship keeps clear of the caption, and on a narrow screen of the mode buttons
+  const start=document.querySelector<HTMLElement>('#modeStart')!,narrow=document.querySelector('#visualStage')!.clientWidth<=620;
+  vessel.setCaption(player.scene?document.querySelector<HTMLElement>('#sceneBar')!.offsetHeight+18:narrow&&!start.classList.contains('hidden')?start.offsetHeight:0);
+  document.querySelectorAll<HTMLElement>('[data-in-mode]').forEach(b=>b.classList.toggle('hidden',!mode));
+  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',showTanks);
+  document.querySelectorAll<HTMLElement>('#modeTabs [data-mode]').forEach(b=>{const on=b.dataset.mode===(mode??'');b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});
+}
+const fly=()=>vessel.flyTo(openGroup?groupById[openGroup].anchor:mode?modeById[mode].focus:undefined);
+function setShell(on:boolean){showShell=on;vessel.setShell(on);pressed('#toggleShell',on);}
+function setCables(on:boolean){
+  showCables=on;vessel.setCables(on);pressed('#toggleCables',on);
+  if(!on){vessel.setRealWires(false);pressed('#toggleWires',false);setFlowFilter('all');}
+  layoutStage();
+}
+function setFlowFilter(filter:FlowFilterMode){vessel.setFlowFilter(filter);document.querySelectorAll<HTMLElement>('[data-flow-filter]').forEach(b=>b.classList.toggle('active',b.dataset.flowFilter===filter));}
+/** Open a mode, or go back to the whole ship. Machines and cables load the first time a mode needs them. */
+function setMode(next:ModeId|null){
+  if(next===mode)return;
+  mode=next;openGroup=null;
+  if(showTanks)setTanksShown(false);
+  setShell(true);setSolid(!next);setCables(next==='power');
+  if(!next)select('');
+  setLeftPanel(!!next);
+  const timer=setTimeout(()=>show('#loadingNote',true),150);
+  vessel.setOpenGroup(null);
+  vessel.setMachines(next&&modeMachines(next)).then(()=>{clearTimeout(timer);if(mode===next)show('#loadingNote',false);});
+  layoutStage();renderPanel();fitSchematicToScreen();renderSchematic();fly();
+}
+/** Open one group everywhere: its controls, its machines and its part of the diagram. */
+function setOpenGroup(id:GroupId|null){
+  if(id&&(!mode||!modeById[mode].groups.includes(id)))setMode(groupById[id].mode);
+  openGroup=id;wholeDiagram=false;vessel.setOpenGroup(id);
+  layoutStage();renderPanel();fitSchematicToScreen();renderSchematic();fly();
+  if(id)panel.querySelector(`[data-open-group="${id}"]`)?.scrollIntoView({block:'nearest'});
+}
+const player=new ScenePlayer(step=>{
+  if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
+  renderScene();refresh();
+});
+function startScene(id:string){
+  resetPlant();select('');setRightPanel(false);
+  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);
+  if(solidHull)setSolid(false);
+  if(innerWidth<=920)setLeftPanel(false);
+  player.start(id,state);
+}
+function endScene(){player.stop();resetPlant();setOpenGroup(null);renderScene();setMessage(START_MESSAGE);}
+function renderScene(){
+  const {scene,index,done,paused}=player;show('#sceneBar',!!scene);layoutStage();if(!scene)return;
+  document.querySelector('#sceneName')!.textContent=scene.name;
+  document.querySelector('#sceneStep')!.textContent=done?'Finished':`${index+1} of ${scene.steps.length}`;
+  const text=document.querySelector('#sceneText')!;if(text.textContent!==player.text)text.textContent=player.text;
+  document.querySelector<HTMLElement>('#sceneProgress')!.style.width=`${(index+1)/scene.steps.length*100}%`;
+  document.querySelector('#scenePause')!.textContent=done?'Play again':paused?'Resume':'Pause';
+  document.querySelector('#sceneEnd')!.textContent=done?'Back to normal':'End scene';
 }
 function nodeClass(e:Equipment){return e.kind==='generator'||e.kind==='emergency-generator'?'source':e.kind==='bus'||e.kind==='emergency-bus'?'bus':e.kind==='future'?'future':'equipment';}
 function svgEsc(value:string){return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}
@@ -734,14 +551,21 @@ function updateSchematicViewBox() {
   const w = SVG_BASE_WIDTH / schematicState.zoom;
   const h = SVG_BASE_HEIGHT / schematicState.zoom;
   svg.setAttribute('viewBox', `${schematicState.panX} ${schematicState.panY} ${w} ${h}`);
-  const resetBtn = document.querySelector<HTMLButtonElement>('#schematicReset');
-  if (resetBtn) resetBtn.textContent = `${Math.round(schematicState.zoom * 100)}%`;
 }
 
-export function fitSchematicToScreen() {
-  schematicState.zoom = 1.0;
-  schematicState.panX = 0;
-  schematicState.panY = 0;
+/** Fit the whole drawing, or the machines of the open group. */
+function fitSchematicToScreen() {
+  Object.assign(schematicState, { zoom: 1, panX: 0, panY: 0 });
+  if (openGroup && !wholeDiagram) {
+    const xs: number[] = [], ys: number[] = [];
+    for (const id of groupById[openGroup].members) {
+      const bar = BUSBARS.find((b) => b.id === id), e = byId[id];
+      xs.push(...(bar ? [bar.x1, bar.x2] : [e.sx - 80, e.sx + 80])); ys.push(...(bar ? [bar.y - 40, bar.y + 50] : [e.sy - 90, e.sy + 60]));
+    }
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const zoom = Math.max(1, Math.min(3, SVG_BASE_WIDTH / (x1 - x0 + 80), SVG_BASE_HEIGHT / (y1 - y0 + 80)));
+    Object.assign(schematicState, { zoom, panX: (x0 + x1) / 2 - SVG_BASE_WIDTH / zoom / 2, panY: (y0 + y1) / 2 - SVG_BASE_HEIGHT / zoom / 2 });
+  }
   updateSchematicViewBox();
 }
 
@@ -791,7 +615,6 @@ function initSchematicInteractions() {
       startPanX = schematicState.panX;
       startPanY = schematicState.panY;
       hasMoved = false;
-      try { host.setPointerCapture(e.pointerId); } catch (_) {}
     } else if (activePointers.size === 2) {
       isDown = false;
       const pts = Array.from(activePointers.values());
@@ -841,7 +664,6 @@ function initSchematicInteractions() {
       if (isDown) {
         isDown = false;
         host.classList.remove('is-panning');
-        try { host.releasePointerCapture(e.pointerId); } catch (_) {}
       }
     } else if (activePointers.size === 1) {
       const remaining = Array.from(activePointers.values())[0];
@@ -897,7 +719,6 @@ function initSchematicInteractions() {
   document.querySelector('#schematicFit')?.addEventListener('click', fitSchematicToScreen);
   document.querySelector('#schematicZoomIn')?.addEventListener('click', () => zoomSchematic(1.25));
   document.querySelector('#schematicZoomOut')?.addEventListener('click', () => zoomSchematic(0.8));
-  document.querySelector('#schematicReset')?.addEventListener('click', fitSchematicToScreen);
 
   document.querySelector('#schematicLegendHeader')?.addEventListener('click', () => {
     document.querySelector('#schematicLegendCard')?.classList.toggle('collapsed');
@@ -969,6 +790,18 @@ const BREAKER_LABELS: Record<string, { label: string; offset: [number, number]; 
 
 function renderSchematic(){
   const host=document.querySelector('#schematicHost')!;
+  if (view !== 'schematic') { host.innerHTML = ''; return; } // drawn when its tab is open
+  if (!openGroup && !wholeDiagram) {
+    host.innerHTML = `<div class="diagram-wrap"><svg viewBox="${schematicState.panX} ${schematicState.panY} ${SVG_BASE_WIDTH / schematicState.zoom} ${SVG_BASE_HEIGHT / schematicState.zoom}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="The power system in nine groups">
+      <text class="diagram-main-title" x="1020" y="60" text-anchor="middle">The power system in nine groups</text>
+      <text class="diagram-subtitle" x="1020" y="86" text-anchor="middle">Click a group to open its diagram</text>
+      ${overviewSvg(state, live, mode, simEngine.shaftGens.port.kw + simEngine.shaftGens.stbd.kw >= 0)}</svg></div>`;
+    host.querySelectorAll<SVGGElement>('[data-open-group]').forEach((g) => {
+      g.addEventListener('click', () => setOpenGroup(g.dataset.openGroup as GroupId));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenGroup(g.dataset.openGroup as GroupId); } });
+    });
+    return;
+  }
 
   // 1. Compartment / Fire Bulkhead Enclosures (Rev A Architecture)
   const compartmentsSvg = `
@@ -1226,8 +1059,8 @@ function renderSchematic(){
   // 8. Header
   const headerSvg = `
     <g class="diagram-header">
-      <text class="diagram-main-title" x="1020" y="44" text-anchor="middle">Main power distribution — single-line diagram</text>
-      <text class="diagram-subtitle" x="1020" y="66" text-anchor="middle">Split 6.6 kV / 440 V / 220 V boards, twin main engines with shaft generators, reefer substations and SOLAS emergency supply</text>
+      <text class="diagram-main-title" x="1020" y="44" text-anchor="middle">The whole power system</text>
+      <text class="diagram-subtitle" x="1020" y="66" text-anchor="middle">Click a machine or a breaker for details</text>
     </g>
   `;
 
@@ -1237,8 +1070,8 @@ function renderSchematic(){
     <div class="diagram-wrap">
       <svg viewBox="${schematicState.panX} ${schematicState.panY} ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dual-Bus Redundant Marine Power System Single Line Diagram">
         <rect width="${SVG_BASE_WIDTH}" height="${SVG_BASE_HEIGHT}" fill="#071220" />
-        ${headerSvg}
-        ${compartmentsSvg}
+        ${wholeDiagram ? headerSvg : ''}
+        <g class="${wholeDiagram ? '' : 'quiet'}">${compartmentsSvg}</g>
         ${paths}
         ${busbarSvg}
         ${txSvg}
@@ -1250,7 +1083,10 @@ function renderSchematic(){
     </div>
   `;
 
+  const members = openGroup && !wholeDiagram ? new Set(groupById[openGroup].members) : null;
   host.querySelectorAll<SVGGElement>('[data-select]').forEach(g => {
+    const id = g.dataset.select!, c = edgeById[id];
+    g.classList.toggle('quiet', !!members && !(c ? members.has(c.from) || members.has(c.to) : members.has(id)));
     g.addEventListener('click', () => select(g.dataset.select!));
     g.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1271,7 +1107,7 @@ function renderSchematic(){
     refresh();
   });
 }
-function relatedControls(id:string){const related=connections.filter(c=>c.from===id||c.to===id).filter(c=>c.breaker);if(!related.length)return '';return `<div class="inspector-related"><h4>Connected breakers</h4>${related.map(c=>`<div class="related-row"><button data-select="${c.id}" type="button">${c.name}</button><button class="feeder-state ${state.closed[c.id]?'closed':''}" data-breaker="${c.id}" type="button">${state.closed[c.id]?'CLOSED':'OPEN'}</button></div>`).join('')}</div>`;}
+function relatedControls(id:string){const related=connections.filter(c=>c.from===id||c.to===id).filter(c=>c.breaker);if(!related.length)return '';return `<div class="inspector-related"><h4>Breakers</h4>${related.map(c=>`<div class="related-row"><button data-select="${c.id}" type="button">${c.name}</button>${switchHtml(c.id,c.name)}</div>`).join('')}</div>`;}
 interface AssemblyPageInfo {
   url: string;
   title: string;
@@ -1327,14 +1163,12 @@ function modelTypeForSelection():ModelType|undefined {return byId[selected]?.mod
 const m3=(v:number)=>`${v<10?v.toFixed(1):Math.round(v).toLocaleString('en-US')} m³`;
 function setTanksShown(on:boolean){
   showTanks=on;vessel.setTanks(on);
-  document.querySelector('#toggleTanks')!.setAttribute('aria-pressed',String(on));
-  document.querySelector('#tankCard')!.classList.toggle('hidden',!on||view!=='vessel');
-  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',on);
+  pressed('#toggleTanks',on);layoutStage();
   if(on&&solidHull)setSolid(false); // the tanks are behind the plating
   renderTankCard();
 }
 function setSolid(on:boolean){
-  solidHull=on;vessel.setHullSolid(on);document.querySelector('#toggleSolid')!.setAttribute('aria-pressed',String(on));
+  solidHull=on;vessel.setHullSolid(on);pressed('#toggleSolid',on);
   if(on&&showTanks)setTanksShown(false);
 }
 function selectTank(id:string){if(!showTanks)setTanksShown(true);select(id);}
@@ -1406,8 +1240,15 @@ function updateTanks(){
 }
 document.addEventListener('click',e=>{const id=(e.target as HTMLElement).closest<HTMLElement>('[data-tank]')?.dataset.tank;if(id)selectTank(id);});
 
+/** What the selected machine or breaker is doing now. */
+function putStatus(pill:Element){
+  const c=edgeById[selected],s=c?null:machineStatus(selected,state,live),flow=c&&connectionState(c,state,live);
+  const text=s?s.text:flow==='live'?'Closed, power flowing':flow==='open'?'Open':'Closed, no power',tone=s?s.text==='Standby'||s.text==='Stopped'||s.text==='Ready'?'':s.tone==='ok'?'normal':'open':flow==='live'?'normal':flow==='open'?'open':'';
+  if(pill.textContent!==text)pill.textContent=text;pill.className=`status-pill ${tone}`;
+}
 function renderInspector(){
   const pane=document.querySelector('#inspector')!;
+  if(!selected){pane.innerHTML='<p class="inspector-empty">Click a machine on the ship or in the diagram to see what it does and what is inside.</p>';return;}
   const oldScrollEl=pane.querySelector<HTMLElement>('.inspector-scroll');
   const isSameSelection = lastInspectorSelected === selected;
   const prevScroll = (isSameSelection && oldScrollEl) ? oldScrollEl.scrollTop : 0;
@@ -1416,9 +1257,8 @@ function renderInspector(){
   const e=byId[selected],c=edgeById[selected];
   const model=modelTypeForSelection();
   const detailedModel=modelForSelection(selected);
-  const title=e?.name||c?.name||'Select equipment';
-  const sub=e?.zone||'Switchgear / feeder';
-  const status=e?statusText(e.id):c?connectionState(c,state,live)==='open'?'OPEN / DISCONNECTED':connectionState(c,state,live)==='live'?'ENERGIZED':'DE-ENERGIZED':'';
+  const title=e?nameOf(e.id):c.name;
+  const sub=e?.zone||'Breaker or cable';
   const purpose=e?.purpose||c?.purpose||'Switches an electrical connection between two pieces of equipment.';
   const path=e?.path||`${byId[c.from].short} → ${byId[c.to].short}`;
   const normal=e?.normal||`${c.normalClosed?'Normally closed':'Normally open'} breaker`;
@@ -1429,7 +1269,7 @@ function renderInspector(){
   const busSpec=(simEngine.buses as Record<string, any>)[selected];
   const feederRelay=c?.breaker?simEngine.feederRelays[c.id]:undefined;
 
-  let electricalSpecCard='';
+  let electricalSpecCard='',protection='';
   const shaftLine=shaftLineOf(selected);
   if(shaftLine){
     electricalSpecCard=`
@@ -1444,23 +1284,22 @@ function renderInspector(){
     const activeAmps=isPowered?Math.round((Math.hypot(activeKw,activeKvar)*1000)/(Math.sqrt(3)*loadSpec.nominalVoltageV)):0;
     electricalSpecCard=`
       <div class="eto-elec-card">
-        <h3 class="block-title">Electrical rating</h3>
+        <h3 class="block-title">Power</h3>
         <div class="eto-elec-grid">
-          <div><span>Rated power</span><strong>${loadSpec.ratedKw} kW · PF ${loadSpec.powerFactor}</strong></div>
-          <div><span>Present draw</span><strong>${activeKw} kW / ${activeKvar} kVAr (${activeAmps} A)</strong></div>
-          <div><span>Starting / inrush</span><strong>${loadSpec.startingMethod} (${loadSpec.inrushMultiplier}× Iₙ)</strong></div>
-          <div><span>PMS priority</span><strong>${loadSpec.priority}${loadSpec.preferentialTripStage?` (shed stage ${loadSpec.preferentialTripStage})`:''}</strong></div>
+          <div><span>Rated power</span><strong>${kw(loadSpec.ratedKw)}</strong></div>
+          <div><span>Present draw</span><strong>${kw(activeKw)}, ${activeAmps} A</strong></div>
+          <div><span>Starting</span><strong>${loadSpec.startingMethod}, ${loadSpec.inrushMultiplier} times normal current</strong></div>
         </div>
       </div>`;
   } else if(genSpec){
     electricalSpecCard=`
       <div class="eto-elec-card">
-        <h3 class="block-title">Governor and AVR</h3>
+        <h3 class="block-title">Output</h3>
         <div class="eto-elec-grid">
-          <div><span>Rating</span><strong>${genSpec.ratedKw} kW / ${genSpec.ratedKva} kVA</strong></div>
-          <div><span>Output</span><strong>${Math.round(genSpec.kw)} kW · ${Math.round(genSpec.kvar)} kVAr (${genSpec.loadPercent}%)</strong></div>
-          <div><span>Terminal V / Hz</span><strong>${Math.round(genSpec.voltageV)} V · ${genSpec.frequencyHz.toFixed(2)} Hz</strong></div>
-          <div><span>PMS control</span><strong>Auto-sync · 4% Gov / 2.5% AVR droop</strong></div>
+          <div><span>Rating</span><strong>${kw(genSpec.ratedKw)}</strong></div>
+          <div><span>Output</span><strong>${kw(genSpec.kw)}, ${genSpec.loadPercent}%</strong></div>
+          <div><span>Voltage</span><strong>${Math.round(genSpec.voltageV).toLocaleString('en-US')} V</strong></div>
+          <div><span>Frequency</span><strong>${genSpec.frequencyHz.toFixed(1)} Hz</strong></div>
         </div>
       </div>`;
   } else if(busSpec){
@@ -1468,12 +1307,12 @@ function renderInspector(){
     const earthing=simEngine.hvEarthing;
     electricalSpecCard=`
       <div class="eto-elec-card">
-        <h3 class="block-title">Bus readings</h3>
+        <h3 class="block-title">Readings</h3>
         <div class="eto-elec-grid">
-          <div><span>Voltage / frequency</span><strong>${Math.round(busSpec.voltageV)} V · ${busSpec.frequencyHz.toFixed(2)} Hz</strong></div>
-          <div><span>Load</span><strong>${busSpec.kw} kW · ${busSpec.kvar} kVAr (PF ${busSpec.powerFactor})</strong></div>
-          <div><span>Current / THD</span><strong>${Math.round(busSpec.currentAmps)} A · THD ${busSpec.thdPercent}%</strong></div>
-          <div><span>${isHvBus?`Earthing (${simEngine.earthingArchitecture})`:'Insulation (IMD)'}</span><strong>${isHvBus&&simEngine.earthingArchitecture==='HRE'?(simEngine.earthFaultHv?`V_N=${earthing.neutralDisplacementV}V · I_ef=${earthing.groundFaultCurrentAmps.toFixed(1)}A`:'381 Ω NER (V_N=0V)'):(busSpec.insulationKohm>=1000?`${(busSpec.insulationKohm/1000).toFixed(1)} MΩ`:`${busSpec.insulationKohm} kΩ FAULT`)}</strong></div>
+          <div><span>Voltage / frequency</span><strong>${Math.round(busSpec.voltageV).toLocaleString('en-US')} V, ${busSpec.frequencyHz.toFixed(1)} Hz</strong></div>
+          <div><span>Load</span><strong>${kw(busSpec.kw)}</strong></div>
+          <div><span>Current</span><strong>${Math.round(busSpec.currentAmps).toLocaleString('en-US')} A</strong></div>
+          <div><span>${isHvBus?'Current to earth':'Insulation to the hull'}</span><strong>${isHvBus?`${earthing.groundFaultCurrentAmps.toFixed(1)} A`:(busSpec.insulationKohm>=1000?`${(busSpec.insulationKohm/1000).toFixed(1)} MΩ`:`${busSpec.insulationKohm} kΩ FAULT`)}</strong></div>
         </div>
       </div>`;
   }
@@ -1492,24 +1331,24 @@ function renderInspector(){
         <div class="relay-functions-list">
           <div class="relay-fn-row ${tripped32?'tripped':r.reversePowerTimer>0?'pickup':''}">
             <div class="relay-fn-head">
-              <strong>32 · Reverse power</strong>
-              <span class="relay-pill">${tripped32?'TRIPPED':r.reversePowerTimer>0?`PICKUP ${r.reversePowerTimer.toFixed(1)}s / 3.0s`:'NORMAL'}</span>
+              <strong>Reverse power</strong>
+              <span class="relay-pill">${tripped32?'Tripped':r.reversePowerTimer>0?`Counting ${r.reversePowerTimer.toFixed(1)}s / 3.0s`:'Normal'}</span>
             </div>
-            <div class="relay-fn-sub">Pickup: P &lt; −5% P_rated (−${Math.round(genSpec.ratedKw*0.05)} kW) for &gt; 3.0 s · Live P: ${Math.round(genSpec.kw)} kW</div>
+            <div class="relay-fn-sub">Opens the breaker after 3 s below −${Math.round(genSpec.ratedKw*0.05)} kW. Now ${kw(genSpec.kw)}. (ANSI 32)</div>
           </div>
           <div class="relay-fn-row ${tripped40?'tripped':r.lossOfFieldTimer>0||r.fieldLossInjected?'pickup':''}">
             <div class="relay-fn-head">
-              <strong>40 · Loss of field</strong>
-              <span class="relay-pill">${tripped40?'TRIPPED':r.lossOfFieldTimer>0?`PICKUP ${r.lossOfFieldTimer.toFixed(1)}s / 1.5s`:r.fieldLossInjected?'ARMED':'NORMAL'}</span>
+              <strong>Loss of field</strong>
+              <span class="relay-pill">${tripped40?'Tripped':r.lossOfFieldTimer>0?`Counting ${r.lossOfFieldTimer.toFixed(1)}s / 1.5s`:r.fieldLossInjected?'ARMED':'Normal'}</span>
             </div>
-            <div class="relay-fn-sub">Pickup: Q &lt; −20% Q_rated (−${Math.round(ratedQ*0.20)} kVAr) &amp; V &lt; 85% (5.61 kV) for 1.5 s · Live Q: ${Math.round(genSpec.kvar)} kVAr, V: ${(genSpec.voltageV/1000).toFixed(2)} kV</div>
+            <div class="relay-fn-sub">Opens the breaker after 1.5 s below −${Math.round(ratedQ*0.20)} kVAr and 5.61 kV. Now ${Math.round(genSpec.kvar)} kVAr and ${(genSpec.voltageV/1000).toFixed(2)} kV. (ANSI 40)</div>
           </div>
           <div class="relay-fn-row ${tripped51?'tripped':r.idmtProgress>0?'pickup':''}">
             <div class="relay-fn-head">
-              <strong>51 · IDMT overcurrent</strong>
-              <span class="relay-pill">${tripped51?'TRIPPED':r.idmtProgress>0?`DIAL ${(r.idmtProgress*100).toFixed(0)}%`:'NORMAL'}</span>
+              <strong>Overload</strong>
+              <span class="relay-pill">${tripped51?'Tripped':r.idmtProgress>0?`Building up ${(r.idmtProgress*100).toFixed(0)}%`:'Normal'}</span>
             </div>
-            <div class="relay-fn-sub">IEC Standard Inverse: t = 0.14 / ((I / I_s)^0.02 − 1) · Live I: ${Math.round(genSpec.currentAmps)} A</div>
+            <div class="relay-fn-sub">The higher the current, the sooner it opens. Now ${Math.round(genSpec.currentAmps)} A. (ANSI 51)</div>
           </div>
         </div>
       </div>`;
@@ -1521,100 +1360,68 @@ function renderInspector(){
         <div class="relay-functions-list">
           <div class="relay-fn-row ${fTripped?'tripped':feederRelay.idmtProgress>0?'pickup':''}">
             <div class="relay-fn-head">
-              <strong>51 · IEC standard inverse</strong>
-              <span class="relay-pill">${fTripped?'TRIPPED':feederRelay.idmtProgress>0?`DIAL ${(feederRelay.idmtProgress*100).toFixed(0)}%`:'NORMAL'}</span>
+              <strong>Overload</strong>
+              <span class="relay-pill">${fTripped?'Tripped':feederRelay.idmtProgress>0?`Building up ${(feederRelay.idmtProgress*100).toFixed(0)}%`:'Normal'}</span>
             </div>
-            <div class="relay-fn-sub">Curve: t = k / ((I / I_s)^α − 1) [k=0.14, α=0.02] · Pickup I_s = ${feederRelay.pickupAmps} A · Live I = ${Math.round(feederRelay.currentAmps)} A</div>
+            <div class="relay-fn-sub">Counts above ${feederRelay.pickupAmps} A; the higher the current, the sooner it opens. Now ${Math.round(feederRelay.currentAmps)} A. (ANSI 51)</div>
           </div>
-        </div>
-        <div class="relay-test-actions">
-          <button type="button" class="button button-secondary relay-test-btn ${feederRelay.overcurrentInjected?'fault-active':''}" id="btnInspectorFeederOverload">${feederRelay.overcurrentInjected?'Clear overload':'Inject 185% overload (51)'}</button>
         </div>
       </div>`;
   }
 
-  // Galley 440 V Emergency Remote Shunt Trip Pushbutton Card (SOLAS II-2 Reg 9.2)
+  // Galley fire stop (SOLAS II-2 Reg 9.2)
   let galleyShuntCard = '';
   if (selected === 'galley440' || selected === 'galley440Feed') {
     galleyShuntCard = `
       <div class="galley-shunt-card ${simEngine.galleyShuntTripped ? 'is-tripped' : 'is-armed'}">
         <div class="galley-shunt-card-header">
-          <h4>Galley remote shunt trip</h4>
-          <span class="galley-shunt-badge ${simEngine.galleyShuntTripped ? 'live' : 'safe'}">SOLAS II-2 Reg 9.2 · ${simEngine.galleyShuntTripped ? 'TRIPPED' : 'ARMED'}</span>
+          <h4>Galley emergency stop</h4>
+          <span class="galley-shunt-badge ${simEngine.galleyShuntTripped ? 'live' : 'safe'}">${simEngine.galleyShuntTripped ? 'Pressed' : 'Ready'}</span>
         </div>
         <p class="micro-copy">
-          A trip station at the galley entrance de-energizes cooking appliances, fryers and exhaust ventilation in a fire (SOLAS II-2 Reg 9.2, BV NR467).
+          A button at the galley door cuts the power to the ovens, fryers and exhaust fans in a fire (SOLAS II-2 Reg 9.2).
         </p>
         <div class="galley-shunt-actions">
-          <button type="button" class="button button-danger" id="btnInspectorGalleyTrip">Press trip button</button>
-          <button type="button" class="button button-secondary" id="btnInspectorGalleyReset" ${simEngine.galleyShuntTripped ? '' : 'disabled'}>Reset to armed</button>
+          <button type="button" class="button button-danger" id="btnInspectorGalleyTrip">Press the stop button</button>
+          <button type="button" class="button button-secondary" id="btnInspectorGalleyReset" ${simEngine.galleyShuntTripped ? '' : 'disabled'}>Reset</button>
         </div>
       </div>`;
   }
 
-  // SOLAS Navigation & 24 V DC UPS Telemetry Card
   let upsBridgeCard = '';
-  if (['nav', 'eRadio', 'battery', 'navFeed', 'navEmFeed', 'eRadioFeed'].includes(selected)) {
-    const abtState = simEngine.navAbtState;
-    const upsMode = simEngine.upsMode;
-    const soc = simEngine.upsBatterySoc.toFixed(1);
-    const autonomy = simEngine.upsAutonomyMin;
-    const dischargeAmps = simEngine.upsDischargeAmps.toFixed(1);
-    const sourceLabel = abtState === 'UPS_BATTERY' 
-      ? '⚡ 24V DC UPS Battery (0 ms Break)' 
-      : abtState === 'EMERGENCY_ESB' 
-        ? '🚨 Emergency Switchboard (ESB / EDG via ABT)' 
-        : '✓ Normal 220 V Bus B';
-    const sourceClass = abtState === 'UPS_BATTERY' ? 'status-amber' : abtState === 'EMERGENCY_ESB' ? 'status-blue' : 'status-green';
-    const modeLabel = upsMode === 'DISCHARGING_BATTERY' 
-      ? `DISCHARGING (${dischargeAmps} A DC · 0 ms)` 
-      : upsMode === 'EDG_SUSTAINED' 
-        ? 'EDG FLOAT CHARGE' 
-        : 'MAINS FLOAT CHARGE';
-
+  if (['nav', 'eRadio', 'navFeed', 'navEmFeed', 'eRadioFeed'].includes(selected)) {
+    const from = { NORMAL: 'Main supply, 220 V', EMERGENCY_ESB: 'Emergency board', UPS_BATTERY: '24 V battery' } as Record<string, string>;
     upsBridgeCard = `
-      <div class="eto-elec-card solas-ups-card">
-        <h3 class="block-title">SOLAS II-1/42 &amp; 43 Navigation &amp; UPS Telemetry</h3>
+      <div class="eto-elec-card">
+        <h3 class="block-title">Bridge supply</h3>
         <div class="eto-elec-grid">
-          <div><span>Active Power Source</span><strong class="${sourceClass}">${sourceLabel}</strong></div>
-          <div><span>UPS Inverter Mode</span><strong class="${upsMode === 'DISCHARGING_BATTERY' ? 'status-amber' : 'status-green'}">${modeLabel}</strong></div>
-          <div><span>Battery Bank Reserve</span><strong>${simEngine.upsBusVoltageV.toFixed(1)} V DC · ${soc}% (${autonomy} min autonomy)</strong></div>
-          <div><span>SOLAS Compliance</span><strong>Reg II-1/43.2.3 (&ge; 30 min vital navigation)</strong></div>
-        </div>
-        <div class="ups-card-actions">
-          <button type="button" class="button button-secondary" id="btnInspectorUpsTest">Test 0ms UPS battery switchover</button>
+          <div><span>Fed from</span><strong>${from[simEngine.navAbtState] ?? 'Nothing'}</strong></div>
+          <div><span>Battery</span><strong>${simEngine.upsBatterySoc.toFixed(0)}% charged, ${simEngine.upsBusVoltageV.toFixed(1)} V</strong></div>
+          <div><span>Lasts about</span><strong>${Math.round(simEngine.upsAutonomyMin)} min</strong></div>
         </div>
       </div>`;
   }
+  if(protectionRelayCard)protection=`<details class="more" data-more="protection" ${openMore.has('protection')?'open':''}><summary>Protection</summary>${protectionRelayCard}</details>`;
 
-  pane.innerHTML=`<div class="inspector-header"><h2>${title}</h2><div class="zone">${sub}</div><span class="status-pill ${status.startsWith('POWERED')||status==='ENERGIZED'?'live':status.startsWith('OPEN')?'open':'dead'}">${status}</span></div>
-    <div class="inspector-scroll"><div class="facts"><div><span>Voltage / type</span><strong>${e?.voltage||'Vacuum circuit breaker'}</strong></div><div><span>Normal state</span><strong>${normal}</strong></div></div>
+  pane.innerHTML=`<div class="inspector-header"><h2>${title}</h2><div class="zone">${sub}</div><span class="status-pill" id="machineStatus"></span></div>
+    <div class="inspector-scroll"><div class="detail-copy"><h3>Purpose</h3><p>${purpose}</p></div>
+    ${detailedModel?`<div class="inspector-actions"><button id="openLiveTeardown" type="button" class="button button-primary">See inside</button></div>`:''}
+    ${e&&(allSupplyIds.includes(e.id)||e.kind==='engine')?`<div class="inspector-actions"><button class="button button-secondary" data-source="${e.id}" type="button">${e.id==='shore'?state.running.shore?'Unplug shore power':'Plug in shore power':`${state.running[e.id]?'Stop':'Start'} ${nameOf(e.id).toLowerCase()}`}</button></div>`:''}
+    ${c?.breaker?`<div class="inspector-actions"><button class="button button-secondary" data-breaker="${c.id}" type="button">${state.closed[c.id]?'Open':'Close'} breaker</button></div>`:''}
     ${electricalSpecCard}
-    ${protectionRelayCard}
     ${galleyShuntCard}
     ${upsBridgeCard}
-    <div class="detail-copy"><h3>Purpose</h3><p>${purpose}</p><h3>Power path</h3><p>${path}</p><h3>How it works</h3><p>${lesson}</p></div>
-    ${e&&(allSupplyIds.includes(e.id)||e.kind==='engine')?`<div class="inspector-actions"><button class="button button-primary" data-source="${e.id}" type="button">${state.running[e.id]?'Stop':'Start'} ${e.id==='shore'?'shore supply':e.kind==='engine'?'main engine':e.id==='bess'?'battery system':'generator'}</button></div>`:''}
-    ${c?.breaker?`<div class="inspector-actions"><button class="button button-primary" data-breaker="${c.id}" type="button">${state.closed[c.id]?'Open':'Close'} breaker</button></div>`:''}
+    <div class="facts"><div><span>Voltage or type</span><strong>${e?.voltage||'Vacuum circuit breaker'}</strong></div><div><span>Normally</span><strong>${normal}</strong></div></div>
+    <div class="detail-copy"><h3>How it works</h3><p>${lesson}</p><h3>Power path</h3><p>${path}</p></div>
     ${e?relatedControls(e.id)+relatedTanks(e.id):''}
-    ${detailedModel ? `<div class="inspector-actions" style="margin-top: 6px;"><button id="openLiveTeardown" type="button" class="button button-primary" style="background:#059669; border-color:#047857; color:white; font-weight:600; display:flex; align-items:center; justify-content:center; gap:8px;">${icon('external')}View parts in 3D</button></div>` : (e || c) ? `<div class="inspector-actions" style="margin-top: 6px;"><div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:10px 14px; text-align:center; color:#64748b; font-size:12px; font-weight:500; display:flex; align-items:center; justify-content:center; gap:8px;"><span>🛠️</span> <span>New Teardown model coming soon</span></div></div>` : ''}
+    ${protection}
     </div>`;
+  putStatus(pane.querySelector('#machineStatus')!);
+  pane.querySelector('details.more')?.addEventListener('toggle',ev=>{if((ev.target as HTMLDetailsElement).open)openMore.add('protection');else openMore.delete('protection');});
 
   pane.querySelectorAll<HTMLButtonElement>('[data-source]').forEach(b=>b.onclick=()=>toggleSource(b.dataset.source!));
   pane.querySelectorAll<HTMLButtonElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
   pane.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
-
-  pane.querySelector<HTMLButtonElement>('#btnInspectorFeederOverload')?.addEventListener('click',()=>{
-    if(c){
-      setMessage(simEngine.toggleFeederOvercurrent(c.id));
-      renderInspector();
-    }
-  });
-  pane.querySelector<HTMLButtonElement>('#btnInspectorUpsTest')?.addEventListener('click',()=>{
-    setMessage(simEngine.testUpsSwitchover(state));
-    renderControls();
-    renderInspector();
-  });
 
   pane.querySelector<HTMLButtonElement>('#btnInspectorGalleyTrip')?.addEventListener('click',()=>{
     setMessage(simEngine.tripGalleyShunt(state));
@@ -1641,200 +1448,59 @@ function renderInspector(){
 }
 
 function setLeftPanel(open:boolean){
-  leftPanelOpen=open;
-  const ws=document.querySelector('#workspace');
-  ws?.classList.toggle('left-collapsed',!open);
-  const topBtn=document.querySelector<HTMLButtonElement>('#toggleLeftPanel');
-  if(topBtn){
-    topBtn.classList.toggle('active',open);
-    topBtn.setAttribute('aria-expanded',String(open));
-  }
-  window.dispatchEvent(new Event('resize'));
-  setTimeout(()=>window.dispatchEvent(new Event('resize')),260);
+  leftPanelOpen=open&&!!mode;movePanel('left',leftPanelOpen,'#toggleLeftPanel',panel);
 }
-
-function setLeftPanelExpanded(expanded:boolean){
-  leftPanelExpanded=expanded;
-  if(expanded&&!leftPanelOpen)setLeftPanel(true);
-  const ws=document.querySelector('#workspace');
-  ws?.classList.toggle('left-expanded',expanded);
-  const expBtn=document.querySelector<HTMLButtonElement>('#expandLeftPanel');
-  if(expBtn){
-    expBtn.classList.toggle('active',expanded);
-    expBtn.setAttribute('aria-expanded',String(expanded));
-    expBtn.innerHTML=expanded?`${icon('minimize')}<span>Narrow</span>`:`${icon('maximize')}<span>Widen</span>`;
-  }
-  window.dispatchEvent(new Event('resize'));
-  setTimeout(()=>window.dispatchEvent(new Event('resize')),260);
-}
-
 function setRightPanel(open:boolean){
-  rightPanelOpen=open;
-  const ws=document.querySelector('#workspace');
-  ws?.classList.toggle('right-collapsed',!open);
-  const topBtn=document.querySelector<HTMLButtonElement>('#toggleRightPanel');
-  if(topBtn){
-    topBtn.classList.toggle('active',open);
-    topBtn.setAttribute('aria-expanded',String(open));
-  }
+  rightPanelOpen=open;movePanel('right',open,'#toggleRightPanel',document.querySelector<HTMLElement>('#inspector')!);
+}
+function movePanel(side:'left'|'right',open:boolean,button:string,el:HTMLElement){
+  document.querySelector('#workspace')!.classList.toggle(`${side}-collapsed`,!open);el.inert=!open;
+  const b=document.querySelector(button)!;b.classList.toggle('active',open);b.setAttribute('aria-expanded',String(open));
   window.dispatchEvent(new Event('resize'));
-  setTimeout(()=>window.dispatchEvent(new Event('resize')),260);
+  setTimeout(()=>window.dispatchEvent(new Event('resize')),210);
 }
 
+/** The menus under the top bar: one at a time, closed by Escape or a click elsewhere. */
+const MENUS=[['#openScenes','#scenesMenu'],['#openAlarms','#alarmsMenu']] as const;
+function setMenu(open:string|null){for(const [button,menu] of MENUS){show(menu,button===open);document.querySelector(button)!.setAttribute('aria-expanded',String(button===open));}}
+document.addEventListener('click',e=>{
+  const at=e.target as HTMLElement,hit=MENUS.find(([button])=>at.closest(button));
+  if(hit)setMenu(document.querySelector(hit[1])!.classList.contains('hidden')?hit[0]:null);
+  else if(!at.closest('.menu'))setMenu(null);
+});
 document.addEventListener('keydown',e=>{
-  const isInput=['INPUT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName);
   if(e.key==='Escape'){
-    closeAssemblyModal();
-  } else if(e.key==='['&&!isInput){
-    setLeftPanel(!leftPanelOpen);
-  } else if((e.key==='e'||e.key==='E')&&!isInput){
-    setLeftPanelExpanded(!leftPanelExpanded);
-  } else if(e.key===']'&&!isInput){
-    setRightPanel(!rightPanelOpen);
+    const open=MENUS.find(([,menu])=>!document.querySelector(menu)!.classList.contains('hidden'));
+    if(open){setMenu(null);document.querySelector<HTMLElement>(open[0])!.focus();}else closeAssemblyModal();
   }
+  const target=e.target as HTMLElement;if(['INPUT','TEXTAREA','SELECT'].includes(target.tagName))return;
+  if(e.key==='['&&mode)setLeftPanel(!leftPanelOpen);
+  else if(e.key===']')setRightPanel(!rightPanelOpen);
 });
 
+/** Plain names for the alarm codes; the code itself stays next to the time. */
+const ALARM_NAMES:Record<string,string>={
+  'ANSI-32':'Reverse power','ANSI-40':'Loss of field','ANSI-50':'Short circuit','ANSI-51':'Overload','ANSI-51-FDR':'Overload','ANSI-51-PICKUP':'Overload building up','ANSI-67N':'Earth fault, 6.6 kV','ANSI-87T':'Transformer fault','ANSI-87G':'Generator fault',
+  'ANSI-27':'Low voltage','ANSI-59':'High voltage','ANSI-81U':'Low frequency','ANSI-81O':'High frequency','IMD-440V':'Earth fault, 440 V','IMD-6.6KV':'Earth fault, 6.6 kV',BLACKOUT:'Blackout','UPS-0MS-BRIDGE':'Bridge on battery','UPS-TEST':'Bridge on battery','EM-GEN-START':'Emergency generator starting','EM-BUS-LIVE':'Emergency board live',
+  'ME-SHUTDOWN':'Main engines stopped','ME-START-BLOCK':'Main engine cannot start','SG-SPEED':'Shaft generator','SG-MODE':'Shaft generator','INRUSH-START':'Motor started','GOV-FAULT':'Fuel supply fault','FIELD-LOSS':'Magnetic field fault','SHUNT-TRIP':'Galley switched off','FUEL-EMPTY':'Fuel tank empty','PMS-LOAD-SHED':'Load switched off'
+};
+let alarmsDrawn='';
+function updateAlarms(){
+  const open=simEngine.alarms.filter(a=>!a.acknowledged&&a.severity!=='INFO'),count=document.querySelector('#alarmCount')!;
+  count.textContent=String(open.length);count.classList.toggle('hidden',!open.length);count.classList.toggle('critical',open.some(a=>a.severity==='CRITICAL'));
+  const key=simEngine.alarms.map(a=>a.id+Number(a.acknowledged)).join();if(key===alarmsDrawn)return;alarmsDrawn=key;
+  document.querySelector('#alarmLogList')!.innerHTML=simEngine.alarms.slice(0,20).map(a=>`
+    <div class="alarm-item ${a.severity.toLowerCase()} ${a.acknowledged?'ack':''}">
+      <div class="alarm-top-row"><strong>${ALARM_NAMES[a.code]??(a.severity==='INFO'?'Event':'Warning')}</strong><span class="alarm-time">${a.code.startsWith('ANSI')?`${a.code.replace(/-(FDR|PICKUP)$/,'').replace('-',' ')}, `:''}${a.time}</span></div>
+      <div class="alarm-msg">${a.message}</div>
+    </div>`).join('');
+}
+
 function updateLiveTelemetryDOM(){
-  // 1. Update generator telemetry bars, text, and Phase 1 protective relay timers
-  for(const [id,g] of Object.entries(simEngine.generators)){
-    const bar=document.getElementById(`genBar-${id}`);
-    if(bar){
-      bar.style.width=`${Math.min(100,Math.max(0,g.loadPercent))}%`;
-      bar.className=`gen-load-bar-fill ${g.loadPercent>95||g.kw<0||g.relays.fieldLossInjected?'crit':g.loadPercent>80?'warn':''}`;
-    }
-    const txt=document.getElementById(`genMetrics-${id}`);
-    if(txt){
-      txt.textContent=`${g.status} · ${Math.round(g.kw)} kW (${g.loadPercent}%) · ${g.frequencyHz.toFixed(1)} Hz`;
-    }
-    const relayEl=document.getElementById(`genRelay-${id}`);
-    if(relayEl){
-      const r=g.relays;
-      const tags:string[]=[];
-      if(r.lastTripCode==='ANSI-32')tags.push('TRIP: ANSI 32 Reverse Power');
-      else if(r.reversePowerTimer>0)tags.push(`ANSI 32 Reverse P: ${r.reversePowerTimer.toFixed(1)}s / 3.0s`);
-      if(r.lastTripCode==='ANSI-40')tags.push('TRIP: ANSI 40 Loss of Field');
-      else if(r.lossOfFieldTimer>0)tags.push(`ANSI 40 Loss of Field: ${r.lossOfFieldTimer.toFixed(1)}s / 1.5s (${(g.voltageV/1000).toFixed(2)} kV)`);
-      else if(r.fieldLossInjected)tags.push('ANSI 40 Field Loss Armed');
-      if(r.lastTripCode==='ANSI-51')tags.push('TRIP: ANSI 51 IDMT Overcurrent');
-      else if(r.idmtProgress>0)tags.push(`ANSI 51 IDMT Dial: ${(r.idmtProgress*100).toFixed(0)}%`);
-      if(tags.length){
-        relayEl.textContent=tags.join(' · ');
-        relayEl.classList.remove('hidden');
-      } else {
-        relayEl.textContent='';
-        relayEl.classList.add('hidden');
-      }
-    }
-  }
-
-  const speedTxt=document.getElementById('shipSpeedVal');
-  if(speedTxt)speedTxt.textContent=shipSpeedText();
-  for(const l of SHAFT_LINES){
-    const percent=simEngine.shaftGens[l.key].loadPercent;
-    const meTxt=document.getElementById(`meMetrics-${l.key}`);
-    if(meTxt)meTxt.textContent=engineText(l);
-    const sgTxt=document.getElementById(`sgMetrics-${l.key}`);
-    if(sgTxt)sgTxt.textContent=shaftGenText(l);
-    const sgBar=document.getElementById(`sgBar-${l.key}`);
-    if(sgBar){
-      sgBar.style.width=`${Math.min(100,percent)}%`;
-      sgBar.className=`gen-load-bar-fill ${percent>95?'crit':percent>80?'warn':''}`;
-    }
-  }
-  const propReadings=document.getElementById('propulsionReadings'),selectedLine=shaftLineOf(selected);
-  if(propReadings&&selectedLine)propReadings.innerHTML=propulsionReadings(selectedLine);
-
-  // 1b. Update Hybrid BESS & 24 V DC UPS telemetry readouts
-  const bessBar=document.getElementById('bessSocBar');
-  if(bessBar)bessBar.style.width=`${Math.round(simEngine.bessSoc)}%`;
-  const bessTxt=document.getElementById('bessMetrics');
-  if(bessTxt){
-    const modeLabel=simEngine.bessMode.replace('_',' ');
-    const kwSign=simEngine.bessKw>0?`+${Math.round(simEngine.bessKw)} kW DISCH`:simEngine.bessKw<0?`${Math.round(simEngine.bessKw)} kW CHG`:'0 kW';
-    bessTxt.textContent=`${modeLabel} · ${kwSign} · SoC ${Math.round(simEngine.bessSoc)}%`;
-  }
-  const upsSum=document.getElementById('upsStatusSummary');
-  if(upsSum){
-    upsSum.textContent=`24 V DC UPS: ${simEngine.upsBusVoltageV.toFixed(1)} V · ${simEngine.upsBatterySoc.toFixed(1)}% (${simEngine.upsMode === 'DISCHARGING_BATTERY' ? '0ms DISCHARGING' : 'FLOAT'})`;
-  }
-
-  // 2. Update PMS Recovery Banner, HRE Telemetry & Alarm Logbook
-  const recBanner=document.getElementById('pmsRecoveryBanner');
-  if(recBanner){
-    recBanner.classList.toggle('hidden',!simEngine.recoveryStage);
-    recBanner.textContent=simEngine.recoveryStage||'';
-  }
-  const earthing=simEngine.hvEarthing;
-  const hreVn=document.getElementById('hreVnVal');
-  if(hreVn)hreVn.textContent=`${earthing.neutralDisplacementV.toLocaleString()} V`;
-  const hreIef=document.getElementById('hreIefVal');
-  if(hreIef)hreIef.textContent=`${earthing.groundFaultCurrentAmps.toFixed(2)} A ${simEngine.earthingArchitecture==='HRE'?'(381 Ω NER)':'(Capacitive)'}`;
-  const ansi67n=document.getElementById('ansi67nBadge');
-  if(ansi67n){
-    const ansi67nMsg=earthing.ansi67nActive?`ANSI 67N Directional Earth Fault Alarm · ${earthing.faultedPhase||'Phase A-Earth'} (V_N = ${earthing.neutralDisplacementV} V, I_ef = ${earthing.groundFaultCurrentAmps.toFixed(1)} A)`:'ANSI 67N Directional Earth Fault Relay: Normal';
-    ansi67n.className=`ansi67n-alarm-badge ${earthing.ansi67nActive?'active':'hidden'}`;
-    ansi67n.textContent=ansi67nMsg;
-  }
-
-  const alarmList=document.getElementById('alarmLogList');
-  if(alarmList){
-    alarmList.innerHTML=simEngine.alarms.slice(0,8).map(a=>`
-      <div class="alarm-item ${a.severity.toLowerCase()} ${a.acknowledged?'ack':''}">
-        <div class="alarm-top-row">
-          <strong class="alarm-code">${a.code}</strong>
-          <span class="alarm-time">${a.time}</span>
-        </div>
-        <div class="alarm-msg">${a.message}</div>
-      </div>`).join('');
-  }
-  const alarmUnack=document.getElementById('alarmUnackCount');
-  if(alarmUnack){
-    const unack=simEngine.alarms.filter(a=>!a.acknowledged).length;
-    alarmUnack.textContent=unack?`${unack} new`:`${simEngine.alarms.length} total`;
-    alarmUnack.className=`pms-subcard-meta${unack?' is-fault':''}`;
-  }
-
-  // 4. Update Topbar Telemetry Pills
-  const topGen=document.querySelector('#topGenCount');
-  if(topGen){
-    const onlineCnt=['dg1','dg2','dg3','dg4'].filter(id=>state.running[id]&&state.closed[`gb${id.slice(2)}`]).length;
-    const sgCnt=SHAFT_LINES.filter(l=>simEngine.shaftGens[l.key].kw>0).length;
-    topGen.textContent=state.closed.shoreBreaker?'SHORE POWER':`${sgCnt?`${sgCnt} SG + `:''}${onlineCnt} / 4 DG`;
-  }
-  const topBusFreq=document.querySelector('#topBusFreq');
-  if(topBusFreq){
-    const refBus=simEngine.buses.busA.live?simEngine.buses.busA:simEngine.buses.busB;
-    topBusFreq.textContent=refBus.live?`${refBus.frequencyHz.toFixed(2)} Hz · ${(refBus.voltageV/1000).toFixed(2)} kV`:'0.00 Hz · BLACKOUT';
-  }
-  const topTotalKw=document.querySelector('#topTotalKw');
-  if(topTotalKw){
-    const egIslanded=simEngine.generators.eg.running && simEngine.generators.eg.breakerClosed;
-    const extraEBusKw=egIslanded?simEngine.buses.eBus.kw:0;
-    const extraEBusKvar=egIslanded?simEngine.buses.eBus.kvar:0;
-    const totalKw=simEngine.buses.busA.kw+simEngine.buses.busB.kw+extraEBusKw;
-    const totalKva=Math.hypot(totalKw,simEngine.buses.busA.kvar+simEngine.buses.busB.kvar+extraEBusKvar);
-    const pf=totalKva>1?(totalKw/totalKva).toFixed(2):'1.00';
-    topTotalKw.textContent=`${totalKw.toLocaleString()} kW · PF ${pf}`;
-  }
-  const topTie=document.querySelector('#topTieState');
-  if(topTie){
-    topTie.textContent=state.closed.tie?'CLOSED':'OPEN';
-    topTie.className=state.closed.tie?'is-closed':'is-open';
-  }
-  const topImd=document.querySelector('#topImdState');
-  if(topImd){
-    const fault=simEngine.earthFaultHv||simEngine.earthFaultLv;
-    if(simEngine.earthFaultHv && simEngine.earthingArchitecture==='HRE'){
-      topImd.textContent='HRE · V_N 3810V · 10.0A (67N)';
-    } else if(simEngine.earthFaultHv){
-      topImd.textContent='IT · 6.6kV FAULT (14 kΩ)';
-    } else if(simEngine.earthFaultLv){
-      topImd.textContent='440V FAULT (8 kΩ)';
-    } else {
-      topImd.textContent=`${simEngine.earthingArchitecture} · 15.0 MΩ OK`;
-    }
-    topImd.className=fault?'is-open':'is-closed';
-  }
+  updateLiveTexts();updateAlarms();
+  const readings=document.getElementById('propulsionReadings'),line=shaftLineOf(selected);
+  if(readings&&line)readings.innerHTML=propulsionReadings(line);
+  const pill=document.getElementById('machineStatus');if(pill)putStatus(pill);
 }
 
 function drainVisualEvents(){
@@ -1847,81 +1513,57 @@ function drainVisualEvents(){
   vessel.setBessVisualState(simEngine.bessMode);
 }
 
-function animateSldTransitions(){
-  if(view!=='schematic')return;
-  const host=document.querySelector('#schematicHost');
-  if(!host)return;
-  const breakers=host.querySelectorAll('.breaker-symbol.selected, .breaker-symbol.open');
-  if(breakers.length>0){
-    animate(breakers,{scale:[0.92,1.0],duration:260,ease:'outQuad'});
-  }
-}
-
 function refresh(){
   live=powered(state);
   simEngine.step(0.05,state);
   drainVisualEvents();
-  renderControls();
+  renderPanel();
   renderSchematic();
-  animateSldTransitions();
   renderInspector();
   vessel.update(state,live,selected);
   updateLiveTelemetryDOM();
 }
 
-document.querySelector('#openTutorialBtn')?.addEventListener('click',()=>{
-  openAssemblyModal({
-    url: resolveAssemblyUrl('tutorial.html'),
-    title: 'Tutorial',
-    subtitle: 'Switchboard control · PMS load sharing · blackout recovery · earth faults'
-  });
-});
-document.querySelector('#openUniversalCatalog')?.addEventListener('click',()=>{
-  openAssemblyModal(equipmentPage());
-});
-document.querySelector('#toggleLeftPanel')?.addEventListener('click',()=>setLeftPanel(!leftPanelOpen));
-document.querySelector('#expandLeftPanel')?.addEventListener('click',()=>setLeftPanelExpanded(!leftPanelExpanded));
-document.querySelector('#closeLeftPanel')?.addEventListener('click',()=>setLeftPanel(false));
-document.querySelector('#leftEdgeHandle')?.addEventListener('click',()=>setLeftPanel(!leftPanelOpen));
-document.querySelector('#toggleRightPanel')?.addEventListener('click',()=>setRightPanel(!rightPanelOpen));
-document.querySelector('#resetAll')!.addEventListener('click',reset);
-document.querySelector('#resetCamera')!.addEventListener('click',()=>vessel.resetCamera());
-document.querySelector('#focusEquipment')!.addEventListener('click',()=>vessel.focusSelection());
-document.querySelector('#toggleShell')!.addEventListener('click',e=>{showShell=!showShell;vessel.setShell(showShell);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showShell));});
-document.querySelector('#toggleSolid')!.addEventListener('click',()=>setSolid(!solidHull));
-document.querySelector('#toggleWires')!.addEventListener('click',e=>{const on=!vessel.realWires;vessel.setRealWires(on);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(on));});
-document.querySelector('#toggleTanks')!.addEventListener('click',()=>setTanksShown(!showTanks));
-document.querySelector('#toggleLabels')!.addEventListener('click',e=>{showLabels=!showLabels;vessel.setLabels(showLabels);(e.currentTarget as HTMLElement).setAttribute('aria-pressed',String(showLabels));});
-document.querySelectorAll<HTMLButtonElement>('[data-flow-filter]').forEach(btn=>{
-  btn.addEventListener('click',()=>{
-    const mode = (btn.dataset.flowFilter || 'all') as FlowFilterMode;
-    vessel.setFlowFilter(mode);
-    document.querySelectorAll<HTMLButtonElement>('[data-flow-filter]').forEach(b=>b.classList.toggle('active', b===btn));
-  });
-});
+const on=(id:string,run:()=>void)=>document.querySelector(id)!.addEventListener('click',run);
+on('#openTutorialBtn',()=>openAssemblyModal({url:resolveAssemblyUrl('tutorial.html'),title:'Guide',subtitle:'How to look around the ship'}));
+on('#openUniversalCatalog',()=>openAssemblyModal(equipmentPage()));
+on('#toggleLeftPanel',()=>setLeftPanel(!leftPanelOpen));
+on('#closeLeftPanel',()=>setLeftPanel(false));
+on('#leftEdgeHandle',()=>setLeftPanel(true));
+on('#toggleRightPanel',()=>setRightPanel(!rightPanelOpen));
+on('#resetAll',reset);
+on('#resetCamera',()=>vessel.flyTo());
+on('#focusEquipment',()=>vessel.focusSelection());
+on('#toggleShell',()=>setShell(!showShell));
+on('#toggleSolid',()=>setSolid(!solidHull));
+on('#toggleCables',()=>setCables(!showCables));
+on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWires',vessel.realWires);});
+on('#toggleTanks',()=>setTanksShown(!showTanks));
+on('#toggleLabels',()=>{showLabels=!showLabels;vessel.setLabels(showLabels);pressed('#toggleLabels',showLabels);});
+on('#btnAckAlarms',()=>{simEngine.acknowledgeAllAlarms();updateAlarms();});
+on('#scenePause',()=>{if(player.done)startScene(player.scene!.id);else player.paused=!player.paused;renderScene();});
+on('#sceneEnd',endScene);
+on('#diagramGroups',()=>setOpenGroup(null));
+on('#diagramWhole',()=>{wholeDiagram=!wholeDiagram;layoutStage();fitSchematicToScreen();renderSchematic();});
+document.querySelectorAll<HTMLElement>('[data-scene]').forEach(b=>b.onclick=()=>{setMenu(null);startScene(b.dataset.scene!);});
+document.querySelectorAll<HTMLElement>('[data-mode]').forEach(b=>b.onclick=()=>{if(player.scene)endScene();setMode((b.dataset.mode||null) as ModeId|null);});
+document.querySelectorAll<HTMLElement>('[data-flow-filter]').forEach(b=>b.onclick=()=>setFlowFilter(b.dataset.flowFilter as FlowFilterMode));
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick=()=>{
   view=b.dataset.view as View;
-  document.querySelector('#vesselHost')!.classList.toggle('hidden',view!=='vessel');
-  document.querySelector('#schematicHost')!.classList.toggle('hidden',view!=='schematic');
-  document.querySelector('#viewTools')!.classList.toggle('hidden',view!=='vessel');
-  document.querySelector('#tankCard')!.classList.toggle('hidden',view!=='vessel'||!showTanks);
-  document.querySelector('#vesselFlowBar')?.classList.toggle('hidden',view!=='vessel');
-  document.querySelector('#schematicTools')?.classList.toggle('hidden',view!=='schematic');
-  document.querySelector('#schematicLegendCard')?.classList.toggle('hidden',view!=='schematic');
-  document.querySelector('#viewTitle')!.textContent=view==='vessel'?'Vessel overview':'Single-line diagram';
   document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(t=>{t.classList.toggle('active',t===b);t.setAttribute('aria-selected',String(t===b));});
-  if(view==='schematic') {
-    fitSchematicToScreen();
-    animate('#schematicHost .diagram-node.live',{opacity:[0.6,1],duration:320,ease:'outQuad'});
-  }
+  layoutStage();
+  if(view==='schematic'){fitSchematicToScreen();renderSchematic();}
 });
 initSchematicInteractions();
+vessel.setHullSolid(true);
+layoutStage();
 setMessage(START_MESSAGE);
 refresh();
 
-// Run continuous 100ms quasi-steady-state electrical simulation loop
+// The electrical plant, ten steps a second
 let lastThermalKey = '';
 setInterval(()=>{
+  if(player.scene){if(player.paused)return;player.tick(0.1,state);}
   simEngine.step(0.1,state,msg=>{
     setMessage(msg);
     refresh();
@@ -1941,4 +1583,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, simEngine, tanks, select, toggleBreaker, toggleSource, reset, refresh, setLeftPanel, setLeftPanelExpanded, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { vessel, simEngine, tanks, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };

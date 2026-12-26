@@ -1,0 +1,108 @@
+// Short events that play by themselves, with a caption for each step. The simulation runs as usual underneath: a caption
+// waits until what it describes has happened.
+import type { SimState } from './network';
+import { simEngine as sim } from './sim-engine';
+import type { GroupId, ModeId } from './groups';
+
+interface Step {
+  text: string | ((s: SimState) => string);
+  /** What happens as the caption appears. */
+  run?: (s: SimState) => void;
+  /** Shortest time on screen, in seconds; long enough to read by default. */
+  hold?: number;
+  /** The next caption waits for this. */
+  until?: (s: SimState) => boolean;
+  /** The group of machines the camera shows. */
+  show?: GroupId | 'ship';
+}
+export interface Scene { id: string; name: string; about: string; mode: ModeId; steps: Step[] }
+
+const stage = (n: number) => () => sim.waterfall.currentStageIndex >= n || sim.waterfall.completed;
+const kw = (v: number) => Math.round(v).toLocaleString('en-US');
+
+export const SCENES: Scene[] = [
+  { id: 'blackout', name: 'Blackout and recovery', about: 'Every generator stops. Watch the ship bring its power back in stages.', mode: 'power', steps: [
+    { text: 'The ship is at sea. Two shaft generators and one diesel generator share the load.', show: 'ship' },
+    { text: 'All generators trip. The main switchboards are dead, and the bridge screens stay on from a battery.', run: (s) => { sim.triggerBlackout(s); sim.setWaterfallTimeScale(1.4); }, until: (s) => !!s.closed.egBreaker },
+    { text: 'The emergency generator started by itself. It feeds steering, emergency lights, radios and the bridge.', show: 'emergency' },
+    { text: 'The main engines have lost their oil, water and fuel pumps, so they shut down.', until: (s) => !s.running.mainEngine, show: 'propulsion' },
+    { text: 'Recovery begins. The power management system first makes sure the emergency board is healthy.', run: (s) => { sim.startPmsRecovery(s, 0); }, until: stage(1), show: 'emergency' },
+    { text: 'Diesel generators 1 and 2 are back on the main board. The oil, water and fuel pumps restart.', until: stage(2), show: 'generation' },
+    { text: 'The 220 V boards return, with the normal bridge supply and the cabin lights.', until: stage(3), show: 'accommodation' },
+    { text: 'The engine room fan, purifiers and boiler restart. Then both main engines turn again.', until: stage(4), show: 'propulsion' },
+    { text: 'The refrigerated containers, air conditioning and galley come last because they are large and can wait.', until: () => sim.waterfall.completed, show: 'reefers' },
+    { text: 'Power is restored. Loads returned in stages, so the generators were never overloaded.', show: 'ship' }
+  ] },
+  { id: 'shortCircuit', name: 'Short circuit', about: 'A fault on one 6.6 kV cable. Only the nearest breaker opens.', mode: 'power', steps: [
+    { text: 'Shaft generator 1 feeds board A through its own breaker.', show: 'boards' },
+    { text: 'A short circuit. The current jumps to many times its normal value.', run: (s) => { sim.injectAnsi50ShortCircuit('propFeed', s); }, hold: 4 },
+    { text: 'The nearest breaker opened in less than a tenth of a second. The other breakers stayed closed.' },
+    { text: () => `Shaft generator 2 now supplies ${kw(sim.shaftGens.stbd.kw)} kW, and both boards still have power.`, show: 'propulsion' },
+    { text: 'This is why each cable has its own breaker: one fault does not black out the ship.', show: 'ship' }
+  ] },
+  { id: 'overload', name: 'Overloaded cable', about: 'Too much current for too long. The breaker waits, then opens.', mode: 'power', steps: [
+    { text: 'The air conditioning plant runs from motor control centre 1.', show: 'services' },
+    { text: 'It is about to draw more than twice its normal current, which would overheat its cable.' },
+    { text: 'The overload lasted about two seconds, and then the breaker opened. The higher the current, the sooner it opens.', run: () => { sim.toggleFeederOvercurrent('hvacFeed'); }, until: (s) => !s.closed.hvacFeed },
+    { text: 'Only the air conditioning stopped. The other engine room machines are still running.' }
+  ] },
+  { id: 'reversePower', name: 'Generator driven backwards', about: 'A generator loses its fuel and becomes a motor.', mode: 'power', steps: [
+    { text: () => `Diesel generator 1 supplies ${kw(sim.generators.dg1.kw)} kW to board A.`, show: 'generation' },
+    { text: 'Its fuel supply is about to fail. The other generators will then drive it like a motor, which can damage the engine.' },
+    { text: 'The fuel has stopped, and power flows into it.', run: () => { sim.toggleGovernorFault('dg1'); }, hold: 3, until: (s) => !s.closed.gb1 },
+    { text: 'After three seconds of reverse power, its breaker opened and disconnected it.' },
+    { text: () => `The shaft generators carry the ship: ${kw(sim.shaftGens.port.kw + sim.shaftGens.stbd.kw)} kW between them.`, show: 'propulsion' }
+  ] },
+  { id: 'fieldLoss', name: 'Generator loses its magnetic field', about: 'Without its field, a generator pulls the voltage down.', mode: 'power', steps: [
+    { text: 'A generator needs a magnetic field in its rotor to make voltage.', show: 'generation' },
+    { text: 'The field of diesel generator 1 is about to fail. It will then lean on the other generators and pull their voltage down.' },
+    { text: 'The field failed, and the voltage dropped. The protection opened its breaker after one and a half seconds.', run: () => { sim.toggleFieldLossFault('dg1'); }, until: (s) => !s.closed.gb1 },
+    { text: 'The shaft generators hold the voltage steady, and the ship keeps its power.', show: 'boards' }
+  ] },
+  { id: 'transformer', name: 'Transformer fault', about: 'A fault inside one transformer. The other one takes over.', mode: 'power', steps: [
+    { text: 'Transformers A and B turn 6.6 kV into 440 V. A breaker called the bus tie joins the two 440 V boards.', show: 'boards' },
+    { text: 'A winding fails inside transformer A. More current goes in than comes out.', run: (s) => { sim.injectAnsi87Differential('txA', s); }, hold: 4 },
+    { text: 'That difference opened the breaker of transformer A at once.' },
+    { text: 'Transformer B now feeds both 440 V boards through the bus tie. No pump has stopped.' }
+  ] },
+  { id: 'earthHv', name: 'Earth fault on 6.6 kV', about: 'One wire touches the hull. The current is kept small.', mode: 'power', steps: [
+    { text: 'The 6.6 kV system is connected to the hull through a large resistor.', show: 'boards' },
+    { text: 'One phase touches the hull.', run: () => { sim.toggleEarthFault('hv'); }, hold: 4 },
+    { text: () => `The resistor limits the fault current to ${sim.hvEarthing.groundFaultCurrentAmps.toFixed(0)} A, so there is an alarm but no blackout.` },
+    { text: 'The ship keeps running while the crew looks for the damaged cable.', show: 'ship' }
+  ] },
+  { id: 'earthLv', name: 'Earth fault on 440 V', about: 'The first fault only gives an alarm. The second would be dangerous.', mode: 'power', steps: [
+    { text: 'The 440 V system has no connection to the hull at all.', show: 'boards' },
+    { text: 'The insulation of one 440 V cable fails and it touches the hull.', run: () => { sim.toggleEarthFault('lv'); }, hold: 4 },
+    { text: 'No large current can flow, so nothing trips. The insulation monitor raises an alarm.' },
+    { text: 'The crew must still find it soon. A second fault on another phase would be a short circuit.', show: 'ship' }
+  ] }
+];
+export const sceneById = Object.fromEntries(SCENES.map((s) => [s.id, s]));
+
+const seconds = (text: string) => Math.max(4.5, text.split(' ').length * .36);
+
+export class ScenePlayer {
+  scene: Scene | null = null;
+  index = 0;
+  paused = false;
+  /** The last caption has been read; the ship stays as the scene left it. */
+  done = false;
+  text = '';
+  private time = 0;
+  private hold = 0;
+  constructor(private onStep: (step: Step) => void) {}
+  start(id: string, state: SimState) { this.scene = sceneById[id]; this.paused = this.done = false; this.enter(0, state); }
+  stop() { this.scene = null; this.paused = this.done = false; }
+  private enter(i: number, state: SimState) {
+    const step = this.scene!.steps[i]; this.index = i; this.time = 0; step.run?.(state);
+    this.text = typeof step.text === 'string' ? step.text : step.text(state); this.hold = step.hold ?? seconds(this.text); this.onStep(step);
+  }
+  /** Runs with the simulation, so a pause stops both. */
+  tick(dt: number, state: SimState) {
+    if (!this.scene || this.done || this.paused) return;
+    this.time += dt; const step = this.scene.steps[this.index];
+    if (this.time < this.hold || (step.until && !step.until(state))) return;
+    if (this.index + 1 < this.scene.steps.length) this.enter(this.index + 1, state); else { this.done = true; this.onStep({ text: this.text }); }
+  }
+}

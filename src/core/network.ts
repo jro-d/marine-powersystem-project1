@@ -149,7 +149,7 @@ export function updateProtectiveRelays(
       dg.relays.lastTripReason = 'ANSI 32: Reverse Power Trip';
       onTrip?.(
         dg,
-        `ANSI 32: Reverse Power Trip on ${dg.short} (${Math.round(dg.activePowerKW)} kW < -5% rated for >3.0s).`,
+        `Reverse power on ${dg.short}: ${Math.round(dg.activePowerKW)} kW for more than 3 s. Its breaker opened (ANSI 32).`,
         'ANSI-32'
       );
       return;
@@ -168,7 +168,7 @@ export function updateProtectiveRelays(
       dg.relays.lastTripReason = 'ANSI 40: Loss of Field';
       onTrip?.(
         dg,
-        `ANSI 40: Loss of Field on ${dg.short} (Q = ${Math.round(dg.reactivePowerKVAR)} kVAr, V = ${dg.busVoltageKV.toFixed(2)} kV < ${voltageLimitKV.toFixed(2)} kV for 1.5s).`,
+        `Loss of field on ${dg.short}: ${Math.round(dg.reactivePowerKVAR)} kVAr and ${dg.busVoltageKV.toFixed(2)} kV for 1.5 s. Its breaker opened (ANSI 40).`,
         'ANSI-40'
       );
       return;
@@ -191,7 +191,7 @@ export function updateProtectiveRelays(
         dg.relays.lastTripReason = 'ANSI 51: IDMT Overcurrent Trip';
         onTrip?.(
           dg,
-          `ANSI 51: IDMT Overcurrent Trip on ${dg.short} (I = ${Math.round(dg.currentAmps)} A, I/Is = ${(dg.currentAmps / dg.pickupCurrentAmps).toFixed(2)}×, t_trip = ${tripTime.toFixed(2)}s).`,
+          `Overload on ${dg.short}: ${Math.round(dg.currentAmps)} A, ${(dg.currentAmps / dg.pickupCurrentAmps).toFixed(1)} times its limit. Its breaker opened (ANSI 51).`,
           'ANSI-51'
         );
         return;
@@ -233,7 +233,7 @@ export function updateFeederIdmtRelay(
         feeder.lastTripReason = `ANSI 51: Feeder IDMT Trip (${tripTime.toFixed(2)}s)`;
         onTrip?.(
           feeder,
-          `ANSI 51: IDMT Overcurrent tripped ${feeder.name} (I = ${Math.round(feeder.currentAmps)} A, I/Is = ${(feeder.currentAmps / feeder.pickupAmps).toFixed(2)}×, t = ${tripTime.toFixed(2)}s).`
+          `Overload on ${feeder.name}: ${Math.round(feeder.currentAmps)} A, ${(feeder.currentAmps / feeder.pickupAmps).toFixed(1)} times its limit. Its breaker opened after ${tripTime.toFixed(1)} s (ANSI 51).`
         );
       }
     }
