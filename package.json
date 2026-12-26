@@ -18,7 +18,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "animejs": "^5.1.0",
     "three": "^0.186.1",
     "three.quarks": "^0.18.0"
   },

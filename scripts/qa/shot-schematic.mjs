@@ -71,6 +71,7 @@ try {
   await evaluate(`
     const btn = document.querySelector('[data-view="schematic"]');
     if (btn) btn.click();
+    document.querySelector('#diagramWhole')?.click();
   `);
 
   await new Promise(r => setTimeout(r, 1500));

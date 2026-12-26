@@ -137,8 +137,8 @@ const proxyMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 
 
 /**
  * The model for one equipment slot, standing at its place on the ship at its real size, or smaller where the slot is for a
- * smaller machine of the same type. An invisible box of the model's size holds its place until it has loaded.
- * `onLoad` runs once the model is in.
+ * smaller machine of the same type. An invisible box of the model's size holds its place until `userData.load()` has
+ * brought in the model; the promise settles once it is in, or could not be fetched. `onLoad` runs when it is in.
  */
 export function createVesselEquipment(e: Equipment, onLoad?: () => void): THREE.Group {
   const placement = vesselLayout[e.id], { size, sections } = placement, model = modelOf(e.id);
@@ -164,8 +164,8 @@ export function createVesselEquipment(e: Equipment, onLoad?: () => void): THREE.
     proxies.forEach((p) => p.removeFromParent());
     contents.forEach((content) => instantiate(t, e.id, content, model && MOTIONS[model])); onLoad?.();
   };
-  if (!model) fill(galleyAppliances());
-  else if (typeof window !== 'undefined') load(model).then(fill).catch((err) => console.warn(`${e.id}: model did not load`, err));
+  let loading: Promise<void> | undefined;
+  root.userData.load = () => loading ??= model ? load(model).then(fill).catch((err) => { loading = undefined; console.warn(`${e.id}: model did not load`, err); }) : Promise.resolve(fill(galleyAppliances()));
 
   if (!['external', 'cargo'].includes(placement.space) && !origin && model !== 'led_light') {
     const base = new THREE.Mesh(unitBox, plinth);

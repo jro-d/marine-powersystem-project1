@@ -622,22 +622,22 @@ export class MarinePowerSimEngine {
       this.pushAlarm(
         'WARNING',
         'INTLK-ESB',
-        'ESB Tie Breaker blocked: Open Emergency DG breaker (EDG CB) first (Walking-Beam Interlock).'
+        'The emergency board cannot take the main supply while its own generator feeds it.'
       );
       return {
         allowed: false,
-        reason: 'INTERLOCK BLOCKED: Open Emergency DG breaker (EDG CB) before closing ESB Tie Breaker.'
+        reason: 'Open the emergency generator breaker first: only one supply may feed the emergency board.'
       };
     }
     if (breakerId === 'egBreaker' && state.closed.esbTieFeed) {
       this.pushAlarm(
         'WARNING',
         'INTLK-ESB',
-        'Emergency DG breaker blocked: Open ESB Tie Breaker first (Walking-Beam Interlock).'
+        'The emergency generator cannot feed its board while the main supply does.'
       );
       return {
         allowed: false,
-        reason: 'INTERLOCK BLOCKED: Open ESB Tie Breaker before closing Emergency DG breaker.'
+        reason: 'Open the supply from the main board first: only one supply may feed the emergency board.'
       };
     }
 
@@ -646,11 +646,11 @@ export class MarinePowerSimEngine {
       this.pushAlarm(
         'WARNING',
         'SHUNT-BLOCKED',
-        'Cannot close Galley 440V ACB while Emergency Shunt Trip is TRIPPED! Reset Shunt Trip pushbutton first.'
+        'The galley breaker cannot close while the emergency stop is pressed.'
       );
       return {
         allowed: false,
-        reason: 'INTERLOCK BLOCKED: Galley Emergency Shunt Trip is active (SOLAS II-2 Reg 9.2). Reset outdoor pushbutton first.'
+        reason: 'Reset the galley emergency stop first.'
       };
     }
 
@@ -842,9 +842,9 @@ export class MarinePowerSimEngine {
     this.pushAlarm(
       'CRITICAL',
       'SHUNT-TRIP',
-      '🚨 EMERGENCY SHUNT TRIP TRIGGERED: 440 V Galley Primary Board de-energized via outdoor entrance trip station (SOLAS II-2 Reg 9.2 / BV NR467).'
+      'The emergency stop at the galley door cut the power to the ovens, fryers and fans (SOLAS II-2 Reg 9.2).'
     );
-    return 'Emergency Shunt Trip activated! 440 V Galley Primary Board & ventilation isolated.';
+    return 'Galley emergency stop pressed: ovens, fryers and fans are off.';
   }
 
   public resetGalleyShunt(): string {
@@ -898,9 +898,9 @@ export class MarinePowerSimEngine {
       this.pushAlarm(
         'WARNING',
         'ANSI-51-PICKUP',
-        `ANSI 51 IDMT Overcurrent pickup on ${fr.name} (2.2× I_s). Inverse-time curve integrating...`
+        `${fr.name} draws 2.2 times its limit. Its breaker will open soon (ANSI 51).`
       );
-      return `Injected 2.2× overload on ${fr.name}. ANSI 51 IDMT curve timer active.`;
+      return `${fr.name} draws 2.2 times its limit. Its breaker will open soon.`;
     } else {
       fr.overcurrentTimer = 0;
       fr.idmtProgress = 0;
@@ -936,14 +936,14 @@ export class MarinePowerSimEngine {
     this.pushAlarm(
       'CRITICAL',
       'BLACKOUT',
-      'MAIN 6.6 kV SWITCHBOARD BLACKOUT! All generators and both shaft generators tripped; main feeders opened on undervoltage. Emergency generator auto-start initiated.'
+      'All generators stopped and the main switchboards are dead. The emergency generator is starting.'
     );
     this.pushAlarm(
       'INFO',
       'UPS-0MS-BRIDGE',
-      'SOLAS II-1/42 & 43: 24 V DC UPS Battery Bank active (0 ms transfer). Navigation Bridge Electronics & GMDSS powered seamlessly while EDG auto-starts.'
+      'The 24 V battery feeds the bridge and radios without a break (SOLAS II-1/42 and 43).'
     );
-    return 'BLACKOUT SIMULATED: Main bus dead & shed. Navigation Electronics & GMDSS bridged by 24V UPS battery (0 ms break). Click "Run SOLAS recovery" to restore.';
+    return 'Blackout. The main switchboards are dead and a battery feeds the bridge.';
   }
 
   public testUpsSwitchover(state: SimState): string {
@@ -955,9 +955,9 @@ export class MarinePowerSimEngine {
     this.pushAlarm(
       'INFO',
       'UPS-TEST',
-      'SOLAS II-1/43 UPS Switchover Test: Both 220 V Normal & ESB ABT feeds isolated. 24 V DC battery inverter seamlessly maintained Bridge Navigation with 0 ms interruption!'
+      'Both supplies of the bridge were opened. The 24 V battery took over without a break (SOLAS II-1/43).'
     );
-    return 'UPS Switchover Test: Both AC feeds isolated; 24 V DC Battery carrying Bridge Navigation (0 ms break). Close Navigation Bridge MCB to restore mains.';
+    return 'The battery now feeds the bridge. Close the navigation bridge breaker to return to the main supply.';
   }
 
   public startPmsRecovery(state: SimState, startAtSec = 0): string {
@@ -984,9 +984,9 @@ export class MarinePowerSimEngine {
     this.pushAlarm(
       'INFO',
       'SOLAS-WATERFALL',
-      `SOLAS 5-Stage Sequential Blackout Recovery Waterfall initiated at T = ${startAtSec}s.`
+      'Recovery after the blackout has started. Loads return in five stages.'
     );
-    return this.recoveryStage || 'SOLAS 5-Stage Sequential Waterfall initiated...';
+    return this.recoveryStage || 'Recovery has started.';
   }
 
   public setWaterfallTimeScale(scale: number): void {
@@ -1035,7 +1035,7 @@ export class MarinePowerSimEngine {
         this.pushAlarm(
           'CRITICAL',
           'ANSI-67N',
-          'ANSI 67N Directional Earth Fault Alarm! High-Resistance Earthed (HRE) 6.6 kV bus: NER (381 Ω) limits fault current I_ef = 10.0 A, Neutral Displacement V_N = 3810 V.'
+          'One phase of the 6.6 kV system touches the hull. The 381 Ω resistor limits the current to 10 A (ANSI 67N).'
         );
       } else {
         this.pushAlarm(
@@ -1073,9 +1073,9 @@ export class MarinePowerSimEngine {
           this.pushAlarm(
             'CRITICAL',
             'ANSI-67N',
-            'ANSI 67N Directional Earth Fault Alarm! 6.6 kV Phase L1-Earth fault: Neutral displacement V_N = 3810 V, NER fault current limited to I_ef = 10.0 A (381 Ω).'
+            'One phase of the 6.6 kV system touches the hull. The 381 Ω resistor limits the current to 10 A (ANSI 67N).'
           );
-          return 'Injected 6.6 kV Phase Earth Fault in HRE Mode: V_N = 3810 V, NER current limited to 10.0 A, ANSI 67N Directional Earth Fault Alarm active.';
+          return 'Earth fault on 6.6 kV: the current is limited to 10 A.';
         } else {
           this.pushAlarm(
             'WARNING',
@@ -1094,9 +1094,9 @@ export class MarinePowerSimEngine {
         this.pushAlarm(
           'WARNING',
           'IMD-440V',
-          '440 V IT-System Earth Fault detected! Insulation dropped to 8 kΩ. Locate faulted feeder by selective isolation.'
+          'The insulation of the 440 V system dropped to 8 kΩ. Open one breaker at a time to find the damaged cable.'
         );
-        return 'Injected 440 V Earth Fault (8 kΩ). In an IT system, the first earth fault does not trip the breaker.';
+        return 'Earth fault on 440 V: the first one gives an alarm and nothing trips.';
       } else {
         this.pushAlarm('INFO', 'IMD-440V-CLR', '440 V Earth Fault cleared. Insulation restored to 3.2 MΩ.');
         return '440 V Earth Fault cleared.';
@@ -1629,8 +1629,8 @@ export class MarinePowerSimEngine {
           if (nonEss) {
             state.closed[nonEss] = false;
             this.faultBurstQueue.push({ eqId: refBus.id, code, label: `${code} tripped ${nonEss}` });
-            this.pushAlarm('CRITICAL', code, `${code} Bus Voltage Protection (${(refBus.voltageV / 1000).toFixed(2)} kV) tripped ${edgeById[nonEss]?.name || nonEss}.`);
-            onStateMutated?.(`${code} bus voltage relay shed ${edgeById[nonEss]?.name || nonEss}.`);
+            this.pushAlarm('CRITICAL', code, `The board voltage is ${(refBus.voltageV / 1000).toFixed(2)} kV. ${edgeById[nonEss]?.name || nonEss} was opened (${code.replace('-', ' ')}).`);
+            onStateMutated?.(`Wrong voltage: ${edgeById[nonEss]?.name || nonEss} was opened.`);
           }
         }
       } else {
@@ -1645,8 +1645,8 @@ export class MarinePowerSimEngine {
           if (nonEss) {
             state.closed[nonEss] = false;
             this.faultBurstQueue.push({ eqId: refBus.id, code, label: `${code} tripped ${nonEss}` });
-            this.pushAlarm('CRITICAL', code, `${code} Bus Frequency Protection (${refBus.frequencyHz.toFixed(2)} Hz) tripped ${edgeById[nonEss]?.name || nonEss}.`);
-            onStateMutated?.(`${code} frequency relay tripped ${edgeById[nonEss]?.name || nonEss}.`);
+            this.pushAlarm('CRITICAL', code, `The frequency is ${refBus.frequencyHz.toFixed(1)} Hz. ${edgeById[nonEss]?.name || nonEss} was opened (${code.replace('-', ' ')}).`);
+            onStateMutated?.(`Wrong frequency: ${edgeById[nonEss]?.name || nonEss} was opened.`);
           }
         }
       } else {
@@ -1740,16 +1740,16 @@ export class MarinePowerSimEngine {
       }
       if (!state.running.eg) {
         state.running.eg = true;
-        this.pushAlarm('WARNING', 'EM-GEN-START', 'Main bus dead: Emergency Generator (EM GEN) auto-started.');
+        this.pushAlarm('WARNING', 'EM-GEN-START', 'The main switchboards are dead, so the emergency generator started by itself.');
         onStateMutated?.('Blackout detected: Emergency Generator starting automatically...');
       } else if (this.generators.eg.runupProgress >= 0.95 && !state.closed.egBreaker) {
         state.closed.egBreaker = true;
         this.pushAlarm(
           'INFO',
           'EM-BUS-LIVE',
-          'Emergency Generator breaker closed. 440 V Emergency Switchboard supplying SOLAS essential services.'
+          'The emergency generator feeds the emergency board.'
         );
-        onStateMutated?.('Emergency Generator online: SOLAS Emergency Switchboard energized.');
+        onStateMutated?.('The emergency generator feeds the emergency board.');
       }
     }
 
@@ -1770,11 +1770,11 @@ export class MarinePowerSimEngine {
         this.waterfall.completed = true;
         this.waterfall.progressPercent = 100;
         this.recoveryStepIdx = 0;
-        this.recoveryStage = 'SOLAS 5-Stage Waterfall Complete (T > 45s): All essential & heavy loads restored.';
+        this.recoveryStage = 'Recovery is complete. All loads are back.';
         this.pushAlarm(
           'INFO',
           'PMS-REC-DONE',
-          'SOLAS 5-Stage Sequential Blackout Recovery complete. All stages (0–10s ESB, 10–20s Stage 1 Aux, 20–30s Stage 2 Cooling/Fuel, 30–45s Stage 3 Essential, >45s Heavy Loads) online.'
+          'Recovery after the blackout is complete. All loads are back.'
         );
         onStateMutated?.(this.recoveryStage);
       }
@@ -1799,8 +1799,8 @@ export class MarinePowerSimEngine {
     this.dgGovernorFaults[genId] = !this.dgGovernorFaults[genId];
     const active = this.dgGovernorFaults[genId];
     const msg = active
-      ? `Governor fuel-rack fault injected on ${byId[genId].short} — active power dropping negative (ANSI 32 Reverse Power armed).`
-      : `Governor fuel-rack fault cleared on ${byId[genId].short}.`;
+      ? `${byId[genId].short} has lost its fuel supply. The other generators drive it backwards.`
+      : `${byId[genId].short} has its fuel supply back.`;
     this.pushAlarm(active ? 'WARNING' : 'INFO', 'GOV-FAULT', msg);
     return msg;
   }
@@ -1813,8 +1813,8 @@ export class MarinePowerSimEngine {
     gen.relays.fieldLossInjected = !gen.relays.fieldLossInjected;
     const active = gen.relays.fieldLossInjected;
     const msg = active
-      ? `Excitation field loss injected on ${byId[genId].short} — absorbing negative kVAr & sagging bus voltage (ANSI 40 armed).`
-      : `Excitation field loss cleared on ${byId[genId].short}.`;
+      ? `${byId[genId].short} has lost its magnetic field. Its voltage is falling.`
+      : `${byId[genId].short} has its magnetic field back.`;
     this.pushAlarm(active ? 'WARNING' : 'INFO', 'FIELD-LOSS', msg);
     return msg;
   }
@@ -1827,7 +1827,7 @@ export class MarinePowerSimEngine {
     if (!edge) return '';
     state.closed[breakerId] = false;
     this.faultBurstQueue.push({ eqId: edge.to, code: 'ANSI-50', label: `ANSI 50 Instantaneous Short-Circuit on ${edge.name}` });
-    const msg = `ANSI 50 Instantaneous Short-Circuit Trip! ${edge.name} cleared in <35 ms (bus isolated, arc-flash vented).`;
+    const msg = `Short circuit on ${edge.name}. Its breaker opened in less than 35 ms (ANSI 50).`;
     this.pushAlarm('CRITICAL', 'ANSI-50', msg);
     return msg;
   }
@@ -1845,7 +1845,7 @@ export class MarinePowerSimEngine {
     for (const b of breakerMap[targetId] || []) state.closed[b] = false;
     const code = targetId.startsWith('tx') ? 'ANSI-87T' : 'ANSI-87G';
     this.faultBurstQueue.push({ eqId: targetId, code, label: `${code} Differential Fault on ${byId[targetId]?.short}` });
-    const msg = `${code} Differential Protection Trip! ${byId[targetId]?.name} isolated instantaneously on internal winding fault.`;
+    const msg = `Fault inside ${byId[targetId]?.name}. Its breakers opened at once (${code.replace('-', ' ')}).`;
     this.pushAlarm('CRITICAL', code, msg);
     return msg;
   }

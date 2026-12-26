@@ -57,14 +57,19 @@ export function createVessel(onLoad?: () => void): THREE.Group {
   const hullShell = new THREE.Group();
   hullShell.name = 'VesselHullShell';
   const wireDucts = createWireDucts();
-  const tanks = new TankView();
   const twinIsland = createTwinIsland();
   hullShell.add(twinIsland.group);
   if (typeof window !== 'undefined') { addFittings(twinIsland, onLoad); ship.userData.waveFlag = addDeckLife(twinIsland); }
-  ship.add(hullShell, wireDucts, tanks.group);
-  Object.assign(ship.userData, { hullShell, wireDucts, tanks, twinIsland, hullRoot: twinIsland.group });
+  ship.add(hullShell, wireDucts);
+  Object.assign(ship.userData, { hullShell, wireDucts, twinIsland, hullRoot: twinIsland.group });
   addArcReliefDuct(hullShell, ship);
   return ship;
+}
+
+/** The tanks and their pipes, built the first time they are asked for. */
+export function vesselTanks(ship: THREE.Group): TankView {
+  if (!ship.userData.tanks) { ship.userData.tanks = new TankView(); ship.add(ship.userData.tanks.group); }
+  return ship.userData.tanks;
 }
 
 /** Show or hide the vessel hull & cargo while keeping the 3D segregated wire ducts and bulkhead MCT transits visible. */

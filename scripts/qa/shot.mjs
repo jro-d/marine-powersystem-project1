@@ -74,6 +74,7 @@ try {
 
   // 1. Focus on Bow and Front of the Ship
   await evaluate(`
+    window.app.setMode('power');
     window.app.select('bow');
     // Position camera for an eye-level beauty shot of the bow, bulbous bow, flare, and forecastle
     window.app.vessel.controls.target.set(16.5, 0.2, 0);
@@ -146,6 +147,7 @@ try {
   await evaluate(`
     const tab = document.querySelector('[data-view="schematic"]');
     if (tab) tab.click();
+    document.querySelector('#diagramWhole')?.click();
   `);
   await new Promise(r => setTimeout(r, 1000));
   const shotSldFitted = await send('Page.captureScreenshot', { format: 'png' });

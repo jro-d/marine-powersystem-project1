@@ -1,483 +1,87 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ETO Marine Power System Simulator — Complete User Guide & Tutorial</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg: #070d17;
-      --surface: #0e1726;
-      --surface-elevated: #132035;
-      --border: rgba(148, 163, 184, 0.22);
-      --text: #f8fafc;
-      --muted: #cbd5e1;
-      --accent: #38bdf8;
-      --red-glow: #ef4444;
-      --yellow-flow: #fde047;
-      --green: #10b981;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 32px 24px 64px;
-      background: radial-gradient(circle at top, #0f1b2e 0%, #070d17 70%);
-      color: var(--text);
-      font-family: 'Inter', system-ui, sans-serif;
-      line-height: 1.65;
-    }
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-    }
-    .hero {
-      padding: 28px 32px;
-      border-radius: 16px;
-      background: linear-gradient(135deg, rgba(19, 32, 53, 0.95), rgba(11, 19, 32, 0.95));
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-      margin-bottom: 28px;
-    }
-    .eyebrow {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      color: var(--accent);
-      margin-bottom: 8px;
-    }
-    h1 {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 30px;
-      margin: 0 0 10px;
-      letter-spacing: -0.02em;
-    }
-    .subtitle {
-      font-size: 16px;
-      color: var(--muted);
-      margin: 0;
-    }
-    .legend-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      margin-top: 20px;
-      padding-top: 18px;
-      border-top: 1px solid var(--border);
-    }
-    .legend-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 14px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid var(--border);
-      font-size: 13px;
-      font-weight: 600;
-    }
-    .swatch-red {
-      width: 22px;
-      height: 6px;
-      border-radius: 999px;
-      background: #ef4444;
-      box-shadow: 0 0 10px #ef4444, 0 0 18px rgba(239, 68, 68, 0.8);
-    }
-    .swatch-yellow {
-      width: 22px;
-      height: 6px;
-      border-radius: 999px;
-      background: repeating-linear-gradient(90deg, #fde047 0 8px, transparent 8px 13px);
-      box-shadow: 0 0 10px #facc15;
-    }
-    .step-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 26px 28px;
-      margin-bottom: 24px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-    }
-    .step-header {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .step-num {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-      font-weight: 700;
-      padding: 5px 11px;
-      border-radius: 8px;
-      background: rgba(56, 189, 248, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      color: var(--accent);
-    }
-    h2 {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 22px;
-      margin: 0;
-    }
-    p {
-      color: var(--muted);
-      font-size: 15px;
-      margin: 0 0 14px;
-    }
-    ul, ol {
-      color: var(--muted);
-      font-size: 15px;
-      padding-left: 22px;
-      margin: 0 0 16px;
-    }
-    li { margin-bottom: 8px; }
-    li strong { color: var(--text); }
-    .shot-frame {
-      margin-top: 16px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      background: #050911;
-    }
-    .shot-frame img {
-      display: block;
-      width: 100%;
-      height: auto;
-    }
-    .shot-caption {
-      padding: 10px 16px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      color: #94a3b8;
-      background: rgba(15, 23, 42, 0.9);
-      border-top: 1px solid var(--border);
-    }
-    .kbd-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-      gap: 12px;
-      margin-top: 12px;
-    }
-    .kbd-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 14px;
-      border-radius: 10px;
-      background: var(--surface-elevated);
-      border: 1px solid var(--border);
-      font-size: 14px;
-    }
-    kbd {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: #070d17;
-      border: 1px solid rgba(148, 163, 184, 0.4);
-      color: var(--accent);
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide - Marine Power System Simulator</title>
+<style>
+  :root { --text: #15181b; --text-2: #49515a; --line: #dde0e3; --accent: #1d5d96; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f6f7; color: var(--text); font: 400 16px/1.6 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 1060px; margin: 0 auto; padding: 40px 28px 64px; }
+  h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.2; font-weight: 600; }
+  .lead { max-width: 62ch; margin: 0 0 36px; font-size: 18px; color: var(--text-2); }
+  section { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 32px; align-items: start; padding: 28px 0; border-top: 1px solid var(--line); }
+  h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; font-weight: 600; }
+  p { margin: 0 0 12px; color: var(--text-2); }
+  strong { font-weight: 600; color: var(--text); }
+  img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 0; color: var(--text-2); }
+  dt { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); }
+  dd { margin: 0; }
+  i { flex: none; width: 13px; height: 13px; border-radius: 3px; }
+  kbd { min-width: 24px; padding: 1px 7px; border: 1px solid #c4c9ce; border-radius: 4px; background: #fff; font: 500 13px/1.5 'IBM Plex Mono', Consolas, monospace; text-align: center; }
+  .two { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 760px) { main { padding: 24px 16px 40px; } section, .two { grid-template-columns: minmax(0, 1fr); gap: 16px; } h1 { font-size: 25px; } }
+</style>
 </head>
 <body>
-  <div class="container">
-    <header class="hero">
-      <div class="eyebrow">BS Electrical Engineering · Electro-Technical Officer (ETO) Training Lab</div>
-      <h1>Marine High-Voltage (6.6 kV / 440 V / 220 V) Power System Simulator</h1>
-      <p class="subtitle">
-        Step-by-step operational guide for Switchboard &amp; PMS control, Generator Paralleling &amp; Synchroscope operation, Glowing Red/Yellow Power Flow monitoring, and Blackout / Fault Recovery drills.
-      </p>
-      <div class="legend-bar">
-        <div class="legend-pill">
-          <span class="swatch-red"></span>
-          <span>Glowing Red Line = Energized Bus / Feeder Cable (6.6 kV / 440 V / 220 V)</span>
-        </div>
-        <div class="legend-pill">
-          <span class="swatch-yellow"></span>
-          <span>Glowing Yellow Flowing Animation = Active Real-Power Flow Direction</span>
-        </div>
-      </div>
-      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
-        <a href="https://jro-d.github.io/marine-powersystem-project1/" target="_blank" class="legend-pill" style="text-decoration:none; color:#38bdf8; border-color:rgba(56,189,248,0.4);">
-          <span class="swatch-green"></span>
-          <span>Live Simulator: jro-d.github.io/marine-powersystem-project1</span>
-        </a>
-        <a href="https://github.com/jro-d/marine-powersystem-project1" target="_blank" class="legend-pill" style="text-decoration:none; color:#cbd5e1; border-color:rgba(148,163,184,0.4);">
-          <span>GitHub Repository: github.com/jro-d/marine-powersystem-project1</span>
-        </a>
-      </div>
-    </header>
+<main>
+  <h1>Looking around the ship</h1>
+  <p class="lead">Everything here is for looking and trying. Nothing can break: Reset puts the ship back to sea.</p>
 
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 01</span>
-        <h2>3D Vessel Overview &amp; Glowing Red / Yellow Power Flow</h2>
-      </div>
-      <p>
-        The simulator models a complete marine diesel-electric power plant inside an enhanced-contrast translucent hull (+20% opacity) set against a maritime navy blue net reference floor. This engineered grid provides a stable spatial reference frame, allowing ETO trainees to inspect equipment layout, tanktop foundation chocks, and live electrical power routing with optimal visual clarity and high-contrast glowing indicators.
-      </p>
-      <ul>
-        <li><strong>Translucent Hull Shell:</strong> Machinery spaces, switchboard flats, and compartmental bulkheads are visible directly through the ship's skin, enhanced with improved opacity and depth-sorting to ensure solid visibility from any orbit angle.</li>
-        <li><strong>Propulsion and Reefer Cargo:</strong> The ship has two shaft lines, port and starboard, each with a 30 MW main engine, a shaft generator and a four-blade propeller. Four reefer substations stand in the holds beside the containers they feed.</li>
-        <li><strong>Cables by Voltage:</strong> Live cables are red (6.6 kV), blue (440 V), green (220 V) or orange (emergency) in both the 3D ship and the single-line diagram.</li>
-        <li><strong>Power Flow Pulses:</strong> Pulses travel from the source to every running consumer. A shaft generator's cable reverses when the machine boosts its propeller (PTI). <strong>Real wires</strong> shows the physical cables on their ladders instead.</li>
-        <li><strong>Camera Navigation:</strong> Left-drag to orbit, right-drag to pan, scroll wheel to zoom, or click any 3D equipment model to focus the camera and open its ETO Inspector card on the right.</li>
-      </ul>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_01_overview.png" alt="3D Vessel View with Glowing Red Power Lines and Glowing Yellow Power Flow" />
-        <div class="shot-caption">Fig 1 — 3D Vessel View ("02 · Underway") showing glowing red energized feeders and glowing yellow power flow pulses from DG 1 &amp; DG 2 to the aft propulsion motor.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 02</span>
-        <h2>Expandable Simulation Control Console (Compact vs. Expanded 2-Column Mode)</h2>
-      </div>
-      <p>
-        The left <strong>Switchboard &amp; PMS</strong> drawer has been redesigned with larger, high-contrast typography and can be expanded into a wide 2-column engineering console for intensive simulation drills:
-      </p>
-      <ul>
-        <li>Click <strong>⤢ Expand</strong> in the top-right corner of the left drawer (or press <kbd>E</kbd>) to widen the panel to <strong>680 px</strong> and arrange sections side-by-side in a 2-column grid.</li>
-        <li>Click <strong>⤡ Compact</strong> (or press <kbd>E</kbd> again) to return to the standard 390 px drawer, or click <strong>◀ Hide</strong> (or press <kbd>[</kbd>) to collapse the drawer completely for an unobstructed 3D view.</li>
-      </ul>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_02_expanded_console.png" alt="Expanded 2-Column Simulation Control Console" />
-        <div class="shot-caption">Fig 2 — Expanded 2-Column Simulation Control Console (press E or click "⤢ Expand") displaying Presets, Synchroscope, PMS Protection, Alarm Logbook, and Source Breakers side by side.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 03</span>
-        <h2>Interactive Single-Line Diagram (SLD) &amp; Bus Telemetry</h2>
-      </div>
-      <p>
-        Switch to the <strong>Single-Line Diagram</strong> tab in the top bar (or press <kbd>2</kbd>) to inspect the symmetrical dual-bus architecture (Port Bus A / Starboard Bus B) with standard IEC 60092 CAD single-line topology:
-      </p>
-      <ul>
-        <li><strong>Symmetrical Redundancy:</strong> Dual main 2.5 MVA transformers (TX A &amp; TX B), four 1.5 MVA reefer substations (TX REEFER A to D), and dual 500 kVA control transformers (TX CON A &amp; B).</li>
-        <li><strong>Single Clean Line Per Equipment:</strong> Every feeder drops directly from its busbar through its square <code>[X]</code> circuit breaker and transformer to its equipment box.</li>
-        <li><strong>Dynamic Voltage &amp; Power Flow:</strong> High-contrast voltage coding (6.6 kV red, 440 V blue, 220 V green, emergency orange) with real-time power flow animations.</li>
-        <li><strong>Collapsible Legend &amp; Zoom Controls:</strong> An electrical CAD symbology legend card is in the bottom-right corner with expand/collapse toggle, alongside dedicated zoom navigation controls (<code>Fit</code>, <code>+</code>, <code>−</code>, <code>100%</code>) and smooth mouse-wheel zoom and drag-pan.</li>
-      </ul>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_03_single_line_flow.png" alt="Symmetrical Dual-Bus Redundant Single-Line Diagram with IEC 60092 CAD Layout" />
-        <div class="shot-caption">Fig 3 — Symmetrical Dual-Bus Redundant Single-Line Diagram (IEC 60092 CAD standard) featuring continuous horizontal busbars, top-left collapsible symbology legend, interactive zoom/fit controls, and square [X] circuit breakers.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 04</span>
-        <h2>Generator Paralleling &amp; Synchroscope Lab</h2>
-      </div>
-      <p>
-        Before connecting an incoming diesel generator to a live 6.6 kV bus, an ETO must match frequency, voltage, and phase angle (`Δθ ≈ 0°`, 12 o'clock on the synchroscope) to prevent destructive out-of-phase torque:
-      </p>
-      <ol>
-        <li>Click Scenario <strong>05 · Parallel &amp; sync DG 2</strong> (or click the <strong>SYNC</strong> button on any offline generator while the 6.6 kV bus is live).</li>
-        <li>Watch the rotating <strong>Synchroscope needle</strong>. If the needle rotates clockwise (<strong>FAST</strong>), incoming frequency is slightly higher than the bus.</li>
-        <li>Use <strong>Gov −0.05 Hz</strong> / <strong>Gov +0.05 Hz</strong> to adjust the incoming generator's speed, or click <strong>Auto-Sync</strong> to engage automatic governor speed matching.</li>
-        <li>When the needle enters the green <strong>12 o'clock window (|Δθ| &lt; 15°, |Δf| &lt; 0.35 Hz)</strong>, click <strong>Close Breaker (ACB)</strong> to parallel the generator onto the 6.6 kV bus!</li>
-      </ol>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_04_synchroscope_parallel.png" alt="Synchroscope and Generator Paralleling Lab" />
-        <div class="shot-caption">Fig 4 — Synchroscope &amp; Paralleling Panel active on DG 2 showing live phase angle Δθ, slip frequency Δf, Governor Trim controls, and ACB closure readiness.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 05</span>
-        <h2>PMS Protection, Blackout Simulation, Earth Faults &amp; Alarm Logbook</h2>
-      </div>
-      <p>
-        Test marine Power Management System (PMS) protection relays and casualty recovery procedures using the <strong>PMS Protection &amp; Faults</strong> panel:
-      </p>
-      <ul>
-        <li><strong>Auto-Standby DG Start:</strong> When enabled, if a blackout occurs or bus load exceeds 85%, the PMS automatically cranks, synchronizes, and closes the next standby generator after a 3.5 s start delay.</li>
-        <li><strong>Pref. Trip (&gt;94%):</strong> Automatically sheds non-essential hotel loads (air conditioning, galley, reefer substations and ballast pump) before an overload trips the main generators.</li>
-        <li><strong>Trip Online DG:</strong> Simulates an immediate mechanical/electrical trip of an online main generator to test load transfer or blackout recovery.</li>
-        <li><strong>6.6 kV &amp; 440 V Earth Fault Injection:</strong> Simulates insulation breakdown (`IR = 0.02 MΩ` on 440 V or `IR = 0.08 MΩ` on 6.6 kV) and triggers an Insulation Monitoring Device (IMD) alarm in the <strong>ETO Alarm Logbook</strong>.</li>
-      </ul>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_05_blackout_pms.png" alt="PMS Protection, Fault Injection, and ETO Alarm Logbook" />
-        <div class="shot-caption">Fig 5 — PMS Fault &amp; Protection drill showing an injected Earth Fault, generator trip alarm, and timestamped entries in the ETO Alarm Logbook.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 06</span>
-        <h2>Symmetrical Dual-Transformer Architecture &amp; 3-Tier Split-Bus Ties</h2>
-      </div>
-      <p>
-        The electrical architecture has been fully upgraded to a redundant <strong>Symmetrical Dual-Transformer Topology</strong> reflecting modern marine class rules (DNV-GL / Lloyd's Register DP-2 classification):
-      </p>
-      <ul>
-        <li><strong>Dual 6.6 kV / 440 V Main Step-Down Transformers (2.5 MVA each):</strong> <em>TX A (Port)</em> feeds 440 V Bus A; <em>TX B (Starboard)</em> feeds 440 V Bus B. If one transformer trips, the 440 V Bus Tie automatically allows the surviving transformer to carry all critical hotel and auxiliary loads.</li>
-        <li><strong>Four Reefer Substations (1.5 MVA each):</strong> <em>TX REEFER A to D</em> step 6.6 kV down to 440 V in the holds, beside the containers they feed. The long cable runs stay at 6.6 kV, so they carry far less current.</li>
-        <li><strong>Dual 440 V / 220 V Control &amp; Hotel Transformers (500 kVA each):</strong> <em>TX CON A &amp; B</em> provide galvanized isolation and voltage step-down for Navigation Bridge electronics, Galley, and Accommodation lighting.</li>
-        <li><strong>Three Symmetrical Bus Ties:</strong>
-          <ul>
-            <li><strong>6.6 kV Bus Tie:</strong> Operates between Bus A and Bus B for synchronized parallel generation or split-bus islanding.</li>
-            <li><strong>440 V Bus Tie:</strong> Links Port 440 V Bus A and Starboard 440 V Bus B.</li>
-            <li><strong>220 V Bus Tie:</strong> Links 220 V Sub-Board A and Sub-Board B for complete domestic lighting redundancy.</li>
-          </ul>
-        </li>
-      </ul>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_03_single_line_flow.png" alt="Symmetrical Dual-Transformer Topology and 3-Tier Bus Ties" />
-        <div class="shot-caption">Fig 6 — Symmetrical Dual-Transformer Architecture showing mirrored Port and Starboard distribution tiers (6.6 kV, 440 V, and 220 V) with independent cross-tie breakers.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 07</span>
-        <h2>ANSI Protective Relay Engine (ANSI 32, ANSI 40 &amp; ANSI 51 IDMT Curves)</h2>
-      </div>
-      <p>
-        The simulator implements high-fidelity IEEE / ANSI protective relay algorithms governing all 6.6 kV diesel generators and heavy feeder breakers:
-      </p>
-      <ul>
-        <li><strong>ANSI 32 (Reverse Power Protection):</strong> If a generator's prime mover suffers fuel starvation or mechanical drag while paralleled, the generator motors and draws active power from the live busbar. When active power draws \(P &lt; -0.05 \times P_{\text{rated}}\) (\(-5\%\)) for \(> 3.0\text{ seconds}\), the relay instantly trips the generator vacuum circuit breaker (VCB) with an <em>"ANSI 32: Reverse Power Trip"</em> alarm.</li>
-        <li><strong>ANSI 40 (Loss of Excitation / Field Failure):</strong> If an Automatic Voltage Regulator (AVR) fails or rotor field excitation collapses, the synchronous machine absorbs large amounts of inductive reactive power (\(Q &lt; -0.20 \times Q_{\text{rated}}\)) accompanied by terminal voltage sag below \(85\%\) nominal (\(5.61\text{ kV}\)). The relay trips the breaker after a \(1.5\text{ s}\) timer with <em>"ANSI 40: Loss of Field"</em>. You can simulate this using the <strong>AVR / Field Trip</strong> toggle in the generator card.</li>
-        <li><strong>ANSI 51 (IDMT Inverse-Time Overcurrent Curve):</strong> Instantaneous hard trips are replaced with the IEC 60255 Standard Inverse IDMT equation:
-          <div style="margin: 12px 0; padding: 12px 16px; background: rgba(15,23,42,0.8); border: 1px solid var(--border); border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 14px; color: var(--accent);">
-            t = k / [ (I / I_s)^α − 1 ] &nbsp;&nbsp;&nbsp;&nbsp;(where k = 0.14, α = 0.02, I_s = 1.10 × I_rated)
-          </div>
-          Transient motor starting inrushes safely ride through without nuisance tripping, while sustained overcurrents trip the feeder inversely proportional to the fault magnitude.
-        </li>
-      </ul>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_06_protective_relays.png" alt="ANSI Protective Relay Engine Telemetry and AVR Trip Control" />
-        <div class="shot-caption">Fig 7 — Protective Relay Engine showing live ANSI 32 Reverse Power, ANSI 40 Loss of Field status with AVR Trip simulator, and IEC Standard Inverse (ANSI 51) IDMT time-overcurrent curve readout.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 08</span>
-        <h2>High-Resistance Earthing (HRE) Architecture &amp; ANSI 67N Directional Ground Fault</h2>
-      </div>
-      <p>
-        Marine high-voltage installations require specialized earthing architectures to control ground fault currents while maintaining service continuity:
-      </p>
-      <ul>
-        <li><strong>System Architecture Toggle:</strong> ETOs can toggle between <strong>"Unearthed IT System"</strong> (classic commercial marine setup with high-capacitance ground paths) and <strong>"High-Resistance Earthed (HRE) System"</strong> (modern SOLAS offshore DP standard).</li>
-        <li><strong>Neutral Earthing Resistor (NER = 381 Ω):</strong> In HRE mode, the 6.6 kV transformer and generator neutrals are grounded to the vessel's hull structure through a calibrated \(381\ \Omega\) stainless steel resistor bank.</li>
-        <li><strong>Fault Current Limited to 10.0 A:</strong> When a phase ground fault occurs, the fault current is clamped strictly to:
-          <div style="margin: 10px 0; padding: 10px 14px; background: rgba(15,23,42,0.8); border: 1px solid var(--border); border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--accent);">
-            I_fault = V_(L-N) / R_ner = 3,810 V / 381 Ω = 10.0 A
-          </div>
-          This prevents catastrophic iron core destruction and restriking overvoltages while allowing machinery to run safely until an orderly shutdown.
-        </li>
-        <li><strong>Neutral Point Displacement &amp; ANSI 67N:</strong> Neutral voltage shifts to full line-to-neutral potential (\(V_N = 3,810\text{ V}\)), triggering the <strong>ANSI 67N Directional Earth Fault Alarm</strong> in the PMS telemetry drawer.</li>
-      </ul>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_07_hre_earthing.png" alt="High-Resistance Earthing HRE and ANSI 67N Telemetry" />
-        <div class="shot-caption">Fig 8 — High-Resistance Earthing (HRE) drill showing 381 Ω NER active, fault current clamped to 10.0 A, neutral displacement V_N = 3,810 V, and ANSI 67N Directional Earth Fault alarm.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 09</span>
-        <h2>SOLAS Blackout Recovery 5-Stage Sequential Waterfall &amp; HUD Progress Bar</h2>
-      </div>
-      <p>
-        Under SOLAS Chapter II-1 regulations, reconnecting all electrical consumers simultaneously upon restoring switchboard busbars causes destructive inrush current spikes and generator blackout re-trips. The simulator enforces a strict 5-stage sequential restoration waterfall:
-      </p>
-      <ol>
-        <li><strong>Stage 1 (T = 0s – 10s) — Emergency DG to ESB:</strong> The 24 V battery holds the bridge and radios. The emergency generator then feeds steering unit 2, emergency lighting, bridge and radios.</li>
-        <li><strong>Stage 2 (T = 10s – 20s) — Main DGs, Cooling, Oil &amp; Fuel:</strong> DG 1 and DG 2 feed the 6.6 kV board. MCC 1 and MCC 2 restart the cooling, lube oil and fuel pumps, and steering unit 1.</li>
-        <li><strong>Stage 3 (T = 20s – 30s) — Control &amp; Domestic:</strong> The 220 V boards, normal bridge supply, lighting and small appliances return.</li>
-        <li><strong>Stage 4 (T = 30s – 45s) — Engine Room Services:</strong> Ventilation, purifiers and boiler restart, then the main engines.</li>
-        <li><strong>Stage 5 (T &gt; 45s) — Reefers, Hotel &amp; Shaft Generator:</strong> Reefer substations, air conditioning and galley return, and the shaft generators reconnect. Bow thrusters stay stopped.</li>
-      </ol>
-      <p>
-        A dynamic visual progress bar at the bottom HUD displays the active stage name, countdown timer, percentage completion, and load shedding indicators during restoration.
-      </p>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_08_solas_waterfall.png" alt="SOLAS Blackout Recovery 5-Stage Sequential Waterfall and HUD Progress Bar" />
-        <div class="shot-caption">Fig 9 — SOLAS Blackout Recovery 5-Stage Sequential Waterfall active with dynamic HUD progress bar showing stage progression from emergency steering gear up to heavy propulsion thrusters.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 10</span>
-        <h2>Interactive 6.6 kV Permit to Work (PTW) &amp; 5-Step LOTO Isolation Sequence</h2>
-      </div>
-      <p>
-        In compliance with high-voltage marine safety codes (IEC 60092-503 and High Voltage Permit to Work frameworks), opening cubicle doors or exploding 3D CAD assemblies of 6.6 kV transformers, switchboards, or propulsion motors strictly requires completion of a 5-step safety isolation protocol:
-      </p>
-      <ol>
-        <li><strong>Step 1 — Trip &amp; Open Feeder VCB:</strong> Disconnect the circuit breaker feeding the high-voltage component.</li>
-        <li><strong>Step 2 — Rack Out VCB Truck to 'Test / Isolated':</strong> Withdraw the draw-out vacuum breaker truck to physically separate primary disconnect stabs behind grounded safety shutters.</li>
-        <li><strong>Step 3 — Apply Padlock &amp; LOTO Danger Tag:</strong> Lock the racking mechanism shutter with a physical padlock and authorized safety lockout tag.</li>
-        <li><strong>Step 4 — Prove Dead with 6.6 kV Capacitive Wand:</strong> Test the conductor terminals with a rated 6.6 kV capacitive voltage detector wand (verified against an approved proving unit immediately prior).</li>
-        <li><strong>Step 5 — Close Circuit Main Earth (CME) Switch:</strong> Engage the mechanical earthing switch to bond all three high-voltage phases directly to the steel vessel hull.</li>
-      </ol>
-      <p>
-        If an ETO attempts to open or explode an un-isolated 6.6 kV assembly without completing these 5 steps, the simulator displays an active <strong>"⚡ ARC-FLASH VIOLATION WARNING"</strong> badge on the equipment card.
-      </p>
-      <div class="shot-frame">
-        <img src="../tutorial/tut_09_hv_loto.png" alt="6.6 kV High Voltage Permit to Work PTW and 5-Step LOTO Sequence" />
-        <div class="shot-caption">Fig 10 — Interactive 6.6 kV Permit to Work (PTW) and 5-Step LOTO checklist showing VCB trip, truck racking, padlock tagout, prove-dead wand testing, and CME hull grounding.</div>
-      </div>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 11</span>
-        <h2>SOLAS II-1/42 &amp; 43 Navigation Electronics &amp; 24 V DC Battery Bridging</h2>
-      </div>
-      <p>
-        A vital rule of maritime safety: <strong>During a total ship blackout, bridge navigation electronics and radio communication MUST NEVER lose power.</strong>
-      </p>
-      <ul>
-        <li><strong>Continuous 24 V DC Battery Bridging:</strong> Under SOLAS Chapter II-1 Regulations 42 &amp; 43, the navigation suite (S-Band 24 RPM Radar, ECDIS, Gyrocompass, GPS, Navtex, VHF/GMDSS Radios, and COLREG Navigation Lights) is backed by a 24 V DC sealed battery bank and static inverter UPS.</li>
-        <li><strong>Zero Transfer Time (0 ms break):</strong> When the 6.6 kV and 440 V switchboards trip into a blackout, the battery bank instantly sustains the bridge electronics with zero interruption, avoiding dangerous equipment reboots while the vessel is drifting.</li>
-        <li><strong>Emergency Generator Transfer:</strong> Within 10 to 45 seconds, the autonomous Emergency Diesel Generator (EDG) starts and connects to the Emergency Switchboard (ESB) via the Automatic Bus Transfer (ABT) switch, restoring AC supply to battery chargers and emergency steering units.</li>
-      </ul>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 12</span>
-        <h2>Equipment Viewer</h2>
-      </div>
-      <p>
-        Click <strong>View parts in 3D</strong> in the inspector to open the selected machine, or <strong>Catalog</strong> in the top bar to browse all 34 models:
-      </p>
-      <ul>
-        <li><strong>Exploded view:</strong> Drag the slider, or press Assembled or Exploded, to pull the machine apart.</li>
-        <li><strong>Focus view:</strong> Click a part in the picture or in the list. It stays solid while the other parts turn translucent, and a short text says what it does.</li>
-        <li><strong>Stepping through:</strong> Previous part and Next part move through the machine. Show all parts or <kbd>Esc</kbd> goes back.</li>
-      </ul>
-    </section>
-
-    <section class="step-card">
-      <div class="step-header">
-        <span class="step-num">SECTION 13</span>
-        <h2>Keyboard Shortcuts &amp; Quick Controls Reference</h2>
-      </div>
-      <div class="kbd-grid">
-        <div class="kbd-item"><span>3D Vessel View</span><kbd>1</kbd></div>
-        <div class="kbd-item"><span>Single-Line Diagram</span><kbd>2</kbd></div>
-        <div class="kbd-item"><span>Expand / Compact Left Console</span><kbd>E</kbd></div>
-        <div class="kbd-item"><span>Show / Hide Left Drawer</span><kbd>[</kbd></div>
-        <div class="kbd-item"><span>Reset 3D Camera View</span><kbd>R</kbd></div>
-        <div class="kbd-item"><span>Close Modal / Clear Selection</span><kbd>Esc</kbd></div>
-      </div>
-    </section>
-  </div>
+  <section>
+    <div><h2>Start with the whole ship</h2>
+      <p>Drag to turn the ship, scroll to move closer, and drag with the right mouse button to move sideways.</p>
+      <p>Pick <strong>Power</strong>, <strong>Automation</strong> or <strong>Bridge and safety</strong>. The hull turns see-through and shows the machines of that mode.</p></div>
+    <img src="../tutorial/guide_start.jpg" width="1360" height="800" alt="The whole ship with nine group labels and three mode buttons">
+  </section>
+  <section>
+    <div><h2>Open a group</h2>
+      <p>The machines are in nine groups. Click a group, in the list or on the ship, to move the camera there and show its controls.</p>
+      <p>Switches open and close breakers. <strong>Start</strong> and <strong>Stop</strong> work on generators and main engines.</p></div>
+    <img src="../tutorial/guide_group.jpg" width="1360" height="800" loading="lazy" alt="The generation group with four diesel generators and their switches">
+  </section>
+  <section>
+    <div><h2>Click a machine</h2>
+      <p>The details on the right say what it does and what it is doing now. <strong>See inside</strong> opens a model you can pull apart.</p>
+      <p>To browse all the models, click <strong>Machines</strong> at the top.</p></div>
+    <img src="../tutorial/guide_machine.jpg" width="1360" height="800" loading="lazy" alt="Diesel generator 1 selected, with its details on the right">
+  </section>
+  <section>
+    <div><h2>Play a scene</h2>
+      <p><strong>Scenes</strong> shows what happens when something goes wrong, such as a blackout or a short circuit. Each scene plays by itself and explains every step.</p>
+      <p>You can pause a scene, end it, or open the diagram while it plays.</p></div>
+    <img src="../tutorial/guide_scene.jpg" width="1360" height="800" loading="lazy" alt="The blackout scene with its caption, showing the emergency generator">
+  </section>
+  <section>
+    <div><h2>Follow the power</h2>
+      <p>The <strong>Diagram</strong> starts with the nine groups. Click one to see its part of the electrical drawing, or open the whole diagram.</p>
+      <p>In 3D, <strong>Cables</strong> shows the power flowing between the machines. <strong>Real wires</strong> shows the cables themselves.</p></div>
+    <img src="../tutorial/guide_diagram.jpg" width="1360" height="800" loading="lazy" alt="The diagram with nine groups and the lines between them">
+  </section>
+  <section>
+    <div><h2>Look into the tanks</h2>
+      <p>In any mode, <strong>Tanks</strong> shows the fuel, ballast, oil and water tanks with their real levels. Click a tank for details.</p>
+      <p>To fill or empty a ballast tank, first close the breaker of the ballast pump.</p></div>
+    <img src="../tutorial/guide_tanks.jpg" width="1360" height="800" loading="lazy" alt="The ship's tanks in colour, with a list of their levels">
+  </section>
+  <section class="two">
+    <div><h2>What the colours mean</h2>
+      <dl>
+        <dt><i style="background:#2b7a3d"></i>Green</dt><dd>As it should be</dd>
+        <dt><i style="background:#a8640a"></i>Amber</dt><dd>Switched off, or running on a reserve</dd>
+        <dt><i style="background:#b42323"></i>Red</dt><dd>Tripped or without power</dd>
+        <dt><i style="box-shadow:inset 0 0 0 2px #8c949b"></i>Empty</dt><dd>Resting until it is needed</dd>
+      </dl></div>
+    <div><h2>Keys</h2>
+      <dl>
+        <dt><kbd>[</kbd></dt><dd>Show or hide the controls</dd>
+        <dt><kbd>]</kbd></dt><dd>Show or hide the details</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close a menu or window</dd>
+      </dl></div>
+  </section>
+</main>
+<script>addEventListener('keydown', (e) => { if (e.key === 'Escape' && parent !== window) parent.postMessage({ type: 'close-assembly-modal' }, location.origin); });</script>
 </body>
 </html>

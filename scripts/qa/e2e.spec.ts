@@ -25,6 +25,8 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
     await page.waitForTimeout(800);
 
+    await page.evaluate(() => (window as any).app.setMode('power'));
+
     // 0. Every machine on the ship has its model in place of the box that holds its place while loading
     await page.waitForFunction(() => [...(window as any).app.vessel.objects.values()].every((g: any) => { let real = false; g.traverse((o: any) => { real ||= Boolean(o.geometry?.attributes?.tint); }); return real; }), null, { timeout: 25_000 });
 
@@ -130,6 +132,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     }
 
     // 2. Test Isochronous 60.00 Hz toggle vs 4% Droop
+    await page.locator('#groups [data-open-group="generation"]').dispatchEvent('click');
     await page.locator('#btnPmsIsoch').dispatchEvent('click');
     await page.evaluate(() => (window as any).app.simEngine.step(0.2, (window as any).app.getState()));
     const isochFreq = await page.evaluate(() => (window as any).app.simEngine.buses.busA.frequencyHz);
@@ -154,13 +157,13 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#resetAll').dispatchEvent('click');
 
     // 4. Test ANSI 50 Short-Circuit & ANSI 87T Differential Protection trips + three.quarks arc-flash VFX
-    await page.locator('#btnAnsi50Fault').dispatchEvent('click');
+    await page.evaluate(() => { const { simEngine: e, getState, refresh } = (window as any).app; e.injectAnsi50ShortCircuit('propFeed', getState()); refresh(); });
     const hasAnsi50 = await page.evaluate(() =>
       (window as any).app.simEngine.alarms.some((a: any) => a.code === 'ANSI-50')
     );
     expect(hasAnsi50).toBe(true);
 
-    await page.locator('#btnAnsi87Fault').dispatchEvent('click');
+    await page.evaluate(() => { const { simEngine: e, getState, refresh } = (window as any).app; e.injectAnsi87Differential('txA', getState()); refresh(); });
     const hasAnsi87 = await page.evaluate(() => {
       const app = (window as any).app;
       return app.simEngine.alarms.some((a: any) => a.code === 'ANSI-87T') && !app.getState().closed.txAFeed;
@@ -170,7 +173,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // 5. Test Blackout + 24 V DC UPS live discharge voltage curve (before EDG finishes cranking onto eBus)
     await page.locator('#resetAll').dispatchEvent('click');
     await page.evaluate(() => { (window as any).app.simEngine.pmsAutoEmergency = false; });
-    await page.locator('#btnTriggerBlackout').dispatchEvent('click');
+    await page.evaluate(() => { const { simEngine: e, getState, refresh } = (window as any).app; e.triggerBlackout(getState()); refresh(); });
     await page.evaluate(() => {
       const app = (window as any).app;
       for (let i = 0; i < 15; i++) app.simEngine.step(0.1, app.getState());
@@ -184,10 +187,10 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(upsAfterBlackout.volts).toBeLessThan(26.0);
     expect(upsAfterBlackout.soc).toBeLessThan(100);
 
-    // 6. Test Single-Line Diagram (SLD) view + Hybrid BESS node + anime.js transition
+    // 6. Test Single-Line Diagram (SLD) view with the battery
     await page.locator('#resetAll').dispatchEvent('click');
     await page.locator('[data-view="schematic"]').dispatchEvent('click');
-    await page.waitForTimeout(500);
+    await page.locator('#diagramWhole').click();
     const hasBessInSld = await page.locator('#schematicHost [data-select="bess"]').count();
     expect(hasBessInSld).toBeGreaterThan(0);
 
@@ -228,10 +231,15 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     }, value);
     const reset = () => page.locator('#resetAll').dispatchEvent('click');
 
+    await page.evaluate(() => (window as any).app.setMode('power'));
+    await page.locator('[data-view="schematic"]').click(); await page.locator('#diagramWhole').click();
+
     // The crane is gone; every circuit of the network is in the ship and in the diagram
     const drawn = await page.evaluate(() => ({ cables: (window as any).app.vessel.cables.runs.size, crane: document.querySelectorAll('[data-select="crane"]').length, sld: document.querySelectorAll('#schematicHost .diagram-path').length }));
     expect(drawn.crane).toBe(0);
     expect(drawn.sld).toBe(drawn.cables);
+
+    await page.locator('[data-view="vessel"]').click();
 
     // Real wires: solid cables replace the power flow, follow the filter, and the flow comes back
     const wires = () => page.evaluate(() => {
@@ -276,6 +284,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
 
     // A full reefer deck
     await reset();
+    await page.locator('#groups [data-open-group="reefers"]').click();
     await setSlider('#reeferSlider', '800');
     now = await run(60);
     expect(now.boards).toBe(true);
@@ -298,6 +307,8 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.goto('/');
     await page.waitForFunction(() => Boolean((window as any).app?.tanks), null, { timeout: 25_000 });
     const card = page.locator('#tankCard'), inspector = page.locator('#inspector');
+
+    await page.evaluate(() => (window as any).app.setMode('automation'));
 
     // The Tanks button opens the list and the 3D tanks, and leaves the solid look, where they cannot be seen
     await page.locator('#toggleSolid').click(); await page.locator('#toggleTanks').click();
@@ -328,7 +339,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
 
     // From a machine to its tanks and back
     await page.evaluate(() => (window as any).app.select('purifier')); await inspector.getByRole('button', { name: 'Sludge tank' }).click(); await expect(inspector.locator('h2')).toHaveText('Sludge tank');
-    await inspector.locator('.tank-links [data-select="purifier"]').click(); await expect(inspector.locator('h2')).toHaveText('Fuel and Lube Oil Purifiers');
+    await inspector.locator('.tank-links [data-select="purifier"]').click(); await expect(inspector.locator('h2')).toHaveText('Purifiers');
     await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
   });
 
@@ -357,7 +368,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(errors).toEqual([]);
   });
 
-  test('grouped PMS sub-cards, ANSI 40 fault injection, and the equipment viewer', async ({ page }) => {
+  test('the equipment viewer opens from the list and from a machine', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
@@ -371,29 +382,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
     await page.waitForTimeout(400);
 
-    // 1. Verify grouped PMS sub-cards and removal of misplaced Galley Shunt Trip from #secPms
-    const pmsGroups = await page.locator('#secPms details.pms-subcard').evaluateAll((els) =>
-      els.map((el) => el.getAttribute('data-pms-group'))
-    );
-    expect(pmsGroups).toEqual(['pms', 'earthing', 'faults', 'alarms']);
-    await expect(page.locator('#secPms .galley-shunt-box')).toHaveCount(0);
-    await expect(page.locator('#secPms details[data-pms-group="earthing"] #btnFaultHv')).toBeVisible();
-    await expect(page.locator('#secPms details[data-pms-group="earthing"] #btnFaultLv')).toBeVisible();
-
-    // Test ANSI 40 Loss-of-Field toggle in Fault Injection card
-    await page.locator('#btnDg1FieldLoss').dispatchEvent('click');
-    const fieldLossArmed = await page.evaluate(() => (window as any).app.simEngine.generators.dg1.relays.fieldLossInjected);
-    expect(fieldLossArmed).toBe(true);
-    await page.locator('#btnDg1FieldLoss').dispatchEvent('click');
-    await page.locator('#resetAll').dispatchEvent('click');
-
-    if (ARTIFACT_DIR) {
-      await page.locator('#secPms').scrollIntoViewIfNeeded();
-      await page.waitForTimeout(250);
-      await snap(cdp, 'qa_01_pms_subcards.png');
-    }
-
-    // 2. The catalog opens the equipment viewer with every model, pulls one apart and focuses on a part
+    // 1. The list opens the equipment viewer with every model, pulls one apart and focuses on a part
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
@@ -408,7 +397,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     if (ARTIFACT_DIR) await snap(cdp, 'qa_02_equipment_viewer.png');
     await page.locator('#assemblyClose').dispatchEvent('click');
 
-    // 3. A selected machine, and a breaker, open on their own model; the small galley appliances have none
+    // 2. A selected machine, and a breaker, open on their own model; the small galley appliances have none
     for (const [id, model] of [['ventFan', 'engine_room_fan'], ['gb1', 'hv_switchboard'], ['fire1Feed', 'fire_pump']]) {
       await page.evaluate((id) => (window as any).app.select(id), id);
       await page.locator('#openLiveTeardown').dispatchEvent('click');
@@ -418,8 +407,87 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.evaluate(() => (window as any).app.select('galleySmall'));
     await expect(page.locator('#openLiveTeardown')).toHaveCount(0);
 
-    // 4. The simulator stays intact behind the closed dialog
+    // 3. The simulator stays intact behind the closed dialog
     await expect(page.locator('#assemblyModal')).toBeHidden();
     expect(errors).toEqual([]);
+  });
+
+  test('opens clean, and three modes, nine groups and the diagram lead to every machine', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors: string[] = [], models = new Set<string>();
+    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    page.on('request', (r) => { if (r.url().includes('/models/ship/')) models.add(r.url()); });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
+
+    // At first: the ship, nine names and three buttons. No machinery inside the hull, cables or tanks have been made yet
+    await expect(page.locator('#modeStart button')).toHaveCount(3); await expect(page.locator('#leftPanel')).toHaveCSS('opacity', '0'); await expect(page.locator('#inspector')).toHaveCSS('opacity', '0');
+    await expect(page.locator('.group-label:visible')).toHaveCount(9);
+    const made = () => page.evaluate(() => { const v = (window as any).app.vessel; return { cables: Boolean(v.cables), tanks: Boolean(v.hull.userData.tanks), engine: v.objects.get('mainEngine').visible }; });
+    expect(await made()).toEqual({ cables: false, tanks: false, engine: false });
+    expect([...models].some((m) => /main_engine|diesel_generator/.test(m))).toBe(false); const atStart = models.size;
+
+    // The nine groups hold each machine of the network once, and every feeder breaker can be reached from its group
+    const plan = await page.evaluate(async () => {
+      const path = '/src/core/', { GROUPS } = await import(/* @vite-ignore */ path + 'groups.ts'), { equipment } = await import(/* @vite-ignore */ path + 'network.ts');
+      return { groups: GROUPS.length, members: GROUPS.flatMap((g: any) => g.members).sort(), machines: equipment.map((e: any) => e.id).sort() };
+    });
+    expect(plan.groups).toBe(9); expect(plan.members).toEqual(plan.machines);
+
+    // Bridge mode loads only its own machines and shows no cables
+    await page.locator('#modeStart [data-mode="bridge"]').click(); await expect(page.locator('#groups .group')).toHaveCount(4); await expect(page.locator('#modeStart')).toBeHidden();
+    await expect.poll(() => models.size, { timeout: 25_000 }).toBeGreaterThan(atStart);
+    expect([...models].some((m) => /main_engine/.test(m))).toBe(false); expect(await made()).toMatchObject({ cables: false, engine: false });
+
+    // Power mode: all groups, with cables. One group is open at a time
+    await page.locator('#modeTabs [data-mode="power"]').click(); await expect(page.locator('#groups .group')).toHaveCount(9);
+    expect(await made()).toMatchObject({ cables: true, engine: true });
+    await page.locator('#groups [data-open-group="emergency"]').click(); await page.locator('#groups [data-open-group="generation"]').click(); await expect(page.locator('.group-body')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Start Diesel generator 2' }).click(); await expect(page.locator('[data-live="src:dg2"]')).toContainText('% load', { timeout: 25_000 });
+    await expect(page.getByRole('switch', { name: 'Diesel generator 2, breaker' })).toHaveAttribute('aria-checked', 'true');
+    const missing = await page.evaluate(async () => {
+      const { setOpenGroup } = (window as any).app, path = '/src/core/', { GROUPS } = await import(/* @vite-ignore */ path + 'groups.ts'), { connections } = await import(/* @vite-ignore */ path + 'network.ts'), found = new Set<string>();
+      for (const g of GROUPS) { setOpenGroup(g.id); document.querySelectorAll<HTMLElement>('#groups [data-breaker]').forEach((b) => found.add(b.dataset.breaker!)); } setOpenGroup(null);
+      return connections.filter((c: any) => c.breaker && !found.has(c.id)).map((c: any) => c.id);
+    });
+    expect(missing).toEqual([]);
+
+    // The diagram: nine groups, then one group, then a machine, each with a real mouse click
+    await page.locator('[data-view="schematic"]').click(); await expect(page.locator('.overview-group')).toHaveCount(9);
+    await page.locator('.overview-group[data-open-group="reefers"]').click(); await expect(page.locator('#diagramGroup')).toHaveText('Reefer supply'); await expect(page.locator('#groups .group.open .group-name')).toHaveText('Reefer supply');
+    await page.locator('#schematicHost .diagram-node[data-select="reeferUnitA"]').click(); await expect(page.locator('#inspector h2')).toHaveText('Reefers A');
+    await page.locator('#diagramGroups').click(); await expect(page.locator('.overview-group')).toHaveCount(9);
+
+    // Back to the whole ship
+    await page.locator('#modeTabs [data-mode=""]').click(); await page.locator('[data-view="vessel"]').click(); await expect(page.locator('#modeStart')).toBeVisible(); await expect(page.locator('#leftPanel')).toHaveCSS('opacity', '0');
+    expect(errors).toEqual([]);
+  });
+
+  test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(8);
+    const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
+    await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 10');
+    await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
+
+    // Faster than real time: the same steps the page takes ten times a second
+    const play = (id: string) => page.evaluate((id) => {
+      const app = (window as any).app, { player, simEngine: e } = app; app.startScene(id); let seconds = 0; const codes = new Set<string>(), steps = player.scene.steps.length;
+      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
+      app.refresh(); const st = app.getState(), live = app.getLive();
+      return { done: player.done, last: player.index === steps - 1, seconds, boards: live.has('busA') && live.has('busB') && live.has('lvBusA') && live.has('lvBusB'), closed: { ...st.closed }, codes: [...codes], engines: st.running.mainEngine && st.running.mainEngine2, reefers: live.has('reeferUnitA') };
+    }, id);
+    const opened: Record<string, string> = { shortCircuit: 'propFeed', overload: 'hvacFeed', reversePower: 'gb1', fieldLoss: 'gb1', transformer: 'txAFeed' };
+    const code: Record<string, string> = { shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT' };
+    for (const id of ids) {
+      const r = await play(id);
+      expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: true, reefers: true }); expect(r.seconds, id).toBeLessThan(120);
+      expect(r.codes, id).toContain(code[id]); if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
+    }
+    await expect(page.locator('#sceneStep')).toHaveText('Finished'); await page.locator('#sceneEnd').click(); await expect(page.locator('#sceneBar')).toBeHidden();
+    expect(await page.evaluate(() => (window as any).app.simEngine.earthFaultLv)).toBe(false); expect(errors).toEqual([]);
   });
 });

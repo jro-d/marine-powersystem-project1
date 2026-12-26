@@ -21,7 +21,7 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 1. **Interactive 3D Vessel Machinery Spaces**: A spatial 3D model of the container vessel's hull, compartments, foundation chocks, equipment placement, and real-time animated electric power flow tracing.
 2. **Equipment Viewer with 34 Detailed Models**: Pull any major machine on board apart into its named parts, or focus on one part with the rest translucent.
 3. **Synchronized Dynamic Single-Line Diagram (SLD)**: A zoomable, pan-enabled vector schematic displaying real-time busbar energization, circuit breaker contact positions, load currents, voltage drops, and bus frequency.
-4. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of generator paralleling, synchroscope phase-angle slip, ANSI 25/32/40/51/67N protective relay tripping curves, High-Resistance Earthing (NER 381 Ω), SOLAS 5-stage blackout recovery cascades, and IEC 60092-503 5-step Lockout/Tagout (LOTO) workflows.
+4. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of load sharing, automatic synchronizing, ANSI 32/40/50/51/67N/87T protection, High-Resistance Earthing (NER 381 Ω) and a five-stage blackout recovery.
 
 > [!NOTE]
 > All electrical topologies, safety interlocks, and equipment ratings comply with **IEC 60092** (*Electrical installations in ships*), **SOLAS Chapter II-1** (*Construction – Structure, subdivision and stability, machinery and electrical installations*), and classification society guidelines (DNV, Bureau Veritas, Lloyd's Register).
@@ -29,6 +29,11 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 ---
 
 ## ✨ Key Features & Capabilities
+
+### Modes, Groups & Scenes
+* **Three modes**: the simulator opens on the whole ship. **Power**, **Automation** and **Bridge and safety** each show their own machines and a short control panel. Machines and cables load the first time a mode needs them.
+* **Nine groups**: all 68 machines belong to one of nine groups, in the panel, on the ship and in the diagram. A group shows one line of status, and opens to its controls.
+* **Scenes**: eight events, from a short circuit to a blackout with recovery, play by themselves with a caption for each step.
 
 ### 1. Spatial 3D Vessel View
 * **Translucent Machinery Hull & Engineered Grid Datum**: A translucent hull with dual-sided depth sorting reveals internal machinery compartments, tanktop chocks, and watertight bulkheads without geometry clipping. The **Solid** button in the vessel toolbar switches to the painted, textured hull.
@@ -41,25 +46,24 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Manoeuvring & Steering**: Two 2.5 MW bow thrusters on different bus sections, and two steering power units: one on the main board, one on the emergency board.
 * **Reefer Substations by Hold**: Four 6.6 kV / 440 V substations stand beside the containers they feed, so the long cable runs stay at 6.6 kV.
 * **Lightweight Rendering**: The ship carries light versions of the equipment models: only what can be seen from outside, merged into one mesh per machine and shared between identical units. The equipment viewer loads the full part-by-part models.
-* **Active Power Flow Visualization**: Real-time cable tracing with glowing red energized conduits, pulsing yellow directional current particles, and de-energized standby pathways.
+* **Active Power Flow Visualization**: The **Cables** button shows live cables coloured by voltage, with pulses moving in the direction of the power. It is on in Power mode.
 
 ### 2. Equipment Viewer (34 Models)
-Select any machine and press **View parts in 3D**, or open **Catalog**. The viewer (`equipment.html`) does two things:
+Select any machine and press **See inside**, or open **Machines**. The viewer (`equipment.html`) does two things:
 * **Exploded view**: drag the slider, or press Assembled / Exploded, to pull a machine apart. Models have 12 to 39 named parts, each with a short explanation.
 * **Focus view**: click a part, its number, or its name in the list. It stays solid while the rest turns translucent. Previous and Next step through the parts.
 
 Numbers on the exploded model match the parts list. The assembled model shows its real length, width and height, with a person beside the larger machines for scale. **Labels** turns both off.
 
 ### 3. Dynamic Vector Single-Line Diagram (SLD)
+* **Overview First**: The diagram opens as nine groups with the lines between them. Click a group for its part of the drawing, or open the whole diagram.
 * **Real-Time Electrical Topology**: Displays 6.6 kV primary generation, 440 V essential distribution, 220 V hotel/domestic circuits, and isolated 440 V / 24 V DC SOLAS emergency systems.
 * **Pan, Zoom & Fit Controls**: Smooth vector navigation with responsive canvas auto-fitting and zoom presets.
-* **Collapsible Standardized Legend**: IEC 60617 / IEEE symbology panel with color-coded busbar voltage references and class rule citations.
-* **Interactive Breaker Switching**: Click any breaker to command trip or close operations with instant power-flow recalculation.
+* **Legend**: The voltage of each line colour.
+* **Breakers**: Click any breaker for its details, and open or close it there.
 
 ### 4. Advanced ETO & Power Management System (PMS) Automation
-* **Generator Paralleling & Synchroscope Lab (`ANSI 25 / 25A`)**:
-  * Real-time synchroscope needle dial with adjustable governor speed trim (`Gov −` / `Gov ＋`).
-  * Manual breaker closure at "12 o'clock" or automated check-synchronizer sequencing within permissible tolerances: $|\Delta V| \le 5\%$, $|\Delta f| \le 0.35\text{ Hz}$, $|\Delta\theta| \le 15^\circ$.
+* **Automatic Synchronizing**: A started generator synchronizes and closes its breaker by itself, then shares the load.
 * **Numerical Protective Relay Engine**:
   * **ANSI 32 (Reverse Power)**: Trips generator circuit breaker when motoring load drops below $P < -5\%$ for $> 3.0\text{ s}$.
   * **ANSI 40 (Loss of Excitation / Under-Excitation)**: Trips when reactive power $Q < -20\%$ and bus voltage drops below $85\%$ for $> 1.5\text{ s}$.
@@ -72,9 +76,6 @@ Numbers on the exploded model match the parts list. The assembled model shows it
   * Sequential load-restoration cascade preventing secondary cascading blackouts upon total loss of main power.
 * **Zero-Break Navigation UPS Battery Bridging (SOLAS II-1/42 & 43)**:
   * 24 V DC 600 Ah VRLA battery bank with dual float/boost chargers ensuring continuous, zero-break supply to wheelhouse navigation, ECDIS, S-band radar, gyrocompass, and GMDSS during blackout.
-* **IEC 60092-503 5-Step Lockout/Tagout (LOTO) & Permit to Work (PTW)**:
-  * Strict safety interlock sequence required before opening high-voltage switchboard doors:
-    $$\text{Trip VCB} \longrightarrow \text{Rack Out Truck} \longrightarrow \text{Padlock \& Tag} \longrightarrow \text{Prove Dead (Test Wand)} \longrightarrow \text{Close Earth Switch}$$
 
 ---
 
@@ -165,14 +166,14 @@ flowchart TD
 
 ## 🔬 Things to Try
 
-* **Sail on the shaft generators.** Set the telegraph to *Sea speed* and stop DG 1: the two shaft generators carry the ship alone.
+* **Sail on the shaft generators.** Set the speed order to *Sea speed* and stop DG 1: the two shaft generators carry the ship alone.
 * **Lose one engine.** Stop main engine 2: its shaft generator drops out and the ship slows down on the port shaft.
-* **Slow down.** Drop the telegraph to *Slow*: the shaft becomes too slow to generate, so the PMS brings diesel generators online before the shaft generator stops supplying.
-* **Boost the propeller (PTI).** Switch the shaft machine to *PTI boost*: the diesel generators now drive it as a motor.
-* **Start both bow thrusters.** Each needs 2.5 MW to spare. A thruster shows *waiting for power* until enough generators are online.
+* **Slow down.** Set the speed order to *Slow*: the shaft becomes too slow to generate, so the PMS brings diesel generators online before the shaft generator stops supplying.
+* **Boost the propeller (PTI).** Switch a shaft generator to *Boost*: the diesel generators now drive it as a motor.
+* **Start both bow thrusters.** Each needs 2.5 MW to spare. A thruster shows *Waiting for power* until enough generators are online.
 * **Fill the reefer plugs.** Move the slider to 800 containers and watch the four substations and the generator loading.
 * **Lose lube oil.** Open both lube oil pump breakers: both main engines shut down, the shaft generators go with them and standby generators take over.
-* **Blackout.** The battery holds the bridge, the emergency generator feeds steering unit 2, and the five-stage recovery brings the plant back.
+* **Blackout.** Play the scene: the battery holds the bridge, the emergency generator feeds steering unit 2, and the five-stage recovery brings the plant back.
 
 ---
 
@@ -185,16 +186,16 @@ marine-powersystem-project1/
 │       └── deploy.yml            # Automated GitHub Actions Pages deployment
 ├── equipment.html                # Equipment viewer (code in src/equipment-review)
 ├── docs/
-│   └── TUTORIAL.md               # In-depth maritime electrical training manual
+│   └── TUTORIAL.md               # Short guide to looking around the ship
 ├── public/
 │   ├── assemblies/
-│   │   └── tutorial.html         # Interactive in-app visual operating guide
+│   │   └── tutorial.html         # The same guide, opened in the app
 │   ├── draco/                    # Draco decoder (from three/examples/jsm/libs/draco/gltf) for compressed GLBs
 │   ├── models/
 │   │   ├── equipment/            # Detailed equipment models, for the viewer
 │   │   ├── ship/                 # Light versions, for the vessel view
 │   │   └── blender-hull-V8C.glb  # Previous hull (V8-C feeder), no longer loaded by the app
-│   └── tutorial/                 # Tutorial screenshot assets & visual figures
+│   └── tutorial/                 # Pictures for the guide (scripts/qa/guide-pictures.mjs)
 ├── scripts/
 │   ├── blender/                  # Parametric Python geometry generators
 │   │   ├── hull_lib.py           # Previous V8 hull generator (reads the frozen v8c-*.json specs)
@@ -211,6 +212,8 @@ marine-powersystem-project1/
 │   └── qa/                       # Layout check against the hull surface, screenshot utilities
 ├── src/
 │   ├── core/
+│   │   ├── groups.ts             # The nine groups, the three modes and what each machine is doing
+│   │   ├── scenes.ts             # Self-playing scenes and their captions
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
 │   │   └── sim-engine.ts         # Electrical solver, load specs & telemetry
 │   ├── equipment-review/         # Equipment viewer: exploded and focus views
@@ -223,6 +226,7 @@ marine-powersystem-project1/
 │   │   ├── general-arrangement.json # Single GA spec: decks, bulkheads, house, bays, equipment slots
 │   │   ├── vessel-layout.ts      # Spatial coordinates & equipment placement
 │   │   └── assets.ts             # Dynamic URL resolution for Pages hosting
+│   ├── sld-overview.ts           # The diagram as nine groups
 │   ├── main.ts                   # Application entry point & DOM event wiring
 │   └── style.css                 # Clean maritime styling & responsive layout
 ├── index.html                    # Application main HTML host

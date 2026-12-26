@@ -1,0 +1,15 @@
+// Pictures for the in-app guide and docs/TUTORIAL.md: node scripts/qa/guide-pictures.mjs [address of the running dev server]
+import { chromium } from '@playwright/test';
+
+const url = process.argv[2] ?? 'http://localhost:5173/', dir = 'public/tutorial';
+const browser = await chromium.launch({ channel: 'chrome', args: process.env.CI ? [] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1360, height: 800 } });
+const shot = (name, wait = 1500) => page.waitForTimeout(wait).then(() => page.screenshot({ path: `${dir}/${name}.jpg`, type: 'jpeg', quality: 82 }));
+
+await page.goto(url); await page.waitForFunction(() => window.app?.vessel?.hull?.userData?.hullRoot); await shot('guide_start', 2500);
+await page.click('#modeStart [data-mode="power"]'); await page.click('#groups [data-open-group="generation"]'); await page.waitForLoadState('networkidle'); await shot('guide_group', 2500);
+await page.click('#groups [data-select="dg1"]'); await shot('guide_machine');
+await page.click('#toggleRightPanel'); await page.click('#groups [data-open-group="generation"]'); await page.click('[data-view="schematic"]'); await shot('guide_diagram', 500);
+await page.click('[data-view="vessel"]'); await page.click('#openScenes'); await page.click('[data-scene="blackout"]'); await page.waitForFunction(() => window.app.player.index === 2); await shot('guide_scene');
+await page.click('#sceneEnd'); await page.click('#modeTabs [data-mode="automation"]'); await page.click('#toggleTanks'); await shot('guide_tanks', 2500);
+await browser.close();
