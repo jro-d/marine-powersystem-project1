@@ -15,8 +15,8 @@ export function createFloor() {
     group,
     /** Lay the floor under a machine. Returns the side of a square in metres. */
     lay(box: THREE.Box3) {
-      const s = box.getSize(new THREE.Vector3()), size = Math.max(s.x, s.z, s.y * .7); uniforms.cell.value = size > 1.5 ? 1 : .25; uniforms.reach.value = size * 1.9 + .6;
-      group.position.y = box.min.y - .002; for (const m of [shade, grid]) m.scale.setScalar(uniforms.reach.value * 2.1); return uniforms.cell.value;
+      const s = box.getSize(new THREE.Vector3()), size = Math.max(s.x, s.z, s.y * .7); uniforms.cell.value = size > 1.5 ? 1 : size > .6 ? .25 : .05; uniforms.reach.value = size * 1.9 + Math.min(.6, size);
+      group.position.y = box.min.y - Math.min(.002, size * .004); for (const m of [shade, grid]) m.scale.setScalar(uniforms.reach.value * 2.1); return uniforms.cell.value;
     },
     fade(k: number) { group.visible = k > .01; uniforms.strength.value = k; shade.material.opacity = .34 * k; }
   };

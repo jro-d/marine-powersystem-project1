@@ -26,6 +26,8 @@ import { RUDDERS, shell } from './twin-island/ship';
 import { Water, createHarbour } from './surroundings';
 import type { PortView } from './port';
 import { PORT_ITEMS, portById, type PortId } from '../core/port';
+import type { InstrumentView } from './instruments';
+import { DEVICES, OPEN_SIDE, deviceById, instrumentById, type InstrumentSystem } from '../core/instruments';
 import { CABLE_COLOR, CableNetwork, LANE, LANES, TIER_STYLE, connectionTier, isMechanical, type CableEnd, type ConnectionTier } from './cables';
 import { vesselLayout, GENERAL_ARRANGEMENT as GA, SHIP } from './vessel-layout';
 
@@ -218,6 +220,10 @@ export class VesselView {
   private port?: PortView;
   private inPort = false;
   private portLabels = new Map<PortId, HTMLDivElement>();
+  /** Measuring instruments and their cables; loaded the first time they are shown. */
+  private instruments?: InstrumentView;
+  instrumentsShown = false;
+  private deviceLabels = new Map<string, HTMLDivElement>();
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
@@ -287,6 +293,10 @@ export class VesselView {
       const label = document.createElement('div'); label.className = 'vessel-label port-label'; label.textContent = p.name;
       label.addEventListener('click', (ev) => { ev.stopPropagation(); this.onSelect(p.id); }); this.host.appendChild(label); this.portLabels.set(p.id, label);
     }
+    for (const d of DEVICES) {
+      const label = document.createElement('div'), value = document.createElement('span'); label.className = 'vessel-label device-label'; label.append(`${d.short} `, value);
+      label.addEventListener('click', (ev) => { ev.stopPropagation(); this.onSelect(d.id); }); this.host.appendChild(label); this.deviceLabels.set(d.id, label);
+    }
     this.scene.add(createRadars(RADARS));
     this.setHullSolid(false);
     this.renderer.domElement.addEventListener('pointerdown', e => this.pointerDown.set(e.clientX, e.clientY));
@@ -327,8 +337,8 @@ export class VesselView {
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
     this.camera.aspect = w / h;
-    // The tank list covers the left of a wide stage and the bottom of a narrow one: centre the ship in what is left.
-    this.covered = !this.tanksShown ? { x: 0, y: Math.min(this.caption, h * .45) } : w > 620 ? { x: 262, y: 0 } : { x: 0, y: h * .42 };
+    // The list of tanks or instruments covers the left of a wide stage and the bottom of a narrow one: centre the ship in what is left.
+    this.covered = !this.tanksShown && !(this.instrumentsShown && !this.caption) ? { x: 0, y: Math.min(this.caption, h * .45) } : w > 620 ? { x: 262, y: 0 } : { x: 0, y: h * .42 };
     if (this.covered.x || this.covered.y) this.camera.setViewOffset(w, h, -this.covered.x / 2, this.covered.y / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
     if (this.framed && this.boxes) {
@@ -345,6 +355,8 @@ export class VesselView {
     const hit = this.ray.intersectObjects([...[...this.objects.values()].filter(o => o.visible), ...wires], true).find(h => h.object.userData.eqId || h.object.userData.edgeId);
     const tank = this.tanksShown ? this.tanks.pick(this.ray) : null;
     if (tank && (!hit || tank.distance < hit.distance)) return this.onSelect(tank.id);
+    const device = this.instrumentsShown ? this.instruments?.pick(this.ray.ray) : null;
+    if (device && (!hit || device.distance < hit.distance + .1)) return this.onSelect(device.id);
     // Things on the quay are picked by their boxes, unless a machine is in front
     const quay = this.port && this.inPort ? this.port.pick(this.ray.ray) : null;
     if (quay && (!hit || quay.distance < hit.distance)) return this.onSelect(quay.id);
@@ -364,11 +376,14 @@ export class VesselView {
       const d = at.distanceTo(this.camera.position); if (d < nearest) { nearest = d; id = key; }
     }
     if (this.port && this.inPort) { const quay = this.port.pick(this.ray.ray); if (quay && quay.distance < nearest) id = quay.id; }
+    if (this.instrumentsShown) { const device = this.instruments?.pick(this.ray.ray); if (device && device.distance < nearest + .1) id = device.id; }
     this.hovered = id; this.renderer.domElement.style.cursor = id ? 'pointer' : '';
   }
   /** Space taken by a machine, in the scene. */
   private box(id: string): THREE.Box3 {
     const quay = this.port?.boxes.get(id as PortId); if (quay) return quay;
+    const device = this.instruments?.boxes.get(id); if (device) return device;
+    if (tankById[id]) return this.tanks.box(id);
     if (!this.boxes.has(id)) {
       const { size, rotation } = vesselLayout[id], object = this.objects.get(id)!, turned = Math.abs(Math.sin(rotation ?? 0)) > .7, x = turned ? size[2] : size[0], z = turned ? size[0] : size[2];
       this.boxes.set(id, new THREE.Box3().setFromCenterAndSize(object.position.clone().setY(object.position.y + object.userData.height / 2), new THREE.Vector3(x, object.userData.height, z)));
@@ -390,6 +405,19 @@ export class VesselView {
     if (this.port) { this.port.group.visible = this.inPort; this.tellPort(true); }
   }
   private tellPort(atOnce = false) { if (this.state) this.port?.update(!!this.state.running.shore, this.live.has('shore') && !!this.state.closed.shoreBreaker, this.selection, atOnce); }
+  /** Instruments, their cables and the pipes and tanks they measure. `path` is the signal that is being followed. */
+  async setInstruments(on: boolean, readings: InstrumentSystem) {
+    this.instrumentsShown = on; this.tanks.group.visible = on || this.tanksShown; this.resize();
+    if (on && !this.instruments) { const { InstrumentView } = await import('./instruments'); if (!this.instruments) { this.instruments = new InstrumentView(readings); this.scene.add(this.instruments.group, this.instruments.helper); } }
+    if (this.instruments) { this.instruments.group.visible = this.instrumentsShown; this.instruments.helper.visible = false; }
+    if (this.state) this.update(this.state, this.live, this.selection);
+    await this.instruments?.ready;
+  }
+  updateInstruments(text: (id: string) => string, path: string[]) {
+    if (!this.instrumentsShown) return;
+    this.instruments?.update(this.selection, path);
+    for (const [id, label] of this.deviceLabels) { if (!instrumentById[id]) continue; const t = text(id), el = label.lastElementChild!; if (el.textContent !== t) el.textContent = t; }
+  }
   setOpenGroup(id: GroupId | null) { this.openGroup = GROUPS.find((g) => g.id === id) ?? null; }
   setGroupTone(id: GroupId, tone: string) { this.groupLabels.get(id)!.dataset.tone = tone; }
   /** Show the power cables on their ladders. */
@@ -576,10 +604,10 @@ export class VesselView {
   }
   setShell(visible: boolean) { this.hullShown = visible; setVesselHullVisible(this.hull, visible); this.water.setSolid(this.solid && visible); this.applyShadows(); }
   /** The tank view: tanks and pipes in, power cables out (unless the real wires are on). */
-  setTanks(visible: boolean) { this.tanksShown = visible; this.tanks.group.visible = visible; this.resize(); if (this.state) this.update(this.state, this.live, this.selection); }
+  setTanks(visible: boolean) { this.tanksShown = visible; this.tanks.group.visible = visible || this.instrumentsShown; this.resize(); if (this.state) this.update(this.state, this.live, this.selection); }
   /** `shown` gives a tank's volume in m³, `flow` the m³/h through each pipe. */
   updateTanks(shown: (id: string) => number, percent: (id: string) => number, flow: Record<string, number>) {
-    if (!this.tanksShown) return;
+    if (!this.tanksShown && !this.instrumentsShown) return;
     this.tanks.update(shown, flow, this.selection);
     for (const [id, label] of this.tankLabels) { const text = `${Math.round(percent(id))} %`, el = label.lastElementChild!; if (el.textContent !== text) el.textContent = text; }
   }
@@ -621,19 +649,19 @@ export class VesselView {
   private selectedEquipment() { return this.objects.has(this.selection) ? this.selection : connections.find(c => c.id === this.selection)?.to; }
   focusSelection() {
     this.flight = this.framed = null;
-    const quay = !!portById[this.selection], tank = !!tankById[this.selection], id = tank || quay ? this.selection : this.selectedEquipment();
+    const quay = !!portById[this.selection] || !!deviceById[this.selection], tank = !!tankById[this.selection], id = tank || quay ? this.selection : this.selectedEquipment();
     if (!id) return;
     const bounds = tank ? this.tanks.box(id) : quay ? this.box(id) : new THREE.Box3().setFromObject(this.objects.get(id)!);
     const target = bounds.getCenter(new THREE.Vector3());
-    const distance = Math.max(1.4, bounds.getSize(new THREE.Vector3()).length() * 2.2);
+    const distance = Math.max(deviceById[id] ? .9 : 1.4, bounds.getSize(new THREE.Vector3()).length() * 2.2);
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
     // Behind solid plating a bow thruster is only seen from abeam, through its cutaway.
     if (this.solid && THRUSTERS.has(id)) direction.set(.3, .28, direction.z < 0 ? -1 : 1).normalize();
     this.controls.target.copy(target); this.camera.position.copy(target).addScaledVector(direction, this.solid && THRUSTERS.has(id) ? distance + 3 : distance); this.controls.update();
   }
   /** Camera and target of the closest view that keeps a box in frame, from the port quarter, where the machinery is. */
-  private viewOf(box: THREE.Box3, target = box.getCenter(new THREE.Vector3())): [THREE.Vector3, THREE.Vector3] {
-    const direction = new THREE.Vector3(-.45, .5, -1).normalize(), right = new THREE.Vector3().crossVectors(UP_AXIS, direction).normalize(), up = new THREE.Vector3().crossVectors(direction, right);
+  private viewOf(box: THREE.Box3, target = box.getCenter(new THREE.Vector3()), from: [number, number, number] = [-.45, .5, -1]): [THREE.Vector3, THREE.Vector3] {
+    const direction = new THREE.Vector3(...from).normalize(), right = new THREE.Vector3().crossVectors(UP_AXIS, direction).normalize(), up = new THREE.Vector3().crossVectors(direction, right);
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * .93, tanV = half * (1 - this.covered.y / this.host.clientHeight), tanH = half * this.camera.aspect * (1 - this.covered.x / this.host.clientWidth);
     let distance = 0;
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
@@ -647,10 +675,10 @@ export class VesselView {
     this.flight = null; this.framed = 'ship';
     const [position, target] = this.wholeShip(); this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update();
   }
-  private framedView() { return this.framed instanceof Array ? this.viewOf(this.framed.reduce((all, id) => all.union(this.box(id)), new THREE.Box3()).expandByScalar(1.6)) : this.wholeShip(); }
+  private framedView() { return this.framed instanceof Array ? this.viewOf(this.framed.reduce((all, id) => all.union(this.box(id)), new THREE.Box3()).expandByScalar(this.framed.every((id) => deviceById[id]) ? .3 : 1.6), undefined, OPEN_SIDE[this.framed[0]]) : this.wholeShip(); }
   /** Move to a view of some machines, or of the whole ship. */
   flyTo(ids?: string[]) {
-    ids = ids?.filter((id) => this.objects.has(id) || this.port?.boxes.has(id as PortId)); // the quay may still be loading
+    ids = ids?.filter((id) => this.objects.has(id) || this.port?.boxes.has(id as PortId) || this.instruments?.boxes.has(id) || tankById[id]); // the quay may still be loading
     this.framed = ids?.length ? ids : 'ship';
     this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: this.framedView(), t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 };
   }
@@ -690,16 +718,20 @@ export class VesselView {
       const box = this.inPort && this.port?.boxes.get(id); if (!box || !this.labelsVisible || this.tanksShown) { label.style.display = 'none'; continue; }
       const point = box.getCenter(new THREE.Vector3()); point.y = id === 'shoreCables' ? point.y : box.max.y + .4; place(label, point, id === this.selection || id === this.hovered); label.classList.toggle('is-selected', id === this.selection);
     }
+    for (const [id, label] of [...this.deviceLabels].sort(([a], [b]) => Number(b === this.selection) - Number(a === this.selection))) {
+      const box = this.instrumentsShown && this.instruments?.boxes.get(id); if (!box || !this.labelsVisible) { label.style.display = 'none'; continue; }
+      const point = box.getCenter(new THREE.Vector3()); point.y = box.max.y + .12; place(label, point, id === this.selection || id === this.hovered); label.classList.toggle('is-selected', id === this.selection);
+    }
     // The chosen machine, then the groups, then the names of the machines nearby or in the open group
     const first = this.labels.get(this.selection); if (first && this.labelsVisible) name(this.selection, first);
     for (const [id, label] of this.groupLabels) {
       const group = GROUPS.find((g) => g.id === id)!, ids = group.anchor.filter((m) => !this.shown || this.shown.has(m));
-      if (!this.labelsVisible || this.tanksShown || group === this.openGroup || !ids.length) { label.style.display = 'none'; continue; }
+      if (!this.labelsVisible || this.tanksShown || this.instrumentsShown || group === this.openGroup || !ids.length) { label.style.display = 'none'; continue; }
       const box = ids.reduce((all, m) => all.union(this.box(m)), new THREE.Box3()), point = box.getCenter(new THREE.Vector3()); point.y = box.max.y + .4; place(label, point, false, true);
     }
     for (const [id, label] of entries) {
       if (id === this.selection && this.labelsVisible) continue;
-      const near = this.hovered === id || this.openGroup?.members.includes(id) || (this.tanksShown ? TANK_MACHINES.has(id) : eye.distanceTo(this.objects.get(id)!.position) < NEAR);
+      const near = this.hovered === id || !this.instrumentsShown && this.openGroup?.members.includes(id) || (this.instrumentsShown ? false : this.tanksShown ? TANK_MACHINES.has(id) : eye.distanceTo(this.objects.get(id)!.position) < NEAR);
       if (this.labelsVisible && near && this.objects.get(id)!.visible && (id === this.hovered || this.isEquipmentInFilter(id))) name(id, label); else label.style.display = 'none';
     }
   }
@@ -717,11 +749,12 @@ export class VesselView {
     // Behind solid plating the machinery cannot be seen, so it is neither moved nor drawn (unless the camera is inside).
     const eye = this.camera.position;
     const showInterior = !this.solid || !this.hullShown || (Math.abs(eye.z) < shell.halfBreadth(eye.x, eye.y) && eye.y < SHIP.house.roof);
-    const showCables = this.cablesShown && showInterior && (!this.tanksShown || this.realWires);
+    const showCables = this.cablesShown && showInterior && (!this.tanksShown && !this.instrumentsShown || this.realWires);
     if (this.cables) this.cables.group.visible = showCables;
     this.hull.userData.wireDucts.visible = showCables;
     for (const id of this.interior) this.objects.get(id)!.visible = showInterior && this.inView(id);
-    if (this.tanksShown) this.tanks.tick(dt);
+    if (this.tanksShown || this.instrumentsShown) this.tanks.tick(dt);
+    if (this.instruments) { this.instruments.group.visible = this.instrumentsShown && showInterior; if (this.instrumentsShown) this.instruments.tick(dt); }
     // A selected bow thruster is shown through a cutaway on the side the camera is on.
     setThrusterCutaway(this.hull, this.solid && THRUSTERS.has(this.selectedEquipment() ?? '') ? (eye.z < 0 ? -1 : 1) : 0);
     animateEquipment(dt, this.live, this.shaftRpm);

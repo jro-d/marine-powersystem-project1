@@ -36,6 +36,7 @@ The details on the right say what it does and what it is doing now. **See inside
 | Transformer fault | One transformer fails and the other takes over |
 | Earth fault on 6.6 kV | One wire touches the hull, and a resistor keeps the current small |
 | Earth fault on 440 V | The first fault only gives an alarm |
+| Follow a signal | A pressure in the engine room becomes a number on a screen |
 | Connecting shore power | In port, the ship plugs in and its engines stop |
 
 ## Follow the power
@@ -55,6 +56,12 @@ The **Diagram** starts with the nine groups. Click one to see its part of the el
 ![The ship's tanks in colour, with a list of their levels](../public/tutorial/guide_tanks.jpg)
 
 In any mode, **Tanks** shows the fuel, ballast, oil and water tanks with their real levels. To fill or empty a ballast tank, first close the breaker of the ballast pump.
+
+## Follow a signal
+
+![Instruments on the ship, with the oil pressure and the path of its signal](../public/tutorial/guide_instruments.jpg)
+
+In any mode, **Instruments** shows what measures pressure, temperature, level and flow. Click one to see how it works. Then use **Follow the signal** to go step by step to the screen of the signal cabinet. **See inside** opens a model you can pull apart. The instruments are drawn larger than life.
 
 ## What the colours mean
 

@@ -16,6 +16,7 @@ def battery_light():
 
 # move: {node: (part labels, point on the axis)}. hide: parts the ship itself already has. centre: put the model's own origin
 # on the slot instead of its middle. turn: degrees about the vertical. tris: the most triangles allowed.
+# enlarge: drawn this many times larger than life.
 MODELS = {n: {} for n in kit.MODELS if n != 'oily_water_separator'}
 def tune(name, **k): MODELS[name] = k
 tune('main_engine', move={'shaft': ('Turning wheel|Torsional', (0, 0, 3.35))}, hide='Holding-down', centre=True, tris=42000)
@@ -30,11 +31,15 @@ tune('emergency_generator', move={'spin': ('Cooling fan', (1, 0, 1.05))}, tris=2
 tune('air_compressor', move={'spin': ('Flywheel', None)})
 tune('radar_scanner', move={'spin': ('Antenna bracket|Slotted|Beam|Radome|End caps', (0, 0, .6))}, hide='Mast platform', centre=True, tris=3000)
 tune('diesel_generator', tris=22000)
+# Too small to find on a 400 m ship at their real size. The axes are given at the enlarged size.
+for n, (_, _, group) in kit.MODELS.items():
+    if group.startswith('Instruments') and n != 'signal_cabinet': tune(n, enlarge=10, tris=5000)
+MODELS['pressure_gauge']['move'] = {'pointer': ('Pointer', (0, 0, 1.35))}
 
 RAYS = [V((math.cos(a) * r, math.sin(a) * r, z)) for i in range(72) for z in [1 - 1.3 * (i + .5) / 72] for r in [math.sqrt(1 - z * z)] for a in [i * 2.39996]]
 
 def build(name, fn, out):
-    o = MODELS[name]; kit.begin(); S.detail = o.get('detail', .42); fn()
+    o = MODELS[name]; kit.begin(); S.M = Matrix.Scale(o.get('enlarge', 1), 4); S.detail = o.get('detail', .42); fn()
     if 'extra' in o: o['extra']()
     S.detail = 1; turn = Matrix.Rotation(math.radians(o.get('turn', 0)), 3, 'Z')
     parts = [p for p in S.parts if not ('hide' in o and re.match(o['hide'], p.label))]

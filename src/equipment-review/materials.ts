@@ -73,7 +73,7 @@ function addDetail(m: THREE.MeshStandardMaterial, kind: Kind) {
 
 // ---------- pictures: dials, screens, plates
 function picture(kind: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas'), wide = !/^(gauge|meter|hv|level|rudder|radar)$/.test(kind); c.width = 512; c.height = wide ? 320 : 512;
+  const c = document.createElement('canvas'), wide = !/^(gauge|dial|meter|hv|level|rudder|radar|hart)$/.test(kind); c.width = 512; c.height = wide ? 320 : 512;
   const g = c.getContext('2d')!, W = c.width, H = c.height, fill = (col: string, x = 0, y = 0, w = W, h = H) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
   const text = (t: string, x: number, y: number, px: number, col: string, align: CanvasTextAlign = 'center') => { g.fillStyle = col; g.font = `600 ${px}px "IBM Plex Sans", Arial, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
   const line = (col: string, w: number, ...p: number[]) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
@@ -98,6 +98,13 @@ function picture(kind: string): THREE.CanvasTexture {
     if (kind === 'mimic') { line('#e0453a', 8, 40, 100, 472, 100); for (let i = 0; i < 5; i++) { const x = 80 + i * 88; line('#e0453a', 5, x, 100, x, 220); fill(i % 2 ? '#101c24' : '#3cc472', x - 13, 145, 26, 26); g.strokeStyle = '#d8e7ef'; g.lineWidth = 3; g.strokeRect(x - 13, 145, 26, 26); arc('#8fd0f0', 4, 24, 0, 7, x, 244); } }
     else { for (let i = 0; i < 3; i++) { arc('#28495c', 16, 46, Math.PI * .8, Math.PI * 2.2, 90 + i * 166, 118); arc(['#43c97b', '#4fb4e8', '#f0b53c'][i], 16, 46, Math.PI * .8, Math.PI * (1.3 + i * .2), 90 + i * 166, 118); fill('#dbe9f0', 72 + i * 166, 112, 36, 14); } const p: number[] = []; for (let i = 0; i < 24; i++) p.push(24 + i * 20, 240 + 26 * Math.sin(i * .7) + 12 * Math.sin(i * 1.9)); line('#4fb4e8', 4, ...p); line('#28495c', 2, 24, 284, 488, 284); }
   } else if (kind === 'radar') { fill('#04120d'); for (let i = 1; i < 5; i++) arc('#1f7a4d', 3, i * 56); line('#1f7a4d', 2, 256, 20, 256, 492); line('#1f7a4d', 2, 20, 256, 492, 256); g.fillStyle = 'rgba(70,230,140,.25)'; g.beginPath(); g.moveTo(256, 256); g.arc(256, 256, 226, -1.2, -.6); g.fill(); g.fillStyle = '#f3d34a'; for (const [x, y, r] of [[330, 180, 8], [180, 320, 10], [370, 330, 6], [140, 170, 7]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#c9a23a'; g.beginPath(); for (const [x, y] of [[20, 60], [130, 40], [100, 110], [150, 140], [60, 190], [20, 170]]) g.lineTo(x, y); g.fill(); }
+  else if (kind === 'dial') { // a gauge without its pointer, which is a part of its own
+    fill('#f5f5f0'); const a0 = Math.PI * .75, sp = Math.PI * 1.5; arc('#2f8f4e', 16, 196, a0 + sp * .3, a0 + sp * .6);
+    for (let i = 0; i <= 50; i++) { const a = a0 + sp * i / 50, l = i % 5 ? 18 : 36; line('#1b1b1b', i % 5 ? 3 : 7, 256 + 232 * Math.cos(a), 256 + 232 * Math.sin(a), 256 + (232 - l) * Math.cos(a), 256 + (232 - l) * Math.sin(a)); if (!(i % 10)) text(String(i / 5), 256 + 148 * Math.cos(a), 256 + 148 * Math.sin(a), 50, '#222'); }
+    text('bar', 256, 370, 44, '#333');
+  } else if (kind.startsWith('reading:')) { const [, value, unit] = /^reading:([^/]+)\/(.+)$/.exec(kind)!; fill('#16242b'); text(value, 256, 135, 190, '#d9f2e4'); text(unit, 256, 265, 66, '#9fc4b3'); }
+  else if (kind === 'hart') { fill('#eef3f5'); fill('#1d5d96', 0, 0, W, 78); text('PT-101', 24, 42, 44, '#fff', 'left'); [['Pressure', '4.2 bar'], ['Loop', '10.7 mA'], ['Lowest', '0 bar'], ['Highest', '10 bar']].forEach(([a, b], i) => { text(a, 28, 142 + i * 92, 44, '#4b5a63', 'left'); text(b, 484, 142 + i * 92, 48, '#16242b', 'right'); line('#c9d3d8', 2, 24, 188 + i * 92, 488, 188 + i * 92); }); }
+  else if (kind === 'tags') { fill('#f3f6f7'); fill('#1d5d96', 0, 0, W, 44); text('Engine room', 18, 24, 26, '#fff', 'left'); [['PT-101', '4.2 bar'], ['TT-201', '84 °C'], ['LT-301', '92 %'], ['FT-401', '9.8 m³/h'], ['PDT-111', '0.3 bar']].forEach(([a, b], i) => { text(a, 24, 76 + i * 50, 32, '#33424a', 'left'); text(b, 488, 76 + i * 50, 34, '#16242b', 'right'); line('#d3dbdf', 2, 18, 101 + i * 50, 494, 101 + i * 50); }); }
   else if (kind === 'ecdis') { fill('#a9d3e8'); g.fillStyle = '#e8d79a'; g.beginPath(); for (const [x, y] of [[0, 0], [190, 0], [150, 70], [210, 120], [120, 190], [60, 180], [0, 240]]) g.lineTo(x, y); g.fill(); g.fillStyle = '#7fb9d6'; g.fillRect(260, 0, 252, 320); line('#e0453a', 5, 230, 310, 290, 220, 350, 150, 480, 60); for (const [x, y] of [[290, 220], [350, 150]]) arc('#e0453a', 4, 11, 0, 7, x, y); g.fillStyle = '#111'; g.beginPath(); g.moveTo(262, 250); g.lineTo(276, 280); g.lineTo(248, 276); g.fill(); fill('#22333d', 430, 0, 82, 320); for (let i = 0; i < 8; i++) fill('#9fc2d2', 440, 16 + i * 36, 60, 12); }
   else if (kind === 'scope') { fill('#081418'); for (let i = 1; i < 8; i++) { line('#17323b', 2, i * 64, 0, i * 64, H); line('#17323b', 2, 0, i * 40, W, i * 40); } for (const [k, col] of ['#e9c23d', '#46c47c', '#4fa6e8'].entries()) { const p: number[] = []; for (let i = 0; i <= 64; i++) p.push(i * 8, 160 + 90 * Math.sin(i * .2 + k * 2.094)); line(col, 4, ...p); } }
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
@@ -109,7 +116,7 @@ export function surface(source: THREE.MeshStandardMaterial): THREE.Material {
   const name = source.name, hit = cache.get(name); if (hit) return hit;
   let m: THREE.MeshStandardMaterial;
   if (name.startsWith('decal|')) {
-    const kind = name.slice(6), lit = /^(hmi|mimic|radar|ecdis|scope)$/.test(kind), map = picture(kind);
+    const kind = name.slice(6), lit = /^(hmi|mimic|radar|ecdis|scope|reading:.+|hart|tags)$/.test(kind), map = picture(kind);
     m = new THREE.MeshStandardMaterial(lit ? { color: 0x000000, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .9, roughness: .15 } : { map, roughness: .5 });
     m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1;
   } else {
