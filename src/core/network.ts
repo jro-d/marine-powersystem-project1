@@ -375,7 +375,7 @@ export const equipment: Equipment[] = [
   n('lvBusB','440 V Main Switchboard · Bus B (Starboard)','440 V BUS B','bus',VOLTAGES.lv,'Switchboard flat, engine room','Distributes 440 V to MCC 2, fire pump 2, ballast and bilge pumps and TX CON B.','TX B → 440 V Bus B → MCC 2 and starboard feeders','Live when TX B or the 440 V bus tie is closed','Duty and standby machines sit on opposite bus sections.',1520,440,'lv-board',true),
 
   // --- 440 V direct feeders ---
-  n('galley440','440 V Galley Primary Board (Ovens, Deep Fryers)','GALLEY 440V','load',VOLTAGES.lv,'Accommodation / Service corridor','Cooking loads: electric ovens, fryers, ranges and exhaust ventilation with an outdoor emergency trip.','440 V Bus A → Galley ACB → galley board','Feeder closed; shunt trip armed','SOLAS II-2 Reg 9.2: cooking appliances and exhaust ventilation must have emergency remote shutdown outside the galley.',130,530,undefined,true),
+  n('galley440','440 V Galley Primary Board (Ovens, Deep Fryers)','GALLEY 440V','load',VOLTAGES.lv,'Accommodation / Service corridor','Cooking loads: electric ovens, fryers, ranges and exhaust ventilation with an outdoor emergency trip.','440 V Bus A → Galley ACB → galley board','Feeder closed; shunt trip armed','SOLAS II-2 Reg 5: the galley fans can be stopped from outside the galley. On this ship, the same button also cuts the power to the cooking appliances.',130,530,undefined,true),
   n('fire1','Fire Pump 1 (Port)','FIRE PUMP 1','pump',VOLTAGES.lv,'Engine room tank top, port','Main fire pump on the port 440 V section.','440 V Bus A → fire pump 1','Feeder open','Supplies deck wash and fire hydrants.',285,530,'pump',true),
   n('steer1','Starboard Steering Gear, Unit 1 (Main Switchboard)','STEERING 1','pump',VOLTAGES.lv,'Steering gear room','Rudder actuator on the starboard rudder stock, fed from the main switchboard.','440 V Bus A → starboard cable route → steering unit 1','Running at sea','The two rudders are linked, so either unit can move both. Two units on two separate supplies and two separate cable routes: one failure never leaves the ship without steering.',385,530,'pump',true),
   n('fire2','Fire Pump 2 (Starboard)','FIRE PUMP 2','pump',VOLTAGES.lv,'Engine room tank top, starboard','Second main fire pump on the starboard 440 V section.','440 V Bus B → fire pump 2','Feeder open','Independent of fire pump 1.',1285,530,'pump',true),
@@ -461,7 +461,7 @@ export const connections: Connection[] = [
   cb('lvTie','lvBusA','lvBusB','440 V Bus-Tie circuit breaker (ACB)',true,'Joins 440 V Bus A and Bus B.','Lets one main transformer feed both sides if the other trips.'),
 
   // --- 440 V Bus A ---
-  cb('galley440Feed','lvBusA','galley440','440 V Galley Primary ACB (Shunt Trip)',true,'Supplies the cooking appliances; opened by the emergency remote trip.','SOLAS II-2 Reg 9.2: cooking appliances and exhaust ventilation must have emergency remote shutdown outside the galley.'),
+  cb('galley440Feed','lvBusA','galley440','440 V Galley Primary ACB (Shunt Trip)',true,'Supplies the cooking appliances; opened by the emergency remote trip.','SOLAS II-2 Reg 5: the galley fans can be stopped from outside the galley. On this ship, the same button also cuts the power to the cooking appliances.'),
   cb('fire1Feed','lvBusA','fire1','Fire Pump 1 feeder',false),
   cb('steer1Feed','lvBusA','steer1','Steering Unit 1 feeder'),
   cb('mcc1Feed','lvBusA','mcc1','MCC 1 feeder'),

@@ -269,7 +269,7 @@ export class MarinePowerSimEngine {
   public earthingArchitecture: EarthingArchitecture = 'HRE';
   public hvEarthing: HvEarthingTelemetry = calculateHvEarthingState('HRE', false, true);
 
-  // 440 V Galley Primary Board Emergency Remote Shunt Trip (SOLAS II-2 Reg 9.2 / BV NR467)
+  // 440 V Galley Primary Board Emergency Remote Shunt Trip (SOLAS II-2 Reg 5 / BV NR467)
   public galleyShuntTripped = false;
 
   // SOLAS II-1/42 & 43: Navigation Bridge ABT & 24 V DC Battery UPS State
@@ -889,7 +889,7 @@ export class MarinePowerSimEngine {
     this.pushAlarm(
       'CRITICAL',
       'SHUNT-TRIP',
-      'The emergency stop at the galley door cut the power to the ovens, fryers and fans (SOLAS II-2 Reg 9.2).'
+      'The emergency stop at the galley door cut the power to the ovens, fryers and fans (SOLAS II-2 Reg 5).'
     );
     return 'Galley emergency stop pressed: ovens, fryers and fans are off.';
   }
