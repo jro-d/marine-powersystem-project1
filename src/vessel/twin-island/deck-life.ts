@@ -1,8 +1,8 @@
-// People and access on deck: seafarers at true size, the accommodation ladder with a pilot boarding, and the flags above the bridge. Metres.
+// People and access on deck: seafarers at true size, the accommodation ladder and the flags above the bridge. Metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bodyGeometry, bodyMaterial } from '../equipment';
-import { BOAT_BLUE, COLOR, RUST_RED, css } from './brand';
+import { COLOR, css } from './brand';
 import { BEAM, DEPTH as D, DRAUGHT as T } from './frame';
 import { BOW, hull } from './ship';
 import { stair } from './islands';
@@ -32,20 +32,15 @@ function loft(rings: [number, number, number, number][], sides = 22): THREE.Buff
 const ball = (x: number, y: number, z: number, rx: number, ry = rx, rz = rx) => new THREE.SphereGeometry(1, 16, 12).scale(rx, ry, rz).translate(x, y, z);
 
 /** A deckhand 1.80 m tall in boiler suit, helmet, life vest, gloves and boots, facing +x. */
-function seafarer(pose: 'radio' | 'wave' | 'lookout' | 'climb', suit: number, helmet: number, skin: number): THREE.BufferGeometry {
+function seafarer(pose: 'radio' | 'wave' | 'lookout', suit: number, helmet: number, skin: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [], add = (g: THREE.BufferGeometry, c: number, r = 0.8) => parts.push(bodyGeometry(g, c, r)), BOOT = 0x1d1f22, TAPE = 0xe9efd2, VEST = 0xf2c21a, GLOVE = 0x3b4046;
   for (const k of [-1, 1]) {
     const z = k * 0.105, foot = k * 0.135, fwd = pose === 'radio' ? k * 0.07 : k * -0.04;
-    if (pose === 'climb') { // one foot a step higher than the other
-      const up = k > 0 ? 0.33 : 0, knee: P3 = [0.16 + up * 0.35, 0.6 + up * 0.72, z * 1.2], ankle: P3 = [0.03, 0.14 + up, foot];
-      add(limb([[0, 0.94, z], knee, [ankle[0], ankle[1] + 0.02, ankle[2]]], [0.105, 0.082, 0.068]), suit); add(limb([[knee[0] * 0.5, (knee[1] + ankle[1]) / 2 - 0.04, foot], ankle, [0.03, 0.06 + up, foot]], [0.076, 0.064, 0.06]), BOOT, 0.55); add(ball(0.09, 0.055 + up, foot, 0.14, 0.055, 0.054), BOOT, 0.55);
-    } else {
     add(limb([[0, 0.94, z], [0.015 + fwd * 0.4, 0.7, z * 1.08], [0.03 + fwd * 0.7, 0.5, foot * 0.95], [fwd, 0.28, foot], [fwd - 0.01, 0.15, foot]], [0.105, 0.098, 0.077, 0.074, 0.07]), suit);
     add(limb([[fwd - 0.01, 0.27, foot], [fwd - 0.012, 0.14, foot], [fwd - 0.01, 0.06, foot]], [0.07, 0.062, 0.06]), BOOT, 0.55); add(ball(fwd + 0.06, 0.055, foot, 0.145, 0.055, 0.054), BOOT, 0.55); add(new THREE.BoxGeometry(0.29, 0.025, 0.1).translate(fwd + 0.05, 0.0125, foot), 0x0d0e10);
     add(limb([[fwd * 0.9 + 0.005, 0.4, foot], [fwd * 0.95, 0.35, foot]], [0.081, 0.081]), TAPE, 0.35);
-    }
     // Shoulder, elbow, wrist
-    const arm: P3[] = pose === 'climb' ? [[0, 1.42, k * 0.19], [0.17, 1.3 + (k > 0 ? 0 : 0.14), k * 0.27], [0.24, 1.46 + (k > 0 ? 0 : 0.22), k * 0.25], [0.27, 1.6 + (k > 0 ? 0 : 0.3), k * 0.23]] : pose === 'lookout' ? [[0, 1.42, k * 0.19], [0.13, 1.25, k * 0.31], [0.2, 1.44, k * 0.22], [0.17, 1.6, k * 0.1]] : pose === 'radio' && k > 0 ? [[0, 1.42, 0.19], [0.03, 1.17, 0.29], [0.2, 1.24, 0.25], [0.19, 1.47, 0.12]] : pose === 'wave' && k > 0 ? [[0, 1.42, 0.19], [0.02, 1.5, 0.42], [0.05, 1.74, 0.5], [0.06, 1.88, 0.47]] : [[0, 1.42, k * 0.19], [-0.02, 1.17, k * 0.265], [0.05, 0.98, k * 0.28], [0.1, 0.87, k * 0.265]];
+    const arm: P3[] = pose === 'lookout' ? [[0, 1.42, k * 0.19], [0.13, 1.25, k * 0.31], [0.2, 1.44, k * 0.22], [0.17, 1.6, k * 0.1]] : pose === 'radio' && k > 0 ? [[0, 1.42, 0.19], [0.03, 1.17, 0.29], [0.2, 1.24, 0.25], [0.19, 1.47, 0.12]] : pose === 'wave' && k > 0 ? [[0, 1.42, 0.19], [0.02, 1.5, 0.42], [0.05, 1.74, 0.5], [0.06, 1.88, 0.47]] : [[0, 1.42, k * 0.19], [-0.02, 1.17, k * 0.265], [0.05, 0.98, k * 0.28], [0.1, 0.87, k * 0.265]];
     add(limb([arm[0], arm[1], arm[2], arm[3]], [0.073, 0.057, 0.05, 0.043]), suit); add(ball(arm[0][0], arm[0][1] - 0.005, arm[0][2] - k * 0.01, 0.078), suit);
     const wrist = v3(arm[3]), dir = wrist.clone().sub(v3(arm[2])).normalize(), hand = wrist.clone().addScaledVector(dir, 0.055), tip = wrist.clone().addScaledVector(dir, 0.16);
     add(limb([arm[3], hand.toArray() as P3, tip.toArray() as P3], [0.044, 0.05, 0.02], 10), GLOVE); add(limb([hand.toArray() as P3, hand.clone().add(new THREE.Vector3(0.055, 0.04, -k * 0.02)).toArray() as P3], [0.02, 0.013], 8), GLOVE);
@@ -64,9 +59,9 @@ function seafarer(pose: 'radio' | 'wave' | 'lookout' | 'climb', suit: number, he
   return mergeGeometries(parts)!;
 }
 /** Where they stand, and which way they face (radians from the bow, towards port). */
-export const crewPlaces = (): { at: P3; turn: number }[] => [{ at: [397.2, BOW.deck, -1.2], turn: 0.25 }, { at: [2.3, D, -1.4], turn: Math.PI }, { at: [285.75, 65.24, -25.6], turn: 0.55 }, { at: [PILOT_X, T + 4.15, -BEAM / 2 - 0.36], turn: -Math.PI / 2 }];
+export const crewPlaces = (): { at: P3; turn: number }[] => [{ at: [397.2, BOW.deck, -1.2], turn: 0.25 }, { at: [2.3, D, -1.4], turn: Math.PI }, { at: [285.75, 65.24, -25.6], turn: 0.55 }];
 function addCrew(s: Ship) {
-  const people = [seafarer('radio', 0xe0561c, 0xf3f5f4, 0xb97f5c), seafarer('wave', 0x1f3f66, 0xf0b91e, 0x8d5a3c), seafarer('lookout', 0x1f3f66, 0xf3f5f4, 0xc68f6a), seafarer('climb', 0x26313c, 0xf3f5f4, 0xb97f5c)];
+  const people = [seafarer('radio', 0xe0561c, 0xf3f5f4, 0xb97f5c), seafarer('wave', 0x1f3f66, 0xf0b91e, 0x8d5a3c), seafarer('lookout', 0x1f3f66, 0xf3f5f4, 0xc68f6a)];
   const places = crewPlaces(), g = mergeGeometries(people.map((p, i) => p.rotateY(places[i].turn).translate(...places[i].at)))!;
   s.mesh([bodyMaterial, bodyMaterial], g).name = 'Seafarers';
 }
@@ -146,38 +141,5 @@ export function pilotLadder(s: Ship) {
   s.box('gear', PILOT_X, D + 0.06, z + 0.5, 0.9, 0.1, 0.5);
 }
 
-/** Pilot boat, 15 m long, keeping pace alongside under the ladder. Origin at the waterline amidships, bow to +x. */
-function pilotBoat(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [], add = (g: THREE.BufferGeometry, c: number, r = 0.6) => parts.push(bodyGeometry(g, c, r)), box = (x: number, y: number, z: number, a: number, b: number, c: number) => new THREE.BoxGeometry(a, b, c).translate(x, y, z);
-  /** Side of the hull between two heights, 0 = keel, 1 = deck edge, as one closed skin. */
-  const hullPart = (rows: [number, number][]) => {
-    const pos: number[] = [], uv: number[] = [], idx: number[] = [], n = 28, m = rows.length * 2;
-    for (let i = 0; i <= n; i++) { const t = i / n, fine = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.45) / 0.55) ** 2.4)), rise = Math.max(0, t - 0.55) ** 2 * 3; const ring = rows.map(([w, h]): [number, number] => [2.3 * w * Math.max(0.02, w < 0.95 ? fine ** 1.5 : fine), h + rise * (h > 0.6 ? 0.9 : h > 0 ? 0.75 : 2.2)]); for (const [z, y] of [...ring, ...ring.slice().reverse().map(([z, y]) => [-z, y])]) { pos.push(-7.2 + 14.9 * t, y, z); uv.push(t, 0); } }
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * m + j, b = i * m + (j + 1) % m; idx.push(a, a + m, b, b, a + m, b + m); }
-    for (let j = 1; j < m - 1; j++) idx.push(0, j, j + 1);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals(); flat.setIndex([...Array(flat.attributes.position.count).keys()]); return flat;
-  };
-  add(hullPart([[0.05, -0.9], [0.78, -0.2], [0.86, 0.25]]), RUST_RED); add(hullPart([[0.86, 0.25], [1, 1.45]]), BOAT_BLUE, 0.4);
-  // Heavy fender round the deck edge
-  const edge = (k: number) => Array.from({ length: 16 }, (_, i): P3 => { const t = i / 15, fine = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.45) / 0.55) ** 2.4)); return [-7.2 + 14.9 * t, 1.36 + Math.max(0, t - 0.55) ** 2 * 2.7, k * 2.34 * Math.max(0.02, fine)]; });
-  for (const k of [-1, 1]) add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge(k).map(v3)), 40, 0.16, 8), COLOR.charcoal, 0.9);
-  add(box(-7.25, 1.3, 0, 0.3, 0.32, 4.5), COLOR.charcoal, 0.9); add(box(-3.6, 1.44, 0, 7, 0.06, 4.3), 0x8b949a);
-  // Wheelhouse with raked windows, mast, rails and the orange top that marks a pilot boat
-  add(box(-0.6, 2.2, 0, 5.4, 1.5, 3), COLOR.white); add(box(-0.7, 3.3, 0, 4.4, 1, 2.8), COLOR.space, 0.15); for (const x of [-2.9, -1.5, -0.1, 1.5]) for (const k of [-1, 1]) add(box(x, 3.3, k * 1.41, 0.14, 1, 0.06), COLOR.white); for (const z of [-1.4, -0.47, 0.47, 1.4]) add(box(1.52, 3.3, z, 0.06, 1, 0.12), COLOR.white);
-  add(box(-0.7, 3.9, 0, 5, 0.22, 3.1), COLOR.rust); add(box(-1.4, 4.15, 0, 1.4, 0.3, 1.1), COLOR.white);
-  const rod = (a: P3, b: P3, r = 0.03, c = 0xd5dadc) => add(new THREE.TubeGeometry(new THREE.LineCurve3(v3(a), v3(b)), 1, r, 6), c, 0.4);
-  rod([-1.6, 4, 0], [-1.6, 6, 0], 0.05); rod([-1.6, 5.2, -0.7], [-1.6, 5.2, 0.7], 0.03); add(box(-1.6, 4.9, 0, 0.16, 0.12, 1.3), COLOR.white); add(ball(-1.6, 5.85, 0, 0.1), 0xffffff); add(ball(-1.6, 5.55, 0, 0.1), 0xe01b1b); // white over red: pilot on duty
-  for (const k of [-1, 1]) { rod([-2.6, 4.95, k * 1.2], [1.2, 4.95, k * 1.2]); for (const x of [-2.6, -0.7, 1.2]) rod([x, 4, k * 1.2], [x, 4.95, k * 1.2]); }
-  for (const h of [0.55, 1.05]) { rod([2.4, 1.6 + h, 0], [6.2, 2.05 + h, 0], 0.03); } for (const x of [2.4, 4.3, 6.2]) rod([x, 1.5 + (x - 2.4) * 0.12, 0], [x, 2.65 + (x - 2.4) * 0.12, 0]);
-  add(box(3.8, 1.62, 0, 4.4, 0.1, 2.6), 0x8b949a);
-  const hand = seafarer('wave', COLOR.rust, 0xf3f5f4, 0x8d5a3c); hand.rotateY(-0.9).translate(3.2, 1.67, 0.75); parts.push(hand);
-  return mergeGeometries(parts)!;
-}
-function addPilotBoat(s: Ship): (time: number) => void {
-  const at = new THREE.Vector3(PILOT_X - 1.4, T, -BEAM / 2 - 3.05), boat = s.mesh([bodyMaterial, bodyMaterial], pilotBoat()); boat.name = 'PilotBoat'; boat.position.copy(at);
-  const map = canvasTexture(512, 96, (g, w, h) => { g.fillStyle = css(COLOR.cream); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${h * 0.95}px Arial, sans-serif`; g.fillText('PILOT', w / 2, h * 0.55, w); }), mat = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  const sign = new THREE.Mesh(mergeGeometries([1, -1].map((k) => new THREE.PlaneGeometry(3, 0.56).rotateX(k * 0.24).rotateY(k > 0 ? 0 : Math.PI).translate(-3.2, 0.74, k * 2.2)))!, mat); boat.add(sign);
-  return (t) => { boat.position.y = at.y + 0.13 * Math.sin(t * 1.3) + 0.05 * Math.sin(t * 2.1); boat.rotation.set(0.03 * Math.sin(t * 1.1), 0, 0.022 * Math.sin(t * 1.3 + 1)); };
-}
-/** Crew, flags and pilot boat. Returns their animation. */
-export function addDeckLife(s: Ship) { addCrew(s); const moves = [addFlags(s), addPilotBoat(s)]; s.refresh(); return (t: number) => { for (const m of moves) m(t); }; }
+/** Crew and flags. Returns their animation. */
+export function addDeckLife(s: Ship) { addCrew(s); const wave = addFlags(s); s.refresh(); return wave; }

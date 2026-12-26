@@ -24,6 +24,7 @@ import { GROUPS, nameOf, type Group, type GroupId } from '../core/groups';
 import { RADARS, FUNNEL_TOPS } from './twin-island/islands';
 import { RUDDERS, shell } from './twin-island/ship';
 import { Water, createHarbour } from './surroundings';
+import { OpenSea } from './open-sea';
 import type { PortView } from './port';
 import { PORT_ITEMS, portById, type PortId } from '../core/port';
 import type { InstrumentView } from './instruments';
@@ -175,15 +176,15 @@ function lights(scene: THREE.Scene): { key: THREE.DirectionalLight; hemi: THREE.
 }
 /** Machines that keep their labels in the tank view: they fill, empty or treat tanks. */
 const TANK_MACHINES = new Set(TANKS.flatMap((t) => t.serves));
-/** Shaft speed at sea speed, for the wake. */
-const SEA_RPM = 60;
+/** Metres a second in a knot. */
+const KNOT = 0.5144;
 const THRUSTERS = new Set(['bow', 'bow2']);
 /** Closer than this (36 m), machines show their names. */
 const NEAR = 9;
 export class VesselView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(43, 1, .1, 500);
+  private camera = new THREE.PerspectiveCamera(43, 1, .1, 7500);
   private controls: OrbitControls;
   private hull = createVessel(() => this.applyShadows());
   private objects = new Map<string, THREE.Group>();
@@ -219,7 +220,9 @@ export class VesselView {
   private focusedNodes = new Set<string>();
   private phase = 0;
   private water = new Water();
-  private harbour = createHarbour();
+  private openSea = new OpenSea();
+  /** The rest of the port; built the first time the ship is in port. */
+  private harbour?: THREE.Group;
   /** The see-through berth; loaded the first time the ship is in port. */
   private port?: PortView;
   private inPort = false;
@@ -264,7 +267,7 @@ export class VesselView {
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
-    this.scene.add(this.water.group, this.harbour);
+    this.scene.add(this.openSea.group, this.water.group);
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
@@ -409,7 +412,7 @@ export class VesselView {
   /** Alongside the see-through quay, or in open water. */
   async setInPort(on: boolean) {
     this.inPort = on; this.water.setAlongside(on);
-    this.harbour.getObjectByName('Roads')!.visible = !on; const boat = this.hull.getObjectByName('PilotBoat'); if (boat) boat.visible = !on;
+    this.openSea.group.visible = !on; if (on && !this.harbour) this.scene.add(this.harbour = createHarbour()); if (this.harbour) this.harbour.visible = on;
     if (on && !this.port) { const { PortView } = await import('./port'); this.port ??= new PortView(); this.scene.add(this.port.group, this.port.helper); this.tellPort(true); }
     if (this.port) { this.port.group.visible = this.inPort; this.tellPort(true); }
   }
@@ -567,6 +570,8 @@ export class VesselView {
 
   /** Speed of each main engine, which turns its propeller, shaft generator and flywheel. */
   shaftRpm: Record<ShaftKey, number> = { port: 0, stbd: 0 };
+  /** Speed that the engines give the ship, which moves the sea past it. Not known until the power system has started. */
+  shipSpeedKn?: number;
   private feederLoadRatios: Record<string, number> = {};
   setFeederLoadRatios(ratios: Record<string, number>) {
     this.feederLoadRatios = ratios;
@@ -764,7 +769,7 @@ export class VesselView {
   }
   private animate = (time: number) => {
     requestAnimationFrame(this.animate);
-    const dt = Math.min(.05, (time - this.lastTime) / 1000);
+    const sea = Math.min(.5, (time - this.lastTime) / 1000), dt = Math.min(.05, sea);
     if (this.flight) this.fly(dt);
     this.phase += dt; this.lastTime = time;
     if (!this.host.clientWidth || !this.host.clientHeight) return;
@@ -782,7 +787,8 @@ export class VesselView {
     setThrusterCutaway(this.hull, this.solid && THRUSTERS.has(this.selectedEquipment() ?? '') ? (eye.z < 0 ? -1 : 1) : 0);
     animateEquipment(dt, this.live, this.shaftRpm);
     for (const r of RUDDERS) r.rotation.y = rudderAngle;
-    this.water.tick(dt, (this.shaftRpm.port + this.shaftRpm.stbd) / 2 / SEA_RPM); this.hull.userData.waveFlag?.(this.phase);
+    // True time, also when frames are slow, so that the ship keeps its true speed
+    if (this.shipSpeedKn !== undefined) this.water.tick(sea, this.shipSpeedKn * KNOT); if (!this.inPort) this.openSea.tick(sea, this.water.speed); this.hull.userData.waveFlag?.(this.phase);
     if (this.inPort) this.port?.tick(dt);
     this.controls.update(); this.updateLabels();
     if (showCables) this.cables!.animate(this.phase);

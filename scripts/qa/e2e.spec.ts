@@ -343,7 +343,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
   });
 
-  test('the ship floats in moving water, with crew, flag, working rudders and a harbour', async ({ page }) => {
+  test('the ship sails through open water at its true speed, with crew, flag and working rudders', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
@@ -353,7 +353,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       const water = find('Water').geometry.attributes.position; let inside = 0;
       for (let i = 0; i < water.count; i++) if (Math.abs(water.getX(i) - 200) < 60 && Math.abs(water.getZ(i)) < 30) inside++;
       const crew = box('Seafarers');
-      return { water: find('Water').material.uniforms.time.value, flag: find('Flags').material.uniforms.time.value, rudder: find('Rudder').rotation.y, inside, crew: [crew.min.x, crew.max.x], harbour: find('Harbour').children.length };
+      return { water: find('Water').material.uniforms.time.value, flag: find('Flags').material.uniforms.time.value, rudder: find('Rudder').rotation.y, inside, crew: [crew.min.x, crew.max.x], kn: (window as any).app.simEngine.shipSpeedKn, sailed: v.water.sailed, now: performance.now() / 1000, island: v.openSea.islands[0].position.x, boats: v.openSea.fleet.boats.length, near: ['Harbour', 'PilotBoat'].some((n) => Boolean(find(n))) };
     });
     const before = await read(); await expect.poll(async () => (await read()).water, { timeout: 30_000 }).toBeGreaterThan(before.water + 0.1); const after = await read();
     expect(after.flag).toBeGreaterThan(before.flag); expect(after.rudder).not.toBe(before.rudder);
@@ -361,10 +361,21 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // Switching the hull off and on again in the solid look must bring back the ship's own shadow, not only that of the deck gear
     const shadows = await page.evaluate(() => {
       const { vessel: v } = (window as any).app; v.setHullSolid(false); v.setShell(false); v.setHullSolid(true); v.renderer.shadowMap.needsUpdate = false; v.setShell(true);
-      return { redrawn: v.renderer.shadowMap.needsUpdate, boat: Boolean(v.scene.getObjectByName('PilotBoat')), bow: ['BowWave', 'BowSpray'].every((n) => v.scene.getObjectByName(n)?.visible) };
+      return { redrawn: v.renderer.shadowMap.needsUpdate, bow: ['BowWave', 'BowSpray'].every((n) => v.scene.getObjectByName(n)?.visible) };
     });
-    expect(shadows).toEqual({ redrawn: true, boat: true, bow: true });
-    expect(after.crew[0]).toBeLessThan(5); expect(after.crew[1]).toBeGreaterThan(390); expect(after.harbour).toBeLessThanOrEqual(4);
+    expect(shadows).toEqual({ redrawn: true, bow: true });
+    expect(after.crew[0]).toBeLessThan(5); expect(after.crew[1]).toBeGreaterThan(390);
+    // Under way from the start: metres sailed are knots x 0.5144 x seconds, the islands pass at the same speed, and the count of metres starts again unseen
+    expect(after.near).toBe(false); expect(after.boats).toBeGreaterThanOrEqual(3); expect(after.kn).toBeGreaterThan(17);
+    const from = await read(); await page.waitForTimeout(3000); const to = await read(), way = (to.sailed - from.sailed) / (to.now - from.now);
+    expect(way / (to.kn * 0.5144)).toBeGreaterThan(0.93); expect(way / (to.kn * 0.5144)).toBeLessThan(1.07); expect(from.island - to.island).toBeCloseTo(to.sailed - from.sailed, 1);
+    const jump = await page.evaluate(() => {
+      const v = (window as any).app.vessel, w = v.water, g = v.renderer.getContext(), W = g.drawingBufferWidth, H = g.drawingBufferHeight;
+      const shot = (sailed: number) => { w.sailed = sailed; w.tick(0, w.speed); v.renderer.render(v.scene, v.camera); const a = new Uint8Array(W * H * 4); g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, a); return a; };
+      const change = (a: Uint8Array, b: Uint8Array) => a.reduce((n, x, i) => n + (Math.abs(x - b[i]) > 25 ? 1 : 0), 0) / a.length;
+      return { wrap: change(shot(7999.995), shot(8000.005)), sail: change(shot(3000), shot(3003)) };
+    });
+    expect(jump.wrap).toBeLessThan(0.002); expect(jump.sail).toBeGreaterThan(jump.wrap * 3);
     expect(errors).toEqual([]);
   });
 
@@ -494,7 +505,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(lost).toEqual([]);
 
     await sw.getByRole('button', { name: 'At sea' }).click(); expect(await plant()).toMatchObject({ live: true, shore: false, engines: true });
-    expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.port.group.visible, v.hull.getObjectByName('PilotBoat').visible]; })).toEqual([false, true]); expect(errors).toEqual([]);
+    expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.port.group.visible, v.scene.getObjectByName('Harbour').visible, v.openSea.group.visible]; })).toEqual([false, false, true]); expect(errors).toEqual([]);
   });
 
   test('instruments follow the ship, and each signal can be followed to the screen', async ({ page }) => {
