@@ -397,7 +397,51 @@ export class MarinePowerSimEngine {
     this.pendingAutoSync.delete(genId);
   }
 
+  /** Made fast in port: the main engines stay stopped. */
+  public moored = false;
+  /** A change between the ship's generators and the shore supply that is under way. */
+  public handover: 'shore' | 'ship' | null = null;
+  private handoverTimer = 0;
+  private egStartedForBlackout = false;
+
+  /** The ship alongside with its main engines stopped, on shore power or on two diesel generators. */
+  public moor(state: SimState, onShore: boolean): void {
+    this.moored = true; this.propulsionThrottle = 0;
+    for (const l of SHAFT_LINES) {
+      state.running[l.engine] = false; state.shaft[l.key] = { mode: 'OFF', ready: false };
+      this.mainEngines[l.key].speed = 0; this.shaftGens[l.key].kw = 0;
+    }
+    state.running.shore = state.closed.shoreBreaker = onShore;
+    for (const id of ['dg1', 'dg2']) { state.running[id] = state.closed[breakerOfGen(id)] = !onShore; this.generators[id].runupProgress = onShore ? 0 : 1; }
+  }
+  /** Ask to run on shore power, or on the ship's own generators. The supply is changed over without a break. */
+  public requestHandover(to: 'shore' | 'ship', state: SimState): string {
+    if (!this.moored) return 'Shore power is only available in port.';
+    if (this.handover) return 'The change of supply is already under way.';
+    if (to === 'ship' && state.running.shore && !state.closed.shoreBreaker) { state.running.shore = false; return 'Shore cables unplugged.'; }
+    if ((to === 'shore') === !!state.closed.shoreBreaker) return to === 'shore' ? 'The ship already runs on shore power.' : 'The ship already runs on its own generators.';
+    this.handover = to; this.handoverTimer = 0;
+    if (to === 'shore') state.running.shore = true; else for (const id of ['dg1', 'dg2']) { state.running[id] = true; this.pendingAutoSync.delete(id); }
+    const msg = to === 'shore' ? 'Shore cables plugged in. The ship is matching its voltage and frequency to the shore.' : 'Diesel generators 1 and 2 are starting to take over from the shore.';
+    this.pushAlarm('INFO', 'SHORE-ON', msg); return msg;
+  }
+  private stepHandover(dt: number, state: SimState, onStateMutated?: (msg: string) => void): void {
+    if (this.moored) for (const l of SHAFT_LINES) state.running[l.engine] = false;
+    if (!this.handover) return;
+    this.handoverTimer += dt; let msg: string;
+    if (this.handover === 'shore') {
+      if (this.handoverTimer < 3) return;
+      for (const id of this.islandOf('busA', state).gens) { state.closed[breakerOfGen(id)] = state.running[id] = false; this.pendingAutoSync.delete(id); }
+      state.closed.shoreBreaker = true; msg = 'The shore supply has taken over. The diesel generators have stopped.';
+    } else {
+      if (['dg1', 'dg2'].some((id) => this.generators[id].runupProgress < 0.95)) return;
+      state.closed.shoreBreaker = state.running.shore = false; state.closed.gb1 = state.closed.gb2 = true; msg = 'Diesel generators 1 and 2 have taken over. The shore cables are unplugged.';
+    }
+    this.handover = null; this.pushAlarm('INFO', 'SHORE-ON', msg); onStateMutated?.(msg);
+  }
+
   public reset(): void {
+    this.moored = false; this.handover = null; this.egStartedForBlackout = false;
     this.propulsionThrottle = 0.8;
     this.mainEngines = perLine(createMainEngineTelemetry);
     this.shaftGens = perLine(createShaftGenTelemetry);
@@ -517,9 +561,7 @@ export class MarinePowerSimEngine {
 
     // 1. Shore connection interlock: cannot close shoreBreaker if any main DG breaker is closed on connected bus
     if (breakerId === 'shoreBreaker') {
-      if (!state.running.shore) {
-        state.running.shore = true; // Energize shore supply cable automatically when shore breaker is requested
-      }
+      if (!this.moored) return { allowed: false, reason: 'Shore power is only available in port.' };
       const connectedDgs = ['gb1', 'gb2', ...(state.closed.tie ? ['gb3', 'gb4'] : [])];
       if (connectedDgs.some((gb) => state.closed[gb]) || this.shaftSupplies(this.islandOf('busA', state), state).length) {
         this.pushAlarm(
@@ -533,6 +575,7 @@ export class MarinePowerSimEngine {
             'Interlock: the shore supply cannot run in parallel with ship generators. Open their breakers and the shaft generator breakers on this section first.'
         };
       }
+      state.running.shore = true; // closing the breaker plugs the cables in as well
       this.pushAlarm('INFO', 'SHORE-ON', '6.6 kV Shore Connection (Cold Ironing) breaker closed onto Main Bus A.');
       return { allowed: true };
     }
@@ -717,6 +760,7 @@ export class MarinePowerSimEngine {
 
   /** Whether the main engine may start, and what is missing if not. */
   public engineStartBlock(live: Set<string>): string | null {
+    if (this.moored) return 'The ship is moored, so its main engines stay stopped.';
     const missing = ENGINE_AUX.filter((a) => !a.pumps.some((p) => live.has(p))).map((a) => a.label);
     return missing.length ? `Main engines start blocked: no ${missing.join(', no ')}. Start the pumps on MCC 1 and MCC 2 first.` : null;
   }
@@ -1111,6 +1155,7 @@ export class MarinePowerSimEngine {
   public step(dt: number, state: SimState, onStateMutated?: (msg: string) => void): void {
     const clampedDt = Math.min(dt, 0.15);
     this.lastState = state;
+    this.stepHandover(clampedDt, state, onStateMutated);
     this.stepPropulsion(clampedDt, state, onStateMutated);
     const parallel = this.unsafeParallel(state);
     if (parallel) {
@@ -1739,7 +1784,7 @@ export class MarinePowerSimEngine {
         state.closed.esbTieFeed = false;
       }
       if (!state.running.eg) {
-        state.running.eg = true;
+        state.running.eg = this.egStartedForBlackout = true;
         this.pushAlarm('WARNING', 'EM-GEN-START', 'The main switchboards are dead, so the emergency generator started by itself.');
         onStateMutated?.('Blackout detected: Emergency Generator starting automatically...');
       } else if (this.generators.eg.runupProgress >= 0.95 && !state.closed.egBreaker) {
@@ -1750,6 +1795,14 @@ export class MarinePowerSimEngine {
           'The emergency generator feeds the emergency board.'
         );
         onStateMutated?.('The emergency generator feeds the emergency board.');
+      }
+    } else if (this.egStartedForBlackout && !this.waterfall.active) {
+      // The main board came back before the emergency generator was ready: it takes the emergency board again.
+      if (state.closed.egBreaker || state.closed.esbTieFeed) this.egStartedForBlackout = false;
+      else if (live.has('lvBusA')) {
+        this.egStartedForBlackout = false; state.closed.esbTieFeed = true; state.running.eg = false;
+        const msg = 'Main power is back, so the main board feeds the emergency board again.';
+        this.pushAlarm('INFO', 'EM-BUS-LIVE', msg); onStateMutated?.(msg);
       }
     }
 

@@ -348,11 +348,21 @@ input[type=range] {
 
 /* Live readouts in the top bar */
 
+/* Room kept for the "At sea / In port" switch of stage 2. On narrow screens it will go beside "3D ship / Diagram" */
+.ship-state-slot {
+  flex: 0 0 148px;
+  margin-left: auto;
+}
+
+@media (max-width: 680px) {
+  .ship-state-slot { display: none; }
+  .top-actions { margin-left: auto; }
+}
+
 .top-actions {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -2061,3 +2071,12 @@ input[type="range"]:focus-visible {
   .brand h1 { display: none; }
   .tab { padding-inline: 8px; }
 }
+
+/* At sea or in port. On phones the switch sits with the views, as the top bar has no room. */
+.for-phones { display: none; }
+@media (max-width: 680px) { .for-phones { display: flex; } }
+.port-label { cursor: pointer; pointer-events: auto; }
+.supply-path { margin: 0; padding: 0; list-style: none; border-left: 2px solid var(--line); }
+.supply-path button { display: block; width: 100%; padding: 7px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.supply-path button:hover { background: rgba(0, 0, 0, .04); }
+.supply-path button[aria-current] { margin-left: -2px; border-left: 2px solid currentColor; font-weight: 600; }

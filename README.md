@@ -33,7 +33,8 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 ### Modes, Groups & Scenes
 * **Three modes**: the simulator opens on the whole ship. **Power**, **Automation** and **Bridge and safety** each show their own machines and a short control panel. Machines and cables load the first time a mode needs them.
 * **Nine groups**: all 68 machines belong to one of nine groups, in the panel, on the ship and in the diagram. A group shows one line of status, and opens to its controls.
-* **Scenes**: eight events, from a short circuit to a blackout with recovery, play by themselves with a caption for each step.
+* **At sea or in port**: a switch at the top puts the ship alongside a see-through quay on its port side, where the shore supply can be followed from the port substation to Bus A. The quay loads the first time it is needed.
+* **Scenes**: nine events, from a short circuit to connecting shore power, play by themselves with a caption for each step.
 
 ### 1. Spatial 3D Vessel View
 * **Translucent Machinery Hull & Engineered Grid Datum**: A translucent hull with dual-sided depth sorting reveals internal machinery compartments, tanktop chocks, and watertight bulkheads without geometry clipping. The **Solid** button in the vessel toolbar switches to the painted, textured hull.
@@ -173,6 +174,7 @@ flowchart TD
 * **Start both bow thrusters.** Each needs 2.5 MW to spare. A thruster shows *Waiting for power* until enough generators are online.
 * **Fill the reefer plugs.** Move the slider to 800 containers and watch the four substations and the generator loading.
 * **Lose lube oil.** Open both lube oil pump breakers: both main engines shut down, the shaft generators go with them and standby generators take over.
+* **Plug in.** Go *In port*, open Generation and unplug the shore supply: diesel generators 1 and 2 take over without a break. Plug it in again to stop them.
 * **Blackout.** Play the scene: the battery holds the bridge, the emergency generator feeds steering unit 2, and the five-stage recovery brings the plant back.
 
 ---
@@ -214,11 +216,14 @@ marine-powersystem-project1/
 │   ├── core/
 │   │   ├── groups.ts             # The nine groups, the three modes and what each machine is doing
 │   │   ├── scenes.ts             # Self-playing scenes and their captions
+│   │   ├── port.ts               # What stands on the quay, and the path of the shore supply
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
 │   │   └── sim-engine.ts         # Electrical solver, load specs & telemetry
 │   ├── equipment-review/         # Equipment viewer: exploded and focus views
 │   ├── vessel/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
+│   │   ├── port.ts               # The see-through quay and its cables, loaded in port
+│   │   ├── surroundings.ts       # Water and the distant harbour
 │   │   ├── vessel.ts             # 3D hull, machinery foundations & animations
 │   │   ├── gltf-loader.ts        # GLB loader with the Draco decoder
 │   │   ├── twin-island/          # 400 m twin-island ship: hull form, painted/translucent looks, deckhouses, rudders, crew, tank shapes, liquid and pipes

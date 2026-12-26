@@ -6,7 +6,8 @@ import { VesselView, type FlowFilterMode } from './vessel/scene';
 import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
 import { modelForSelection } from './vessel/equipment-models';
 import { GROUPS, MODES, feederOf, groupById, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
-import { SCENES, ScenePlayer } from './core/scenes';
+import { SCENES, ScenePlayer, sceneById } from './core/scenes';
+import { SHORE_PATH, portById } from './core/port';
 import { overviewSvg } from './sld-overview';
 import { simEngine, LOAD_SPECS, MAIN_ENGINE, SHAFT_GEN, REEFER } from './core/sim-engine';
 
@@ -39,7 +40,11 @@ let mode:ModeId|null=null;
 /** The open group: its card in the panel, its machines in 3D, its part of the diagram. */
 let openGroup:GroupId|null=null;
 let wholeDiagram=false;
-const START_MESSAGE='At sea: both shaft generators and diesel generator 1 share the load. More generators start by themselves when needed.';
+/** The ship at sea, or alongside a quay. */
+type Berth='sea'|'port';
+let berth:Berth='sea';
+const startMessage=()=>berth==='port'?state.closed.shoreBreaker?'In port: the shore supplies the ship, and all engines are stopped.':'In port: diesel generators 1 and 2 supply the ship.':'At sea: both shaft generators and diesel generator 1 share the load. More generators start by themselves when needed.';
+const berthSwitch=(place:string)=>`<div class="tabs berth-switch ${place}" role="group" aria-label="Where the ship is">${([['sea','At sea'],['port','In port']] as [Berth,string][]).map(([id,name])=>`<button type="button" class="tab" data-berth="${id}">${name}</button>`).join('')}</div>`;
 let showShell=true,showLabels=true,solidHull=true,showTanks=false,showCables=false;
 let leftPanelOpen=false;
 let rightPanelOpen=false;
@@ -58,11 +63,12 @@ app.innerHTML=`
         <h1>Marine Power System <span>Simulator</span></h1>
       </div>
     </div>
+    <div class="ship-state-slot" id="shipStateSlot">${berthSwitch('')}</div>
     <div class="top-actions">
       <div class="menu-anchor">
         <button class="button button-quiet" id="openScenes" type="button" aria-expanded="false" aria-controls="scenesMenu">${icon('play')}<span class="button-label">Scenes</span></button>
         <div class="menu hidden" id="scenesMenu">
-          <p>Each scene plays by itself and starts with the ship at sea.</p>
+          <p>Each scene plays by itself, from a fresh start.</p>
           ${SCENES.map(s=>`<button type="button" data-scene="${s.id}"><strong>${s.name}</strong><span>${s.about}</span></button>`).join('')}
         </div>
       </div>
@@ -75,7 +81,7 @@ app.innerHTML=`
       </div>
       <button class="button button-quiet" id="openUniversalCatalog" type="button" title="Take a machine apart">${icon('grid')}<span class="button-label">Machines</span></button>
       <button class="button button-quiet" id="openTutorialBtn" type="button" title="A short guide to looking around">${icon('book')}<span class="button-label">Guide</span></button>
-      <button class="button button-quiet" id="resetAll" type="button" title="Put the ship back to sea">${icon('reset')}<span class="button-label">Reset</span></button>
+      <button class="button button-quiet" id="resetAll" type="button" title="Put everything back to how it started">${icon('reset')}<span class="button-label">Reset</span></button>
       <button class="drawer-toggle-btn" id="toggleRightPanel" type="button" aria-expanded="false" title="Show or hide details (])">
         <span class="drawer-toggle-text">Details</span>
         <span class="drawer-toggle-icon">${icon('panelRight')}</span>
@@ -101,6 +107,7 @@ app.innerHTML=`
           <button class="tab" type="button" data-mode="">Whole ship</button>
           ${MODES.map(m=>`<button class="tab" type="button" data-mode="${m.id}">${m.name}</button>`).join('')}
         </nav>
+        ${berthSwitch('for-phones')}
         <div class="tabs" role="tablist" aria-label="Views">
           <button class="tab active" data-view="vessel" role="tab" aria-selected="true">3D ship</button>
           <button class="tab" data-view="schematic" role="tab" aria-selected="false">Diagram</button>
@@ -209,6 +216,7 @@ function toggleBreaker(id:string){
   refresh();
 }
 function toggleSource(id:string){
+  if(id==='shore'){setMessage(simEngine.requestHandover(state.running.shore?'ship':'shore',state));refresh();return;}
   if(SHAFT_LINES.some(l=>l.engine===id)&&!state.running[id]){
     const block=simEngine.engineStartBlock(live);
     if(block){
@@ -219,9 +227,6 @@ function toggleSource(id:string){
     }
   }
   state.running[id]=!state.running[id];
-  if(id==='shore'&&!state.running.shore){
-    state.closed.shoreBreaker=false;
-  }
   if(['dg1','dg2','dg3','dg4'].includes(id)){
     const breakerId=`gb${id.slice(2)}`;
     if(state.running[id]){
@@ -245,7 +250,7 @@ function toggleSource(id:string){
 let lastInspectorSelected: string | undefined = undefined;
 
 function select(id:string){
-  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id])return;
+  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id])return;
   if(selected !== id){
     selected=id;
     lastInspectorSelected=undefined;
@@ -257,17 +262,18 @@ function select(id:string){
   layoutStage();
   if(id&&!rightPanelOpen)setRightPanel(true);
 }
-/** Put the electrical plant back to sea. The tanks keep their levels. */
-function resetPlant(){
+/** Put the electrical plant back to how it starts at sea or in port. The tanks keep their levels. */
+function resetPlant(onShore=true){
   simEngine.reset();
   state=initialState();
+  if(berth==='port')simEngine.moor(state,onShore);
   refresh();
 }
 function reset(){
   if(player.scene){player.stop();renderScene();}
   tanks.reset();resetPlant();select('');setRightPanel(false);
   setOpenGroup(null);
-  setMessage('Reset. Both shaft generators and diesel generator 1 share the load.');
+  setMessage(startMessage());
 }
 
 const telegraphText=()=>`${Math.round(simEngine.propulsionThrottle*100)}%, ${Math.round(simEngine.propulsionThrottle*MAIN_ENGINE.ratedRpm)} rpm`;
@@ -289,7 +295,7 @@ const reeferText=()=>`${simEngine.reeferPlugs} of ${REEFER.plugs}`;
 function sourceText(id:string){
   const g=simEngine.generators[id];
   if(id==='bess')return `${state.running.bess?simEngine.bessKw>0?`Supplies ${kw(simEngine.bessKw)}`:simEngine.bessKw<0?`Charging with ${kw(-simEngine.bessKw)}`:'Ready':'Off'}, ${Math.round(simEngine.bessSoc)}% charged`;
-  if(id==='shore')return state.closed.shoreBreaker?'Supplies the ship':state.running.shore?'Plugged in':'Not plugged in';
+  if(id==='shore')return !simEngine.moored?'Only in port':simEngine.handover?'Changing over':state.closed.shoreBreaker?'Supplies the ship':state.running.shore?'Plugged in':'Not plugged in';
   if(!state.running[id])return g.relays.lastTripCode?TRIP_NAMES[g.relays.lastTripCode]:id==='eg'?'Ready':'Stopped';
   if(!state.closed[breakerOf(id)])return g.relays.lastTripCode?TRIP_NAMES[g.relays.lastTripCode]:'Running, not connected';
   return g.kw<0?`Driven backwards, ${kw(g.kw)}`:`${kw(g.kw)}, ${g.loadPercent}% load`;
@@ -462,18 +468,36 @@ function setOpenGroup(id:GroupId|null){
   layoutStage();renderPanel();fitSchematicToScreen();renderSchematic();fly();
   if(id)panel.querySelector(`[data-open-group="${id}"]`)?.scrollIntoView({block:'nearest'});
 }
+const setBerthButtons=()=>document.querySelectorAll<HTMLElement>('[data-berth]').forEach(b=>{const on=b.dataset.berth===berth;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+/** Take the ship to sea or alongside. The quay loads the first time. */
+function setBerth(next:Berth,onShore=true){
+  if(next===berth)return Promise.resolve();
+  berth=next;setBerthButtons();resetPlant(onShore);
+  if(portById[selected])select('');
+  setMessage(startMessage());
+  return vessel.setInPort(next==='port');
+}
+/** The view that suits where the ship is: in Power and in port, the shore supply from the port to Bus A. */
+const flyBerth=()=>berth==='port'&&mode==='power'&&!openGroup?vessel.flyTo(['portSub','portConverter','quaySocket','shore','busA']):fly();
+/** The way of the shore supply, one button for each part. */
+const shorePathHtml=()=>`<h3>Follow the supply</h3><ol class="supply-path">${SHORE_PATH.map(id=>`<li><button type="button" data-follow="${id}" ${id===selected?'aria-current="step"':''}>${portById[id]?.name??(id==='shore'?'Ship’s shore connection':nameOf(id))}</button></li>`).join('')}</ol>`;
+function follow(id:string){
+  if(id==='busA'&&solidHull){if(mode)setSolid(false);else setMode('power');}
+  select(id);vessel.flyTo([id]);
+}
 const player=new ScenePlayer(step=>{
-  if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
+  if(step.look)vessel.flyTo(step.look);
+  else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
   renderScene();refresh();
 });
 function startScene(id:string){
-  resetPlant();select('');setRightPanel(false);
+  const wanted=sceneById[id].berth??'sea';setBerth(wanted);resetPlant(false);select('');setRightPanel(false);
   const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);
   if(solidHull)setSolid(false);
   if(innerWidth<=920)setLeftPanel(false);
   player.start(id,state);
 }
-function endScene(){player.stop();resetPlant();setOpenGroup(null);renderScene();setMessage(START_MESSAGE);}
+function endScene(){player.stop();resetPlant();setOpenGroup(null);renderScene();setMessage(startMessage());}
 function renderScene(){
   const {scene,index,done,paused}=player;show('#sceneBar',!!scene);layoutStage();if(!scene)return;
   document.querySelector('#sceneName')!.textContent=scene.name;
@@ -1253,6 +1277,15 @@ function renderInspector(){
   const isSameSelection = lastInspectorSelected === selected;
   const prevScroll = (isSameSelection && oldScrollEl) ? oldScrollEl.scrollTop : 0;
   lastInspectorSelected = selected;
+  const quay=portById[selected];
+  if(quay){
+    pane.innerHTML=`<div class="inspector-header"><h2>${quay.name}</h2><div class="zone">${quay.where}</div></div>
+    <div class="inspector-scroll"><div class="detail-copy"><h3>Purpose</h3><p>${quay.purpose}</p><h3>How it works</h3><p>${quay.how}</p></div>
+    <div class="facts"><div><span>Voltage or type</span><strong>${quay.type}</strong></div></div>
+    ${SHORE_PATH.includes(selected)?`<div class="detail-copy">${shorePathHtml()}</div>`:''}</div>`;
+    pane.querySelectorAll<HTMLElement>('[data-follow]').forEach(b=>b.onclick=()=>follow(b.dataset.follow!));
+    const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;
+  }
   if(tankById[selected]){renderTankInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   const e=byId[selected],c=edgeById[selected];
   const model=modelTypeForSelection();
@@ -1413,12 +1446,14 @@ function renderInspector(){
     ${upsBridgeCard}
     <div class="facts"><div><span>Voltage or type</span><strong>${e?.voltage||'Vacuum circuit breaker'}</strong></div><div><span>Normally</span><strong>${normal}</strong></div></div>
     <div class="detail-copy"><h3>How it works</h3><p>${lesson}</p><h3>Power path</h3><p>${path}</p></div>
+    ${berth==='port'&&SHORE_PATH.includes(selected)?`<div class="detail-copy">${shorePathHtml()}</div>`:''}
     ${e?relatedControls(e.id)+relatedTanks(e.id):''}
     ${protection}
     </div>`;
   putStatus(pane.querySelector('#machineStatus')!);
   pane.querySelector('details.more')?.addEventListener('toggle',ev=>{if((ev.target as HTMLDetailsElement).open)openMore.add('protection');else openMore.delete('protection');});
 
+  pane.querySelectorAll<HTMLElement>('[data-follow]').forEach(b=>b.onclick=()=>follow(b.dataset.follow!));
   pane.querySelectorAll<HTMLButtonElement>('[data-source]').forEach(b=>b.onclick=()=>toggleSource(b.dataset.source!));
   pane.querySelectorAll<HTMLButtonElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
   pane.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
@@ -1547,6 +1582,11 @@ on('#diagramGroups',()=>setOpenGroup(null));
 on('#diagramWhole',()=>{wholeDiagram=!wholeDiagram;layoutStage();fitSchematicToScreen();renderSchematic();});
 document.querySelectorAll<HTMLElement>('[data-scene]').forEach(b=>b.onclick=()=>{setMenu(null);startScene(b.dataset.scene!);});
 document.querySelectorAll<HTMLElement>('[data-mode]').forEach(b=>b.onclick=()=>{if(player.scene)endScene();setMode((b.dataset.mode||null) as ModeId|null);});
+document.querySelectorAll<HTMLElement>('[data-berth]').forEach(b=>b.onclick=()=>{
+  if(b.dataset.berth===berth)return;
+  if(player.scene)endScene();
+  setBerth(b.dataset.berth as Berth).then(flyBerth);
+});
 document.querySelectorAll<HTMLElement>('[data-flow-filter]').forEach(b=>b.onclick=()=>setFlowFilter(b.dataset.flowFilter as FlowFilterMode));
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick=()=>{
   view=b.dataset.view as View;
@@ -1557,7 +1597,8 @@ document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick
 initSchematicInteractions();
 vessel.setHullSolid(true);
 layoutStage();
-setMessage(START_MESSAGE);
+setBerthButtons();
+setMessage(startMessage());
 refresh();
 
 // The electrical plant, ten steps a second
@@ -1583,4 +1624,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, simEngine, tanks, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { vessel, simEngine, tanks, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };
