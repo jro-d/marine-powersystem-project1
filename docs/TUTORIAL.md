@@ -61,7 +61,13 @@ In any mode, **Tanks** shows the fuel, ballast, oil and water tanks with their r
 
 ![Instruments on the ship, with the oil pressure and the path of its signal](../public/tutorial/guide_instruments.jpg)
 
-In any mode, **Instruments** shows what measures pressure, temperature, level and flow. Click one to see how it works. Then use **Follow the signal** to go step by step to the screen of the signal cabinet. **See inside** opens a model you can pull apart. The instruments are drawn larger than life.
+In any mode, **Instruments** shows what measures pressure, temperature, level and flow. Click one to see how it works. Then use **Follow the signal** to go step by step to the control room. **See inside** opens a model you can pull apart. The instruments are drawn larger than life.
+
+## Visit the control room
+
+![The engine control room with its three live screens](../public/tutorial/guide_control.jpg)
+
+While **Instruments** is on, choose **Go to the control room**. Its screens show the values, the oil system and the alarms of the running ship. Under **Motor starters** in the list, click a starter and press **Start** or **Stop** to watch its contactors. The scene **Standby oil pump** shows how the ship starts a second pump by itself.
 
 ## What the colours mean
 

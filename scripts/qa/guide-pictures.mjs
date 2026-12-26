@@ -13,5 +13,6 @@ await page.click('#toggleRightPanel'); await page.click('#groups [data-open-grou
 await page.click('[data-view="vessel"]'); await page.click('#openScenes'); await page.click('[data-scene="blackout"]'); await page.waitForFunction(() => window.app.player.index === 2); await shot('guide_scene');
 await page.click('#sceneEnd'); await page.click('#modeTabs [data-mode="automation"]'); await page.click('#toggleTanks'); await shot('guide_tanks', 2500);
 await page.click('#toggleInstruments'); await page.waitForFunction(() => window.app.vessel.instruments?.group.visible); await page.evaluate(() => window.app.vessel.instruments.ready); await page.click('#instrumentCard [data-device="PT-101"]'); await shot('guide_instruments', 2500);
+await page.click('#instrumentCard .tank-card-head [data-device="ECR-1"]'); await shot('guide_control', 2500);
 await page.click('#toggleRightPanel'); await page.click('#toggleInstruments'); await page.click('#modeTabs [data-mode="power"]'); await page.click('#shipStateSlot [data-berth="port"]'); await shot('guide_port', 3500);
 await browser.close();

@@ -2132,6 +2132,26 @@ input[type="range"]:focus-visible {
 .device-drawing.no-barrier .barrier { display: none; }
 .device-drawing.no-signal .wire { stroke: var(--dead); }
 .device-drawing.no-signal .wire-pulse { display: none; }
+.tank-card-head .button, #starterButton { margin-top: 8px; }
+.console-screens { display: grid; gap: 8px; }
+.console-screens canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.device-drawing .k { transform: rotate(-32deg); }
+.device-drawing.k1-on .k1, .device-drawing.k2-on .k2, .device-drawing.k3-on .k3 { stroke: var(--ok); stroke-width: 3; transform: none; }
+.device-drawing .k { transition: transform .15s; }
+.device-drawing.turning .shaft { animation: device-turn 1.2s linear infinite; }
+.device-drawing .current { stroke: var(--accent); stroke-width: 2; }
+.device-drawing .normal { stroke: var(--text-2); }
+.device-drawing .dot { fill: var(--accent); }
+.device-drawing .bars { stroke: var(--text-2); stroke-width: 2.4; }
+.device-drawing .through { stroke: transparent; stroke-width: 3; }
+.device-drawing.lit-1 .rung-1 > *, .device-drawing.lit-2 .rung-2 > *, .device-drawing.lit-3 .rung-3 > *, .device-drawing.lit-4 .rung-4 > * { stroke: var(--ok); stroke-width: 4; }
+.device-drawing .lifts { transform: translateY(calc(var(--f) * -14px)); }
+.device-drawing .dim-light { opacity: .35; }
+.device-drawing .yellow-light { opacity: .35; }
+.device-drawing .sound { display: none; }
+.device-drawing.alarm-on .sound { display: inline; }
+.device-drawing.alarm-on .yellow-light { opacity: 1; animation: device-flash 1s steps(1) infinite; }
+@keyframes device-flash { 55% { opacity: .35; } }
 @keyframes device-run { to { stroke-dashoffset: -24; } }
 @keyframes device-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .device-drawing * { animation: none !important; } }

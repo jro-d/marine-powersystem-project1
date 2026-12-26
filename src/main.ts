@@ -8,7 +8,10 @@ import { modelForSelection } from './vessel/equipment-models';
 import { GROUPS, MODES, feederOf, groupById, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
 import { SCENES, ScenePlayer, sceneById } from './core/scenes';
 import { SHORE_PATH, portById } from './core/port';
-import { CARRIERS, DEVICE_TEXT, INSTRUMENTS, InstrumentSystem, TOPICS, deviceById, instrumentById, signalPath } from './core/instruments';
+import { ControlSystem, PLC } from './core/control';
+import { consoleScreens } from './control-screens';
+import { curvePoint } from './control-drawings';
+import { DEVICES, DEVICE_TEXT, INSTRUMENTS, InstrumentSystem, STARTERS, TOPICS, deviceById, instrumentById, signalPath, starterById } from './core/instruments';
 import { drawing } from './instrument-drawings';
 import { overviewSvg } from './sld-overview';
 import { simEngine, LOAD_SPECS, MAIN_ENGINE, SHAFT_GEN, REEFER } from './core/sim-engine';
@@ -34,7 +37,9 @@ type View='vessel'|'schematic';
 let state:SimState=initialState();
 let live=powered(state);
 const tanks=new TankSystem(Object.fromEntries(Object.entries(SOUNDINGS).map(([id,s])=>[id,s.capacity])),simEngine);
-const instruments=new InstrumentSystem(simEngine,tanks);
+const instruments=new InstrumentSystem(simEngine,tanks),control=new ControlSystem(simEngine,instruments);
+/** Starters, valve and alarm light: what the PLC controls. */
+const isOrder=(id:string)=>!!starterById[id]||id==='TCV-231'||id==='HL-1';
 /** The instrument whose signal is being followed; the boxes and the cabinet on its way keep it. */
 let followed='';
 /** Nothing is selected until something is clicked. */
@@ -137,7 +142,7 @@ app.innerHTML=`
           <button id="toggleSolid" type="button" aria-pressed="true" title="Painted plating, which hides the machines inside">Solid</button>
           <button id="toggleCables" type="button" aria-pressed="false" data-in-mode>Cables</button>
           <button id="toggleTanks" type="button" aria-pressed="false" title="Ballast, fuel, oil, water and bilge tanks with their pipes" data-in-mode>Tanks</button>
-          <button id="toggleInstruments" type="button" aria-pressed="false" title="What measures pressure, temperature, level and flow, and the cables to the control room" data-in-mode>Instruments</button>
+          <button id="toggleInstruments" type="button" aria-pressed="false" title="Instruments, motor starters and the control room, with the cables between them" data-in-mode>Instruments</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
         <p class="stage-note hidden" id="loadingNote" role="status">Loading machines</p>
@@ -258,7 +263,7 @@ let lastInspectorSelected: string | undefined = undefined;
 
 function select(id:string){
   if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id]&&!deviceById[id])return;
-  if(instrumentById[id])followed=id;else if(!deviceById[id]||(followed&&!signalPath(followed).includes(id)))followed='';
+  if(instrumentById[id]||isOrder(id))followed=id;else if(!deviceById[id]||(followed&&!signalPath(followed).includes(id)))followed='';
   if(selected !== id){
     selected=id;
     lastInspectorSelected=undefined;
@@ -279,7 +284,7 @@ function resetPlant(onShore=true){
 }
 function reset(){
   if(player.scene){player.stop();renderScene();}
-  tanks.reset();resetPlant();select('');setRightPanel(false);
+  tanks.reset();control.reset();resetPlant();select('');setRightPanel(false);
   setOpenGroup(null);
   setMessage(startMessage());
 }
@@ -1245,38 +1250,48 @@ function setInstrumentsShown(on:boolean){
   pressed('#toggleInstruments',on);if(!on&&deviceById[selected])select('');
   layoutStage();renderInstrumentCard();
   const timer=on?setTimeout(()=>show('#loadingNote',true),150):0;
-  return vessel.setInstruments(on,instruments).then(()=>{clearTimeout(timer);show('#loadingNote',false);updateInstruments();});
+  return vessel.setInstruments(on,instruments,control).then(()=>{clearTimeout(timer);show('#loadingNote',false);updateInstruments();});
 }
 /** Buttons to the instruments on a machine or tank. */
 function relatedInstruments(id:string){
-  const list=INSTRUMENTS.filter(i=>i.serves.includes(id));
-  return list.length?`<div class="detail-copy"><h3>Instruments</h3></div><div class="tank-links">${list.map(i=>`<button type="button" data-device="${i.id}">${i.name}</button>`).join('')}</div>`:'';
+  const list=[...INSTRUMENTS.filter(i=>i.serves.includes(id)),...STARTERS.filter(s=>s.motor===id||edgeById[s.feeder].from===id)];
+  return list.length?`<div class="detail-copy"><h3>Instruments and control</h3></div><div class="tank-links">${list.map(i=>`<button type="button" data-device="${i.id}">${i.name}</button>`).join('')}</div>`:'';
 }
 function renderInstrumentCard(){
   const card=document.querySelector('#instrumentCard')!;if(!showInstruments){card.innerHTML='';return;}
-  card.innerHTML=`<div class="tank-card-head"><h3>Instruments</h3><p>Click one to see how it measures and to follow its signal. They are drawn larger than life.</p></div>
-    <div class="tank-list">${TOPICS.map(([topic,title])=>`<h4>${title}</h4>${[...INSTRUMENTS,...CARRIERS].filter(d=>d.topic===topic).map(d=>`<button type="button" data-device="${d.id}"><span>${d.short}</span>${instrumentById[d.id]?`<b data-reading="${d.id}"></b>`:''}</button>`).join('')}`).join('')}</div>`;
+  card.innerHTML=`<div class="tank-card-head"><h3>Instruments and control</h3><p>Click one to see how it works and to follow its signal. They are drawn larger than life.</p><button class="button" type="button" data-device="ECR-1">Go to the control room</button></div>
+    <div class="tank-list">${TOPICS.map(([topic,title])=>`<h4>${title}</h4>${DEVICES.filter(d=>d.topic===topic).map(d=>`<button type="button" data-device="${d.id}"><span>${d.short}</span>${instrumentById[d.id]||isOrder(d.id)?`<b data-reading="${d.id}"></b>`:''}</button>`).join('')}`).join('')}</div>`;
+}
+/** What a label on the ship and a row in the list say. */
+function deviceValue(id:string){
+  if(instrumentById[id])return instruments.shown(id);
+  return starterById[id]?control.text(id):id==='TCV-231'?`${Math.round(control.valve*100)} % open`:id==='HL-1'?control.alarm?'On':'Off':'';
 }
 const mAText=(id:string)=>instruments.powered?`${instruments.mA(id).toFixed(1)} mA`:'No current';
 /** What each step of the path holds right now. */
 function stepValue(id:string){
   if(!followed)return '';
   if(id==='source')return instruments.text(followed);
-  if(id==='SC-1')return instruments.shown(followed);
+  const starter=starterById[followed];
+  if(starter)return id==='PLC-1'?`Order: ${control.phase(followed)==='off'?'stop':'run'}`:id===followed?`${Math.round(control.amps(id))} A`:machineStatus(id,state,live).text;
+  if(followed==='HL-1')return control.alarm?'On':'Off';
+  if(followed==='TCV-231')return id==='PLC-1'?`Order: ${Math.round(control.order*100)} %`:id===followed?deviceValue(id):id==='SC-1'?instruments.shown('TT-201'):mAText('TT-201');
+  if(['SC-1','PLC-1','NET-1','ECR-1'].includes(id))return instruments.shown(followed);
   return instrumentById[id]&&!instrumentById[id]!.box?instruments.text(id):mAText(followed);
 }
 function signalPathHtml(){
-  const i=instrumentById[followed];if(!i)return '';
-  const steps:[string,string][]=[['source',i.subject],...signalPath(i.id).map((id):[string,string]=>[id,deviceById[id]!.name])];
-  return `<div class="detail-copy"><h3>${i.box?'Follow the signal':'Read on the spot'}</h3>${i.box?'':'<p>It has no cable. Someone has to walk past and look at it.</p>'}<ol class="supply-path signal-path">${steps.map(([id,name])=>`<li><button type="button" data-step="${id}" ${id===selected?'aria-current="step"':''}><span>${name}</span><b data-step-value="${id}"></b></button></li>`).join('')}</ol></div>`;
+  if(!followed)return '';
+  const i=instrumentById[followed],steps:[string,string][]=[...(i?[['source',i.subject] as [string,string]]:[]),...signalPath(followed).map((id):[string,string]=>[id,deviceById[id]?.name??nameOf(id)])];
+  return `<div class="detail-copy"><h3>${!i?'Follow the order':i.box?'Follow the signal':'Read on the spot'}</h3>${!i||i.box?'':'<p>It has no cable. Someone has to walk past and look at it.</p>'}<ol class="supply-path signal-path">${steps.map(([id,name])=>`<li><button type="button" data-step="${id}" ${id===selected?'aria-current="step"':''}><span>${name}</span><b data-step-value="${id}"></b></button></li>`).join('')}</ol></div>`;
 }
 function renderDeviceInspector(pane:Element){
-  const d=deviceById[selected]!,i=instrumentById[selected],text=DEVICE_TEXT[d.kind];
+  const d=deviceById[selected]!,i=instrumentById[selected],starter=starterById[selected],text=DEVICE_TEXT[d.kind],value=i||isOrder(selected);
   pane.innerHTML=`<div class="inspector-header"><h2>${d.name}</h2><div class="zone">${d.where}</div>${i?'<span class="status-pill" id="devicePill"></span>':''}</div>
     <div class="inspector-scroll">
-      ${i?`<div class="tank-gauge"><strong id="deviceValue"></strong><span id="deviceSignal"></span></div>`:''}
-      <figure class="device-figure">${drawing(d.kind,text.seen)}<figcaption>${text.seen}</figcaption></figure>
-      <div class="inspector-actions"><button class="button button-primary" type="button" id="openDevice">See inside</button></div>
+      ${value?`<div class="tank-gauge"><strong id="deviceValue"></strong><span id="deviceSignal"></span></div>`:''}
+      <figure class="device-figure">${d.kind==='control_console'?'<div class="console-screens"></div>':drawing(d.kind,text.seen)}<figcaption>${text.seen}</figcaption></figure>
+      <div class="inspector-actions"><button class="button button-primary" type="button" id="openDevice">See inside</button>${starter?`<button class="button" type="button" data-breaker="${starter.feeder}" id="starterButton"></button>`:''}</div>
+      ${starter&&d.kind!=='variable_speed_drive'?'<div class="tank-links"><button type="button" data-model="contactor">Contactor, taken apart</button><button type="button" data-model="overload_relay">Overload relay, taken apart</button></div>':''}
       ${signalPathHtml()}
       <div class="detail-copy"><h3>Purpose</h3><p>${text.purpose}</p><h3>How it works</h3><p>${text.how}</p></div>
       <div class="facts"><div><span>Tag</span><strong>${d.id}</strong></div>${i&&i.kind!=='float_switch'?`<div><span>Range</span><strong>${i.min} to ${i.max.toLocaleString('en-US')} ${i.unit}</strong></div>`:''}</div>
@@ -1284,18 +1299,25 @@ function renderDeviceInspector(pane:Element){
     </div>`;
   pane.querySelector<HTMLButtonElement>('#openDevice')!.onclick=()=>openAssemblyModal(equipmentPage(d.kind));
   pane.querySelectorAll<HTMLElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
+  pane.querySelectorAll<HTMLElement>('[data-model]').forEach(b=>b.onclick=()=>openAssemblyModal(equipmentPage(b.dataset.model!)));
+  pane.querySelectorAll<HTMLElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
+  pane.querySelector('.console-screens')?.append(...consoleScreens.canvases);
   pane.querySelectorAll<HTMLElement>('[data-step]').forEach(b=>b.onclick=()=>{const id=b.dataset.step!;if(id==='source'){select(followed);vessel.flyTo([instrumentById[followed]!.serves[0]]);}else follow(id);});
   updateInstruments();
 }
 /** Readings on the ship, in the list and in the details. */
 function updateInstruments(){
-  vessel.updateInstruments(id=>instruments.shown(id),followed?signalPath(followed):[]);
+  if(showInstruments)consoleScreens.update(instruments,control,simEngine.alarms);
+  vessel.updateInstruments(deviceValue,followed?signalPath(followed):[]);
   const put=(el:Element|null,text:string)=>{if(el&&el.textContent!==text)el.textContent=text;};
   if(showInstruments)document.querySelectorAll<HTMLElement>('#instrumentCard [data-device]').forEach(row=>{
     const id=row.dataset.device!;if(id===selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
-    if(instrumentById[id]){put(row.querySelector('b'),instruments.shown(id));row.classList.toggle('alarm',instruments.odd(id));}
+    const reading=row.querySelector('b');if(reading){put(reading,deviceValue(id));row.classList.toggle('alarm',instrumentById[id]?instruments.odd(id):id==='HL-1'&&control.alarm);}
   });
-  const pane=document.querySelector('#inspector')!,art=pane.querySelector<SVGElement>('.device-drawing');if(!art||!deviceById[selected])return;
+  const pane=document.querySelector('#inspector')!,art=pane.querySelector<SVGElement>('.device-drawing');if(!deviceById[selected])return;
+  pane.querySelectorAll<HTMLElement>('[data-step-value]').forEach(el=>put(el,stepValue(el.dataset.stepValue!)));
+  if(!art)return;
+  if(isOrder(selected)||selected==='PLC-1'||selected==='NET-1')return updateControlDrawing(pane,art,put);
   const i=instrumentById[selected],source=i??instrumentById[followed];
   // A float switch only says high or not high, but its ball follows the water
   const f=!source?.id?.5:i?.kind==='float_switch'?tanks.percent('bilgeWell')/100:instruments.fraction(source.id),live=!source?.box||instruments.powered;
@@ -1307,7 +1329,19 @@ function updateInstruments(){
     put(pane.querySelector('#deviceSignal'),!i.box?'Read on the spot, without a cable':!live?'The 24 V supply of the loops is off':i.kind==='float_switch'?`Sends ${mAText(i.id)}`:`Sends ${mAText(i.id)}. 4 mA means ${i.min} ${i.unit}, and 20 mA means ${i.max.toLocaleString('en-US')} ${i.unit}.`);
     const pill=pane.querySelector('#devicePill')!,odd=instruments.odd(i.id);put(pill,!live?'No signal':odd?'Outside the normal range':'Normal');pill.className=`status-pill ${odd?'open':'normal'}`;
   }
-  pane.querySelectorAll<HTMLElement>('[data-step-value]').forEach(el=>put(el,stepValue(el.dataset.stepValue!)));
+}
+function updateControlDrawing(pane:Element,art:SVGElement,put:(el:Element|null,text:string)=>void){
+  const starter=starterById[selected],value=pane.querySelector('#deviceValue'),note=pane.querySelector('#deviceSignal'),on=(name:string,v:boolean)=>art.classList.toggle(name,v);
+  put(value,deviceValue(selected));
+  if(starter){
+    const u=control.progress(selected),phase=control.phase(selected),dot=art.querySelector('.dot')!,at=curvePoint(starter.kind,u);
+    control.closed(selected).forEach((c,n)=>on(`k${n+1}-on`,c));on('turning',phase!=='off');dot.setAttribute('cx',String(at.x));dot.setAttribute('cy',String(phase==='off'?122:at.y));
+    put(note,phase==='off'?'The motor draws no current':`${Math.round(control.amps(selected))} A, ${control.times(selected).toFixed(1)} times its normal current`);
+    const button=pane.querySelector<HTMLElement>('#starterButton')!;put(button,state.closed[starter.feeder]?'Stop':'Start');
+  }else if(selected==='TCV-231'){art.style.setProperty('--f',control.valve.toFixed(3));art.style.setProperty('--pace','.5');put(note,`The water leaves the engine at ${instruments.shown('TT-201')}`);}
+  else if(selected==='HL-1'){on('alarm-on',control.alarm);put(note,control.alarm?'An alarm waits for an answer':'No alarm is waiting');}
+  else if(selected==='PLC-1'){const low=control.low>0;on('lit-1',low);on('lit-2',control.low>=PLC.wait);on('lit-3',STARTERS.filter(s=>s.pair).every(s=>control.phase(s.id)!=='off'));on('lit-4',control.alarm);}
+  else{art.style.setProperty('--pace','.5');on('no-signal',!instruments.powered);}
 }
 document.addEventListener('click',e=>{const id=(e.target as HTMLElement).closest<HTMLElement>('[data-device]')?.dataset.device;if(id){const ready=showInstruments?null:setInstrumentsShown(true);select(id);if(ready)ready.then(()=>vessel.flyTo([id]));else vessel.flyTo([id]);}});
 const TANK_GROUPS:[string,(t:TankInfo)=>boolean][]=[['Fuel oil and diesel',t=>t.contents==='fuel'||t.contents==='diesel'],['Ballast',t=>t.contents==='ballast'],['Lubricating oil',t=>t.contents==='lube'],['Fresh water',t=>t.contents==='water'],['Bilge and sludge',t=>t.contents==='waste']];
@@ -1696,7 +1730,7 @@ setInterval(()=>{
     refresh();
   });
   tanks.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
-  instruments.step(0.1,state,live);
+  instruments.step(0.1,state,live);control.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
   updateTanks();updateInstruments();
   drainVisualEvents();
   const ratios = simEngine.getFeederLoadRatios();
@@ -1711,4 +1745,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, simEngine, tanks, instruments, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { vessel, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };

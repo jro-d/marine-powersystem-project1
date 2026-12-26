@@ -1,6 +1,7 @@
 // Live section drawings for the details panel. Each is drawn once; the parts that move follow --f, the reading as a part of
 // its range (0 to 1). Styles are in style.css under "Instruments".
 import type { DeviceKind } from './core/instruments';
+import { CONTROL_DRAWINGS } from './control-drawings';
 
 const svg = (label: string, body: string) => `<svg class="device-drawing" viewBox="0 0 300 150" role="img" aria-label="${label}">${body}</svg>`;
 const pipe = (y = 118) => `<rect class="steel" x="14" y="${y - 7}" width="272" height="32"/><rect class="liquid" x="14" y="${y}" width="272" height="18"/><path class="flowing" d="M14 ${y + 9}H286"/>`;
@@ -12,7 +13,7 @@ const loop = (on: number) => { const box = (i: number, x: number, w: number, h: 
 const tank = (x: number, w: number) => `<clipPath id="tank${x}"><rect x="${x}" y="22" width="${w}" height="114"/></clipPath><g clip-path="url(#tank${x})"><rect class="liquid level" x="${x}" y="22" width="${w}" height="114"/></g><rect class="outline" x="${x}" y="22" width="${w}" height="114"/>`;
 const gear = (x: number, cls: string, turn: number) => `<g class="${cls}" style="transform-origin:${x}px 74px"><g transform="rotate(${turn} ${x} 74)"><ellipse class="gear" cx="${x}" cy="74" rx="35" ry="19"/><circle class="outline" cx="${x}" cy="74" r="4"/></g></g>`;
 
-export const drawing = (kind: DeviceKind, about: string): string => svg(about, {
+export const drawing = (kind: DeviceKind, about: string): string => svg(about, (CONTROL_DRAWINGS[kind] ?? ({
   pressure_gauge: () => { const mark = (i: number, r0: number, r1: number) => { const a = (135 + 27 * i) * Math.PI / 180, p = (r: number) => `${(218 + r * Math.cos(a)).toFixed(1)} ${(74 + r * Math.sin(a)).toFixed(1)}`; return `<path class="outline" d="M${p(r0)}L${p(r1)}"/>`; };
     return `${pipe()}<path class="steel" d="M70 111V96H92V111Z"/><g class="uncurls"><path class="tube" d="M81 98A34 34 0 1 1 112 78"/></g><path class="outline thin" d="M113 74H168"/><circle class="face" cx="218" cy="74" r="56"/>${Array.from({ length: 11 }, (_, i) => mark(i, i % 5 ? 47 : 42, 52)).join('')}<path class="needle" d="M215 80L218 30L221 80Z"/><circle class="solid" cx="218" cy="74" r="5"/>`; },
   pressure_transducer: () => `${diaphragm}<rect class="steel" x="122" y="18" width="56" height="56"/><rect class="chip" x="136" y="54" width="28" height="9"/>${wire('M150 54V30H292')}${say(100, 62, 'Chip', 'end')}<path class="outline thin" d="M103 58H134"/>`,
@@ -27,4 +28,4 @@ export const drawing = (kind: DeviceKind, about: string): string => svg(about, {
   mag_flow_meter: () => `${[0, 1].map((i) => `<rect class="coil-body" x="104" y="${i ? 112 : 14}" width="92" height="22"/>`).join('')}${[120, 140, 160, 180].map((x) => `<path class="field" d="M${x} 38V110"/>`).join('')}<rect class="steel" x="14" y="44" width="272" height="60"/><rect class="liquid" x="14" y="51" width="272" height="46"/>${[62, 74, 86].map((y) => `<path class="flowing" d="M14 ${y}H286"/>`).join('')}<circle class="solid" cx="150" cy="74" r="6"/>`,
   junction_box: () => loop(0), safety_barrier: () => loop(1), signal_cabinet: () => loop(2),
   communicator: () => `${wire('M14 104H286')}<path class="tone-line" d="M14 60${Array.from({ length: 17 }, (_, i) => `q4 ${i % 3 ? -16 : -10} 8 0t8 0`).join('')}"/><path class="outline thin" d="M14 60H286"/>${say(14, 32, 'Message')}${say(14, 128, 'Current of the loop')}`
-}[kind]());
+} as Partial<Record<DeviceKind, () => string>>)[kind]!)());
