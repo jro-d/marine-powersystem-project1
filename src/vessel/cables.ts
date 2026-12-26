@@ -74,7 +74,7 @@ function cablePath(c: Connection, a: THREE.Vector3, b: THREE.Vector3): THREE.Vec
   return points.filter((p, i) => !i || p.distanceTo(points[i - 1]) > .012);
 }
 
-export interface CableRun { connection: Connection; tier: ConnectionTier; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; gap: THREE.Mesh; }
+export interface CableRun { connection: Connection; tier: ConnectionTier; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; gap: THREE.Mesh; curve: THREE.CurvePath<THREE.Vector3>; }
 interface Pulse { run: CableRun; curve: THREE.CurvePath<THREE.Vector3>; offset: number; rate: number; scale: THREE.Vector3; }
 
 /** Replace each corner of a path by an arc, as a cable is bent, and return the points along it. */
@@ -144,7 +144,7 @@ export class CableNetwork {
       }
       const mesh = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshBasicMaterial({ color: CABLE_COLOR.dead, transparent: true, opacity: .5, depthWrite: false }));
       const gap = new THREE.Mesh(gapGeometry, gapMaterial); gap.position.copy(curve.getPoint(.45)); gap.visible = false;
-      const run: CableRun = { connection, tier, mesh, gap };
+      const run: CableRun = { connection, tier, mesh, gap, curve };
       this.runs.set(connection.id, run);
       if (tier === 'mechanical') { this.group.add(mesh); continue; }
       this.flowGroup.add(mesh, gap);

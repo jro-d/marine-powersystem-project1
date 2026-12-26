@@ -19,7 +19,7 @@ An interactive, browser-based 3D digital twin and marine electrical power simula
 The **Marine Power System Simulator** is a full-featured educational platform engineered for marine engineers, Electro-Technical Officers (ETOs), naval architects, and maritime simulator instructors. It bridges the gap between abstract 2D single-line diagrams and physical shipboard equipment layouts by combining:
 
 1. **Interactive 3D Vessel Machinery Spaces**: A spatial 3D model of the container vessel's hull, compartments, foundation chocks, equipment placement, and real-time animated electric power flow tracing.
-2. **Equipment Viewer with 60 Detailed Models**: Pull any major machine or instrument on board apart into its named parts, or focus on one part with the rest translucent.
+2. **Equipment Viewer with 76 Detailed Models**: Pull any major machine or instrument on board apart into its named parts, or focus on one part with the rest translucent.
 3. **Synchronized Dynamic Single-Line Diagram (SLD)**: A zoomable, pan-enabled vector schematic displaying real-time busbar energization, circuit breaker contact positions, load currents, voltage drops, and bus frequency.
 4. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of load sharing, automatic synchronizing, ANSI 32/40/50/51/67N/87T protection, High-Resistance Earthing (NER 381 Ω) and a five-stage blackout recovery.
 
@@ -34,7 +34,7 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Three modes**: the simulator opens on the whole ship. **Power**, **Automation** and **Bridge and safety** each show their own machines and a short control panel. Machines and cables load the first time a mode needs them.
 * **Nine groups**: all 68 machines belong to one of nine groups, in the panel, on the ship and in the diagram. A group shows one line of status, and opens to its controls.
 * **At sea or in port**: a switch at the top puts the ship alongside a see-through quay on its port side, where the shore supply can be followed from the port substation to Bus A. The quay loads the first time it is needed.
-* **Scenes**: eleven events, from a short circuit to connecting shore power, play by themselves with a caption for each step.
+* **Scenes**: thirteen events, from a short circuit to connecting shore power, play by themselves with a caption for each step.
 
 ### 1. Spatial 3D Vessel View
 * **Translucent Machinery Hull & Engineered Grid Datum**: A translucent hull with dual-sided depth sorting reveals internal machinery compartments, tanktop chocks, and watertight bulkheads without geometry clipping. The **Solid** button in the vessel toolbar switches to the painted, textured hull.
@@ -44,14 +44,16 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Real Wires View**: The **Real wires** button swaps the power flow for the physical cables: sheathed cables near true diameter, in parallel according to the circuit rating, on steel ladders with cleats and glands.
 * **Live Tanks**: The **Tanks** button shows 32 tanks shaped by the hull, with liquid at its real level and the main pipes between them. Engines, generators and the boiler use up fuel, the purifier module cleans and refills the service tanks, and the ballast and bilge pumps move water while they have power. Volumes are calculated from the drawn shapes.
 * **Instruments & Signal Paths**: The **Instruments** button shows 18 instruments for pressure, temperature, level and flow. Their readings follow the simulation. Click one to see it work in a live drawing, open its model, and follow its 4 to 20 mA signal through junction box and safety barrier through the signal cabinet and the PLC to the control room. The instruments are drawn larger than life, and their ranges and most values are typical examples.
-* **Control Room, Starters & PLC**: The same button shows five motor starters (star-delta, direct, soft and variable speed), a PLC, a network cabinet, a cooling water control valve, an alarm light and a see-through engine control room. Contactors close as motors start, and the three console screens show live values, the oil system and the alarms. When the lube oil pressure stays below 3 bar for six seconds, the PLC starts the standby pump. Starting times and limits are typical examples.
+* **Control Room, Starters & PLC**: The same button shows seven motor starters (star-delta, direct, soft and variable speed), a PLC, a network cabinet, a cooling water control valve, an alarm light and a see-through engine control room. Contactors close as motors start, and the three console screens show live values, the oil system and the alarms. When the lube oil pressure stays below 3 bar for six seconds, the PLC starts the standby pump. The bridge has its own alarm panel. Click a symbol in a wiring drawing to light up the real part. Starting times and limits are typical examples.
+* **Piping Diagrams**: Lubricating oil, cooling water, fuel oil, and bilge and ballast. They stand in the details of each machine, tank and instrument they show, and beside the opened machine. Pipes move while their pump runs, and every symbol leads to the real thing.
+* **High Voltage & Safety**: The **High voltage** button shows 22 exhibits for the 19 topics of course 1: vacuum and SF6 breakers cut open, an open 6.6 kV panel, an earth switch, a permit board, protective clothing, a synchronizing panel with live load bars, all high-voltage areas and the path of a short circuit. The details of every machine give the rule behind it in plain words. They are shortened for training and do not replace the full text.
 * **Water, Harbour & Life on Board**: The ship, *GCC*, is named after Gemini, ChatGPT and Claude, the AI tools used to build the simulator, with Claude's orange on its hull and all their colours on its funnels, logo and flags. It moves through a dark blue sea off a container port, with a breaking bow wave with spray, foam along its sides and a wake that follows the shaft speed. The bridge has open lookout wings, the rudders turn with the steering gear, and a pilot climbs from a pilot boat by rope ladder to the half-lowered accommodation ladder. Seafarers at true size stand at the bow, at the stern and on the bridge wing as lookout. Refrigerated containers are stacked beside the reefer substations, plugged into the lashing bridges. Three flags above the bridge carry the marks of Gemini, ChatGPT and Claude. The marks belong to their owners, and using them does not imply endorsement.
 * **Manoeuvring & Steering**: Two 2.5 MW bow thrusters on different bus sections, and two steering power units: one on the main board, one on the emergency board.
 * **Reefer Substations by Hold**: Four 6.6 kV / 440 V substations stand beside the containers they feed, so the long cable runs stay at 6.6 kV.
 * **Lightweight Rendering**: The ship carries light versions of the equipment models: only what can be seen from outside, merged into one mesh per machine and shared between identical units. The equipment viewer loads the full part-by-part models.
 * **Active Power Flow Visualization**: The **Cables** button shows live cables coloured by voltage, with pulses moving in the direction of the power. It is on in Power mode.
 
-### 2. Equipment Viewer (60 Models)
+### 2. Equipment Viewer (76 Models)
 Select any machine and press **See inside**, or open **Machines**. The viewer (`equipment.html`) does two things:
 * **Exploded view**: drag the slider, or press Assembled / Exploded, to pull a machine apart. Models have 12 to 39 named parts, each with a short explanation.
 * **Focus view**: click a part, its number, or its name in the list. It stays solid while the rest turns translucent. Previous and Next step through the parts.
@@ -82,7 +84,7 @@ Numbers on the exploded model match the parts list. The assembled model shows it
 
 ---
 
-## 📦 Equipment Models (60)
+## 📦 Equipment Models (76)
 
 | Group | Models |
 | :--- | :--- |
@@ -92,7 +94,8 @@ Numbers on the exploded model match the parts list. The assembled model shows it
 | Pumps | Sea water cooling, fire, ballast, bilge, lubricating oil and fuel pumps, oily water separator |
 | Engine room auxiliaries | Purifier, starting air compressor, boiler, chiller, supply fan |
 | Instruments and signals | Dial gauge, pressure transducer, pressure and differential pressure transmitters, resistance thermometer, thermocouple, radar level transmitter, float switch, sight glass, fuel and magnetic flow meters, junction box, safety barrier, handheld communicator, signal cabinet |
-| Control and starters | Direct-on-line, star-delta and soft starters, variable speed drive, contactor, overload relay, PLC, network cabinet, control valve with positioner, alarm light and horn, control room console |
+| Control and starters | Direct-on-line, star-delta and soft starters, variable speed drive, contactor, overload relay, PLC, network cabinet, control valve with positioner, alarm light and horn, control room console, bridge alarm panel |
+| High voltage and safety | Shock path through a body, barrier and signs, permit board, arc flash suit, rescue point, key safe with padlocks, vacuum and SF6 breakers cut open, open high-voltage panel, earth switch, portable earths, insulation tester, thermal camera, generator with an earth fault, synchronizing panel |
 | Bridge, deck and accommodation | Navigation console, radar scanner, refrigerated container, LED light fitting |
 
 The models are generic, not copies of a brand. They are drawn by Python scripts in `scripts/blender/equipment/`. To rebuild them:
@@ -181,6 +184,7 @@ flowchart TD
 * **Watch a pressure fall.** Click *Oil pressure, port* in the instrument list and open both lube oil pump breakers: gauge, current and screen fall together.
 * **Start a motor.** Click *Lube oil pump 2* under *Motor starters* and press *Start*: watch the star contactor hand over to the delta contactor.
 * **Let the ship help itself.** Play the scene *Standby oil pump*: a worn pump loses pressure, and the PLC starts the other one.
+* **Make a panel safe.** Play the scene: the breaker rolls out, the padlock goes on and the earth switch closes on the open panel.
 * **Plug in.** Go *In port*, open Generation and unplug the shore supply: diesel generators 1 and 2 take over without a break. Plug it in again to stop them.
 * **Blackout.** Play the scene: the battery holds the bridge, the emergency generator feeds steering unit 2, and the five-stage recovery brings the plant back.
 
@@ -226,6 +230,8 @@ marine-powersystem-project1/
 │   │   ├── port.ts               # What stands on the quay, and the path of the shore supply
 │   │   ├── instruments.ts        # Instruments, their readings and the path of each signal
 │   │   ├── control.ts            # Motor starters, the PLC program and the control valve
+│   │   ├── hv.ts                 # High-voltage exhibits, topic by topic
+│   │   ├── rules.ts              # The rule behind each machine
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
 │   │   └── sim-engine.ts         # Electrical solver, load specs & telemetry
 │   ├── equipment-review/         # Equipment viewer: exploded and focus views
@@ -233,6 +239,7 @@ marine-powersystem-project1/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
 │   │   ├── port.ts               # The see-through quay and its cables, loaded in port
 │   │   ├── instruments.ts        # Instruments and signal cables on the ship, loaded when shown
+│   │   ├── hv.ts                 # High-voltage exhibits on the ship, loaded when shown
 │   │   ├── surroundings.ts       # Water and the distant harbour
 │   │   ├── vessel.ts             # 3D hull, machinery foundations & animations
 │   │   ├── gltf-loader.ts        # GLB loader with the Draco decoder
@@ -242,6 +249,7 @@ marine-powersystem-project1/
 │   │   ├── vessel-layout.ts      # Spatial coordinates & equipment placement
 │   │   └── assets.ts             # Dynamic URL resolution for Pages hosting
 │   ├── sld-overview.ts           # The diagram as nine groups
+│   ├── diagrams.ts               # Piping diagrams
 │   ├── main.ts                   # Application entry point & DOM event wiring
 │   └── style.css                 # Clean maritime styling & responsive layout
 ├── index.html                    # Application main HTML host

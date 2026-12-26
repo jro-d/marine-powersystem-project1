@@ -30,6 +30,8 @@ The details on the right say what it does and what it is doing now. **See inside
 | :--- | :--- |
 | Blackout and recovery | Every generator stops, and the ship brings its power back in stages |
 | Short circuit | A fault on one 6.6 kV cable opens only the nearest breaker |
+| Arc flash | Electricity jumps through the air inside a panel |
+| Making a panel safe | Switched off, rolled out, locked, proved dead and earthed |
 | Overloaded cable | Too much current for too long opens the breaker |
 | Generator driven backwards | A generator without fuel becomes a motor and is disconnected |
 | Generator loses its magnetic field | The voltage drops until its breaker opens |
@@ -67,7 +69,19 @@ In any mode, **Instruments** shows what measures pressure, temperature, level an
 
 ![The engine control room with its three live screens](../public/tutorial/guide_control.jpg)
 
-While **Instruments** is on, choose **Go to the control room**. Its screens show the values, the oil system and the alarms of the running ship. Under **Motor starters** in the list, click a starter and press **Start** or **Stop** to watch its contactors. The scene **Standby oil pump** shows how the ship starts a second pump by itself.
+While **Instruments** is on, choose **Go to the control room**. Its screens show the values, the oil system and the alarms of the running ship. Under **Motor starters** in the list, click a starter and press **Start** or **Stop** to watch its contactors. Click a symbol in the drawing to light up the real part. The scene **Standby oil pump** shows how the ship starts a second pump by itself.
+
+## Read a piping diagram
+
+The details of a pump, engine or tank show the pipes it belongs to. The pipes move while their pump runs. Click a symbol, and the ship flies to it. **See inside** shows the same diagram beside the opened machine.
+
+## High voltage and safety
+
+![The open high-voltage panel on the switchboard deck, with the list of exhibits](../public/tutorial/guide_hv.jpg)
+
+In **Power**, the **High voltage** button shows one thing to look at for each topic of course 1. Click a name in the list. Most stand on the switchboard deck: a cut-open breaker, a permit board, an earth switch, a panel without its side. Others light up on the ship, such as all areas with high voltage. The scenes **Arc flash** and **Making a panel safe** play here too.
+
+The details of every machine end with the rule behind it, in plain words.
 
 ## What the colours mean
 

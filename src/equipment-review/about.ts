@@ -59,5 +59,21 @@ export const ABOUT: Record<string, string> = {
   network_cabinet: 'Carries the values of the ship to every screen.',
   control_valve: 'Keeps the cooling water at a steady temperature.',
   alarm_light: 'Calls the crew when something is wrong.',
-  control_console: 'Where the crew watches and controls the engine room.'
+  control_console: 'Where the crew watches and controls the engine room.',
+  bridge_panel: 'Shows the alarms of the engine room on the bridge.',
+  sync_panel: 'Shows when a generator can join the others.',
+  shock_body: 'Shows the way of the current through a body.',
+  warning_barrier: 'Keeps people away from high voltage.',
+  permit_board: 'Holds the permits for dangerous work.',
+  arc_suit: 'Protects the body from the heat of an arc.',
+  rescue_point: 'Everything needed in the first minutes after an accident.',
+  key_safe: 'Keeps the power off while someone is working.',
+  vacuum_breaker: 'Puts out the arc in an empty, sealed bottle.',
+  sf6_breaker: 'Puts out the arc with a blast of gas.',
+  open_panel: 'Busbars, breaker and cables, each in its own room.',
+  earth_switch: 'Joins a dead cable to the hull.',
+  portable_earths: 'Earths the place where people work.',
+  insulation_tester: 'Finds weak insulation in a generator.',
+  thermal_camera: 'Shows a hot joint before it burns.',
+  stator_cutaway: 'A failed winding, and how the fault is found.'
 };

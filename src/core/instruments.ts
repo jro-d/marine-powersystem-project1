@@ -5,7 +5,7 @@ import type { MarinePowerSimEngine } from './sim-engine';
 import type { TankSystem } from './tanks';
 
 export type P3 = [number, number, number];
-export type DeviceKind = 'pressure_gauge' | 'pressure_transducer' | 'pressure_transmitter' | 'dp_transmitter' | 'rtd_sensor' | 'thermocouple' | 'radar_level' | 'float_switch' | 'sight_glass' | 'fuel_flow_meter' | 'mag_flow_meter' | 'junction_box' | 'safety_barrier' | 'communicator' | 'signal_cabinet' | StarterKind | 'plc_rack' | 'network_cabinet' | 'control_valve' | 'alarm_light' | 'control_console';
+export type DeviceKind = 'pressure_gauge' | 'pressure_transducer' | 'pressure_transmitter' | 'dp_transmitter' | 'rtd_sensor' | 'thermocouple' | 'radar_level' | 'float_switch' | 'sight_glass' | 'fuel_flow_meter' | 'mag_flow_meter' | 'junction_box' | 'safety_barrier' | 'communicator' | 'signal_cabinet' | StarterKind | 'plc_rack' | 'network_cabinet' | 'control_valve' | 'alarm_light' | 'control_console' | 'bridge_panel';
 export type StarterKind = 'direct_starter' | 'star_delta_starter' | 'soft_starter' | 'variable_speed_drive';
 export type Topic = 'pressure' | 'temperature' | 'level' | 'flow' | 'signals' | 'control' | 'starters';
 export const TOPICS: [Topic, string][] = [['pressure', 'Pressure'], ['temperature', 'Temperature'], ['level', 'Level'], ['flow', 'Flow'], ['signals', 'Signal path'], ['control', 'PLC and control room'], ['starters', 'Motor starters']];
@@ -68,8 +68,11 @@ export const CARRIERS: (Device & { next?: string; via?: P3[] })[] = [
   { id: 'PLC-1', kind: 'plc_rack', topic: 'control', name: 'Programmable controller (PLC)', short: 'PLC', where: 'On the switchboard deck, beside the signal cabinet', at: [107.6, 23, 3], turn: AFT, next: 'NET-1', via: [[108.8, 22.2, 3], [108.8, 22.2, -3.6]] },
   { id: 'NET-1', kind: 'network_cabinet', topic: 'control', name: 'Network cabinet', short: 'Network cabinet', where: 'In the engine control room', at: [111, 22.1, -3.6], turn: STBD, next: 'ECR-1', via: [[118.4, 22.2, -3.6], [118.4, 22.2, 0]] },
   { id: 'ECR-1', kind: 'control_console', topic: 'control', name: 'Control room console', short: 'Control room', where: 'In the engine control room, on the switchboard deck', at: [116.4, 22.1, 0], turn: AFT },
+  { id: 'BR-1', kind: 'bridge_panel', topic: 'control', name: 'Bridge alarm panel', short: 'Bridge alarms', where: 'On the navigation bridge, beside the navigation console', at: [280.8, 65.3, -3.6], turn: AFT },
   { id: 'HC-1', kind: 'communicator', topic: 'signals', name: 'Handheld communicator', short: 'Communicator', where: 'Carried by the crew, shown at the port junction box', at: [104.6, 4.3, -8.4], turn: FORE }
 ];
+/** The cable from the network cabinet to the bridge: up to the passage under the main deck, forward along the ship, and up through the house. */
+export const BRIDGE_CABLE: P3[] = [[111, 24.6, -3.6], [111, 28.4, -3.6], [111, 28.4, -27.4], [272.4, 28.4, -27.4], [272.4, 28.4, -8], [272.4, 65.4, -8], [280.8, 65.4, -8], [280.8, 65.4, -4.4]];
 /** What the PLC controls. `order` is the way of its cable from the PLC, in metres. */
 export interface Starter extends Device { kind: StarterKind; motor: string; feeder: string; /** One of the two lube oil pumps, which stand in for each other. */ pair?: boolean; order: P3[]; power: P3[] }
 const S = (id: string, kind: StarterKind, name: string, short: string, motor: string, feeder: string, x: number, z: number, n: number, power: P3[], pair = false): Starter =>
@@ -80,7 +83,9 @@ export const STARTERS: Starter[] = [
   S('ST-2', 'star_delta_starter', 'Starter of lube oil pump 2', 'Lube oil pump 2', 'lubePump2', 'lubePump2Feed', 115, 12.2, 1, [[103.4, 21.1, 12.2], [103.4, 21.1, 2.4], [103.4, 6.6, 2.4], [99.2, 6.6, 2.4], [99.2, 3.5, 2.4]], true),
   S('ST-3', 'direct_starter', 'Starter of sea water pump 1', 'Sea water pump 1', 'cooling1', 'cooling1Feed', 118.4, -12.2, -1, [[118.4, 21.1, -19.6], [108, 21.1, -19.6], [108, 3.7, -19.6]]),
   S('ST-4', 'soft_starter', 'Starter of the air conditioning', 'Air conditioning', 'hvac', 'hvacFeed', 121.8, -12.2, -2, [[121.8, 21.1, -14.4], [91.2, 21.1, -14.4], [91.2, 21.1, -17.2], [91.2, 22.4, -17.2]]),
-  S('ST-5', 'variable_speed_drive', 'Drive of the purifiers', 'Purifiers', 'purifier', 'purifierFeed', 124.8, -12.2, -3, [[124.8, 21.1, -20.4], [113.6, 21.1, -20.4], [113.6, 4.6, -20.4]])
+  S('ST-5', 'variable_speed_drive', 'Drive of the purifiers', 'Purifiers', 'purifier', 'purifierFeed', 124.8, -12.2, -3, [[124.8, 21.1, -20.4], [113.6, 21.1, -20.4], [113.6, 4.6, -20.4]]),
+  S('ST-6', 'direct_starter', 'Starter of the bilge pump', 'Bilge pump', 'bilge', 'bilgeFeed', 118.4, 12.2, 2, [[118.4, 21.1, 19.6], [117.2, 21.1, 19.6], [117.2, 3, 19.6]]),
+  S('ST-7', 'star_delta_starter', 'Starter of the ballast pump', 'Ballast pump', 'ballast', 'ballastFeed', 121.8, 12.2, 3, [[121.8, 21.1, 20.4], [112.8, 21.1, 20.4], [112.8, 5, 20.4]])
 ];
 export const starterById: Record<string, Starter | undefined> = Object.fromEntries(STARTERS.map((s) => [s.id, s]));
 export const ACTORS: (Device & { order: P3[] })[] = [
@@ -89,13 +94,14 @@ export const ACTORS: (Device & { order: P3[] })[] = [
 ];
 /** Where the camera stands, seen from the device, when the usual side is blocked by an engine or a tank. */
 const FROM_FORWARD: P3 = [1, 0.5, -0.45];
-export const OPEN_SIDE: Record<string, P3 | undefined> = { 'PI-101': [0.6, 0.55, 1], 'PT-101': [0.6, 0.55, 1], 'PT-121': [0.5, 0.8, 1], 'JB-1': FROM_FORWARD, 'JB-2': FROM_FORWARD, 'HC-1': FROM_FORWARD, 'JB-3': [-0.5, 0.45, 1], 'SC-1': [-1, 0.35, -0.5], 'SB-1': [-1, 0.35, -0.5], 'PLC-1': [-1, 0.5, -0.3], 'NET-1': [-0.5, 0.5, 1], 'ECR-1': [-1, 0.42, -0.16], 'TCV-231': [0.8, 0.7, 0.5], 'HL-1': FROM_FORWARD };
+export const OPEN_SIDE: Record<string, P3 | undefined> = { 'PI-101': [0.6, 0.55, 1], 'PT-101': [0.6, 0.55, 1], 'PT-121': [0.5, 0.8, 1], 'JB-1': FROM_FORWARD, 'JB-2': FROM_FORWARD, 'HC-1': FROM_FORWARD, 'JB-3': [-0.5, 0.45, 1], 'SC-1': [-1, 0.35, -0.5], 'SB-1': [-1, 0.35, -0.5], 'PLC-1': [-1, 0.5, -0.3], 'NET-1': [-0.5, 0.5, 1], 'ECR-1': [-1, 0.42, -0.16], 'TCV-231': [0.8, 0.7, 0.5], 'HL-1': FROM_FORWARD, 'BR-1': [-1, 0.42, -0.2] };
 export const DEVICES: Device[] = [...INSTRUMENTS, ...CARRIERS, ...ACTORS, ...STARTERS];
 export const deviceById: Record<string, Device | undefined> = Object.fromEntries(DEVICES.map((d) => [d.id, d]));
 
 /** The way of a signal from the instrument to the screen, or of an order from the PLC to the machine. */
 export function signalPath(id: string): string[] {
   if (starterById[id]) return ['PLC-1', id, starterById[id]!.motor];
+  if (id === 'BR-1') return ['PLC-1', 'NET-1', id];
   if (id === 'HL-1') return ['PLC-1', id];
   if (id === 'TCV-231') return ['TT-201', 'JB-1', 'SC-1', 'PLC-1', id];
   const out = [id]; let next = instrumentById[id]?.box;
@@ -128,7 +134,8 @@ export const DEVICE_TEXT: Record<DeviceKind, { purpose: string; how: string; see
   network_cabinet: { purpose: 'Carries the values from the PLC to every screen, and keeps the list of alarms.', how: 'Everything important is there twice: two switches, two servers and two cables. If one fails, the other carries on.', seen: 'The values travel along two paths at the same time.' },
   control_valve: { purpose: 'Keeps the cooling water of the engine at a steady temperature.', how: 'The PLC compares the temperature with the wanted value and sends an order of 4 to 20 mA. The positioner turns it into air pressure, which lifts the valve against a spring.', seen: 'Hotter water opens the valve further, so more of it goes to the cooler.' },
   alarm_light: { purpose: 'Calls the crew when nobody is in the control room. Shouting would not be heard next to the engines.', how: 'An output of the PLC switches it on. It stops when someone acknowledges the alarm.', seen: 'Yellow flashes while a machinery alarm waits for an answer.' },
-  control_console: { purpose: 'From here the crew watches and controls the whole engine room.', how: 'The left screen shows every instrument, the middle one the oil system, and the right one the alarms. The dials and the telephone work without any computer.', seen: 'These are the three screens of the console, live.' }
+  control_console: { purpose: 'From here the crew watches and controls the whole engine room.', how: 'The left screen shows every instrument, the middle one the oil system, and the right one the alarms. The dials and the telephone work without any computer.', seen: 'These are the three screens of the console, live.' },
+  bridge_panel: { purpose: 'Tells the officer on the bridge that something is wrong in the engine room, and calls the engineer on duty at night.', how: 'It gets its alarms from the same two servers as the control room, over the network cables. The bridge can silence the sound, but only the engine room can acknowledge the alarm.', seen: 'These are the two screens of the panel, live. The left one shows each group of machines, and the right one the alarms.' }
 };
 
 /** The current of a loop: 4 mA at the bottom of the range, 20 mA at the top. */

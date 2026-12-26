@@ -1,21 +1,31 @@
 // The three screens of the control room console. The same pictures are used on the ship and in the details panel.
 import { INSTRUMENTS, type InstrumentSystem } from './core/instruments';
 import type { ControlSystem } from './core/control';
+import { GROUPS, machineStatus } from './core/groups';
+import type { SimState } from './core/network';
 import type { SimAlarm } from './core/sim-engine';
 
 const W = 1040, H = 600, INK = '#16242b', SOFT = '#46545d', LINE = '#d5dce0', GOOD = '#2f8f4e', BAD = '#b42323', WARN = '#a86400', OIL = '#e08a1e';
-const NAMES = ['Values', 'Lubricating oil', 'Alarms'];
+const NAMES = ['Values', 'Lubricating oil', 'Alarms', 'Ship'];
 
 class ConsoleScreens {
   readonly canvases = NAMES.map((name) => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `${name} screen`); return c; });
   /** Goes up when a screen has been drawn again. */
   version = 0;
-  private keys = ['', '', ''];
+  private keys = ['', '', '', ''];
+  /** The screens of the console, and those of the panel on the bridge. */
+  get console() { return this.canvases.slice(0, 3); }
+  get bridge() { return [this.canvases[3], this.canvases[2]]; }
 
-  update(r: InstrumentSystem, control: ControlSystem, alarms: SimAlarm[]) {
+  update(r: InstrumentSystem, control: ControlSystem, alarms: SimAlarm[], state: SimState, live: Set<string>) {
     const rows = INSTRUMENTS.filter((i) => i.box), values = rows.map((i) => r.shown(i.id)), list = alarms.filter((a) => a.severity !== 'INFO').slice(0, 5);
     this.draw(0, values.join(), (c, text) => rows.forEach((i, n) => {
       const x = n % 2 * 520, y = 76 + Math.floor(n / 2) * 65; text(i.id, x + 24, y + 33, 30, SOFT); text(values[n], x + 496, y + 33, 34, r.odd(i.id) ? BAD : INK, 'right', 600); c.fillStyle = LINE; c.fillRect(x, y + 64, 520, 2);
+    }));
+    const groups = GROUPS.map((g) => { const tones = g.members.map((m) => machineStatus(m, state, live).tone); return [g.name, tones.includes('alarm') ? 2 : tones.includes('warn') ? 1 : 0] as const; });
+    this.draw(3, groups.join(), (c, text) => groups.forEach(([name, tone], n) => {
+      const x = n % 3 * 346 + 4, y = 72 + Math.floor(n / 3) * 176; c.fillStyle = ['#e3f1e7', '#fbeed3', '#f9dedd'][tone]; c.fillRect(x, y, 338, 168); c.fillStyle = [GOOD, WARN, BAD][tone]; c.fillRect(x, y, 338, 12);
+      const words = name.split(' '), half = Math.ceil(words.length / 2), lines = words.length > 2 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [name]; lines.forEach((l, i) => text(l, x + 169, y + 62 + (i - (lines.length - 1) / 2) * 36, 31, INK, 'center', 600)); text(['Normal', 'Check', 'Alarm'][tone], x + 169, y + 134, 29, [GOOD, WARN, BAD][tone], 'center', 600);
     }));
     const p = r.shown('PT-101'), low = r.odd('PT-101'), one = control.text('ST-1'), two = control.text('ST-2');
     this.draw(1, [p, one, two, low].join(), (c, text) => {

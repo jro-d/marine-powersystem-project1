@@ -4,7 +4,7 @@ Each model is written twice: public/models/equipment holds every part, for the e
 light version of what can be seen from outside, for the vessel view. Deck gear (deck.py) is only drawn for the vessel."""
 import sys, os, traceback
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here); sys.dont_write_bytecode = True
-import kit, propulsion, electrical, auxiliary, instruments, automation, ship, deck
+import kit, propulsion, electrical, auxiliary, instruments, automation, safety, ship, deck
 out = os.path.normpath(os.path.join(here, '../../../public/models/equipment')); os.makedirs(out, exist_ok=True)
 light = os.path.normpath(os.path.join(out, '../ship')); os.makedirs(light, exist_ok=True); only_ship = '--ship' in sys.argv
 names = [a for a in sys.argv[sys.argv.index('--') + 1:] if a != '--ship'] if '--' in sys.argv else []; bad = 0

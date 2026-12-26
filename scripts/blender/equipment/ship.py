@@ -36,6 +36,11 @@ for n, (_, _, group) in kit.MODELS.items():
     if group.startswith('Instruments') and n != 'signal_cabinet': tune(n, enlarge=10, tris=5000)
 for n in ('contactor', 'overload_relay'): del MODELS[n] # parts of the starters, only shown in the viewer
 for n in ('direct_starter', 'star_delta_starter', 'soft_starter', 'variable_speed_drive', 'plc_rack', 'control_valve', 'alarm_light'): tune(n, enlarge=10, tris=7000)
+for n in ('shock_body', 'arc_suit', 'rescue_point', 'permit_board', 'key_safe', 'warning_barrier', 'portable_earths', 'insulation_tester', 'thermal_camera', 'bridge_panel'): tune(n, tris=11000, detail=.6)
+tune('stator_cutaway', tris=20000); tune('sync_panel', tris=9000, move={'needle': ('Synchroscope pointer', (0, 0, 1.85))})
+tune('open_panel', tris=16000, move={'truck': ('Breaker body|Breaker poles', (0, 0, 0)), 'lock': ('Padlock', (0, 0, 0)), 'blades': ('Earth blades', (0, .3, .42))})
+tune('earth_switch', tris=9000, move={'blades': ('Blades|Shaft', (0, .085, .2))})
+for n in ('vacuum_breaker', 'sf6_breaker'): tune(n, tris=12000, detail=.6, move={'moving': ('Moving contact|Gas cylinder', (0, 0, 0)), 'arc': ('Arc$', (0, 0, 0))})
 MODELS['control_valve']['move'] = {'pointer': ('Position pointer', (0, 0, 3.52))}
 MODELS['pressure_gauge']['move'] = {'pointer': ('Pointer', (0, 0, 1.35))}
 

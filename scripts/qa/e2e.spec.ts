@@ -386,7 +386,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button')).toHaveCount(60, { timeout: 15_000 });
+    await expect(viewer.locator('nav button')).toHaveCount(76, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
@@ -504,11 +504,11 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.instruments), null, { timeout: 25_000 });
     await page.evaluate(() => (window as any).app.setMode('automation')); await page.waitForTimeout(500); expect(models.has('radar_level')).toBe(false); // loaded only when shown
     const card = page.locator('#instrumentCard'), inspector = page.locator('#inspector'), value = page.locator('#deviceValue');
-    await page.locator('#toggleInstruments').click(); await expect(card.locator('[data-device]')).toHaveCount(35); await page.waitForFunction(() => (window as any).app.vessel.instruments?.group.visible);
+    await page.locator('#toggleInstruments').click(); await expect(card.locator('[data-device]')).toHaveCount(38); await page.waitForFunction(() => (window as any).app.vessel.instruments?.group.visible);
     await page.evaluate(() => (window as any).app.vessel.instruments.ready); expect(models.has('radar_level')).toBe(true);
     // Every one has a place on the ship, a drawing and a model to open
     const all = await page.evaluate(() => { const { app } = window as any; return [...document.querySelectorAll<HTMLElement>('#instrumentCard [data-device]')].map((b) => { const id = b.dataset.device!; app.select(id); return { id, box: app.vessel.instruments.boxes.has(id), drawn: document.querySelectorAll('.device-drawing').length, open: !!document.querySelector('#openDevice') }; }); });
-    for (const d of all) expect(d, d.id).toMatchObject({ box: true, drawn: d.id === 'ECR-1' ? 0 : 1, open: true }); // the console shows its screens instead
+    for (const d of all) expect(d, d.id).toMatchObject({ box: true, drawn: ['ECR-1', 'BR-1'].includes(d.id) ? 0 : 1, open: true }); // these show their screens instead
 
     // The oil pressure, step by step to the cabinet: the current in the cable is the pressure in another form
     await card.locator('[data-device="PT-101"]').click(); await expect(inspector.locator('h2')).toHaveText('Lube oil pressure, port engine'); await expect(value).toHaveText('4.2 bar');
@@ -559,11 +559,71 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(r).toMatchObject({ calm: [false, false], early: false, alarm: true, quiet: false, manual: [true, false], colder: true }); expect(r.waited).toBeGreaterThan(5); expect(r.waited).toBeLessThan(7); expect(r.pressure).toBeGreaterThan(4); expect(errors).toEqual([]);
   });
 
+  test('drawings and piping diagrams lead to the real thing on the ship', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.instruments), null, { timeout: 25_000 });
+    await page.evaluate(() => (window as any).app.setMode('automation')); await page.locator('#toggleInstruments').click(); await page.waitForFunction(() => (window as any).app.vessel.instruments?.group.visible); await page.evaluate(() => (window as any).app.vessel.instruments.ready);
+    const card = page.locator('#instrumentCard'), inspector = page.locator('#inspector'), lit = () => page.evaluate(() => (window as any).app.vessel.instruments.bit.visible);
+    // Every part that a wiring drawing names lights up, and the light goes out with the next device
+    let parts = 0;
+    for (const id of ['ST-3', 'ST-7', 'ST-4', 'ST-5']) {
+      await page.evaluate((id) => (window as any).app.select(id), id); expect(await lit(), id).toBe(false);
+      const bits = await inspector.locator('[data-bit]').evaluateAll((els) => [...new Set(els.map((e) => (e as SVGElement).dataset.bit!))]); expect(bits.length, id).toBeGreaterThan(0);
+      for (const b of bits) { await inspector.locator(`[data-bit="${b}"]`).first().dispatchEvent('click'); await expect.poll(lit, { message: `${id} ${b}` }).toBe(true); parts++; }
+    }
+    expect(parts).toBeGreaterThanOrEqual(9);
+    // The new starters run the pumps on the tank top
+    await card.locator('[data-device="ST-7"]').click(); await page.locator('#starterButton').click(); await expect.poll(() => page.evaluate(() => (window as any).app.getLive().has('ballast'))).toBe(true);
+    await inspector.locator('[data-go="motor"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast pump'); await expect(inspector.locator('.pipe-diagram .stream.moves').first()).toBeAttached();
+    await inspector.locator('.pipe-diagram [data-go="wbt5P"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast tank 5, port');
+    // Every symbol in every diagram leads somewhere
+    const ends = await page.evaluate(() => { const { app } = window as any, all: [string, string][] = []; for (const id of ['lubePump1', 'cooling1', 'fuelPump', 'bilge']) { app.select(id); const go = [...document.querySelectorAll<SVGElement>('#inspector .pipe-diagram [data-go]')].map((e) => e.dataset.go!); for (const g of go) { app.select(''); app.select(g); all.push([g, document.querySelector('#inspector h2')?.textContent ?? '']); } } return all; });
+    expect(ends.length).toBeGreaterThan(35); for (const [id, title] of ends) expect(title, id).not.toBe('');
+    // A machine with several diagrams has a button for each
+    await page.evaluate(() => (window as any).app.select('mainEngine')); await expect(inspector.locator('[data-pipes]')).toHaveCount(3); await inspector.locator('[data-pipes="water"]').click(); await expect(inspector.locator('.pipe-diagram')).toHaveAttribute('data-fluid', 'water');
+    // The diagram also stands beside the opened machine
+    await page.locator('#openLiveTeardown').click(); await expect(page.locator('#assemblySide .pipe-diagram')).toHaveCount(3); await page.locator('#assemblySide [data-go="lubePump1"]').first().click(); await expect(page.locator('#assemblyModal')).toBeHidden(); await expect(inspector.locator('h2')).toHaveText(/lube oil pump 1/i);
+    // The bridge sees the alarm that the engine room raises
+    await page.evaluate(() => { const { app } = window as any; app.simEngine.lubePumpWear = 0.48; }); await page.locator('#toggleInstruments').isVisible(); await page.evaluate(() => document.querySelector<HTMLElement>('#instrumentCard [data-device="BR-1"]')?.click()); await expect(page.locator('.console-screens canvas')).toHaveCount(2);
+    await expect(inspector.locator('[data-step-value="BR-1"]')).toHaveText(/alarm/, { timeout: 40_000 }); expect(errors).toEqual([]);
+  });
+
+  test('high voltage and safety has something to see for every topic', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    const models = new Set<string>(); page.on('request', (r) => { const m = /models\/ship\/(\w+)\.glb/.exec(r.url()); if (m) models.add(m[1]); });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
+    await page.evaluate(() => (window as any).app.setMode('automation')); await page.waitForTimeout(500); expect(models.has('open_panel')).toBe(false); // loaded only when shown
+    const card = page.locator('#hvCard'), inspector = page.locator('#inspector');
+    await page.locator('#toggleHv').click(); await expect(card.locator('[data-exhibit]')).toHaveCount(22); await expect(page.locator('#modeTabs [data-mode="power"]')).toHaveAttribute('aria-current', 'true');
+    await page.waitForFunction(() => (window as any).app.vessel.hv?.group.visible); await page.evaluate(() => (window as any).app.vessel.hv.ready);
+    const topics = new Set<number>(), seen = async () => page.evaluate(() => { const v = (window as any).app.vessel.hv; return { zones: v.zones.visible, fault: v.fault.visible, marks: v.marks.visible, models: v.models.visible }; });
+    for (const row of await card.locator('[data-exhibit]').all()) {
+      const id = (await row.getAttribute('data-exhibit'))!; await row.click(); await expect(row).toHaveAttribute('aria-current', 'true');
+      topics.add(Number(/Topic (\d+)/.exec((await inspector.locator('.facts').last().textContent())!)![1]));
+      const shown = await page.evaluate((id) => ({ box: (window as any).app.vessel.hv.boxes.has(id), drawn: !!document.querySelector('#inspector .hv-drawing'), scene: !!document.querySelector('#inspector [data-play]') }), id), s = await seen();
+      expect(shown.box || shown.drawn || shown.scene || s.zones || id === 'x-rules', id).toBe(true);
+      expect(s, id).toEqual({ zones: id === 'x-zones', fault: id === 'x-fault', marks: id === 'x-trip', models: !['x-zones', 'x-fault', 'x-trip'].includes(id) });
+    }
+    expect([...topics].sort((a, b) => a - b)).toEqual(Array.from({ length: 19 }, (_, i) => i + 1));
+    // The load bars are those of the running ship, and the rules lead to the machines
+    await card.locator('[data-exhibit="x-load"]').click(); await expect(inspector.locator('.load-bars')).toContainText('DG 1'); await expect(inspector.locator('.load-bars')).toContainText('Off');
+    await card.locator('[data-exhibit="x-rules"]').click(); await inspector.locator('.rule-card [data-go="eg"]').first().click(); await expect(inspector.locator('.rule-card')).toContainText('45 seconds');
+    // Tanks and instruments take its place
+    await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); expect(await page.evaluate(() => (window as any).app.vessel.hvShown)).toBe(false);
+    // The panel follows the steps
+    await page.evaluate(() => (window as any).app.startScene('makeSafe')); await page.waitForFunction(() => { const { player } = (window as any).app; if (player.index === 6) player.paused = true; else player.hold = 0; return player.paused; }, null, { polling: 20, timeout: 30_000 }); // stop on the step that earths the cable
+    await expect(inspector.locator('.stage.done')).toHaveCount(4);
+    await expect.poll(() => page.evaluate(() => { const n = (window as any).app.vessel.hv.nodes.get('x-panel'); return n.get('truck').position.z > 0.6 && n.get('lock').visible && Math.abs(n.get('blades').rotation.x) < 0.01; })).toBe(true);
+    await page.locator('#sceneEnd').click(); await expect(page.locator('#toggleHv')).toHaveAttribute('aria-pressed', 'false'); expect(errors).toEqual([]);
+  });
+
   test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(11);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(13);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 10');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
@@ -580,7 +640,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     for (const id of ids) {
       const r = await play(id);
       expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: id !== 'shorePower', reefers: true }); expect(r.seconds, id).toBeLessThan(120);
-      if (id === 'signal') expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
+      if (['signal', 'arcFlash', 'makeSafe'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
       else expect(r.codes, id).toContain(code[id]);
       if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
     }

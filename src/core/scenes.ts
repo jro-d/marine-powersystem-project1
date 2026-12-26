@@ -3,6 +3,7 @@
 import type { SimState } from './network';
 import { simEngine as sim } from './sim-engine';
 import type { GroupId, ModeId } from './groups';
+import { hvShow } from './hv';
 
 interface Step {
   text: string | ((s: SimState) => string);
@@ -16,7 +17,7 @@ interface Step {
   show?: GroupId | 'ship';
   /** Machines, or things on the quay, that the camera shows instead. */
   look?: string[];
-  /** An instrument, or a stop on its cable, that is opened. */
+  /** An instrument, a stop on its cable, or a high-voltage exhibit that is opened. Empty closes it. */
   signal?: string;
 }
 export interface Scene { id: string; name: string; about: string; mode: ModeId; berth?: 'port'; steps: Step[] }
@@ -49,10 +50,31 @@ export const SCENES: Scene[] = [
   ] },
   { id: 'shortCircuit', name: 'Short circuit', about: 'A fault on one 6.6 kV cable. Only the nearest breaker opens.', mode: 'power', steps: [
     { text: 'Shaft generator 1 feeds board A through its own breaker.', show: 'boards' },
-    { text: 'A short circuit. The current jumps to many times its normal value.', run: (s) => { sim.injectAnsi50ShortCircuit('propFeed', s); }, hold: 4 },
-    { text: 'The nearest breaker opened in less than a tenth of a second. The other breakers stayed closed.' },
-    { text: () => `Shaft generator 2 now supplies ${kw(sim.shaftGens.stbd.kw)} kW, and both boards still have power.`, show: 'propulsion' },
+    { text: 'Its cable fails. Current rushes into the fault from every source, at many times its normal value.', run: (s) => { sim.injectAnsi50ShortCircuit('propFeed', s); }, signal: 'x-fault', look: ['busA', 'busB', 'drive'], hold: 7 },
+    { text: 'The nearest breaker opened in less than a tenth of a second. It now has a red mark. The green ones stayed closed.', signal: 'x-trip', look: ['busA', 'busB'] },
+    { text: () => `Shaft generator 2 now supplies ${kw(sim.shaftGens.stbd.kw)} kW, and both boards still have power.`, signal: '', show: 'propulsion' },
     { text: 'This is why each cable has its own breaker: one fault does not black out the ship.', show: 'ship' }
+  ] },
+  { id: 'arcFlash', name: 'Arc flash', about: 'Electricity jumps through the air inside a panel.', mode: 'power', steps: [
+    { text: 'This panel is open, and its busbars are still live. Nobody should work here now.', run: () => { hvShow.reset(); }, signal: 'x-panel', look: ['x-panel'] },
+    { text: 'A tool falls between two bars. The current jumps through the air: an arc flash.', run: () => { hvShow.arc = true; }, look: ['x-panel'], hold: 6 },
+    { text: 'The arc can be hotter than the surface of the sun. Copper turns to vapour, and the pressure can throw doors open.', look: ['x-panel'] },
+    { text: 'A light sensor sees the flash, and the protection cuts the power in less than a tenth of a second. The shorter the arc, the smaller the damage.', run: () => { hvShow.arc = false; }, look: ['x-panel'] },
+    { text: 'The suit holds the heat back for that short time. The hood and the visor protect the face.', signal: 'x-suit', look: ['x-suit'] },
+    { text: 'If someone is hurt, the rescue point is a few steps away. Switch off the power before you touch anyone.', signal: 'x-rescue', look: ['x-rescue'] },
+    { text: 'The best protection is not to work on a live panel at all. The scene “Making a panel safe” shows how.', signal: 'x-panel', look: ['x-panel'] }
+  ] },
+  { id: 'makeSafe', name: 'Making a panel safe', about: 'Switched off, rolled out, locked, proved dead and earthed.', mode: 'power', steps: [
+    { text: 'A cable panel needs maintenance. First, a permit names the place, the danger and the people.', run: () => { hvShow.reset(); }, signal: 'x-permit', look: ['x-permit'] },
+    { text: 'Step 1. The breaker is switched off. That alone is not enough, because it could be switched on again.', run: () => { hvShow.stage = 1; }, signal: 'x-isolate', look: ['x-panel'] },
+    { text: 'Step 2. The breaker rolls out on its truck. Now there is a gap that everyone can see.', run: () => { hvShow.stage = 2; }, signal: 'x-isolate', look: ['x-panel'] },
+    { text: 'Step 3. A padlock and a tag keep it there. The key goes into the safe.', run: () => { hvShow.stage = 3; }, signal: 'x-isolate', look: ['x-panel'] },
+    { text: 'Each worker hangs a personal padlock on the safe. Nobody can take the key before everyone has finished.', signal: 'x-lock', look: ['x-lock'] },
+    { text: 'Step 4. A tester on a long pole proves that the cable is dead. It is tried on a live part before and after.', run: () => { hvShow.stage = 4; }, signal: 'x-isolate', look: ['x-panel'] },
+    { text: 'Step 5. The earth switch joins the cable to the hull. Whatever happens now, it cannot become live.', run: () => { hvShow.stage = 5; }, signal: 'x-isolate', look: ['x-panel'] },
+    { text: 'Where there is no earth switch, portable earths do the same work.', signal: 'x-portable', look: ['x-portable', 'x-earth'] },
+    { text: 'The permit is signed, and work can start. The busbars at the top are still live, so their cover stays shut.', signal: 'x-permit', look: ['x-permit'] },
+    { text: 'After the work, the steps go backwards: earth off, locks off, breaker in. Only then is it switched on.', run: () => { hvShow.stage = 0; }, signal: 'x-isolate', look: ['x-panel'] }
   ] },
   { id: 'overload', name: 'Overloaded cable', about: 'Too much current for too long. The breaker waits, then opens.', mode: 'power', steps: [
     { text: 'The air conditioning plant runs from motor control centre 1.', show: 'services' },
