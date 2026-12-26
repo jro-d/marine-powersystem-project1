@@ -778,5 +778,213 @@
    1.82,
    1.95
   ]
+ },
+ {
+  "id": "shock_body",
+  "title": "Path of an electric shock",
+  "group": "High voltage and safety",
+  "parts": 15,
+  "pieces": 15,
+  "tris": 10414,
+  "size": [
+   1.9,
+   1.84,
+   1.2
+  ]
+ },
+ {
+  "id": "warning_barrier",
+  "title": "Barrier and warning signs",
+  "group": "High voltage and safety",
+  "parts": 14,
+  "pieces": 25,
+  "tris": 8130,
+  "size": [
+   4.03,
+   1.32,
+   1.15
+  ]
+ },
+ {
+  "id": "permit_board",
+  "title": "Permit board",
+  "group": "High voltage and safety",
+  "parts": 16,
+  "pieces": 25,
+  "tris": 2854,
+  "size": [
+   1.78,
+   1.97,
+   0.53
+  ]
+ },
+ {
+  "id": "arc_suit",
+  "title": "Arc flash suit",
+  "group": "High voltage and safety",
+  "parts": 13,
+  "pieces": 17,
+  "tris": 8578,
+  "size": [
+   0.84,
+   1.9,
+   0.64
+  ]
+ },
+ {
+  "id": "rescue_point",
+  "title": "Rescue and first-aid point",
+  "group": "High voltage and safety",
+  "parts": 14,
+  "pieces": 15,
+  "tris": 3940,
+  "size": [
+   1.8,
+   2.0,
+   0.97
+  ]
+ },
+ {
+  "id": "key_safe",
+  "title": "Key safe, padlocks and tags",
+  "group": "High voltage and safety",
+  "parts": 14,
+  "pieces": 35,
+  "tris": 8792,
+  "size": [
+   1.3,
+   1.75,
+   0.42
+  ]
+ },
+ {
+  "id": "vacuum_breaker",
+  "title": "Vacuum breaker, cut open",
+  "group": "High voltage and safety",
+  "parts": 15,
+  "pieces": 18,
+  "tris": 10374,
+  "size": [
+   0.68,
+   1.48,
+   0.81
+  ]
+ },
+ {
+  "id": "sf6_breaker",
+  "title": "SF6 gas breaker, cut open",
+  "group": "High voltage and safety",
+  "parts": 18,
+  "pieces": 20,
+  "tris": 12740,
+  "size": [
+   0.68,
+   1.5,
+   0.81
+  ]
+ },
+ {
+  "id": "open_panel",
+  "title": "High-voltage panel, opened",
+  "group": "High voltage and safety",
+  "parts": 19,
+  "pieces": 35,
+  "tris": 20590,
+  "size": [
+   1.35,
+   2.35,
+   2.7
+  ]
+ },
+ {
+  "id": "earth_switch",
+  "title": "Earth switch",
+  "group": "High voltage and safety",
+  "parts": 13,
+  "pieces": 22,
+  "tris": 10102,
+  "size": [
+   1.37,
+   1.46,
+   0.86
+  ]
+ },
+ {
+  "id": "portable_earths",
+  "title": "Portable earths",
+  "group": "High voltage and safety",
+  "parts": 13,
+  "pieces": 21,
+  "tris": 7410,
+  "size": [
+   1.27,
+   1.7,
+   1.31
+  ]
+ },
+ {
+  "id": "insulation_tester",
+  "title": "Insulation tester on a generator",
+  "group": "High voltage and safety",
+  "parts": 16,
+  "pieces": 24,
+  "tris": 6462,
+  "size": [
+   1.89,
+   1.38,
+   0.68
+  ]
+ },
+ {
+  "id": "thermal_camera",
+  "title": "Thermal camera",
+  "group": "High voltage and safety",
+  "parts": 16,
+  "pieces": 18,
+  "tris": 4650,
+  "size": [
+   0.76,
+   1.41,
+   0.67
+  ]
+ },
+ {
+  "id": "stator_cutaway",
+  "title": "Generator with an earth fault",
+  "group": "High voltage and safety",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 32998,
+  "size": [
+   2.97,
+   1.85,
+   1.65
+  ]
+ },
+ {
+  "id": "sync_panel",
+  "title": "Synchronizing panel",
+  "group": "High voltage and safety",
+  "parts": 20,
+  "pieces": 22,
+  "tris": 7974,
+  "size": [
+   1.56,
+   2.22,
+   0.84
+  ]
+ },
+ {
+  "id": "bridge_panel",
+  "title": "Bridge alarm panel",
+  "group": "Control and starters",
+  "parts": 14,
+  "pieces": 20,
+  "tris": 6544,
+  "size": [
+   1.54,
+   1.63,
+   0.95
+  ]
  }
 ]

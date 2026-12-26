@@ -2,7 +2,7 @@
 // The devices use the models of the equipment viewer, drawn larger than life so that they can be found on a 400 m ship.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ACTORS, CARRIERS, DEVICES, INSTRUMENTS, STARTERS, deviceById, instrumentById, type DeviceKind, type InstrumentSystem, type P3 } from '../core/instruments';
+import { ACTORS, BRIDGE_CABLE, CARRIERS, DEVICES, INSTRUMENTS, STARTERS, deviceById, instrumentById, type DeviceKind, type InstrumentSystem, type P3 } from '../core/instruments';
 import type { ControlSystem } from '../core/control';
 import { consoleScreens } from '../control-screens';
 import { bodyGeometry, bodyMaterial, loadModel } from './equipment';
@@ -11,7 +11,7 @@ import { ux, uy } from './twin-island/frame';
 import { toScene } from './twin-island/ship';
 
 /** The light models are ten times life size, except the cabinets and the console. Here they become about one and a half metres. */
-const SCALE: Record<DeviceKind, number> = { pressure_gauge: 0.72, pressure_transducer: 0.56, pressure_transmitter: 0.5, dp_transmitter: 0.45, rtd_sensor: 0.46, thermocouple: 0.46, radar_level: 0.52, float_switch: 0.5, sight_glass: 0.5, fuel_flow_meter: 0.45, mag_flow_meter: 0.45, junction_box: 0.5, safety_barrier: 0.6, communicator: 0.55, signal_cabinet: 1.15, direct_starter: 0.32, star_delta_starter: 0.3, soft_starter: 0.3, variable_speed_drive: 0.3, plc_rack: 0.42, network_cabinet: 1.1, control_valve: 0.4, alarm_light: 0.36, control_console: 1.12 };
+const SCALE: Record<DeviceKind, number> = { pressure_gauge: 0.72, pressure_transducer: 0.56, pressure_transmitter: 0.5, dp_transmitter: 0.45, rtd_sensor: 0.46, thermocouple: 0.46, radar_level: 0.52, float_switch: 0.5, sight_glass: 0.5, fuel_flow_meter: 0.45, mag_flow_meter: 0.45, junction_box: 0.5, safety_barrier: 0.6, communicator: 0.55, signal_cabinet: 1.15, direct_starter: 0.32, star_delta_starter: 0.3, soft_starter: 0.3, variable_speed_drive: 0.3, plc_rack: 0.42, network_cabinet: 1.1, control_valve: 0.4, alarm_light: 0.36, control_console: 1.12, bridge_panel: 1.12 };
 /** Where the cable leaves each model, in the units of the model (x across, y up, z to the front). */
 const CABLE_END: Partial<Record<DeviceKind, P3>> = { pressure_transducer: [0.36, 2.72, 0], pressure_transmitter: [1.5, 2.05, 0], dp_transmitter: [1.5, 2.5, 0], rtd_sensor: [1.4, 3.15, 0], thermocouple: [1.4, 3.25, 0], radar_level: [1.5, 2.85, 0], float_switch: [1.1, 0.1, 0], fuel_flow_meter: [1.5, 3.05, 0], mag_flow_meter: [1.5, 3.4, 0] };
 const SIGNAL = 0xb0268f, PULSE = 0xffd3f3, FAINT = 0x9d8fa0, DEAD = 0x87929a, MAX = 420;
@@ -22,6 +22,12 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LAMPS: Partial<Record<DeviceKind, P3[]>> = { direct_starter: [[-0.8, 2.95, 0.25]], star_delta_starter: [[-1.75, 3.8, 0.25], [0, 3.8, 0.25], [1.75, 3.8, 0.25]], soft_starter: [[1.55, 3.3, 0.11]], variable_speed_drive: [[-0.36, 4.65, 1.5]] };
 const LAMP_ON = new THREE.MeshBasicMaterial({ color: 0x35c46f }), LAMP_OFF = new THREE.MeshBasicMaterial({ color: 0x59656c }), lampBox = new THREE.BoxGeometry(0.42, 0.42, 0.06), ledBox = new THREE.BoxGeometry(0.1, 0.1, 0.04);
 const cardLed = (card: number, n: number): P3 => [-0.35 + 0.68 * card - 0.205 + 0.13 * (n % 4), 1.0 - 0.13 * Math.floor(n / 4), 0.39];
+/** Parts that the drawings point at: middle and half size, in the units of the model. */
+const contactorAt = (x: number, y: number): [P3, P3] => [[x, y, -0.3], [0.62, 0.68, 0.66]], relayAt = (x: number, y: number): [P3, P3] => [[x, y, -0.3], [0.6, 0.45, 0.6]];
+const BITS: Partial<Record<DeviceKind, Record<string, [P3, P3]>>> = {
+  direct_starter: { k1: contactorAt(-0.8, 2.95), overload: relayAt(-0.8, 1.85) }, star_delta_starter: { k1: contactorAt(-1.75, 3.8), k2: contactorAt(0, 3.8), k3: contactorAt(1.75, 3.8), overload: relayAt(-1.75, 2.6) },
+  soft_starter: { k1: contactorAt(1.55, 3.3), thyristors: [[-0.6, 3, 0.1], [1.2, 1.4, 0.6]] }, variable_speed_drive: { rectifier: [[-0.7, 3.35, 0.4], [0.62, 0.6, 1.1]], transistors: [[0.7, 3.35, 0.4], [0.62, 0.6, 1.1]] }
+};
 /** The engine control room: between the main switchboards, open at the top. */
 const ROOM = { x0: 109.6, x1: 120.6, z: 4.7, floor: 22.04, height: 2.6 };
 
@@ -46,6 +52,9 @@ export class InstrumentView {
   private pointer?: THREE.Object3D;
   private flash = new THREE.MeshBasicMaterial({ color: 0xffb52e, transparent: true });
   private time = 0;
+  /** A frame around one part of a device, which its drawing points at. */
+  private bit = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial({ color: 0xffb52e, transparent: true, opacity: 0.32, depthTest: false }));
+  private bitOf = '';
 
   constructor(private readings: InstrumentSystem, private control: ControlSystem) {
     const g = this.group; g.name = 'Instruments';
@@ -65,10 +74,14 @@ export class InstrumentView {
       if (d.kind === 'pressure_gauge') this.needle = nodes.get('pointer');
       if (d.kind === 'control_valve') this.pointer = nodes.get('pointer');
       if (d.kind === 'alarm_light') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.58, 24).translate(0, 3.28, 0), this.flash); m.raycast = () => {}; content.add(m); }
-      if (d.kind === 'control_console') consoleScreens.canvases.forEach((canvas, i) => {
+      if (d.kind === 'control_console') consoleScreens.console.forEach((canvas, i) => {
         const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; this.screens.push(map);
         const tilt = new THREE.Group(), m = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.66), new THREE.MeshBasicMaterial({ map })); m.position.set(0, 0.36, 0.03); m.raycast = () => {};
         tilt.position.set((i - 1) * 1.3, 1.12, -0.2); tilt.rotation.x = -10 * Math.PI / 180; tilt.add(m); content.add(tilt); // 0.2 behind the middle and leaning back, as in the model
+      });
+      if (d.kind === 'bridge_panel') consoleScreens.bridge.forEach((canvas, i) => {
+        const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; this.screens.push(map);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.4), new THREE.MeshBasicMaterial({ map })); m.position.set(i * 0.74 - 0.37, 1.31, -0.136); m.raycast = () => {}; content.add(m);
       });
       const spots = d.kind === 'plc_rack' ? Array.from({ length: 32 }, (_, n) => cardLed(n >> 3, n & 7)) : LAMPS[d.kind];
       if (spots) this.lamps.set(d.id, spots.map((p) => { const m = new THREE.Mesh(d.kind === 'plc_rack' ? ledBox : lampBox, LAMP_OFF); m.position.set(...p); m.raycast = () => {}; content.add(m); return m; }));
@@ -90,9 +103,11 @@ export class InstrumentView {
       const end: P3 = c.next === 'SB-1' ? [to.at[0], to.at[1] + 0.15, to.at[2]] : [to.at[0], to.at[1] + 0.1, to.at[2] + Math.sign(c.at[2]) * 0.3], via = c.via ?? [[c.at[0], c.at[1] + 0.1, end[2]] as P3];
       this.cable(c.id, c.next, [start, ...via, ...(c.via ? [[c.via.at(-1)![0], end[1], c.via.at(-1)![2]] as P3] : []), end], 0.09);
     }
+    { const n = deviceById['NET-1']!.at; this.cable('NET-1', 'BR-1', [[n[0], n[1] + 2.2, n[2]], ...BRIDGE_CABLE], 0.09); }
     for (const a of [...ACTORS, ...STARTERS]) this.cable('PLC-1', a.id, a.order, 0.06);
     for (const s of STARTERS) this.cable(s.id, s.motor, s.power, 0.09);
     this.pulses = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: PULSE }), MAX); this.pulses.frustumCulled = false; this.pulses.renderOrder = 5; this.pulses.raycast = () => {}; g.add(this.pulses);
+    this.bit.visible = false; this.bit.renderOrder = 6; this.bit.raycast = () => {}; this.bit.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 2, 2)), new THREE.LineBasicMaterial({ color: 0xffb52e, depthTest: false }))); this.bit.children[0].renderOrder = 7; this.bit.children[0].raycast = () => {}; g.add(this.bit);
     this.helper.visible = false; this.helper.raycast = () => {};
     toScene(g);
   }
@@ -137,8 +152,14 @@ export class InstrumentView {
     c.fillRect(319, 0, 2, 460); texture.needsUpdate = true;
   }
 
+  /** Light up one part of a device. */
+  showBit(id: string, name: string) {
+    const found = BITS[deviceById[id]!.kind]?.[name]; this.bitOf = found ? id : ''; this.bit.visible = !!found; if (!found) return;
+    this.bit.matrixAutoUpdate = false; this.bit.matrix.copy(this.place(id)).multiply(new THREE.Matrix4().compose(v3(found[0]), new THREE.Quaternion(), v3(found[1]))); this.bit.matrixWorldNeedsUpdate = true;
+  }
   /** `path`: the signal that is being followed, from the instrument to the cabinet. */
   update(selected: string, path: string[]) {
+    if (this.bitOf && this.bitOf !== selected) { this.bitOf = ''; this.bit.visible = false; }
     this.path = path; const box = this.boxes.get(selected); this.helper.visible = !!box && this.group.visible; if (box) this.helper.box.copy(box).expandByScalar(0.03);
     for (const c of this.cables) { const lit = this.isLit(c); c.mesh.material.color.setHex(!this.readings.powered ? DEAD : lit ? SIGNAL : FAINT); c.mesh.material.opacity = lit ? 1 : 0.2; }
     this.drawScreen();

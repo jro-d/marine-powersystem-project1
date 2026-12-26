@@ -2,6 +2,7 @@
 // its range (0 to 1). Styles are in style.css under "Instruments".
 import type { DeviceKind } from './core/instruments';
 import { CONTROL_DRAWINGS } from './control-drawings';
+import { go } from './drawing-kit';
 
 const svg = (label: string, body: string) => `<svg class="device-drawing" viewBox="0 0 300 150" role="img" aria-label="${label}">${body}</svg>`;
 const pipe = (y = 118) => `<rect class="steel" x="14" y="${y - 7}" width="272" height="32"/><rect class="liquid" x="14" y="${y}" width="272" height="18"/><path class="flowing" d="M14 ${y + 9}H286"/>`;
@@ -9,7 +10,7 @@ const wire = (d: string) => `<path class="wire" d="${d}"/><path class="wire-puls
 const say = (x: number, y: number, text: string, anchor = 'start') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${text}</text>`;
 const diaphragm = `${pipe()}<path class="steel" d="M106 111V74H194V111H178V100H122V111Z"/><rect class="liquid" x="122" y="88" width="56" height="30"/><path class="bends" d="M122 88Q150 66 178 88Z"/>`;
 const sensor = (tip: string, extra = '') => `${pipe(92)}<rect class="steel" x="138" y="62" width="24" height="24"/><path class="hot" d="M141 40V108a9 9 0 0 0 18 0V40Z"/>${tip}<path class="steel" d="M130 14h40v26h-40Z"/>${extra}${wire('M170 27H292')}`;
-const loop = (on: number) => { const box = (i: number, x: number, w: number, h: number, name: string) => `<g${i === 1 ? ' class="barrier"' : ''}><rect class="${i === on ? 'chosen' : 'steel'}" x="${x}" y="${70 - h / 2}" width="${w}" height="${h}"/>${say(x + w / 2, 70 + h / 2 + 17, name, 'middle')}</g>`; return `${wire('M40 70H262')}<circle class="steel" cx="34" cy="70" r="17"/>${say(34, 104, 'Instrument', 'middle')}${box(0, 92, 40, 34, 'Box')}${box(1, 164, 20, 44, 'Barrier')}${box(2, 226, 50, 76, 'Cabinet')}<rect class="screen" x="235" y="42" width="32" height="20"/>`; };
+const loop = (on: number) => { const box = (i: number, x: number, w: number, h: number, name: string) => `<g${i === 1 ? ' class="barrier"' : ''}>${go(['box', 'SB-1', 'SC-1'][i], ['The junction box', 'The safety barrier', 'The signal cabinet'][i], `<rect class="${i === on ? 'chosen' : 'steel'}" x="${x}" y="${70 - h / 2}" width="${w}" height="${h}"/>${say(x + w / 2, 70 + h / 2 + 17, name, 'middle')}`)}</g>`; return `${wire('M40 70H262')}${go('instrument', 'The instrument', `<circle class="steel" cx="34" cy="70" r="17"/>${say(34, 104, 'Instrument', 'middle')}`)}${box(0, 92, 40, 34, 'Box')}${box(1, 164, 20, 44, 'Barrier')}${box(2, 226, 50, 76, 'Cabinet')}<rect class="screen" x="235" y="42" width="32" height="20"/>`; };
 const tank = (x: number, w: number) => `<clipPath id="tank${x}"><rect x="${x}" y="22" width="${w}" height="114"/></clipPath><g clip-path="url(#tank${x})"><rect class="liquid level" x="${x}" y="22" width="${w}" height="114"/></g><rect class="outline" x="${x}" y="22" width="${w}" height="114"/>`;
 const gear = (x: number, cls: string, turn: number) => `<g class="${cls}" style="transform-origin:${x}px 74px"><g transform="rotate(${turn} ${x} 74)"><ellipse class="gear" cx="${x}" cy="74" rx="35" ry="19"/><circle class="outline" cx="${x}" cy="74" r="4"/></g></g>`;
 

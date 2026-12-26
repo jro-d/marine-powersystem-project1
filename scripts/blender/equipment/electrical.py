@@ -1,7 +1,7 @@
 """Switchboards, converter, transformer, distribution boards, batteries and the shore connection. Fronts face -y."""
 from common import *
 
-def shell(x0, x1, y0, y1, h, posts, mat='lgrey', back=1.6, roof='lgrey', order=2, plinth=.1, up=1.0):
+def shell(x0, x1, y0, y1, h, posts, mat='lgrey', back=1.6, roof='lgrey', order=2, plinth=.1, up=1.0, rail=.46):
     with part('Framework', 'Bolted steel frame. Its partitions keep a fault in one compartment from spreading to the next.', (0, 0, 0), 9): cabinet_frame(x0, x1, y0, y1, 0, h, posts, plinth=plinth)
     for s, x in ((-1, x0), (1, x1)):
         with part('Side panel, ' + ('left' if s < 0 else 'right'), 'Closes the end of the board.', (s * .9, 0, 0), order): bx(x - (.022 if s < 0 else 0), x + (0 if s < 0 else .022), y0, y1, plinth, h, mat, .004); [bolt((x + s * .022, y, z), 'x' if s > 0 else '-x', .006) for y in (y0 + .05, y1 - .05) for z in (plinth + .08, h / 2, h - .08)]
@@ -10,7 +10,7 @@ def shell(x0, x1, y0, y1, h, posts, mat='lgrey', back=1.6, roof='lgrey', order=2
     with part('Roof plates', 'Closes the top. The cables enter through glands here.', (0, 0, up), order):
         for a, b in zip(posts, posts[1:]): bx(a + .004, b - .004, y0, y1, h, h + .016, roof, .004); [bolt((x, y, h + .016), 'z', .006) for x in (a + .05, b - .05) for y in (y0 + .06, y1 - .06)]
     with part('Handrail', 'Required on ships, so people can hold on when the ship rolls.', (0, -2.6, 0), 0):
-        z = h * .46; pipe([(x0 + .05, y0 - .02, z), (x0 + .05, y0 - .1, z), (x1 - .05, y0 - .1, z), (x1 - .05, y0 - .02, z)], .016, 'stainless', .05, 12); [cy(y0 - .1, y0 - .02, .011, 'stainless', x, z, seg=10) for x in posts[1:-1]]
+        z = h * rail; pipe([(x0 + .05, y0 - .02, z), (x0 + .05, y0 - .1, z), (x1 - .05, y0 - .1, z), (x1 - .05, y0 - .02, z)], .016, 'stainless', .05, 12); [cy(y0 - .1, y0 - .02, .011, 'stainless', x, z, seg=10) for x in posts[1:-1]]
 
 @model('hv_switchboard', '6.6 kV main switchboard', 'Switchboards and power conversion')
 def hv_switchboard():

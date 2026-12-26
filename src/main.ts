@@ -5,12 +5,16 @@ import { SOUNDINGS } from './vessel/twin-island/tank-plan';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
 import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
 import { modelForSelection } from './vessel/equipment-models';
-import { GROUPS, MODES, feederOf, groupById, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
+import { GROUPS, MODES, feederOf, groupById, groupOf, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
 import { SCENES, ScenePlayer, sceneById } from './core/scenes';
 import { SHORE_PATH, portById } from './core/port';
 import { ControlSystem, PLC } from './core/control';
 import { consoleScreens } from './control-screens';
 import { curvePoint } from './control-drawings';
+import { EXHIBITS, HV_PARTS, exhibitById, exhibitsOf, hvShow, syncAt } from './core/hv';
+import { RULES, rulesFor, type Rule } from './core/rules';
+import { exhibitDrawing, loadBars, type Load } from './hv-drawings';
+import { DIAGRAMS, diagramHtml, diagramsOf, updateDiagrams, type FluidId } from './diagrams';
 import { DEVICES, DEVICE_TEXT, INSTRUMENTS, InstrumentSystem, STARTERS, TOPICS, deviceById, instrumentById, signalPath, starterById } from './core/instruments';
 import { drawing } from './instrument-drawings';
 import { overviewSvg } from './sld-overview';
@@ -55,7 +59,7 @@ type Berth='sea'|'port';
 let berth:Berth='sea';
 const startMessage=()=>berth==='port'?state.closed.shoreBreaker?'In port: the shore supplies the ship, and all engines are stopped.':'In port: diesel generators 1 and 2 supply the ship.':'At sea: both shaft generators and diesel generator 1 share the load. More generators start by themselves when needed.';
 const berthSwitch=(place:string)=>`<div class="tabs berth-switch ${place}" role="group" aria-label="Where the ship is">${([['sea','At sea'],['port','In port']] as [Berth,string][]).map(([id,name])=>`<button type="button" class="tab" data-berth="${id}">${name}</button>`).join('')}</div>`;
-let showShell=true,showLabels=true,solidHull=true,showTanks=false,showInstruments=false,showCables=false;
+let showShell=true,showLabels=true,solidHull=true,showTanks=false,showInstruments=false,showCables=false,showHv=false;
 let leftPanelOpen=false;
 let rightPanelOpen=false;
 const openMore=new Set<string>();
@@ -143,6 +147,7 @@ app.innerHTML=`
           <button id="toggleCables" type="button" aria-pressed="false" data-in-mode>Cables</button>
           <button id="toggleTanks" type="button" aria-pressed="false" title="Ballast, fuel, oil, water and bilge tanks with their pipes" data-in-mode>Tanks</button>
           <button id="toggleInstruments" type="button" aria-pressed="false" title="Instruments, motor starters and the control room, with the cables between them" data-in-mode>Instruments</button>
+          <button id="toggleHv" type="button" aria-pressed="false" title="High voltage and safety: what to see for each topic of course 1" data-in-mode>High voltage</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
         <p class="stage-note hidden" id="loadingNote" role="status">Loading machines</p>
@@ -174,6 +179,7 @@ app.innerHTML=`
         </div>
         <section class="tank-card hidden" id="tankCard" aria-label="Tanks"></section>
         <section class="tank-card hidden" id="instrumentCard" aria-label="Instruments"></section>
+        <section class="tank-card hidden" id="hvCard" aria-label="High voltage and safety"></section>
         <div class="view-tools hidden" id="schematicTools">
           <button id="schematicFit" type="button">Fit</button>
           <button id="schematicZoomIn" type="button" aria-label="Zoom in">+</button>
@@ -203,6 +209,7 @@ app.innerHTML=`
       </div>
       <div class="assembly-modal-body">
         <iframe id="assemblyFrame" src="about:blank" title="Equipment assembly viewer" allow="fullscreen"></iframe>
+        <aside id="assemblySide" class="assembly-side hidden" aria-label="Piping diagram"></aside>
       </div>
     </div>
   </div>`;
@@ -262,8 +269,8 @@ function toggleSource(id:string){
 let lastInspectorSelected: string | undefined = undefined;
 
 function select(id:string){
-  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id]&&!deviceById[id])return;
-  if(instrumentById[id]||isOrder(id))followed=id;else if(!deviceById[id]||(followed&&!signalPath(followed).includes(id)))followed='';
+  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id]&&!deviceById[id]&&!exhibitById[id])return;
+  if(instrumentById[id]||isOrder(id)||id==='BR-1')followed=id;else if(!deviceById[id]||(followed&&!signalPath(followed).includes(id)))followed='';
   if(selected !== id){
     selected=id;
     lastInspectorSelected=undefined;
@@ -271,7 +278,7 @@ function select(id:string){
   renderInspector();
   renderSchematic();
   vessel.update(state,live,selected);
-  updateTanks();updateInstruments();
+  updateTanks();updateInstruments();updateHv();
   layoutStage();
   if(id&&!rightPanelOpen)setRightPanel(true);
 }
@@ -442,7 +449,7 @@ function layoutStage(){
   document.querySelector('#workspace')!.classList.toggle('no-mode',!mode);
   show('#viewTitle',!mode);show('#modeTabs',!!mode);show('#modeStart',!mode&&ship&&!player.scene);show('#toggleLeftPanel',!!mode);
   show('#vesselHost',ship);show('#schematicHost',!ship);show('#viewTools',ship);show('#schematicTools',!ship);
-  show('#vesselFlowBar',ship&&!!mode&&showCables);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene); // a scene has its caption there
+  show('#vesselFlowBar',ship&&!!mode&&showCables&&!showHv);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene);show('#hvCard',ship&&showHv&&!player.scene); // a scene has its caption there
   show('#focusEquipment',!!selected);
   show('#diagramBar',!ship);show('#schematicLegendCard',!ship&&!overview);show('#diagramGroup',!!openGroup&&!wholeDiagram);
   if(openGroup)document.querySelector('#diagramGroup')!.textContent=groupById[openGroup].name;
@@ -451,7 +458,7 @@ function layoutStage(){
   const start=document.querySelector<HTMLElement>('#modeStart')!,narrow=document.querySelector('#visualStage')!.clientWidth<=620;
   vessel.setCaption(player.scene?document.querySelector<HTMLElement>('#sceneBar')!.offsetHeight+18:narrow&&!start.classList.contains('hidden')?start.offsetHeight:0);
   document.querySelectorAll<HTMLElement>('[data-in-mode]').forEach(b=>b.classList.toggle('hidden',!mode));
-  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',showTanks||showInstruments);
+  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',showTanks||showInstruments||showHv);
   document.querySelectorAll<HTMLElement>('#modeTabs [data-mode]').forEach(b=>{const on=b.dataset.mode===(mode??'');b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});
 }
 const fly=()=>vessel.flyTo(openGroup?groupById[openGroup].anchor:mode?modeById[mode].focus:undefined);
@@ -466,7 +473,7 @@ function setFlowFilter(filter:FlowFilterMode){vessel.setFlowFilter(filter);docum
 function setMode(next:ModeId|null){
   if(next===mode)return;
   mode=next;openGroup=null;
-  if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);
+  if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);
   setShell(true);setSolid(!next);setCables(next==='power');
   if(!next)select('');
   setLeftPanel(!!next);
@@ -500,20 +507,37 @@ function follow(id:string){
   if(deviceById[id]&&!showInstruments)setInstrumentsShown(true);
   select(id);vessel.flyTo([id]);
 }
+/** From a symbol in a drawing to the real thing on the ship. */
+function goTo(id:string){
+  if(id==='motor')id=starterById[selected]?.motor??'';if(id==='instrument')id=followed;if(!id)return;
+  closeAssemblyModal();
+  if(deviceById[id])return follow(id);
+  if(tankById[id]){if(!mode)setMode('automation');if(!showTanks&&!showInstruments)setTanksShown(true);}
+  else{if(!mode||!modeMachines(mode).has(id))setMode(groupOf(id)?.mode??'power');if(solidHull)setSolid(false);}
+  select(id);vessel.flyTo([id]);
+}
+/** Light up on the ship what was clicked in the drawing of the open device. */
+function showBit(el:Element){
+  document.querySelectorAll('.tap.here[data-bit]').forEach(x=>x.classList.remove('here'));el.classList.add('here');
+  const id=selected,name=(el as SVGElement).dataset.bit!;(showInstruments?Promise.resolve():setInstrumentsShown(true)).then(()=>{vessel.showBit(id,name);vessel.flyTo([id]);});
+}
+document.addEventListener('click',e=>{const el=(e.target as Element).closest<SVGElement>('[data-go],[data-bit]');if(!el)return;if(el.dataset.go)goTo(el.dataset.go);else showBit(el);});
+document.addEventListener('keydown',e=>{const el=(e.target as Element).closest?.('.tap');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
 const player=new ScenePlayer(step=>{
-  if(step.signal!==undefined&&step.signal!==selected){if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});select(step.signal);}
+  if(step.signal===''&&showHv)setHvShown(false);
+  if(step.signal!==undefined&&step.signal!==selected){if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});select(step.signal);}
   if(step.look)vessel.flyTo(step.look);
   else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
   renderScene();refresh();
 });
 function startScene(id:string){
   const wanted=sceneById[id].berth??'sea';setBerth(wanted);resetPlant(false);select('');setRightPanel(false);
-  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);
+  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);hvShow.reset();
   if(solidHull)setSolid(false);
   if(innerWidth<=920)setLeftPanel(false);
   player.start(id,state);
 }
-function endScene(){player.stop();resetPlant();if(deviceById[selected])select('');if(showInstruments)setInstrumentsShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
+function endScene(){player.stop();resetPlant();hvShow.reset();if(deviceById[selected]||exhibitById[selected])select('');if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
 function renderScene(){
   const {scene,index,done,paused}=player;show('#sceneBar',!!scene);layoutStage();if(!scene)return;
   document.querySelector('#sceneName')!.textContent=scene.name;
@@ -1157,7 +1181,10 @@ interface AssemblyPageInfo {
 /** The equipment viewer: pull a machine apart, or focus on one part. Opens on `model`, or on the first machine. */
 const equipmentPage = (model = ''): AssemblyPageInfo => ({ url: resolveEquipmentViewerUrl(model), title: 'Equipment', subtitle: 'Pull a machine apart, or click a part to focus on it' });
 
-function openAssemblyModal(info: AssemblyPageInfo) {
+/** `of` is the machine or device that is opened: its piping diagram stands beside it. */
+function openAssemblyModal(info: AssemblyPageInfo, of = '') {
+  const side = document.querySelector('#assemblySide')!, pipes = diagramsOf(of);
+  side.classList.toggle('hidden', !pipes.length); side.innerHTML = pipes.map((d) => `<h3>${d.name}</h3>${diagramHtml(d, of)}`).join(''); updateDiagrams(side, live);
   const modal = document.querySelector<HTMLElement>('#assemblyModal')!;
   const title = document.querySelector<HTMLElement>('#assemblyModalTitle')!;
   const subtitle = document.querySelector<HTMLElement>('#assemblyModalSubtitle')!;
@@ -1202,7 +1229,7 @@ function modelTypeForSelection():ModelType|undefined {return byId[selected]?.mod
 
 const m3=(v:number)=>`${v<10?v.toFixed(1):Math.round(v).toLocaleString('en-US')} m³`;
 function setTanksShown(on:boolean){
-  if(on&&showInstruments)setInstrumentsShown(false);
+  if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);
   showTanks=on;vessel.setTanks(on);
   pressed('#toggleTanks',on);layoutStage();
   if(on&&solidHull)setSolid(false); // the tanks are behind the plating
@@ -1210,7 +1237,7 @@ function setTanksShown(on:boolean){
 }
 function setSolid(on:boolean){
   solidHull=on;vessel.setHullSolid(on);pressed('#toggleSolid',on);
-  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);
+  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);
 }
 function selectTank(id:string){if(!showTanks)setTanksShown(true);select(id);}
 function relatedTanks(id:string){
@@ -1236,7 +1263,7 @@ function renderTankInspector(pane:Element){
       <p class="micro-copy">Sea water, moved by the ballast pump on 440 V Bus B.</p>
       ${live.has('ballast')?'':`<div class="inspector-actions"><button class="button button-secondary" type="button" data-breaker="ballastFeed">Close ballast pump breaker</button></div>`}`:''}
       <div class="detail-copy"><h3>Purpose</h3><p>${t.about}</p><h3>Connected machines</h3></div>
-      <div class="tank-links">${t.serves.map(id=>`<button type="button" data-select="${id}">${byId[id].name}</button>`).join('')}</div>${relatedInstruments(t.id)}
+      <div class="tank-links">${t.serves.map(id=>`<button type="button" data-select="${id}">${byId[id].name}</button>`).join('')}</div>${relatedInstruments(t.id)}${relatedPipes(t.id)}
     </div>`;
   pane.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
   pane.querySelectorAll<HTMLButtonElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
@@ -1245,12 +1272,78 @@ function renderTankInspector(pane:Element){
 }
 
 function setInstrumentsShown(on:boolean){
-  if(on&&showTanks)setTanksShown(false);
+  if(on&&showTanks)setTanksShown(false);if(on&&showHv)setHvShown(false);
   showInstruments=on;if(on&&solidHull)setSolid(false);
   pressed('#toggleInstruments',on);if(!on&&deviceById[selected])select('');
   layoutStage();renderInstrumentCard();
   const timer=on?setTimeout(()=>show('#loadingNote',true),150):0;
   return vessel.setInstruments(on,instruments,control).then(()=>{clearTimeout(timer);show('#loadingNote',false);updateInstruments();});
+}
+/** What there is to see for each topic of course 1. The machines at 6.6 kV belong to the power mode. */
+function setHvShown(on:boolean){
+  if(on&&mode!=='power')setMode('power');
+  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);
+  showHv=on;if(on&&solidHull)setSolid(false);
+  pressed('#toggleHv',on);if(!on&&exhibitById[selected])select('');
+  layoutStage();renderHvCard();
+  const timer=on?setTimeout(()=>show('#loadingNote',true),150):0;
+  return vessel.setHv(on).then(()=>{clearTimeout(timer);show('#loadingNote',false);updateHv();});
+}
+function openExhibit(id:string){
+  const e=exhibitById[id]!,go=()=>vessel.flyTo(e.look?e.look.length?e.look:undefined:[id]),ready=showHv?null:setHvShown(true);
+  select(id);document.querySelector(`#hvCard [data-exhibit="${id}"]`)?.scrollIntoView({block:'nearest'});if(ready)ready.then(go);else go();
+}
+document.addEventListener('click',e=>{const id=(e.target as Element).closest<HTMLElement>('[data-exhibit]')?.dataset.exhibit;if(id)openExhibit(id);});
+function renderHvCard(){
+  const card=document.querySelector('#hvCard')!;if(!showHv){card.innerHTML='';return;}
+  card.innerHTML=`<div class="tank-card-head"><h3>High voltage and safety</h3><p>One thing to look at for each topic of course 1. Most stand beside the main switchboards, a little larger than life.</p></div>
+    <div class="tank-list">${HV_PARTS.map((title,part)=>`<h4>${title}</h4>${EXHIBITS.filter(x=>x.part===part).map(x=>`<button type="button" data-exhibit="${x.id}"><span>${x.short}</span></button>`).join('')}`).join('')}</div>`;
+}
+const loads=():Load[]=>[...['dg1','dg2','dg3','dg4'].map((id,i)=>({name:`DG ${i+1}`,percent:simEngine.generators[id].loadPercent,on:!!state.running[id]&&!!state.closed[`gb${i+1}`]})),
+  ...SHAFT_LINES.map((l,i)=>({name:`SG ${i+1}`,percent:Math.max(0,simEngine.shaftGens[l.key].kw)/SHAFT_GEN.ratedKw*100,on:simEngine.shaftGens[l.key].kw>1}))];
+const ruleHtml=(r:Rule)=>`<p>${r.text}</p><small>${r.code}</small>`;
+/** Every rule once, with the machines it is about. */
+function rulesHtml(){
+  const all=new Map<Rule,string[]>();for(const [id,list] of Object.entries(RULES))for(const r of list)all.set(r,[...(all.get(r)??[]),id]);
+  return `<div class="rule-list">${[...all].map(([r,ids])=>`<section class="rule-card">${ruleHtml(r)}<div class="tank-links">${ids.map(id=>`<button type="button" data-go="${id}">${nameOf(id)}</button>`).join('')}</div></section>`).join('')}</div>`;
+}
+const relatedRules=(id:string)=>`<div class="detail-copy"><h3>${rulesFor(id).length>1?'The rules behind it':'The rule behind it'}</h3></div>${rulesFor(id).map(r=>`<section class="rule-card">${ruleHtml(r)}</section>`).join('')}`;
+function relatedExhibits(id:string){const list=exhibitsOf(id);return list.length?`<div class="detail-copy"><h3>High voltage and safety</h3></div><div class="tank-links">${list.map(x=>`<button type="button" data-exhibit="${x.id}">${x.short}</button>`).join('')}</div>`:'';}
+let openPipes:FluidId='lube';
+/** The piping diagram of a machine, tank or instrument. One that is in several has a button for each. */
+function relatedPipes(id:string){
+  const list=diagramsOf(id);if(!list.length)return '';const d=list.find(x=>x.id===openPipes)??list[0];
+  return `<div class="detail-copy"><h3>Piping diagram</h3></div>${list.length>1?`<div class="choices pipe-choices" role="group" aria-label="Piping diagram">${list.map(x=>`<button type="button" data-pipes="${x.id}" aria-pressed="${x===d}">${x.name}</button>`).join('')}</div>`:''}<div class="pipe-figure" data-of="${id}">${diagramHtml(d,id)}</div>`;
+}
+document.addEventListener('click',e=>{
+  const b=(e.target as Element).closest<HTMLElement>('[data-pipes]');if(!b)return;openPipes=b.dataset.pipes as FluidId;
+  b.parentElement!.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  const figure=b.parentElement!.nextElementSibling as HTMLElement;figure.innerHTML=diagramHtml(DIAGRAMS.find(d=>d.id===openPipes)!,figure.dataset.of);updateDiagrams(figure,live);
+});
+function renderExhibitInspector(pane:Element){
+  const x=exhibitById[selected]!,art=x.seen?exhibitDrawing(x.id,x.seen):'';
+  pane.innerHTML=`<div class="inspector-header"><h2>${x.name}</h2><div class="zone">${x.where}</div></div>
+    <div class="inspector-scroll">
+      ${art?`<figure class="device-figure">${art}<figcaption>${x.seen}</figcaption></figure>`:''}
+      ${x.kind||x.scenes?`<div class="inspector-actions">${x.kind?'<button class="button button-primary" type="button" id="openExhibitModel">See inside</button>':''}</div>`:''}
+      <div class="detail-copy"><h3>Purpose</h3><p>${x.purpose}</p><h3>${x.id==='x-rules'?'Where they come from':'How it works'}</h3><p>${x.how}</p></div>
+      ${x.id==='x-rules'?rulesHtml():''}
+      ${x.scenes?`<div class="detail-copy"><h3>Watch it happen</h3></div><div class="tank-links">${x.scenes.map(id=>`<button type="button" data-play="${id}">${icon('play')}${sceneById[id].name}</button>`).join('')}</div>`:''}
+      ${x.machines.length?`<div class="detail-copy"><h3>On this ship</h3></div><div class="tank-links">${x.machines.map(id=>`<button type="button" data-go="${id}">${nameOf(id)}</button>`).join('')}</div>`:''}
+      <div class="facts"><div><span>Topic ${x.topic[0]} of course 1</span><strong>${x.topic[1]}</strong></div></div>
+    </div>`;
+  pane.querySelector<HTMLButtonElement>('#openExhibitModel')?.addEventListener('click',()=>openAssemblyModal(equipmentPage(x.kind)));
+  pane.querySelectorAll<HTMLElement>('[data-play]').forEach(b=>b.onclick=()=>startScene(b.dataset.play!));
+  updateHv();
+}
+/** What moves in the details and on the panels, in step with the ship. */
+function updateHv(){
+  if(!showHv)return;const now=loads();vessel.updateHv(now);
+  document.querySelectorAll<HTMLElement>('#hvCard [data-exhibit]').forEach(row=>{if(row.dataset.exhibit===selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');});
+  const art=document.querySelector<SVGElement>('#inspector .hv-drawing');if(!art)return;
+  if(selected==='x-load'){const bars=art.querySelector('.load-bars')!,html=loadBars(now);if(bars.getAttribute('data-now')!==html){bars.setAttribute('data-now',html);bars.innerHTML=html;}}
+  else if(selected==='x-isolate')art.querySelectorAll('.stage').forEach((s,i)=>{s.classList.toggle('done',i+1<hvShow.stage);s.classList.toggle('now',i+1===hvShow.stage);});
+  else if(selected==='x-sync'){const s=syncAt(performance.now()/1000);art.querySelector('.sync-needle')!.setAttribute('transform',`rotate(${(s.angle*180/Math.PI).toFixed(1)} 86 75)`);art.style.setProperty('--lamp',Math.abs(Math.sin(s.angle/2)).toFixed(2));art.classList.toggle('joined',s.closed);art.querySelector('.sync-text')!.textContent=s.closed?'Breaker closed':'Breaker open';}
 }
 /** Buttons to the instruments on a machine or tank. */
 function relatedInstruments(id:string){
@@ -1276,58 +1369,61 @@ function stepValue(id:string){
   if(starter)return id==='PLC-1'?`Order: ${control.phase(followed)==='off'?'stop':'run'}`:id===followed?`${Math.round(control.amps(id))} A`:machineStatus(id,state,live).text;
   if(followed==='HL-1')return control.alarm?'On':'Off';
   if(followed==='TCV-231')return id==='PLC-1'?`Order: ${Math.round(control.order*100)} %`:id===followed?deviceValue(id):id==='SC-1'?instruments.shown('TT-201'):mAText('TT-201');
+  if(followed==='BR-1'){const n=simEngine.alarms.filter(a=>a.severity!=='INFO').length;return n?`${n} ${n===1?'alarm':'alarms'}`:'No alarm';}
   if(['SC-1','PLC-1','NET-1','ECR-1'].includes(id))return instruments.shown(followed);
   return instrumentById[id]&&!instrumentById[id]!.box?instruments.text(id):mAText(followed);
 }
 function signalPathHtml(){
   if(!followed)return '';
   const i=instrumentById[followed],steps:[string,string][]=[...(i?[['source',i.subject] as [string,string]]:[]),...signalPath(followed).map((id):[string,string]=>[id,deviceById[id]?.name??nameOf(id)])];
-  return `<div class="detail-copy"><h3>${!i?'Follow the order':i.box?'Follow the signal':'Read on the spot'}</h3>${!i||i.box?'':'<p>It has no cable. Someone has to walk past and look at it.</p>'}<ol class="supply-path signal-path">${steps.map(([id,name])=>`<li><button type="button" data-step="${id}" ${id===selected?'aria-current="step"':''}><span>${name}</span><b data-step-value="${id}"></b></button></li>`).join('')}</ol></div>`;
+  return `<div class="detail-copy"><h3>${followed==='BR-1'||followed==='HL-1'?'Follow the alarm':!i?'Follow the order':i.box?'Follow the signal':'Read on the spot'}</h3>${!i||i.box?'':'<p>It has no cable. Someone has to walk past and look at it.</p>'}<ol class="supply-path signal-path">${steps.map(([id,name])=>`<li><button type="button" data-step="${id}" ${id===selected?'aria-current="step"':''}><span>${name}</span><b data-step-value="${id}"></b></button></li>`).join('')}</ol></div>`;
 }
+const screensOf=(kind:string)=>kind==='control_console'?consoleScreens.console:kind==='bridge_panel'?consoleScreens.bridge:null;
 function renderDeviceInspector(pane:Element){
   const d=deviceById[selected]!,i=instrumentById[selected],starter=starterById[selected],text=DEVICE_TEXT[d.kind],value=i||isOrder(selected);
   pane.innerHTML=`<div class="inspector-header"><h2>${d.name}</h2><div class="zone">${d.where}</div>${i?'<span class="status-pill" id="devicePill"></span>':''}</div>
     <div class="inspector-scroll">
       ${value?`<div class="tank-gauge"><strong id="deviceValue"></strong><span id="deviceSignal"></span></div>`:''}
-      <figure class="device-figure">${d.kind==='control_console'?'<div class="console-screens"></div>':drawing(d.kind,text.seen)}<figcaption>${text.seen}</figcaption></figure>
+      <figure class="device-figure">${screensOf(d.kind)?'<div class="console-screens"></div>':drawing(d.kind,text.seen)}<figcaption>${text.seen}</figcaption></figure>
       <div class="inspector-actions"><button class="button button-primary" type="button" id="openDevice">See inside</button>${starter?`<button class="button" type="button" data-breaker="${starter.feeder}" id="starterButton"></button>`:''}</div>
       ${starter&&d.kind!=='variable_speed_drive'?'<div class="tank-links"><button type="button" data-model="contactor">Contactor, taken apart</button><button type="button" data-model="overload_relay">Overload relay, taken apart</button></div>':''}
       ${signalPathHtml()}
       <div class="detail-copy"><h3>Purpose</h3><p>${text.purpose}</p><h3>How it works</h3><p>${text.how}</p></div>
       <div class="facts"><div><span>Tag</span><strong>${d.id}</strong></div>${i&&i.kind!=='float_switch'?`<div><span>Range</span><strong>${i.min} to ${i.max.toLocaleString('en-US')} ${i.unit}</strong></div>`:''}</div>
       ${i?`<div class="detail-copy"><h3>Connected to</h3></div><div class="tank-links">${i.serves.map(id=>`<button type="button" ${tankById[id]?'data-tank':'data-select'}="${id}">${tankById[id]?.name??nameOf(id)}</button>`).join('')}</div>`:''}
+      ${relatedPipes(d.id)}
     </div>`;
-  pane.querySelector<HTMLButtonElement>('#openDevice')!.onclick=()=>openAssemblyModal(equipmentPage(d.kind));
+  pane.querySelector<HTMLButtonElement>('#openDevice')!.onclick=()=>openAssemblyModal(equipmentPage(d.kind),d.id);
   pane.querySelectorAll<HTMLElement>('[data-select]').forEach(b=>b.onclick=()=>select(b.dataset.select!));
   pane.querySelectorAll<HTMLElement>('[data-model]').forEach(b=>b.onclick=()=>openAssemblyModal(equipmentPage(b.dataset.model!)));
   pane.querySelectorAll<HTMLElement>('[data-breaker]').forEach(b=>b.onclick=()=>toggleBreaker(b.dataset.breaker!));
-  pane.querySelector('.console-screens')?.append(...consoleScreens.canvases);
+  pane.querySelector('.console-screens')?.append(...screensOf(d.kind)!);
   pane.querySelectorAll<HTMLElement>('[data-step]').forEach(b=>b.onclick=()=>{const id=b.dataset.step!;if(id==='source'){select(followed);vessel.flyTo([instrumentById[followed]!.serves[0]]);}else follow(id);});
   updateInstruments();
 }
 /** Readings on the ship, in the list and in the details. */
 function updateInstruments(){
-  if(showInstruments)consoleScreens.update(instruments,control,simEngine.alarms);
+  if(showInstruments)consoleScreens.update(instruments,control,simEngine.alarms,state,live);
   vessel.updateInstruments(deviceValue,followed?signalPath(followed):[]);
   const put=(el:Element|null,text:string)=>{if(el&&el.textContent!==text)el.textContent=text;};
   if(showInstruments)document.querySelectorAll<HTMLElement>('#instrumentCard [data-device]').forEach(row=>{
     const id=row.dataset.device!;if(id===selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
     const reading=row.querySelector('b');if(reading){put(reading,deviceValue(id));row.classList.toggle('alarm',instrumentById[id]?instruments.odd(id):id==='HL-1'&&control.alarm);}
   });
-  const pane=document.querySelector('#inspector')!,art=pane.querySelector<SVGElement>('.device-drawing');if(!deviceById[selected])return;
+  const pane=document.querySelector('#inspector')!,art=pane.querySelector<SVGElement>('.device-drawing');updateDiagrams(pane,live);if(!deviceById[selected])return;
   pane.querySelectorAll<HTMLElement>('[data-step-value]').forEach(el=>put(el,stepValue(el.dataset.stepValue!)));
   if(!art)return;
   if(isOrder(selected)||selected==='PLC-1'||selected==='NET-1')return updateControlDrawing(pane,art,put);
   const i=instrumentById[selected],source=i??instrumentById[followed];
   // A float switch only says high or not high, but its ball follows the water
-  const f=!source?.id?.5:i?.kind==='float_switch'?tanks.percent('bilgeWell')/100:instruments.fraction(source.id),live=!source?.box||instruments.powered;
+  const f=!source?.id?.5:i?.kind==='float_switch'?tanks.percent('bilgeWell')/100:instruments.fraction(source.id),fed=!source?.box||instruments.powered;
   art.style.setProperty('--f',f.toFixed(3));art.style.setProperty('--pace',(Math.round(f*8)/8).toString()); // in steps, because a new speed restarts the movement
   art.classList.toggle('still',f<.005&&!!i&&i.topic==='flow');art.classList.toggle('no-barrier',!!followed&&!signalPath(followed).includes('SB-1'));art.classList.toggle('no-signal',!instruments.powered);
   if(i){
     art.classList.toggle('is-high',i.kind==='float_switch'&&instruments.value[i.id]>.5);
-    put(pane.querySelector('#deviceValue'),live?instruments.text(i.id):'No signal');
-    put(pane.querySelector('#deviceSignal'),!i.box?'Read on the spot, without a cable':!live?'The 24 V supply of the loops is off':i.kind==='float_switch'?`Sends ${mAText(i.id)}`:`Sends ${mAText(i.id)}. 4 mA means ${i.min} ${i.unit}, and 20 mA means ${i.max.toLocaleString('en-US')} ${i.unit}.`);
-    const pill=pane.querySelector('#devicePill')!,odd=instruments.odd(i.id);put(pill,!live?'No signal':odd?'Outside the normal range':'Normal');pill.className=`status-pill ${odd?'open':'normal'}`;
+    put(pane.querySelector('#deviceValue'),fed?instruments.text(i.id):'No signal');
+    put(pane.querySelector('#deviceSignal'),!i.box?'Read on the spot, without a cable':!fed?'The 24 V supply of the loops is off':i.kind==='float_switch'?`Sends ${mAText(i.id)}`:`Sends ${mAText(i.id)}. 4 mA means ${i.min} ${i.unit}, and 20 mA means ${i.max.toLocaleString('en-US')} ${i.unit}.`);
+    const pill=pane.querySelector('#devicePill')!,odd=instruments.odd(i.id);put(pill,!fed?'No signal':odd?'Outside the normal range':'Normal');pill.className=`status-pill ${odd?'open':'normal'}`;
   }
 }
 function updateControlDrawing(pane:Element,art:SVGElement,put:(el:Element|null,text:string)=>void){
@@ -1405,6 +1501,7 @@ function renderInspector(){
     const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;
   }
   if(deviceById[selected]){renderDeviceInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
+  if(exhibitById[selected]){renderExhibitInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   if(tankById[selected]){renderTankInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   const e=byId[selected],c=edgeById[selected];
   const model=modelTypeForSelection();
@@ -1566,7 +1663,7 @@ function renderInspector(){
     <div class="facts"><div><span>Voltage or type</span><strong>${e?.voltage||'Vacuum circuit breaker'}</strong></div><div><span>Normally</span><strong>${normal}</strong></div></div>
     <div class="detail-copy"><h3>How it works</h3><p>${lesson}</p><h3>Power path</h3><p>${path}</p></div>
     ${berth==='port'&&SHORE_PATH.includes(selected)?`<div class="detail-copy">${shorePathHtml()}</div>`:''}
-    ${e?relatedControls(e.id)+relatedTanks(e.id)+relatedInstruments(e.id):''}
+    ${e?relatedControls(e.id)+relatedTanks(e.id)+relatedInstruments(e.id)+relatedPipes(e.id)+relatedExhibits(e.id)+relatedRules(e.id):''}
     ${protection}
     </div>`;
   putStatus(pane.querySelector('#machineStatus')!);
@@ -1587,7 +1684,7 @@ function renderInspector(){
   });
 
   pane.querySelector<HTMLButtonElement>('#openLiveTeardown')?.addEventListener('click', () => {
-    openAssemblyModal(equipmentPage(detailedModel));
+    openAssemblyModal(equipmentPage(detailedModel),selected);
   });
 
   if (prevScroll > 0) {
@@ -1694,6 +1791,7 @@ on('#toggleCables',()=>setCables(!showCables));
 on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWires',vessel.realWires);});
 on('#toggleTanks',()=>setTanksShown(!showTanks));
 on('#toggleInstruments',()=>{setInstrumentsShown(!showInstruments).then(()=>{if(showInstruments&&!selected)vessel.flyTo(['PT-102','TE-211','LT-303','FT-411','SC-1']);});});
+on('#toggleHv',()=>{setHvShown(!showHv).then(()=>{if(showHv&&!selected)vessel.flyTo(['x-permit','x-shock','x-sync','x-panel']);});});
 on('#toggleLabels',()=>{showLabels=!showLabels;vessel.setLabels(showLabels);pressed('#toggleLabels',showLabels);});
 on('#btnAckAlarms',()=>{simEngine.acknowledgeAllAlarms();updateAlarms();});
 on('#scenePause',()=>{if(player.done)startScene(player.scene!.id);else player.paused=!player.paused;renderScene();});
@@ -1731,7 +1829,7 @@ setInterval(()=>{
   });
   tanks.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
   instruments.step(0.1,state,live);control.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
-  updateTanks();updateInstruments();
+  updateTanks();updateInstruments();updateHv();
   drainVisualEvents();
   const ratios = simEngine.getFeederLoadRatios();
   const thermalKey = Object.entries(ratios)
