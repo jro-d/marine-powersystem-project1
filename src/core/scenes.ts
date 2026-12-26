@@ -14,13 +14,25 @@ interface Step {
   until?: (s: SimState) => boolean;
   /** The group of machines the camera shows. */
   show?: GroupId | 'ship';
+  /** Machines, or things on the quay, that the camera shows instead. */
+  look?: string[];
 }
-export interface Scene { id: string; name: string; about: string; mode: ModeId; steps: Step[] }
+export interface Scene { id: string; name: string; about: string; mode: ModeId; berth?: 'port'; steps: Step[] }
 
 const stage = (n: number) => () => sim.waterfall.currentStageIndex >= n || sim.waterfall.completed;
 const kw = (v: number) => Math.round(v).toLocaleString('en-US');
 
 export const SCENES: Scene[] = [
+  { id: 'shorePower', name: 'Connecting shore power', about: 'In port, the ship plugs in and its engines stop.', mode: 'power', berth: 'port', steps: [
+    { text: 'The ship lies alongside. Two of its diesel generators still run to supply it.', show: 'ship' },
+    { text: 'The port’s own supply arrives underground at 22 kV. The substation lowers it to 6.6 kV.', look: ['portSub'] },
+    { text: 'This port runs at 50 Hz, but the ship needs 60 Hz. A frequency converter makes the change.', look: ['portConverter'] },
+    { text: 'From there, the supply runs in a trench under the quay to a socket at the edge.', look: ['portConverter', 'quaySocket'] },
+    { text: 'The crew lowers two cables from the ship and plugs them in.', run: (s) => { s.running.shore = true; }, look: ['shoreCables', 'quaySocket', 'shore'] },
+    { text: 'The ship matches its voltage and frequency to the shore, and then its shore breaker closes.', run: (s) => { sim.requestHandover('shore', s); }, until: (s) => !!s.closed.shoreBreaker, look: ['shore', 'busA'] },
+    { text: () => `The diesel generators have stopped. The shore now supplies ${kw(sim.buses.busA.kw + sim.buses.busB.kw)} kW to the main boards.`, show: 'boards' },
+    { text: 'No engine is running, so there is no smoke or noise in the port. Sailors call this cold ironing.', show: 'ship' }
+  ] },
   { id: 'blackout', name: 'Blackout and recovery', about: 'Every generator stops. Watch the ship bring its power back in stages.', mode: 'power', steps: [
     { text: 'The ship is at sea. Two shaft generators and one diesel generator share the load.', show: 'ship' },
     { text: 'All generators trip. The main switchboards are dead, and the bridge screens stay on from a battery.', run: (s) => { sim.triggerBlackout(s); sim.setWaterfallTimeScale(1.4); }, until: (s) => !!s.closed.egBreaker },

@@ -12,4 +12,5 @@ await page.click('#groups [data-select="dg1"]'); await shot('guide_machine');
 await page.click('#toggleRightPanel'); await page.click('#groups [data-open-group="generation"]'); await page.click('[data-view="schematic"]'); await shot('guide_diagram', 500);
 await page.click('[data-view="vessel"]'); await page.click('#openScenes'); await page.click('[data-scene="blackout"]'); await page.waitForFunction(() => window.app.player.index === 2); await shot('guide_scene');
 await page.click('#sceneEnd'); await page.click('#modeTabs [data-mode="automation"]'); await page.click('#toggleTanks'); await shot('guide_tanks', 2500);
+await page.click('#toggleTanks'); await page.click('#modeTabs [data-mode="power"]'); await page.click('#shipStateSlot [data-berth="port"]'); await shot('guide_port', 3500);
 await browser.close();

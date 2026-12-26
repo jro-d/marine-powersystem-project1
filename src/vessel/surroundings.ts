@@ -6,6 +6,9 @@ import { PILOT_X } from './twin-island/deck-life';
 import { BEAM, DRAUGHT, LENGTH } from './twin-island/frame';
 import { hull, toScene } from './twin-island/ship';
 
+/** Face of the quay on the port side, where the ship lies in port. */
+export const QUAY_EDGE = -BEAM / 2 - 2.2;
+
 const T = DRAUGHT, MID = LENGTH / 2, RADIUS = 1150;
 const still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -87,9 +90,11 @@ export class Water {
   /** How far the foam has drifted aft, in metres, and how much of it there is (0 stopped, 1 sea speed). */
   private drift = { value: 0 };
   private way = { value: 0 };
+  /** No water is drawn beyond this line on the port side. */
+  private edge = { value: -1e5 };
   private crest: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   constructor() {
-    const geometry = waterGeometry(), uniforms = { time: this.time, body: this.body, drift: this.drift, way: this.way, bowLine: { value: BOW_LINE } };
+    const geometry = waterGeometry(), uniforms = { time: this.time, body: this.body, drift: this.drift, way: this.way, edge: this.edge, bowLine: { value: BOW_LINE } };
     /** `raised`: the crest, lifted out of the flat sea and fading into it at its edges. */
     const sea = (raised: boolean) => new THREE.ShaderMaterial({
       defines: raised ? { RAISED: 1 } : {},
@@ -105,7 +110,7 @@ export class Water {
           vP = p; vec4 w = modelMatrix * vec4(p, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       // The slope of five crossing wave trains, worked out per pixel; trains too fine for the distance fade out, so nothing shimmers
       fragmentShader: `${COMMON}
-        float churn = 1.; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
+        uniform float edge; float churn = 1.; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
         vec2 slope = vec2(0.); float crest = 0.;
         void train(vec2 d, float len, float amp, float speed, float px) { float k = 6.2832 / len, a = dot(d, vP.xz) * k + time * speed + .6 * sin(dot(vec2(-d.y, d.x), vP.xz) * k * .7 + time * .31), w = amp * smoothstep(len * .5, len * .14, px); slope += d * cos(a) * w; crest += sin(a) * w; }
         /** Round bubbles, one to a cell, that grow and burst. */
@@ -138,7 +143,7 @@ export class Water {
           return clamp(lace * min(f * 1.6, 1.) + .9 * f * (bubbles(q * .9, px * .9) + bubbles(q * 2.1 + 9., px * 2.1) * .8) * smoothstep(1.2, .2, px), 0., 1.) * way;
         }
         void main() {
-          float px = length(fwidth(vP.xz));
+          float px = length(fwidth(vP.xz)); if (vP.z < edge) discard;
           train(vec2(.92, .39), 46., .055, .7, px); train(vec2(-.36, .93), 27., .06, 1., px); train(vec2(.6, -.8), 15., .07, 1.35, px); train(vec2(-.95, -.31), 8.3, .07, 1.8, px); train(vec2(.2, .98), 4.4, .06, 2.4, px); train(vec2(.77, -.64), 2.1, .05, 3.3, px); train(vec2(-.7, -.71), 1.2, .035, 4.2, px);
           // The smooth waves that run out from the bow at a narrow angle, beyond the foam
           { float s = ${STEM.toFixed(2)} - vP.x, d = abs(vP.z) - halfBreadth(max(s, 0.)) - 7. - s * .2; if (s > 0. && s < 900.) { float w = .13 * way * smoothstep(0., 40., s) * exp(-s / 330.) * exp(-pow(d / (9. + s * .05), 2.)) * smoothstep(6., 2., px), k = d * .55; slope += normalize(vec2(.2, sign(vP.z))) * cos(k) * w; crest += sin(k) * w; } }
@@ -170,8 +175,12 @@ export class Water {
     this.shadow.receiveShadow = true; this.shadow.visible = false; this.shadow.renderOrder = -90; this.shadow.raycast = () => {};
     this.group.add(surface, this.shadow, this.crest, createSpray(uniforms)); toScene(this.group);
   }
+  private solid = false;
+  private alongside = false;
+  /** Alongside the quay, on the port side, or in open water. */
+  setAlongside(on: boolean) { this.alongside = on; this.edge.value = on ? QUAY_EDGE : -1e5; this.shadow.visible = this.solid && !on; }
   /** Fuller water round the painted ship; thinner round the translucent one, where machinery lies below the waterline. */
-  setSolid(solid: boolean) { this.body.value = solid ? 1 : 0; this.shadow.visible = solid; this.crest.material.depthWrite = solid; }
+  setSolid(solid: boolean) { this.solid = solid; this.body.value = solid ? 1 : 0; this.shadow.visible = solid && !this.alongside; this.crest.material.depthWrite = solid; }
   /** `speed`: 0 stopped, 1 sea speed. The wake builds up and dies away with it. */
   tick(dt: number, speed: number) {
     this.way.value += (Math.min(1, speed * 1.4) - this.way.value) * Math.min(1, dt * 0.5);
@@ -236,6 +245,19 @@ export function createHarbour(): THREE.Group {
     if (!raised) { const t = -28 - rand() * 26; box(0x3a444b, 0, y + h - 1.6, t, 6.4, 1.8, 5); box(0xe8ecee, 2.6, y + h - 4, t + 4.5, 2.4, 2.8, 3); for (const k of [-1, 1]) bar(0x3a444b, [k * 2.6, y + h - 2, t], [k * 2.6, y + 27, t], 0.22); box(BOXES[Math.floor(rand() * 4)], 0, y + 25.5, t, 12.2, 2.6, 2.5); }
   });
 
+  const shapes = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8) };
+  /** Turn what was placed so far into a few draws. */
+  const flush = (name = 'Terminal') => {
+    const part = new THREE.Group(); part.name = name;
+    for (const kind of ['box', 'cyl'] as const) {
+      const m = new THREE.InstancedMesh(shapes[kind], new THREE.MeshStandardMaterial({ roughness: 0.9 }), batch[kind].length);
+      batch[kind].forEach(([matrix, color], i) => { m.setMatrixAt(i, matrix); m.setColorAt(i, color); }); part.add(m); batch[kind] = [];
+    }
+    part.add(new THREE.Mesh(mergeGeometries(hulls)!, new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true }))); hulls.length = 0;
+    for (const o of part.children) o.raycast = () => {};
+    group.add(part);
+  };
+
   // Container terminal on the starboard side, a good ship's length and more away
   const quay = T + 4, edge = 345, x0 = -230, x1 = 760;
   box(0xb9bfc0, (x0 + x1) / 2, (quay + T - 8) / 2, edge + 155, x1 - x0, quay - T + 8, 310); box(0x7e878b, (x0 + x1) / 2, quay - 1.4, edge - 0.5, x1 - x0, 1.6, 1); box(0xd9c46a, (x0 + x1) / 2, quay + 0.06, edge + 3, x1 - x0, 0.1, 0.6);
@@ -249,16 +271,13 @@ export function createHarbour(): THREE.Group {
 
   at(125, edge - 27, 0, () => containerShip(300, 46, 0x2c5c4e, 7));
   at(545, edge - 21, 0, () => containerShip(190, 32, 0x7a2d2d, 5));
-  // At anchor further out, and a tug on its way
-  at(860, -190, 2.5, () => bulker(230, 34, 0x2f3d46, true), 0.5); at(-330, -520, -0.35, () => bulker(260, 44, 0x24506e, false), 0.5); at(330, -700, 0.2, () => containerShip(280, 42, 0x35506b, 6), 0.52); at(-420, 210, 1.2, () => containerShip(210, 32, 0xb06a33, 5), 0.48);
+  // A tug on its way, and a ship at anchor
+  at(-420, 210, 1.2, () => containerShip(210, 32, 0xb06a33, 5), 0.48);
   at(500, 150, 2.75, () => tug(0x1f5a7a)); at(-130, 165, 0.4, () => tug(0x9c3b2c));
+  flush();
 
-  const shapes = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8) };
-  for (const kind of ['box', 'cyl'] as const) {
-    const m = new THREE.InstancedMesh(shapes[kind], new THREE.MeshStandardMaterial({ roughness: 0.9 }), batch[kind].length);
-    batch[kind].forEach(([matrix, color], i) => { m.setMatrixAt(i, matrix); m.setColorAt(i, color); }); group.add(m);
-  }
-  group.add(new THREE.Mesh(mergeGeometries(hulls)!, new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true })));
-  for (const o of group.children) o.raycast = () => {};
+  // At anchor further out on the port side, where the quay is when the ship is in port
+  at(860, -190, 2.5, () => bulker(230, 34, 0x2f3d46, true), 0.5); at(-330, -520, -0.35, () => bulker(260, 44, 0x24506e, false), 0.5); at(330, -700, 0.2, () => containerShip(280, 42, 0x35506b, 6), 0.52);
+  flush('Roads');
   return toScene(group) as THREE.Group;
 }

@@ -24,6 +24,8 @@ import { GROUPS, nameOf, type Group, type GroupId } from '../core/groups';
 import { RADARS, FUNNEL_TOPS } from './twin-island/islands';
 import { RUDDERS, shell } from './twin-island/ship';
 import { Water, createHarbour } from './surroundings';
+import type { PortView } from './port';
+import { PORT_ITEMS, portById, type PortId } from '../core/port';
 import { CABLE_COLOR, CableNetwork, LANE, LANES, TIER_STYLE, connectionTier, isMechanical, type CableEnd, type ConnectionTier } from './cables';
 import { vesselLayout, GENERAL_ARRANGEMENT as GA, SHIP } from './vessel-layout';
 
@@ -211,6 +213,11 @@ export class VesselView {
   private focusedNodes = new Set<string>();
   private phase = 0;
   private water = new Water();
+  private harbour = createHarbour();
+  /** The see-through berth; loaded the first time the ship is in port. */
+  private port?: PortView;
+  private inPort = false;
+  private portLabels = new Map<PortId, HTMLDivElement>();
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
@@ -242,7 +249,7 @@ export class VesselView {
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
-    this.scene.add(this.water.group, createHarbour());
+    this.scene.add(this.water.group, this.harbour);
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
@@ -275,6 +282,10 @@ export class VesselView {
     for (const g of GROUPS) {
       const label = document.createElement('button'); label.type = 'button'; label.className = 'vessel-label group-label'; label.textContent = g.name; label.dataset.group = g.id;
       label.addEventListener('click', (ev) => { ev.stopPropagation(); this.onOpenGroup(g.id); }); this.host.appendChild(label); this.groupLabels.set(g.id, label);
+    }
+    for (const p of PORT_ITEMS) {
+      const label = document.createElement('div'); label.className = 'vessel-label port-label'; label.textContent = p.name;
+      label.addEventListener('click', (ev) => { ev.stopPropagation(); this.onSelect(p.id); }); this.host.appendChild(label); this.portLabels.set(p.id, label);
     }
     this.scene.add(createRadars(RADARS));
     this.setHullSolid(false);
@@ -334,6 +345,9 @@ export class VesselView {
     const hit = this.ray.intersectObjects([...[...this.objects.values()].filter(o => o.visible), ...wires], true).find(h => h.object.userData.eqId || h.object.userData.edgeId);
     const tank = this.tanksShown ? this.tanks.pick(this.ray) : null;
     if (tank && (!hit || tank.distance < hit.distance)) return this.onSelect(tank.id);
+    // Things on the quay are picked by their boxes, unless a machine is in front
+    const quay = this.port && this.inPort ? this.port.pick(this.ray.ray) : null;
+    if (quay && (!hit || quay.distance < hit.distance)) return this.onSelect(quay.id);
     if (hit) this.onSelect((hit.object.userData.eqId ?? hit.object.userData.edgeId) as string);
   }
   private aim(event: MouseEvent) {
@@ -349,10 +363,12 @@ export class VesselView {
       if (!object.visible || !this.ray.ray.intersectBox(this.box(key), at)) continue;
       const d = at.distanceTo(this.camera.position); if (d < nearest) { nearest = d; id = key; }
     }
+    if (this.port && this.inPort) { const quay = this.port.pick(this.ray.ray); if (quay && quay.distance < nearest) id = quay.id; }
     this.hovered = id; this.renderer.domElement.style.cursor = id ? 'pointer' : '';
   }
   /** Space taken by a machine, in the scene. */
   private box(id: string): THREE.Box3 {
+    const quay = this.port?.boxes.get(id as PortId); if (quay) return quay;
     if (!this.boxes.has(id)) {
       const { size, rotation } = vesselLayout[id], object = this.objects.get(id)!, turned = Math.abs(Math.sin(rotation ?? 0)) > .7, x = turned ? size[2] : size[0], z = turned ? size[0] : size[2];
       this.boxes.set(id, new THREE.Box3().setFromCenterAndSize(object.position.clone().setY(object.position.y + object.userData.height / 2), new THREE.Vector3(x, object.userData.height, z)));
@@ -366,6 +382,14 @@ export class VesselView {
     this.shown = ids; if (this.state) this.update(this.state, this.live, this.selection);
     return Promise.all([...(ids ?? [])].map((id) => this.objects.get(id)!.userData.load()));
   }
+  /** Alongside the see-through quay, or in open water. */
+  async setInPort(on: boolean) {
+    this.inPort = on; this.water.setAlongside(on);
+    this.harbour.getObjectByName('Roads')!.visible = !on; const boat = this.hull.getObjectByName('PilotBoat'); if (boat) boat.visible = !on;
+    if (on && !this.port) { const { PortView } = await import('./port'); this.port ??= new PortView(); this.scene.add(this.port.group, this.port.helper); this.tellPort(true); }
+    if (this.port) { this.port.group.visible = this.inPort; this.tellPort(true); }
+  }
+  private tellPort(atOnce = false) { if (this.state) this.port?.update(!!this.state.running.shore, this.live.has('shore') && !!this.state.closed.shoreBreaker, this.selection, atOnce); }
   setOpenGroup(id: GroupId | null) { this.openGroup = GROUPS.find((g) => g.id === id) ?? null; }
   setGroupTone(id: GroupId, tone: string) { this.groupLabels.get(id)!.dataset.tone = tone; }
   /** Show the power cables on their ladders. */
@@ -501,8 +525,8 @@ export class VesselView {
   }
   update(state: SimState, live: Set<string>, selection: string) {
     this.state = state; this.live = live; this.selection = selection;
-    this.objects.get(this.selectedEquipment() ?? '')?.userData.load(); // it may belong to a mode that was never opened
-    const focused = computeFocusedCircuit(selection, state, live);
+    this.tellPort(); this.objects.get(this.selectedEquipment() ?? '')?.userData.load(); // it may belong to a mode that was never opened
+    const focused = computeFocusedCircuit(portById[selection] ? 'shore' : selection, state, live);
     this.focusedEdges = focused.edges;
     this.focusedNodes = focused.nodes;
 
@@ -597,9 +621,9 @@ export class VesselView {
   private selectedEquipment() { return this.objects.has(this.selection) ? this.selection : connections.find(c => c.id === this.selection)?.to; }
   focusSelection() {
     this.flight = this.framed = null;
-    const tank = !!tankById[this.selection], id = tank ? this.selection : this.selectedEquipment();
+    const quay = !!portById[this.selection], tank = !!tankById[this.selection], id = tank || quay ? this.selection : this.selectedEquipment();
     if (!id) return;
-    const bounds = tank ? this.tanks.box(id) : new THREE.Box3().setFromObject(this.objects.get(id)!);
+    const bounds = tank ? this.tanks.box(id) : quay ? this.box(id) : new THREE.Box3().setFromObject(this.objects.get(id)!);
     const target = bounds.getCenter(new THREE.Vector3());
     const distance = Math.max(1.4, bounds.getSize(new THREE.Vector3()).length() * 2.2);
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
@@ -618,7 +642,7 @@ export class VesselView {
     }
     return [target.clone().addScaledVector(direction, Math.min(distance, this.controls.maxDistance)), target];
   }
-  private wholeShip() { return this.viewOf(new THREE.Box3(new THREE.Vector3(shell.xMin, SHIP.keel, -shell.halfBeam), new THREE.Vector3(shell.xMax, FUNNEL_TOPS[0].y, shell.halfBeam)), new THREE.Vector3(-6, 3, 0)); }
+  private wholeShip() { return this.viewOf(new THREE.Box3(new THREE.Vector3(shell.xMin, SHIP.keel, this.inPort ? -19 : -shell.halfBeam), new THREE.Vector3(shell.xMax, FUNNEL_TOPS[0].y, shell.halfBeam)), new THREE.Vector3(-6, 3, 0)); }
   resetCamera() {
     this.flight = null; this.framed = 'ship';
     const [position, target] = this.wholeShip(); this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update();
@@ -626,7 +650,8 @@ export class VesselView {
   private framedView() { return this.framed instanceof Array ? this.viewOf(this.framed.reduce((all, id) => all.union(this.box(id)), new THREE.Box3()).expandByScalar(1.6)) : this.wholeShip(); }
   /** Move to a view of some machines, or of the whole ship. */
   flyTo(ids?: string[]) {
-    this.framed = ids ?? 'ship';
+    ids = ids?.filter((id) => this.objects.has(id) || this.port?.boxes.has(id as PortId)); // the quay may still be loading
+    this.framed = ids?.length ? ids : 'ship';
     this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: this.framedView(), t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 };
   }
   private updateLabels() {
@@ -661,6 +686,10 @@ export class VesselView {
       const object = this.objects.get(id)!, point = object.position.clone(); point.y += object.userData.height + .22; place(label, point, id === this.selection || id === this.hovered);
       label.classList.toggle('is-selected', id === this.selection); label.classList.toggle('is-live', this.live.has(id));
     };
+    for (const [id, label] of this.portLabels) {
+      const box = this.inPort && this.port?.boxes.get(id); if (!box || !this.labelsVisible || this.tanksShown) { label.style.display = 'none'; continue; }
+      const point = box.getCenter(new THREE.Vector3()); point.y = id === 'shoreCables' ? point.y : box.max.y + .4; place(label, point, id === this.selection || id === this.hovered); label.classList.toggle('is-selected', id === this.selection);
+    }
     // The chosen machine, then the groups, then the names of the machines nearby or in the open group
     const first = this.labels.get(this.selection); if (first && this.labelsVisible) name(this.selection, first);
     for (const [id, label] of this.groupLabels) {
@@ -698,6 +727,7 @@ export class VesselView {
     animateEquipment(dt, this.live, this.shaftRpm);
     for (const r of RUDDERS) r.rotation.y = rudderAngle;
     this.water.tick(dt, (this.shaftRpm.port + this.shaftRpm.stbd) / 2 / SEA_RPM); this.hull.userData.waveFlag?.(this.phase);
+    if (this.inPort) this.port?.tick(dt);
     this.controls.update(); this.updateLabels();
     if (showCables) this.cables!.animate(this.phase);
     // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)

@@ -1,6 +1,6 @@
 # Looking around the ship
 
-A short guide to the [Marine Power System Simulator](https://jro-d.github.io/marine-powersystem-project1/). The same guide opens in the simulator with the **Guide** button. Nothing can break: **Reset** puts the ship back to sea.
+A short guide to the [Marine Power System Simulator](https://jro-d.github.io/marine-powersystem-project1/). The same guide opens in the simulator with the **Guide** button. Nothing can break: **Reset** puts everything back to how it started.
 
 ## Start with the whole ship
 
@@ -36,12 +36,19 @@ The details on the right say what it does and what it is doing now. **See inside
 | Transformer fault | One transformer fails and the other takes over |
 | Earth fault on 6.6 kV | One wire touches the hull, and a resistor keeps the current small |
 | Earth fault on 440 V | The first fault only gives an alarm |
+| Connecting shore power | In port, the ship plugs in and its engines stop |
 
 ## Follow the power
 
 ![The diagram with nine groups and the lines between them](../public/tutorial/guide_diagram.jpg)
 
 The **Diagram** starts with the nine groups. Click one to see its part of the electrical drawing, or open the whole diagram. In 3D, **Cables** shows the power flowing between the machines, and **Real wires** shows the cables themselves.
+
+## Go into port
+
+![The ship at the see-through quay, with the port substation, the converter and the shore cables](../public/tutorial/guide_port.jpg)
+
+**In port**, at the top, puts the ship alongside a see-through quay. You can see the cables, drains and piles under the ground. The shore supplies the ship and its engines are stopped. Click the port substation, then use **Follow the supply** to go step by step to the ship's main board.
 
 ## Look into the tanks
 

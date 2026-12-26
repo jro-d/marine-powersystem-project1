@@ -44,7 +44,7 @@ const PASSIVE = /^(tx|mcc|consumer|lvBus|bus|eBus|reefer)/, SWITCHED = new Set([
 /** What one machine is doing, in one or two words. */
 export function machineStatus(id: string, state: SimState, live: Set<string>): Status {
   const line = SHAFT_LINES.find((l) => [l.engine, l.gen, l.prop].includes(id));
-  if (line) return state.running[line.engine] ? { text: 'Running', tone: 'ok' } : { text: 'Stopped', tone: 'warn' };
+  if (line) return state.running[line.engine] ? { text: 'Running', tone: 'ok' } : { text: 'Stopped', tone: sim.moored ? 'ok' : 'warn' };
   if (sim.generators[id]) return state.running[id] ? { text: 'Running', tone: 'ok' } : sim.generators[id].relays.lastTripCode ? { text: 'Tripped', tone: 'alarm' } : { text: id === 'eg' ? 'Ready' : 'Stopped', tone: 'ok' };
   if (id === 'shore') return { text: state.closed.shoreBreaker ? 'Supplies the ship' : state.running.shore ? 'Plugged in' : 'Not plugged in', tone: 'ok' };
   if (id === 'bess') return state.running.bess ? { text: 'Ready', tone: 'ok' } : { text: 'Off', tone: 'warn' };
@@ -84,6 +84,7 @@ export const GROUPS: Group[] = [
     } },
   { id: 'propulsion', name: 'Propulsion and thrusters', mode: 'power', members: [...SHAFT_LINES.flatMap((l) => [l.engine, l.converter, l.gen, l.prop]), 'bow', 'bow2'], anchor: SHAFT_LINES.flatMap((l) => [l.engine, l.gen, l.prop]),
     status: (s) => {
+      if (sim.moored) return { text: 'Moored, engines stopped', tone: 'ok' };
       const on = SHAFT_LINES.filter((l) => s.running[l.engine]).length;
       return { text: `${sim.shipSpeedKn.toFixed(1)} knots, ${on === 2 ? 'both engines running' : on ? 'one engine running' : 'engines stopped'}`, tone: on === 2 ? 'ok' : on ? 'warn' : 'alarm' };
     } },

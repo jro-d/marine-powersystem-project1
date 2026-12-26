@@ -464,11 +464,44 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(errors).toEqual([]);
   });
 
+  test('in port, the shore supply can be followed from the substation to Bus A, and the ship can change over and back', async ({ page }) => {
+    const errors: string[] = [], files: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('request', (r) => files.push(r.url()));
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
+    const quayLoaded = () => files.some((f) => /\/port(-[\w-]+)?\.(ts|js)/.test(f) && !/core\/port/.test(f));
+    expect(quayLoaded()).toBe(false);
+    // At sea the shore supply is out of reach
+    expect(await page.evaluate(() => { const { app } = window as any; app.toggleBreaker('shoreBreaker'); app.toggleSource('shore'); const s = app.getState(); return [s.running.shore, s.closed.shoreBreaker]; })).toEqual([false, false]);
+
+    const sw = page.locator('#shipStateSlot'); await sw.getByRole('button', { name: 'In port' }).click();
+    await page.waitForFunction(() => (window as any).app.vessel.port?.group.visible); expect(quayLoaded()).toBe(true);
+    const plant = () => page.evaluate(() => { const { app } = window as any, s = app.getState(), e = app.simEngine; return { live: app.getLive().has('busA') && app.getLive().has('busB'), shore: s.closed.shoreBreaker, engines: s.running.mainEngine || s.running.mainEngine2, diesels: ['dg1', 'dg2', 'dg3', 'dg4'].filter((id) => s.closed[`gb${id[2]}`]).length, knots: e.shipSpeedKn, blackout: e.alarms.some((a: any) => a.code === 'BLACKOUT') }; });
+    expect(await plant()).toEqual({ live: true, shore: true, engines: false, diesels: 0, knots: 0, blackout: false });
+
+    // Every stop on the way has its own button, and each one is selected in turn
+    await page.evaluate(() => { const { app } = window as any; app.setMode('power'); app.select('portGrid'); });
+    const stops = page.locator('#inspector [data-follow]'); await expect(stops).toHaveCount(7);
+    for (const id of ['portSub', 'portConverter', 'quaySocket', 'shoreCables', 'shore', 'busA']) { await page.locator(`#inspector [data-follow="${id}"]`).click(); await expect(page.locator(`#inspector [data-follow="${id}"]`)).toHaveAttribute('aria-current', 'step'); }
+
+    // Faster than real time: to the ship's generators and back, without losing the boards
+    const change = () => page.evaluate(() => { const { app } = window as any; app.toggleSource('shore'); let dark = 0; for (let i = 0; i < 150; i++) { app.simEngine.step(0.1, app.getState()); if (!app.simEngine.buses.busA.live) dark++; } app.refresh(); return dark; });
+    expect(await change()).toBe(0); expect(await plant()).toMatchObject({ live: true, shore: false, diesels: 2, blackout: false });
+    // The interlock holds: shore and generators never feed the board together, and a moored ship does not start its main engines
+    await page.evaluate(() => { const { app } = window as any; app.toggleBreaker('shoreBreaker'); app.toggleSource('mainEngine'); }); expect(await plant()).toMatchObject({ shore: false, engines: false });
+    expect(await change()).toBe(0); expect(await plant()).toMatchObject({ live: true, shore: true, diesels: 0, blackout: false });
+
+    // Losing the shore supply: the ship's own generators bring back every board, the emergency one included
+    const lost = await page.evaluate(() => { const { app } = window as any; app.toggleBreaker('shoreBreaker'); for (let i = 0; i < 900; i++) app.simEngine.step(0.1, app.getState()); app.refresh(); return ['busA', 'busB', 'lvBusA', 'lvBusB', 'eBus'].filter((b) => !app.getLive().has(b)); });
+    expect(lost).toEqual([]);
+
+    await sw.getByRole('button', { name: 'At sea' }).click(); expect(await plant()).toMatchObject({ live: true, shore: false, engines: true });
+    expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.port.group.visible, v.hull.getObjectByName('PilotBoat').visible]; })).toEqual([false, true]); expect(errors).toEqual([]);
+  });
+
   test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(8);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(9);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 10');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
@@ -481,10 +514,10 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       return { done: player.done, last: player.index === steps - 1, seconds, boards: live.has('busA') && live.has('busB') && live.has('lvBusA') && live.has('lvBusB'), closed: { ...st.closed }, codes: [...codes], engines: st.running.mainEngine && st.running.mainEngine2, reefers: live.has('reeferUnitA') };
     }, id);
     const opened: Record<string, string> = { shortCircuit: 'propFeed', overload: 'hvacFeed', reversePower: 'gb1', fieldLoss: 'gb1', transformer: 'txAFeed' };
-    const code: Record<string, string> = { shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT' };
+    const code: Record<string, string> = { shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON' };
     for (const id of ids) {
       const r = await play(id);
-      expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: true, reefers: true }); expect(r.seconds, id).toBeLessThan(120);
+      expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: id !== 'shorePower', reefers: true }); expect(r.seconds, id).toBeLessThan(120);
       expect(r.codes, id).toContain(code[id]); if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
     }
     await expect(page.locator('#sceneStep')).toHaveText('Finished'); await page.locator('#sceneEnd').click(); await expect(page.locator('#sceneBar')).toBeHidden();
