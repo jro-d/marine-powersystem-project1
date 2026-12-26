@@ -496,6 +496,7 @@ function setBerth(next:Berth,onShore=true){
   berth=next;setBerthButtons();resetPlant(onShore);
   if(portById[selected])select('');
   setMessage(startMessage());
+  vessel.shipSpeedKn=simEngine.shipSpeedKn;
   return vessel.setInPort(next==='port');
 }
 /** The view that suits where the ship is: in Power and in port, the shore supply from the port to Bus A. */
@@ -1760,7 +1761,7 @@ function drainVisualEvents(){
     vessel.triggerFaultBurst(evt.eqId);
   }
   vessel.setFeederLoadRatios(simEngine.getFeederLoadRatios());
-  vessel.shaftRpm={port:simEngine.mainEngines.port.rpm,stbd:simEngine.mainEngines.stbd.rpm};
+  vessel.shaftRpm={port:simEngine.mainEngines.port.rpm,stbd:simEngine.mainEngines.stbd.rpm};vessel.shipSpeedKn=simEngine.shipSpeedKn;
   vessel.setBessVisualState(simEngine.bessMode);
 }
 

@@ -6,8 +6,8 @@ export const COLOR = {
   green: 0x10a37f, forest: 0x0b6b52, mint: 0x55d4b2, charcoal: 0x1e1f20, slate: 0x2d3748, white: 0xf7f7f8,
   terracotta: 0xcc5a37, rust: 0xe27d56, ochre: 0xd99b58, cream: 0xfbf7f0, parchment: 0xe9dcc9, rose: 0xf1a990
 };
-/** Topsides in Claude's orange over an ordinary rust red bottom; the pilot boat keeps a steel blue. */
-export const HULL_ORANGE = COLOR.terracotta, RUST_RED = 0x7a2a20, BOAT_BLUE = 0x2c557f;
+/** Topsides in Claude's orange over an ordinary rust red bottom. */
+export const HULL_ORANGE = COLOR.terracotta, RUST_RED = 0x7a2a20;
 export const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 /** The mark: a three-bladed propeller, one blade for each tool, on a cream disc. */

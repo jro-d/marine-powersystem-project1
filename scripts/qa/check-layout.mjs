@@ -158,6 +158,18 @@ try {
   }
   assert(LADDER.foot[1] - 15.5 > 5 && LADDER.foot[1] - 15.5 <= 9.01, 'the accommodation ladder should end clear of the sea, and at most 9 m up the pilot ladder');
 
+  // Fishing boats at sea: two hours each at full speed, stopped, and speeding up and slowing down. Never near the ship or each other, and never popping in or out.
+  const { FishingFleet } = await server.ssrLoadModule('/src/vessel/open-sea.ts');
+  for (const way of [() => 9.5, () => 0, t => 9.5 * Math.max(0, Math.sin(t / 900))]) for (let seed = 1; seed < 5; seed++) {
+    let s = seed * 991; const fleet = new FishingFleet(() => ((s = s * 16807 % 2147483647) - 1) / 2147483646); let last = new Map(), seen = 0;
+    for (let t = 0; t < 7200; t += .5) {
+      fleet.step(.5, way(t)); const now = new Map(fleet.boats.map(b => [b.id, FishingFleet.shows(b)])); seen += now.size;
+      for (const b of fleet.boats) { assert(Math.hypot(b.x, b.z) >= 1500 && Math.abs(b.z) >= 1500, 'a fishing boat is too close, or crosses the track'); for (const c of fleet.boats) assert(c === b || Math.hypot(b.x - c.x, b.z - c.z) >= 1000, 'two fishing boats are too close'); }
+      for (const id of new Set([...now.keys(), ...last.keys()])) assert(Math.abs((now.get(id) ?? 0) - (last.get(id) ?? 0)) < .12 || t === 0, 'a fishing boat pops in or out'); last = now;
+    }
+    assert(seen / 14400 >= 3 && seen / 14400 <= 5, 'there should be three to five fishing boats');
+  }
+
   // Tanks: inside the shell, inside one compartment, clear of each other and of every machine. Pipes: inside the shell and clear of the machines they do not serve.
   const { TANK_SHAPES, SOUNDINGS, PIPES, insideTank, tankWalls, tankFloor } = await server.ssrLoadModule('/src/vessel/twin-island/tank-plan.ts');
   const { TANKS } = await server.ssrLoadModule('/src/core/tanks.ts');
