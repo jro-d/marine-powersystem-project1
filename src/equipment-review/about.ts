@@ -48,5 +48,16 @@ export const ABOUT: Record<string, string> = {
   junction_box: 'Joins the short cables of many instruments to one long cable.',
   safety_barrier: 'Keeps a fault from causing a spark in a fuel tank.',
   communicator: 'Reads and sets an instrument from any point on its cable.',
-  signal_cabinet: 'Receives all signals and shows them on a screen.'
+  signal_cabinet: 'Receives all signals and shows them on a screen.',
+  direct_starter: 'Starts a small motor with one switch.',
+  star_delta_starter: 'Starts a large motor in two steps, with less current.',
+  soft_starter: 'Brings a motor up to speed gently with electronic switches.',
+  variable_speed_drive: 'Runs a motor at any speed by changing the frequency.',
+  contactor: 'A strong switch that is closed by a magnet.',
+  overload_relay: 'Stops a motor before it overheats.',
+  plc_rack: 'A small, tough computer that runs machines by itself.',
+  network_cabinet: 'Carries the values of the ship to every screen.',
+  control_valve: 'Keeps the cooling water at a steady temperature.',
+  alarm_light: 'Calls the crew when something is wrong.',
+  control_console: 'Where the crew watches and controls the engine room.'
 };

@@ -91,6 +91,18 @@ export const SCENES: Scene[] = [
     { text: 'No large current can flow, so nothing trips. The insulation monitor raises an alarm.' },
     { text: 'The crew must still find it soon. A second fault on another phase would be a short circuit.', show: 'ship' }
   ] },
+  { id: 'standbyPump', name: 'Standby oil pump', about: 'The oil pressure falls, and the ship starts a second pump by itself.', mode: 'automation', steps: [
+    { text: 'Lubricating oil keeps the bearings of the main engines from touching metal. Pump 1 is running, and pump 2 stands by.', signal: 'PT-101', look: ['lubePump1', 'lubePump2', 'PT-101'] },
+    { text: 'Pump 1 is wearing out. The transmitter reports a pressure that falls slowly from 4.2 bar.', run: () => { sim.lubePumpWear = 0.48; }, signal: 'PT-101', look: ['PT-101'], until: () => sim.alarms.some((a) => a.code === 'LO-PRESS') },
+    { text: 'Below 3 bar, the PLC raises an alarm. It waits six seconds to be sure, and then orders pump 2 to start.', signal: 'PLC-1', look: ['PLC-1'], until: (s) => !!s.closed.lubePump2Feed },
+    { text: 'The starter of pump 2 joins the motor in star first, so that it draws less current.', signal: 'ST-2', look: ['ST-2'], hold: 6 },
+    { text: 'Now the motor is nearly up to speed. The star contactor opens, the delta contactor closes, and the motor gets its full voltage.', signal: 'ST-2', look: ['ST-2'] },
+    { text: 'Pump 2 is running, and the pressure is back to normal. The engines never noticed.', signal: 'PT-101', look: ['lubePump1', 'lubePump2', 'PT-101'] },
+    { text: 'In the engine room, a yellow light and a horn call the crew.', signal: 'HL-1', look: ['HL-1'] },
+    { text: 'The alarm is also on the right screen in the control room. The middle one shows both pumps running.', signal: 'ECR-1', look: ['ECR-1'] },
+    { text: 'The crew stops the worn pump, so that it can be repaired. Pump 2 carries on alone.', run: (s) => { s.closed.lubePump1Feed = false; }, signal: 'ST-1', look: ['ST-1'] },
+    { text: 'From sensor to PLC to pump, nobody had to press a button.', signal: '', look: ['ECR-1', 'ST-2', 'PT-101', 'HL-1'] }
+  ] },
   { id: 'signal', name: 'Follow a signal', about: 'How a pressure in the engine room becomes a number on a screen.', mode: 'automation', steps: [
     { text: 'Pumps push lubricating oil through this pipe to the port main engine. Without it, the engine must stop.', signal: 'PI-101', look: ['PI-101', 'PT-101'] },
     { text: 'The gauge shows the pressure to anyone who stands here. The control room is on a deck far above, so it needs more than a gauge.', signal: 'PI-101', look: ['PI-101'] },
@@ -98,7 +110,7 @@ export const SCENES: Scene[] = [
     { text: 'A current stays the same along the whole cable, however long it is. That is why it is used instead of a voltage.', signal: 'PT-101', look: ['PT-101', 'JB-1'] },
     { text: 'In the junction box, the signal joins those of its neighbours in one long cable.', signal: 'JB-1', look: ['JB-1'] },
     { text: 'The long cable climbs to the switchboard deck.', signal: 'JB-1', look: ['PDT-111', 'SC-1'] },
-    { text: 'The cabinet measures the current and turns it back into bar. Its screen shows the same pressure as the gauge.', signal: 'SC-1', look: ['SC-1'] },
+    { text: 'The cabinet measures the current and turns it back into bar. The same number goes on to the control room.', signal: 'SC-1', look: ['SC-1'] },
     { text: 'The lowest value is 4 mA, not zero. So if the current falls to zero, the screen knows that a wire is broken.', signal: 'SC-1', look: ['SC-1'] },
     { text: 'Fuel tanks need one more step. A safety barrier keeps any dangerous energy out of the tank.', signal: 'LT-301', look: ['LT-301', 'JB-3', 'SB-1'] },
     { text: 'All instruments on the ship work this way. Click any of them to follow its signal.', signal: '', look: ['LT-301', 'PT-101', 'SC-1', 'FT-411'] }

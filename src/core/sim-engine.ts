@@ -239,6 +239,8 @@ export class MarinePowerSimEngine {
   private countedThrusters = new Set<string>();
   private shedTimer = 0;
   private sgOverloadTimer: Record<ShaftKey, number> = { port: 0, stbd: 0 };
+  /** The part of its pressure that lube oil pump 1 is losing: 0 when healthy. */
+  public lubePumpWear = 0;
   public pmsAutoStandby = true;
   public pmsAutoLoadShed = true;
   public pmsAutoEmergency = true;
@@ -455,6 +457,7 @@ export class MarinePowerSimEngine {
     this.countedThrusters.clear();
     this.shedTimer = 0;
     this.sgOverloadTimer = { port: 0, stbd: 0 };
+    this.lubePumpWear = 0;
     this.pmsAutoStandby = true;
     this.pmsAutoLoadShed = true;
     this.pmsAutoEmergency = true;

@@ -27,6 +27,7 @@ import { Water, createHarbour } from './surroundings';
 import type { PortView } from './port';
 import { PORT_ITEMS, portById, type PortId } from '../core/port';
 import type { InstrumentView } from './instruments';
+import type { ControlSystem } from '../core/control';
 import { DEVICES, OPEN_SIDE, deviceById, instrumentById, type InstrumentSystem } from '../core/instruments';
 import { CABLE_COLOR, CableNetwork, LANE, LANES, TIER_STYLE, connectionTier, isMechanical, type CableEnd, type ConnectionTier } from './cables';
 import { vesselLayout, GENERAL_ARRANGEMENT as GA, SHIP } from './vessel-layout';
@@ -406,9 +407,9 @@ export class VesselView {
   }
   private tellPort(atOnce = false) { if (this.state) this.port?.update(!!this.state.running.shore, this.live.has('shore') && !!this.state.closed.shoreBreaker, this.selection, atOnce); }
   /** Instruments, their cables and the pipes and tanks they measure. `path` is the signal that is being followed. */
-  async setInstruments(on: boolean, readings: InstrumentSystem) {
+  async setInstruments(on: boolean, readings: InstrumentSystem, control: ControlSystem) {
     this.instrumentsShown = on; this.tanks.group.visible = on || this.tanksShown; this.resize();
-    if (on && !this.instruments) { const { InstrumentView } = await import('./instruments'); if (!this.instruments) { this.instruments = new InstrumentView(readings); this.scene.add(this.instruments.group, this.instruments.helper); } }
+    if (on && !this.instruments) { const { InstrumentView } = await import('./instruments'); if (!this.instruments) { this.instruments = new InstrumentView(readings, control); this.scene.add(this.instruments.group, this.instruments.helper); } }
     if (this.instruments) { this.instruments.group.visible = this.instrumentsShown; this.instruments.helper.visible = false; }
     if (this.state) this.update(this.state, this.live, this.selection);
     await this.instruments?.ready;
@@ -416,7 +417,7 @@ export class VesselView {
   updateInstruments(text: (id: string) => string, path: string[]) {
     if (!this.instrumentsShown) return;
     this.instruments?.update(this.selection, path);
-    for (const [id, label] of this.deviceLabels) { if (!instrumentById[id]) continue; const t = text(id), el = label.lastElementChild!; if (el.textContent !== t) el.textContent = t; }
+    for (const [id, label] of this.deviceLabels) { const t = text(id), el = label.lastElementChild!; if (el.textContent !== t) el.textContent = t; }
   }
   setOpenGroup(id: GroupId | null) { this.openGroup = GROUPS.find((g) => g.id === id) ?? null; }
   setGroupTone(id: GroupId, tone: string) { this.groupLabels.get(id)!.dataset.tone = tone; }

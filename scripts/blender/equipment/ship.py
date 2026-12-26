@@ -34,6 +34,9 @@ tune('diesel_generator', tris=22000)
 # Too small to find on a 400 m ship at their real size. The axes are given at the enlarged size.
 for n, (_, _, group) in kit.MODELS.items():
     if group.startswith('Instruments') and n != 'signal_cabinet': tune(n, enlarge=10, tris=5000)
+for n in ('contactor', 'overload_relay'): del MODELS[n] # parts of the starters, only shown in the viewer
+for n in ('direct_starter', 'star_delta_starter', 'soft_starter', 'variable_speed_drive', 'plc_rack', 'control_valve', 'alarm_light'): tune(n, enlarge=10, tris=7000)
+MODELS['control_valve']['move'] = {'pointer': ('Position pointer', (0, 0, 3.52))}
 MODELS['pressure_gauge']['move'] = {'pointer': ('Pointer', (0, 0, 1.35))}
 
 RAYS = [V((math.cos(a) * r, math.sin(a) * r, z)) for i in range(72) for z in [1 - 1.3 * (i + .5) / 72] for r in [math.sqrt(1 - z * z)] for a in [i * 2.39996]]

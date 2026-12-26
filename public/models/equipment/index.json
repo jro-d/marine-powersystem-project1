@@ -635,5 +635,148 @@
    2.14,
    0.74
   ]
+ },
+ {
+  "id": "direct_starter",
+  "title": "Direct-on-line starter",
+  "group": "Control and starters",
+  "parts": 18,
+  "pieces": 18,
+  "tris": 6430,
+  "size": [
+   0.56,
+   0.71,
+   0.59
+  ]
+ },
+ {
+  "id": "star_delta_starter",
+  "title": "Star-delta starter",
+  "group": "Control and starters",
+  "parts": 21,
+  "pieces": 21,
+  "tris": 8302,
+  "size": [
+   0.83,
+   0.81,
+   0.77
+  ]
+ },
+ {
+  "id": "soft_starter",
+  "title": "Soft starter",
+  "group": "Control and starters",
+  "parts": 21,
+  "pieces": 25,
+  "tris": 11292,
+  "size": [
+   0.7,
+   0.81,
+   0.71
+  ]
+ },
+ {
+  "id": "variable_speed_drive",
+  "title": "Variable speed drive",
+  "group": "Control and starters",
+  "parts": 15,
+  "pieces": 19,
+  "tris": 7952,
+  "size": [
+   0.31,
+   0.79,
+   0.27
+  ]
+ },
+ {
+  "id": "contactor",
+  "title": "Contactor",
+  "group": "Control and starters",
+  "parts": 14,
+  "pieces": 30,
+  "tris": 9798,
+  "size": [
+   0.16,
+   0.19,
+   0.22
+  ]
+ },
+ {
+  "id": "overload_relay",
+  "title": "Thermal overload relay",
+  "group": "Control and starters",
+  "parts": 13,
+  "pieces": 21,
+  "tris": 7712,
+  "size": [
+   0.15,
+   0.19,
+   0.12
+  ]
+ },
+ {
+  "id": "plc_rack",
+  "title": "Programmable controller (PLC)",
+  "group": "Control and starters",
+  "parts": 15,
+  "pieces": 21,
+  "tris": 15296,
+  "size": [
+   0.58,
+   0.23,
+   0.15
+  ]
+ },
+ {
+  "id": "network_cabinet",
+  "title": "Network cabinet",
+  "group": "Control and starters",
+  "parts": 18,
+  "pieces": 20,
+  "tris": 22374,
+  "size": [
+   0.86,
+   2.06,
+   0.94
+  ]
+ },
+ {
+  "id": "control_valve",
+  "title": "Control valve with positioner",
+  "group": "Control and starters",
+  "parts": 17,
+  "pieces": 17,
+  "tris": 18934,
+  "size": [
+   0.47,
+   0.58,
+   0.31
+  ]
+ },
+ {
+  "id": "alarm_light",
+  "title": "Alarm light and horn",
+  "group": "Control and starters",
+  "parts": 15,
+  "pieces": 18,
+  "tris": 20532,
+  "size": [
+   0.17,
+   0.51,
+   0.12
+  ]
+ },
+ {
+  "id": "control_console",
+  "title": "Engine control room console",
+  "group": "Control and starters",
+  "parts": 24,
+  "pieces": 43,
+  "tris": 22846,
+  "size": [
+   4.88,
+   1.82,
+   1.95
+  ]
  }
 ]

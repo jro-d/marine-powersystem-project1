@@ -386,7 +386,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button')).toHaveCount(49, { timeout: 15_000 });
+    await expect(viewer.locator('nav button')).toHaveCount(60, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
@@ -504,19 +504,19 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.instruments), null, { timeout: 25_000 });
     await page.evaluate(() => (window as any).app.setMode('automation')); await page.waitForTimeout(500); expect(models.has('radar_level')).toBe(false); // loaded only when shown
     const card = page.locator('#instrumentCard'), inspector = page.locator('#inspector'), value = page.locator('#deviceValue');
-    await page.locator('#toggleInstruments').click(); await expect(card.locator('[data-device]')).toHaveCount(24); await page.waitForFunction(() => (window as any).app.vessel.instruments?.group.visible);
+    await page.locator('#toggleInstruments').click(); await expect(card.locator('[data-device]')).toHaveCount(35); await page.waitForFunction(() => (window as any).app.vessel.instruments?.group.visible);
     await page.evaluate(() => (window as any).app.vessel.instruments.ready); expect(models.has('radar_level')).toBe(true);
     // Every one has a place on the ship, a drawing and a model to open
     const all = await page.evaluate(() => { const { app } = window as any; return [...document.querySelectorAll<HTMLElement>('#instrumentCard [data-device]')].map((b) => { const id = b.dataset.device!; app.select(id); return { id, box: app.vessel.instruments.boxes.has(id), drawn: document.querySelectorAll('.device-drawing').length, open: !!document.querySelector('#openDevice') }; }); });
-    for (const d of all) expect(d, d.id).toMatchObject({ box: true, drawn: 1, open: true });
+    for (const d of all) expect(d, d.id).toMatchObject({ box: true, drawn: d.id === 'ECR-1' ? 0 : 1, open: true }); // the console shows its screens instead
 
     // The oil pressure, step by step to the cabinet: the current in the cable is the pressure in another form
     await card.locator('[data-device="PT-101"]').click(); await expect(inspector.locator('h2')).toHaveText('Lube oil pressure, port engine'); await expect(value).toHaveText('4.2 bar');
-    const steps = inspector.locator('[data-step]'); await expect(steps).toHaveCount(4); await expect(inspector.locator('[data-step-value="JB-1"]')).toHaveText('10.7 mA');
-    await inspector.locator('[data-step="JB-1"]').click(); await expect(inspector.locator('h2')).toHaveText('Junction box, port side'); await expect(steps).toHaveCount(4);
+    const steps = inspector.locator('[data-step]'); await expect(steps).toHaveCount(7); await expect(inspector.locator('[data-step-value="JB-1"]')).toHaveText('10.7 mA');
+    await inspector.locator('[data-step="JB-1"]').click(); await expect(inspector.locator('h2')).toHaveText('Junction box, port side'); await expect(steps).toHaveCount(7);
     await inspector.locator('[data-step="SC-1"]').click(); await expect(inspector.locator('[data-step-value="SC-1"]')).toHaveText('4.2 bar'); await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
     // A fuel tank has the safety barrier on its way, and reads what the tank list reads
-    await card.locator('[data-device="LT-302"]').click(); await expect(steps).toHaveCount(5); await expect(inspector.locator('[data-step="SB-1"]')).toHaveCount(1);
+    await card.locator('[data-device="LT-302"]').click(); await expect(steps).toHaveCount(8); await expect(inspector.locator('[data-step="SB-1"]')).toHaveCount(1);
 
     // The readings follow the plant
     const r = await page.evaluate(() => {
@@ -535,11 +535,35 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); await expect(page.locator('#tankCard')).toBeVisible(); await expect(page.locator('#toggleInstruments')).toHaveAttribute('aria-pressed', 'false'); expect(errors).toEqual([]);
   });
 
+  test('starters, the PLC and the control room follow the ship', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.control), null, { timeout: 25_000 });
+    await page.evaluate(() => (window as any).app.setMode('automation')); await page.locator('#toggleInstruments').click(); await page.waitForFunction(() => (window as any).app.vessel.instruments?.group.visible);
+    const card = page.locator('#instrumentCard'), value = page.locator('#deviceValue'), art = page.locator('.device-drawing');
+    // Start the second pump by hand: star first, then delta
+    await card.locator('[data-device="ST-2"]').click(); await expect(value).toHaveText('Stopped'); await page.locator('#starterButton').click(); await expect(value).toHaveText('Starting in star'); await expect(art).toHaveClass(/k3-on/); await expect(art).not.toHaveClass(/k2-on/);
+    await expect(value).toHaveText('Running', { timeout: 15_000 }); await expect(art).toHaveClass(/k2-on/); await expect(art).not.toHaveClass(/k3-on/); await expect(page.locator('#starterButton')).toHaveText('Stop');
+    await card.locator('[data-device="ECR-1"]').first().click(); await expect(page.locator('.console-screens canvas')).toHaveCount(3);
+
+    // The PLC, faster than real time
+    const r = await page.evaluate(() => {
+      const { app } = window as any, { control, instruments, simEngine } = app;
+      const run = (seconds: number, stop = () => false) => { let t = 0; while (t < seconds && !stop()) { instruments.step(0.1, app.getState(), app.getLive()); control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); t += 0.1; } return t; };
+      const codes = () => simEngine.alarms.map((a: any) => a.code), second = () => !!app.getState().closed.lubePump2Feed;
+      app.reset(); run(20); const calm = [codes().includes('LO-PRESS'), second()], valve = control.valve;
+      simEngine.lubePumpWear = 0.48; run(60, () => codes().includes('LO-PRESS')); const early = second(), waited = run(20, second), pressure = (run(20), instruments.value['PT-101']), alarm = control.alarm; simEngine.acknowledgeAllAlarms(); const quiet = control.alarm;
+      app.reset(); simEngine.pmsAutoStandby = false; simEngine.lubePumpWear = 0.48; run(60); const manual = [codes().includes('LO-PRESS'), second()];
+      app.reset(); app.getState().running.mainEngine = false; run(200); const cold = control.valve; app.reset(); return { calm, early, waited, pressure, alarm, quiet, manual, colder: cold < valve - 0.2 };
+    });
+    expect(r).toMatchObject({ calm: [false, false], early: false, alarm: true, quiet: false, manual: [true, false], colder: true }); expect(r.waited).toBeGreaterThan(5); expect(r.waited).toBeLessThan(7); expect(r.pressure).toBeGreaterThan(4); expect(errors).toEqual([]);
+  });
+
   test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(10);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(11);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 10');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
@@ -547,12 +571,12 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // Faster than real time: the same steps the page takes ten times a second
     const play = (id: string) => page.evaluate((id) => {
       const app = (window as any).app, { player, simEngine: e } = app; app.startScene(id); let seconds = 0; const codes = new Set<string>(), steps = player.scene.steps.length;
-      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
+      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); app.instruments.step(0.1, app.getState(), app.getLive()); app.control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
       app.refresh(); const st = app.getState(), live = app.getLive();
       return { done: player.done, last: player.index === steps - 1, seconds, boards: live.has('busA') && live.has('busB') && live.has('lvBusA') && live.has('lvBusB'), closed: { ...st.closed }, codes: [...codes], engines: st.running.mainEngine && st.running.mainEngine2, reefers: live.has('reeferUnitA') };
     }, id);
-    const opened: Record<string, string> = { shortCircuit: 'propFeed', overload: 'hvacFeed', reversePower: 'gb1', fieldLoss: 'gb1', transformer: 'txAFeed' };
-    const code: Record<string, string> = { shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON' };
+    const opened: Record<string, string> = { standbyPump: 'lubePump1Feed', shortCircuit: 'propFeed', overload: 'hvacFeed', reversePower: 'gb1', fieldLoss: 'gb1', transformer: 'txAFeed' };
+    const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON' };
     for (const id of ids) {
       const r = await play(id);
       expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: id !== 'shorePower', reefers: true }); expect(r.seconds, id).toBeLessThan(120);
