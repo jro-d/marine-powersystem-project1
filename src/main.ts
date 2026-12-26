@@ -998,12 +998,12 @@ function renderSchematic(){
     // 440 V Galley Primary Board: Include adjacent Emergency Remote Shunt Trip Pushbutton
     if (e.id === 'galley440') {
       shuntStationSvg = `
-        <g class="sld-shunt-station ${simEngine.galleyShuntTripped ? 'tripped' : 'armed'}" id="sldShuntTripBtn" data-select="galley440Feed" tabindex="0" role="button" aria-label="Emergency Shunt Trip Pushbutton (SOLAS II-2 Reg 9.2)">
+        <g class="sld-shunt-station ${simEngine.galleyShuntTripped ? 'tripped' : 'armed'}" id="sldShuntTripBtn" data-select="galley440Feed" tabindex="0" role="button" aria-label="Emergency Shunt Trip Pushbutton (SOLAS II-2 Reg 5)">
           <rect x="181" y="508" width="46" height="44" rx="5" class="shunt-station-housing" />
           <circle cx="204" cy="526" r="12" class="shunt-mushroom-btn" />
           <circle cx="204" cy="526" r="7" class="shunt-mushroom-center" />
           <text x="204" y="546" text-anchor="middle" class="shunt-station-label">${simEngine.galleyShuntTripped ? 'RESET' : 'TRIP'}</text>
-          <title>440 V Galley Emergency Remote Shunt Trip (SOLAS II-2 Reg 9.2 / BV NR467) · Click to ${simEngine.galleyShuntTripped ? 'Reset' : 'Trip'}</title>
+          <title>440 V Galley Emergency Remote Shunt Trip (SOLAS II-2 Reg 5 / BV NR467) · Click to ${simEngine.galleyShuntTripped ? 'Reset' : 'Trip'}</title>
         </g>
       `;
     }
@@ -1618,7 +1618,7 @@ function renderInspector(){
       </div>`;
   }
 
-  // Galley fire stop (SOLAS II-2 Reg 9.2)
+  // Galley fire stop (SOLAS II-2 Reg 5)
   let galleyShuntCard = '';
   if (selected === 'galley440' || selected === 'galley440Feed') {
     galleyShuntCard = `
@@ -1628,7 +1628,7 @@ function renderInspector(){
           <span class="galley-shunt-badge ${simEngine.galleyShuntTripped ? 'live' : 'safe'}">${simEngine.galleyShuntTripped ? 'Pressed' : 'Ready'}</span>
         </div>
         <p class="micro-copy">
-          A button at the galley door cuts the power to the ovens, fryers and exhaust fans in a fire (SOLAS II-2 Reg 9.2).
+          A button at the galley door cuts the power to the ovens, fryers and exhaust fans in a fire (SOLAS II-2 Reg 5).
         </p>
         <div class="galley-shunt-actions">
           <button type="button" class="button button-danger" id="btnInspectorGalleyTrip">Press the stop button</button>
