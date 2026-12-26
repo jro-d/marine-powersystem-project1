@@ -440,5 +440,200 @@
    1.11,
    0.66
   ]
+ },
+ {
+  "id": "pressure_gauge",
+  "title": "Dial pressure gauge",
+  "group": "Instruments and signals",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 8942,
+  "size": [
+   0.11,
+   0.18,
+   0.07
+  ]
+ },
+ {
+  "id": "pressure_transducer",
+  "title": "Pressure transducer",
+  "group": "Instruments and signals",
+  "parts": 13,
+  "pieces": 13,
+  "tris": 7574,
+  "size": [
+   0.06,
+   0.27,
+   0.05
+  ]
+ },
+ {
+  "id": "pressure_transmitter",
+  "title": "Pressure transmitter",
+  "group": "Instruments and signals",
+  "parts": 17,
+  "pieces": 18,
+  "tris": 15122,
+  "size": [
+   0.24,
+   0.35,
+   0.22
+  ]
+ },
+ {
+  "id": "dp_transmitter",
+  "title": "Differential pressure transmitter",
+  "group": "Instruments and signals",
+  "parts": 25,
+  "pieces": 31,
+  "tris": 19458,
+  "size": [
+   0.25,
+   0.45,
+   0.22
+  ]
+ },
+ {
+  "id": "rtd_sensor",
+  "title": "Resistance thermometer in its pocket",
+  "group": "Instruments and signals",
+  "parts": 16,
+  "pieces": 16,
+  "tris": 13424,
+  "size": [
+   0.24,
+   0.43,
+   0.17
+  ]
+ },
+ {
+  "id": "thermocouple",
+  "title": "Thermocouple",
+  "group": "Instruments and signals",
+  "parts": 16,
+  "pieces": 27,
+  "tris": 12144,
+  "size": [
+   0.2,
+   0.44,
+   0.1
+  ]
+ },
+ {
+  "id": "radar_level",
+  "title": "Radar level transmitter",
+  "group": "Instruments and signals",
+  "parts": 18,
+  "pieces": 26,
+  "tris": 19056,
+  "size": [
+   0.25,
+   0.38,
+   0.22
+  ]
+ },
+ {
+  "id": "float_switch",
+  "title": "Float switch",
+  "group": "Instruments and signals",
+  "parts": 15,
+  "pieces": 20,
+  "tris": 8220,
+  "size": [
+   0.37,
+   0.23,
+   0.16
+  ]
+ },
+ {
+  "id": "sight_glass",
+  "title": "Sight glass",
+  "group": "Instruments and signals",
+  "parts": 14,
+  "pieces": 28,
+  "tris": 8564,
+  "size": [
+   0.1,
+   0.44,
+   0.17
+  ]
+ },
+ {
+  "id": "fuel_flow_meter",
+  "title": "Fuel flow meter",
+  "group": "Instruments and signals",
+  "parts": 22,
+  "pieces": 29,
+  "tris": 19234,
+  "size": [
+   0.35,
+   0.38,
+   0.22
+  ]
+ },
+ {
+  "id": "mag_flow_meter",
+  "title": "Magnetic flow meter",
+  "group": "Instruments and signals",
+  "parts": 22,
+  "pieces": 25,
+  "tris": 19634,
+  "size": [
+   0.31,
+   0.45,
+   0.28
+  ]
+ },
+ {
+  "id": "junction_box",
+  "title": "Junction box",
+  "group": "Instruments and signals",
+  "parts": 15,
+  "pieces": 48,
+  "tris": 16666,
+  "size": [
+   0.32,
+   0.42,
+   0.1
+  ]
+ },
+ {
+  "id": "safety_barrier",
+  "title": "Safety barrier",
+  "group": "Instruments and signals",
+  "parts": 14,
+  "pieces": 16,
+  "tris": 3698,
+  "size": [
+   0.14,
+   0.36,
+   0.14
+  ]
+ },
+ {
+  "id": "communicator",
+  "title": "Handheld communicator",
+  "group": "Instruments and signals",
+  "parts": 13,
+  "pieces": 14,
+  "tris": 4474,
+  "size": [
+   0.25,
+   0.3,
+   0.14
+  ]
+ },
+ {
+  "id": "signal_cabinet",
+  "title": "Signal cabinet",
+  "group": "Instruments and signals",
+  "parts": 19,
+  "pieces": 110,
+  "tris": 37176,
+  "size": [
+   1.06,
+   2.14,
+   0.74
+  ]
  }
 ]

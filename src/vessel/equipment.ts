@@ -128,7 +128,10 @@ function instantiate(t: Template, id: string, content: THREE.Object3D, motions: 
     mesh.userData.eqId = id; if (p.flag) mesh.userData[p.flag] = true;
     (p.node ? nodes.get(p.node)! : content).add(mesh);
   }
+  return nodes;
 }
+/** One copy of a model, and its parts that move. */
+export async function loadModel(model: ModelId, id: string) { const content = new THREE.Group(), nodes = instantiate(await load(model), id, content); return { content, nodes }; }
 
 const REAL = 1 / GA.hull.metresPerUnit;
 const unitBox = new THREE.BoxGeometry(1, 1, 1);

@@ -10,7 +10,7 @@ async function start(page: Page) {
 
 for (const half of [0, 1]) test(`every equipment model opens, comes apart and focuses on one part (${half + 1} of 2)`, async ({ page }) => {
   const errors = await start(page);
-  const ids = await page.$$eval('nav button', (b) => b.map((x) => (x as HTMLElement).dataset.id!)); expect(ids.length).toBeGreaterThanOrEqual(34);
+  const ids = await page.$$eval('nav button', (b) => b.map((x) => (x as HTMLElement).dataset.id!)); expect(ids.length).toBeGreaterThanOrEqual(49);
   for (const id of ids.filter((_, i) => i % 2 === half)) {
     const r = await page.evaluate(async (id) => {
       const v = (window as any).review; await v.open(id); const parts = v.parts(), at = () => parts.flatMap((p: any) => p.pieces.map((q: any) => q.object.position.clone()));

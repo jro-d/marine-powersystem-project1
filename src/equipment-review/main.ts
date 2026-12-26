@@ -54,7 +54,7 @@ function frameBoxes(boxes: THREE.Box3[], d: THREE.Vector3) {
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), d).normalize(), up = new THREE.Vector3().crossVectors(d, right), v = new THREE.Vector3();
   const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = lo.clone().negate(), pts: THREE.Vector3[] = [];
   for (const b of boxes) for (let i = 0; i < 8; i++) { v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z); const p = new THREE.Vector3(v.dot(right), v.dot(up), v.dot(d)); pts.push(p); lo.min(p); hi.max(p); }
-  const c = lo.clone().add(hi).multiplyScalar(.5), th = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * .72, tw = th * camera.aspect * (camera.aspect < 1.2 ? 1 : 1.16); let dist = .2;
+  const c = lo.clone().add(hi).multiplyScalar(.5), whole = near.isEmpty() ? 1 : near.getSize(new THREE.Vector3()).length(), th = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * .72, tw = th * camera.aspect * (camera.aspect < 1.2 ? 1 : 1.16); let dist = Math.min(.2, whole * .3);
   for (const p of pts) dist = Math.max(dist, p.z - c.z + Math.max(Math.abs(p.x - c.x) / tw, Math.abs(p.y - c.y) / th));
   return { target: right.multiplyScalar(c.x).addScaledVector(up, c.y).addScaledVector(d, c.z), dist };
 }
@@ -132,7 +132,7 @@ async function open(id: string) {
   for (const p of parts) for (const q of p.pieces) new THREE.Box3().setFromObject(q.object).getCenter(q.centre).sub(q.object.position);
   const size = near.getSize(new THREE.Vector3()), cell = floor.lay(near); withPerson = person.visible = Math.max(size.x, size.y, size.z) >= 2 && size.y >= 1.1;
   person.position.set(near.max.x + .7 + Math.max(size.x, size.y, size.z) * .09, near.min.y, near.max.z - Math.min(.3, size.z * .2)); person.rotation.y = -2.2;
-  $('facts').textContent = `${parts.length} parts, ${card.pieces} pieces. Floor squares are ${cell === 1 ? '1 m' : '25 cm'}.`;
+  $('facts').textContent = `${parts.length} parts, ${card.pieces} pieces. Floor squares are ${cell === 1 ? '1 m' : cell === .05 ? '5 cm' : '25 cm'}.`;
   setGoal(0); light(); look(pieceBoxes(), new THREE.Vector3(-.62, .42, .95).normalize(), true); $('status').textContent = ''; canvas.dataset.ready = card.id;
 }
 

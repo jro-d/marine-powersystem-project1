@@ -33,5 +33,20 @@ export const ABOUT: Record<string, string> = {
   air_compressor: 'Fills the air bottles that start the main engines.',
   boiler: 'Makes steam to warm heavy fuel and the accommodation.',
   chiller: 'Cools the water for the air conditioning.',
-  engine_room_fan: 'Blows outside air into the engine room for the engines and for cooling.'
+  engine_room_fan: 'Blows outside air into the engine room for the engines and for cooling.',
+  pressure_gauge: 'Shows the pressure in a pipe without any power.',
+  pressure_transducer: 'Turns pressure into an electric signal in a small space.',
+  pressure_transmitter: 'Measures pressure, shows it, and sends it to the control room.',
+  dp_transmitter: 'Compares two pressures, for example before and after a filter.',
+  rtd_sensor: 'Measures the temperature of water or oil with a fine platinum wire.',
+  thermocouple: 'Measures very hot gas with two wires of different metals.',
+  radar_level: 'Measures how full a tank is with radio pulses, without touching the liquid.',
+  float_switch: 'Gives a warning when water rises too high.',
+  sight_glass: 'Shows the level in a tank directly, without power.',
+  fuel_flow_meter: 'Counts the fuel that passes with two oval gears.',
+  mag_flow_meter: 'Measures flowing sea water with a magnetic field.',
+  junction_box: 'Joins the short cables of many instruments to one long cable.',
+  safety_barrier: 'Keeps a fault from causing a spark in a fuel tank.',
+  communicator: 'Reads and sets an instrument from any point on its cable.',
+  signal_cabinet: 'Receives all signals and shows them on a screen.'
 };

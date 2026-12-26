@@ -386,7 +386,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button')).toHaveCount(34, { timeout: 15_000 });
+    await expect(viewer.locator('nav button')).toHaveCount(49, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
@@ -497,11 +497,49 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.port.group.visible, v.hull.getObjectByName('PilotBoat').visible]; })).toEqual([false, true]); expect(errors).toEqual([]);
   });
 
+  test('instruments follow the ship, and each signal can be followed to the screen', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    const models = new Set<string>(); page.on('request', (r) => { const m = /models\/ship\/(\w+)\.glb/.exec(r.url()); if (m) models.add(m[1]); });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.instruments), null, { timeout: 25_000 });
+    await page.evaluate(() => (window as any).app.setMode('automation')); await page.waitForTimeout(500); expect(models.has('radar_level')).toBe(false); // loaded only when shown
+    const card = page.locator('#instrumentCard'), inspector = page.locator('#inspector'), value = page.locator('#deviceValue');
+    await page.locator('#toggleInstruments').click(); await expect(card.locator('[data-device]')).toHaveCount(24); await page.waitForFunction(() => (window as any).app.vessel.instruments?.group.visible);
+    await page.evaluate(() => (window as any).app.vessel.instruments.ready); expect(models.has('radar_level')).toBe(true);
+    // Every one has a place on the ship, a drawing and a model to open
+    const all = await page.evaluate(() => { const { app } = window as any; return [...document.querySelectorAll<HTMLElement>('#instrumentCard [data-device]')].map((b) => { const id = b.dataset.device!; app.select(id); return { id, box: app.vessel.instruments.boxes.has(id), drawn: document.querySelectorAll('.device-drawing').length, open: !!document.querySelector('#openDevice') }; }); });
+    for (const d of all) expect(d, d.id).toMatchObject({ box: true, drawn: 1, open: true });
+
+    // The oil pressure, step by step to the cabinet: the current in the cable is the pressure in another form
+    await card.locator('[data-device="PT-101"]').click(); await expect(inspector.locator('h2')).toHaveText('Lube oil pressure, port engine'); await expect(value).toHaveText('4.2 bar');
+    const steps = inspector.locator('[data-step]'); await expect(steps).toHaveCount(4); await expect(inspector.locator('[data-step-value="JB-1"]')).toHaveText('10.7 mA');
+    await inspector.locator('[data-step="JB-1"]').click(); await expect(inspector.locator('h2')).toHaveText('Junction box, port side'); await expect(steps).toHaveCount(4);
+    await inspector.locator('[data-step="SC-1"]').click(); await expect(inspector.locator('[data-step-value="SC-1"]')).toHaveText('4.2 bar'); await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
+    // A fuel tank has the safety barrier on its way, and reads what the tank list reads
+    await card.locator('[data-device="LT-302"]').click(); await expect(steps).toHaveCount(5); await expect(inspector.locator('[data-step="SB-1"]')).toHaveCount(1);
+
+    // The readings follow the plant
+    const r = await page.evaluate(() => {
+      const { app } = window as any, i = app.instruments, state = app.getState(), live = app.getLive(), run = (on: Set<string>) => { for (let k = 0; k < 600; k++) i.step(0.1, state, on); }, without = (...ids: string[]) => new Set<string>([...live as Set<string>].filter((x) => !ids.includes(x)));
+      run(live); const level = Math.abs(i.value['LT-301'] - app.tanks.percent('foService')) < 0.01, flow = Math.abs(i.value['FT-401'] - app.tanks.burn) < 0.01, hot = i.value['TE-211'];
+      run(without('lubePump1', 'lubePump2')); const noOil = [i.value['PT-101'], i.mA('PT-101')], low = i.odd('PT-101');
+      run(without('eRadio')); const dead = [i.shown('PT-101'), i.shown('PI-101'), i.mA('PT-101')];
+      state.running.mainEngine = false; run(live); const cooled = i.value['TE-211']; app.tanks.volume.bilgeWell = app.tanks.capacity.bilgeWell * 0.8; run(live); const bilge = i.shown('LS-321'); app.reset(); return { level, flow, hot, noOil, low, dead, cooled, bilge };
+    });
+    expect(r).toMatchObject({ level: true, flow: true, low: true, bilge: 'High' }); expect(r.noOil[0]).toBeLessThan(0.05); expect(r.noOil[1]).toBeCloseTo(4, 1);
+    expect(r.dead).toEqual(['No signal', '4.2 bar', 0]); expect(r.hot).toBeGreaterThan(250); expect(r.cooled).toBeLessThan(60);
+
+    // From a tank to its instrument, into the model, and out again
+    await page.evaluate(() => (window as any).app.select('foService')); await inspector.locator('[data-device="LT-301"]').click(); await expect(inspector.locator('h2')).toHaveText('Level in the fuel service tank');
+    await page.locator('#openDevice').click(); await expect(page.frameLocator('#assemblyFrame').getByRole('heading', { name: 'Radar level transmitter' }).first()).toBeVisible({ timeout: 25_000 }); await page.locator('#assemblyClose').click();
+    await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); await expect(page.locator('#tankCard')).toBeVisible(); await expect(page.locator('#toggleInstruments')).toHaveAttribute('aria-pressed', 'false'); expect(errors).toEqual([]);
+  });
+
   test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(9);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(10);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 10');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
@@ -518,7 +556,9 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     for (const id of ids) {
       const r = await play(id);
       expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: id !== 'shorePower', reefers: true }); expect(r.seconds, id).toBeLessThan(120);
-      expect(r.codes, id).toContain(code[id]); if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
+      if (id === 'signal') expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
+      else expect(r.codes, id).toContain(code[id]);
+      if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
     }
     await expect(page.locator('#sceneStep')).toHaveText('Finished'); await page.locator('#sceneEnd').click(); await expect(page.locator('#sceneBar')).toBeHidden();
     expect(await page.evaluate(() => (window as any).app.simEngine.earthFaultLv)).toBe(false); expect(errors).toEqual([]);

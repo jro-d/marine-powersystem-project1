@@ -16,6 +16,8 @@ interface Step {
   show?: GroupId | 'ship';
   /** Machines, or things on the quay, that the camera shows instead. */
   look?: string[];
+  /** An instrument, or a stop on its cable, that is opened. */
+  signal?: string;
 }
 export interface Scene { id: string; name: string; about: string; mode: ModeId; berth?: 'port'; steps: Step[] }
 
@@ -88,6 +90,18 @@ export const SCENES: Scene[] = [
     { text: 'The insulation of one 440 V cable fails and it touches the hull.', run: () => { sim.toggleEarthFault('lv'); }, hold: 4 },
     { text: 'No large current can flow, so nothing trips. The insulation monitor raises an alarm.' },
     { text: 'The crew must still find it soon. A second fault on another phase would be a short circuit.', show: 'ship' }
+  ] },
+  { id: 'signal', name: 'Follow a signal', about: 'How a pressure in the engine room becomes a number on a screen.', mode: 'automation', steps: [
+    { text: 'Pumps push lubricating oil through this pipe to the port main engine. Without it, the engine must stop.', signal: 'PI-101', look: ['PI-101', 'PT-101'] },
+    { text: 'The gauge shows the pressure to anyone who stands here. The control room is on a deck far above, so it needs more than a gauge.', signal: 'PI-101', look: ['PI-101'] },
+    { text: 'This transmitter measures the same oil. It turns 0 to 10 bar into a current from 4 to 20 mA.', signal: 'PT-101', look: ['PT-101'] },
+    { text: 'A current stays the same along the whole cable, however long it is. That is why it is used instead of a voltage.', signal: 'PT-101', look: ['PT-101', 'JB-1'] },
+    { text: 'In the junction box, the signal joins those of its neighbours in one long cable.', signal: 'JB-1', look: ['JB-1'] },
+    { text: 'The long cable climbs to the switchboard deck.', signal: 'JB-1', look: ['PDT-111', 'SC-1'] },
+    { text: 'The cabinet measures the current and turns it back into bar. Its screen shows the same pressure as the gauge.', signal: 'SC-1', look: ['SC-1'] },
+    { text: 'The lowest value is 4 mA, not zero. So if the current falls to zero, the screen knows that a wire is broken.', signal: 'SC-1', look: ['SC-1'] },
+    { text: 'Fuel tanks need one more step. A safety barrier keeps any dangerous energy out of the tank.', signal: 'LT-301', look: ['LT-301', 'JB-3', 'SB-1'] },
+    { text: 'All instruments on the ship work this way. Click any of them to follow its signal.', signal: '', look: ['LT-301', 'PT-101', 'SC-1', 'FT-411'] }
   ] }
 ];
 export const sceneById = Object.fromEntries(SCENES.map((s) => [s.id, s]));

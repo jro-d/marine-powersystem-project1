@@ -3,6 +3,8 @@ import * as THREE from 'three';
 
 const NS = 'http://www.w3.org/2000/svg';
 const make = <K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, cls = '') => { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute('class', cls); parent.append(e); return e; };
+/** Something that fits on a table is measured in centimetres. */
+const near = (metres: number, whole: THREE.Vector3) => metres < 1 && Math.max(whole.x, whole.y, whole.z) < .6;
 const set = (e: Element, a: Record<string, number | string>) => { for (const k in a) e.setAttribute(k, typeof a[k] === 'number' ? (a[k] as number).toFixed(1) : a[k] as string); };
 
 interface Balloon { group: SVGGElement; line: SVGLineElement; dot: SVGCircleElement; ball: SVGCircleElement; text: SVGTextElement }
@@ -54,7 +56,7 @@ export class Notes {
   /** Length, height and width along the edges of the machine that face the camera. */
   drawSizes(box: THREE.Box3 | null, camera: THREE.Camera) {
     this.sizeLayer.style.display = box ? '' : 'none'; if (!box) return;
-    const { min, max } = box, s = max.clone().sub(min), off = Math.max(s.x, s.y, s.z) * .035 + .03, e = camera.position, c = box.getCenter(new THREE.Vector3());
+    const { min, max } = box, s = max.clone().sub(min), off = Math.max(s.x, s.y, s.z) * .035 + Math.min(.03, Math.max(s.x, s.y, s.z) * .05), e = camera.position, c = box.getCenter(new THREE.Vector3());
     const x = e.x > c.x ? max.x + off : min.x - off, z = e.z > c.z ? max.z + off : min.z - off, v = (a: number, b: number, d: number) => new THREE.Vector3(a, b, d);
     // The height goes on the end of the front edge that lies outermost on the screen
     const xFar = e.x > c.x ? min.x - off : max.x + off, zFar = e.z > c.z ? min.z - off : max.z + off;
@@ -64,7 +66,7 @@ export class Notes {
       const p = this.project(a, camera), q = this.project(b, camera), d = q.clone().sub(p), l = d.length(), { group, path, text } = this.sizes[i]; group.style.display = l < 34 ? 'none' : ''; if (l < 34) return;
       const n = new THREE.Vector2(-d.y, d.x).divideScalar(l).multiplyScalar(6), f = (u: THREE.Vector2) => `${u.x.toFixed(1)} ${u.y.toFixed(1)}`, m = p.clone().lerp(q, .5);
       path.setAttribute('d', `M${f(p)}L${f(q)}M${f(p.clone().add(n))}L${f(p.clone().sub(n))}M${f(q.clone().add(n))}L${f(q.clone().sub(n))}`);
-      text.textContent = `${metres.toFixed(metres < 1 ? 2 : 1)} m`; set(text, { x: i === 1 && m.x + 48 > this.svg.clientWidth ? m.x - 26 : m.x + (i === 1 ? 26 : 0), y: m.y + (i === 1 ? 0 : 15) });
+      text.textContent = near(metres, s) ? `${Math.round(metres * 100)} cm` : `${metres.toFixed(metres < 1 ? 2 : 1)} m`; set(text, { x: i === 1 && m.x + 48 > this.svg.clientWidth ? m.x - 26 : m.x + (i === 1 ? 26 : 0), y: m.y + (i === 1 ? 0 : 15) });
     });
   }
 }

@@ -2080,3 +2080,58 @@ input[type="range"]:focus-visible {
 .supply-path button { display: block; width: 100%; padding: 7px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .supply-path button:hover { background: rgba(0, 0, 0, .04); }
 .supply-path button[aria-current] { margin-left: -2px; border-left: 2px solid currentColor; font-weight: 600; }
+
+/* ==========================================================================
+   Instruments: labels, live drawings and the signal path
+   ========================================================================== */
+.device-label { pointer-events: auto; cursor: pointer; border-left: 3px solid #b0268f; font-variant-numeric: tabular-nums; }
+.device-label span { font-weight: 600; }
+#instrumentCard .tank-list button { padding: 6px; }
+.signal-path button { display: flex; justify-content: space-between; gap: 12px; }
+.signal-path b { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.device-figure { margin: 14px 0 0; }
+.device-figure figcaption { margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
+.device-drawing { --f: 0; --pace: 0; --heat: color-mix(in srgb, #c8321e calc(var(--f) * 130%), #7fa8c4); display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); fill: none; stroke: none; }
+.device-drawing text { fill: var(--text-2); font: 500 11px var(--font-sans); }
+.device-drawing .steel { fill: var(--surface-2); stroke: var(--text-2); stroke-width: 1.4; }
+.device-drawing .outline { stroke: var(--text-2); stroke-width: 1.8; }
+.device-drawing .thin { stroke-width: 1; }
+.device-drawing .pipeline { stroke-width: 4; }
+.device-drawing .solid { fill: var(--text); }
+.device-drawing .face, .device-drawing .ball { fill: var(--surface); stroke: var(--text-2); stroke-width: 2.4; }
+.device-drawing .chosen { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 2.4; }
+.device-drawing .screen { fill: #16242b; }
+.device-drawing .liquid { fill: #a9c8dc; }
+.device-drawing .flowing { stroke: #5f8fb0; stroke-width: 2; stroke-dasharray: 10 14; animation: device-run calc(1.6s - var(--pace) * 1.1s) linear infinite; }
+.device-drawing .wire { stroke: #b0268f; stroke-width: 3; }
+.device-drawing .wire-pulse { stroke: #ffd3f3; stroke-width: 3; stroke-linecap: round; stroke-dasharray: .1 23.9; animation: device-run calc(1.6s - var(--pace) * 1.1s) linear infinite; }
+.device-drawing .bends { fill: #a9c8dc; stroke: var(--text); stroke-width: 2.4; transform-origin: 150px 88px; transform: scaleY(calc(.06 + var(--f) * 1.1)); }
+.device-drawing .chip { fill: #b0268f; }
+.device-drawing .tube { stroke: #9a6a2c; stroke-width: 9; }
+.device-drawing .uncurls { transform-origin: 81px 98px; transform: rotate(calc(var(--f) * 9deg)); }
+.device-drawing .needle { fill: var(--alarm); transform-origin: 218px 74px; transform: rotate(calc((var(--f) - .5) * 270deg)); }
+.device-drawing .plate { fill: var(--text-2); transform: translateX(calc(var(--f) * 26px)); }
+.device-drawing .filter { stroke: #9a6a2c; stroke-width: 2; stroke-dasharray: 3 2; }
+.device-drawing .hot { fill: var(--heat); stroke: var(--text-2); stroke-width: 1.4; }
+.device-drawing .coil { stroke: var(--text); stroke-width: 1.4; }
+.device-drawing .wire-a { stroke: #1f7a3d; stroke-width: 2; }
+.device-drawing .wire-b { stroke: #f2f4f5; stroke-width: 2; }
+.device-drawing .level { transform-box: fill-box; transform-origin: bottom; transform: scaleY(var(--f)); }
+.device-drawing .beam { stroke: #b0268f; stroke-width: 9; stroke-dasharray: 2 10; clip-path: inset(0 -20px calc(var(--f) * 100%) -20px); animation: device-run 1s linear infinite; }
+.device-drawing .limit { stroke: var(--alarm); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.device-drawing .floats { transform-origin: 170px 50.5px; transform: rotate(calc((var(--f) - .5) * 88deg)); }
+.device-drawing .contact { stroke: var(--text); stroke-width: 2; transform-origin: 182px 54px; }
+.device-drawing.is-high .contact { transform: rotate(-50deg); }
+.device-drawing .gear { fill: #d8dee2; stroke: var(--text); stroke-width: 1.6; stroke-dasharray: 5 2; }
+.device-drawing .spins { animation: device-turn calc(6s - var(--pace) * 5s) linear infinite; }
+.device-drawing .spins.back { animation-direction: reverse; }
+.device-drawing .coil-body { fill: #c07a3e; stroke: var(--text-2); stroke-width: 1.4; }
+.device-drawing .field { stroke: #c07a3e; stroke-width: 1.4; stroke-dasharray: 4 3; }
+.device-drawing .tone-line { stroke: var(--accent); stroke-width: 1.8; }
+.device-drawing.still .flowing, .device-drawing.still .spins { animation-play-state: paused; }
+.device-drawing.no-barrier .barrier { display: none; }
+.device-drawing.no-signal .wire { stroke: var(--dead); }
+.device-drawing.no-signal .wire-pulse { display: none; }
+@keyframes device-run { to { stroke-dashoffset: -24; } }
+@keyframes device-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .device-drawing * { animation: none !important; } }
