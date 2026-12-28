@@ -1,15 +1,15 @@
-// What lies around the ship: water that moves past it at true speed, and the container port. What is further off at sea is in open-sea.ts.
-// Kept light: the water is one mesh moved by its shader, the harbour is a few instanced draws in pale colours. Metres.
+// The water round the ship, which moves past it at true speed. What is further off is in open-sea.ts, and the port in long-beach.ts.
+// Kept light: one mesh, moved by its shader. Metres.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HAZE as HAZE_GLSL, HORIZON, still } from './open-sea';
+import { dim, HAZE as HAZE_GLSL, HORIZON, still } from './open-sea';
 import { BEAM, DRAUGHT, LENGTH } from './twin-island/frame';
 import { hull, toScene } from './twin-island/ship';
 
 /** Face of the quay on the port side, where the ship lies in port. */
 export const QUAY_EDGE = -BEAM / 2 - 2.2;
 
-const T = DRAUGHT, MID = LENGTH / 2, RADIUS = 1150;
+const T = DRAUGHT, MID = LENGTH / 2;
+const random = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 /** Way of the ship at full sea speed, m/s, which the size of its waves is measured by. */
 const FULL = 9.5;
 /** The water repeats after this many metres, so the count of metres sailed can start again without a jump. Every pattern below fits a whole number of times. */
@@ -98,8 +98,8 @@ export class Water {
   /** How far the ship has sailed, in metres, and how much foam there is (0 stopped, 1 sea speed). */
   private drift = { value: 0 };
   private way = { value: 0 };
-  /** 1 at sea, where the water reaches the horizon. */
-  private open = { value: 1 };
+  /** 1 in port, where the haze is that of the map. */
+  private port = { value: 0 };
   /** Where each wave train is, and the swell that lifts the water near the ship. */
   private phase = { value: TRAINS.map(() => new THREE.Vector2()) };
   private swell = { value: new THREE.Vector2() };
@@ -112,7 +112,7 @@ export class Water {
   private edge = { value: -1e5 };
   private crest: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   constructor() {
-    const geometry = waterGeometry(HORIZON, 52, 4), uniforms = { open: this.open, phase: this.phase, swell: this.swell, time: this.time, body: this.body, drift: this.drift, way: this.way, edge: this.edge, bowLine: { value: BOW_LINE } };
+    const geometry = waterGeometry(HORIZON, 52, 4), uniforms = { port: this.port, dim, phase: this.phase, swell: this.swell, time: this.time, body: this.body, drift: this.drift, way: this.way, edge: this.edge, bowLine: { value: BOW_LINE } };
     /** `raised`: the crest, lifted out of the flat sea and fading into it at its edges. */
     const sea = (raised: boolean) => new THREE.ShaderMaterial({
       defines: raised ? { RAISED: 1 } : {},
@@ -129,7 +129,7 @@ export class Water {
       // The slope of the crossing wave trains, worked out per pixel; trains too fine for the distance fade out, so nothing shimmers
       fragmentShader: `${COMMON}
         ${HAZE_GLSL}
-        uniform float edge, open; uniform vec2 phase[${TRAINS.length}]; float churn = 1.; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
+        uniform float edge, port; uniform vec2 phase[${TRAINS.length}]; float churn = 1.; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
         vec2 slope = vec2(0.); float crest = 0., bend = 0.;
         void train(vec2 d, float len, float amp, vec2 at, float px) { float w = amp * smoothstep(len * .5, len * .14, px); if (w <= 0.) return; float k = 6.2831853 / len, a = dot(d, vP.xz) * k + at.x + bend + .6 * sin(dot(vec2(-d.y, d.x), vP.xz) * k * .7 + at.y); slope += d * cos(a) * w; crest += sin(a) * w; }
         /** Round bubbles, one to a cell, that grow and burst. */
@@ -160,7 +160,7 @@ export class Water {
           return clamp(lace * min(f * 1.6, 1.) + .9 * f * (bubbles(q * .9, px * .9, .9) + bubbles(q * 2.1 + 9., px * 2.1, 2.1) * .8) * smoothstep(1.2, .2, px), 0., 1.) * way;
         }
         void main() {
-          float px = length(fwidth(vP.xz)); if (vP.z < edge) discard;
+          float px = length(fwidth(vP.xz)); if (vP.z < edge && abs(vP.x - 190.) < 420.) discard;
           float gust = noise(vec2(vP.x + drift, vP.z) * .0045, .0045), slick = 0.; bend = 9. * noise(vec2(vP.x + drift, vP.z) * .012, .012); // so that the crests are not ruler-straight
           ${TRAINS.map(([x, z, len, amp], i) => `train(vec2(${x.toFixed(2)}, ${z.toFixed(2)}), ${len.toFixed(1)}, ${amp.toFixed(3)}, phase[${i}], px);`).join(' ')}
           slope *= .65 + .7 * gust;
@@ -176,13 +176,13 @@ export class Water {
           vec3 sun = normalize(vec3(35., 62., -40.)), h = normalize(sun + v);
           vec3 c = mix(vec3(.02, .13, .30), vec3(.10, .34, .56), clamp(.33 + crest * 2.4 + gust * .24, 0., 1.)); c = mix(c, vec3(.27, .50, .68), slick * .5);
           c = mix(c, vec3(.62, .77, .90), f * .8) + (up > 0. ? .55 * pow(max(dot(n, h), 0.), 220.) : 0.);
-          float r = length(vP.xz - vec2(${MID.toFixed(1)}, 0.)), fade = smoothstep(${RADIUS.toFixed(1)}, 620., r);
-          if (open < .5 && fade <= 0.) discard; c = mix(vec3(.93, .96, .98), c, mix(.35 + .65 * fade, 1., open)); fade = max(fade, open);
+          float fade = 1.;
+          
           float foam = wake(px), bow = bowWave(px) * way; c = mix(c, vec3(.95, .98, 1.), foam); c = mix(c, mix(vec3(.50, .74, .82), vec3(.98, 1., 1.), clamp(churn, 0., 1.)), bow); foam = max(foam, bow);
           #ifdef RAISED
             c *= mix(vec3(1.), mix(vec3(.74, .86, .93), vec3(1.06), clamp(dot(normalize(vec3(-vRise.x, 1., -vRise.z)), sun) * 1.25, 0., 1.)), foam); // light and shade on the heaped foam
           #endif
-          float mist = open * hazeAt(length(cameraPosition - vW) * 4.); c = mix(c, HAZE, mist);
+          float off_ = length(cameraPosition - vW) * 4., mist = port > .5 ? portHaze(off_, vP.xz) : hazeAt(off_); c = dimmed(mix(c, HAZE, mist));
           float a = mix(.4, .95, body) + crest * .5 + f * .4 + foam * .7;
           #ifdef RAISED
             fade *= smoothstep(.02, .4, vRise.y);
@@ -198,11 +198,13 @@ export class Water {
     this.group.add(surface, this.shadow, this.crest, createSpray(uniforms)); toScene(this.group);
   }
   private solid = false;
-  private alongside = false;
+  private cut = false;
   /** Alongside the quay, on the port side, or in open water. */
-  setAlongside(on: boolean) { this.alongside = on; this.edge.value = on ? QUAY_EDGE : -1e5; this.open.value = on ? 0 : 1; this.settled = false; this.shadow.visible = this.solid && !on; }
+  setAlongside(on: boolean) { this.port.value = on ? 1 : 0; this.settled = false; }
+  /** The X-ray look: no water is drawn behind the quay, so that one can see under it. */
+  setCut(on: boolean) { this.edge.value = on ? QUAY_EDGE : -1e5; this.cut = on; this.shadow.visible = this.solid && !on; }
   /** Fuller water round the painted ship; thinner round the translucent one, where machinery lies below the waterline. */
-  setSolid(solid: boolean) { this.solid = solid; this.body.value = solid ? 1 : 0; this.shadow.visible = solid && !this.alongside; this.crest.material.depthWrite = solid; }
+  setSolid(solid: boolean) { this.solid = solid; this.body.value = solid ? 1 : 0; this.shadow.visible = solid && !this.cut; this.crest.material.depthWrite = solid; }
   /** `target`: speed that the engines give the ship, m/s. One metre sailed moves the water one metre aft. */
   tick(dt: number, target: number) {
     this.speed = this.settled && !still ? this.speed + (target - this.speed) * (1 - Math.exp(-dt / GLIDE)) : target; if (this.speed < 0.02) this.speed = 0;
@@ -214,90 +216,4 @@ export class Water {
     TRAINS.forEach(([x, z, len, , own], i) => { const k = Math.PI * 2 / len; this.phase.value[i].set(turn(x * k * this.sailed + t * own), turn(-z * k * 0.7 * this.sailed + t * 0.31)); });
     this.swell.value.set(turn(0.11 * this.sailed + t * 0.9), turn(-0.19 * this.sailed + t * 1.3));
   }
-}
-
-const HAZE = new THREE.Color(0xeef4f8);
-/** Colour seen through the haze: the further off, the paler. */
-const pale = (hex: number, haze = 0.42) => new THREE.Color(hex).lerp(HAZE, haze);
-const random = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-const BOXES = [0x1d4e7a, 0xb7352c, 0x2f6f73, 0xe08b2c, 0xd9dcd8, 0x8d3b2d, 0x5b7f95];
-
-export function createHarbour(): THREE.Group {
-  const group = new THREE.Group(); group.name = 'Harbour';
-  const batch = { box: [] as [THREE.Matrix4, THREE.Color][], cyl: [] as [THREE.Matrix4, THREE.Color][] }, hulls: THREE.BufferGeometry[] = [], rand = random(77);
-  let frame = new THREE.Matrix4(), haze = 0.42;
-  const ONE = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-  const box = (c: number, x: number, y: number, z: number, sx: number, sy: number, sz: number) => batch.box.push([new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), ONE, new THREE.Vector3(sx, sy, sz)).premultiply(frame), pale(c, haze)]);
-  /** Square beam, or a round one, between two points. */
-  const bar = (c: number, a: [number, number, number], b: [number, number, number], t: number, round = false) => {
-    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), l = d.length();
-    batch[round ? 'cyl' : 'box'].push([new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(t, l, t)).premultiply(frame), pale(c, haze)]);
-  };
-  const at = (x: number, z: number, heading: number, fn: () => void, h = haze) => { const keep = frame, was = haze; frame = new THREE.Matrix4().makeRotationY(heading).setPosition(x, 0, z); haze = h; fn(); frame = keep; haze = was; };
-
-  /** Plan of a hull, extruded: a square stern and a rounded bow at +x. */
-  const hullOf = (L: number, B: number, y0: number, y1: number, color: number, flare = 1) => {
-    const p = new THREE.Shape(), x = L / 2, b = B / 2 * flare, e = Math.min(L * 0.2, B * 1.3);
-    p.moveTo(-x, -b * 0.86); p.lineTo(-x + B * 0.35, -b); p.lineTo(x - e, -b); p.quadraticCurveTo(x - e * 0.25, -b * 0.8, x, 0); p.quadraticCurveTo(x - e * 0.25, b * 0.8, x - e, b); p.lineTo(-x + B * 0.35, b); p.lineTo(-x, b * 0.86); p.closePath();
-    const g = new THREE.ExtrudeGeometry(p, { depth: y1 - y0, bevelEnabled: false, curveSegments: 8 }).rotateX(-Math.PI / 2).translate(0, y0, 0).applyMatrix4(frame), n = g.attributes.position.count, c = pale(color, haze), a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); hulls.push(g);
-  };
-  const house = (x: number, y: number, B: number, decks: number, len = 13) => {
-    for (let i = 0; i < decks; i++) { box(0xf2f4f3, x, y + i * 3 + 1.4, 0, len, 2.8, B * 0.72); box(0x2c3c48, x, y + i * 3 + 1.7, 0, len + 0.2, 0.9, B * 0.66); }
-    const top = y + decks * 3; box(0xf2f4f3, x + 1, top + 1.5, 0, len * 0.7, 3, B * 0.98); box(0x22313c, x + 1.1, top + 2, 0, len * 0.72, 1.2, B * 0.96); bar(0xf2f4f3, [x, top + 3, 0], [x, top + 15, 0], 0.5); bar(0xf2f4f3, [x, top + 11, -3], [x, top + 11, 3], 0.35);
-  };
-  const containerShip = (L: number, B: number, color: number, tiers: number) => {
-    const deck = T + 13; hullOf(L, B, T - 9, T + 1.2, 0x8a3a33, 0.97); hullOf(L, B, T + 1.2, deck, color);
-    const hx = -L * 0.22; house(hx, deck, B, 9); box(color, hx - 17, deck + 12, 0, 9, 24, B * 0.3); bar(0x2b3236, [hx - 17, deck + 24, 0], [hx - 18, deck + 29, 0], 2, true);
-    for (let x = -L / 2 + 14; x < L / 2 - 26; x += 14.2) if (Math.abs(x - hx + 5) > 19) for (let z = -B / 2 + 2.6; z < B / 2 - 1; z += 5.1) for (let k = 0, n = tiers - Math.floor(rand() * 2.4); k < n; k += 2) box(BOXES[Math.floor(rand() * BOXES.length)], x, deck + 1.6 + k * 2.6 + 2.6, z, 12.4, 5.1, 4.9);
-    bar(0xf2f4f3, [L / 2 - 14, deck, 0], [L / 2 - 14, deck + 14, 0], 0.6);
-  };
-  const tug = (color: number) => { hullOf(30, 11, T - 4, T + 0.6, 0x8a3a33); hullOf(30, 11, T + 0.6, T + 3.4, color); box(0x23292d, 0, T + 3, 0, 27, 0.7, 11.4); box(0xf2f4f3, 2, T + 5, 0, 11, 3.4, 7); box(0xf2f4f3, 3, T + 8, 0, 6, 2.8, 5.4); box(0x22313c, 3, T + 8.4, 0, 6.2, 1.2, 5.6); bar(0xe4572e, [-3, T + 6, 2], [-3, T + 11, 2], 0.8, true); bar(0xe4572e, [-3, T + 6, -2], [-3, T + 11, -2], 0.8, true); bar(0xf2f4f3, [3, T + 9, 0], [3, T + 17, 0], 0.35); };
-
-  /** Ship-to-shore gantry crane. z runs from the water (-) to the yard (+); its boom is down, or raised when idle. */
-  const gantry = (x: number, z: number, color: number, raised: boolean) => at(x, z, 0, () => {
-    const y = quay, h = 47, w = 9;
-    for (const k of [-1, 1]) {
-      for (const d of [-15, 15]) { bar(color, [k * w, y, d], [k * w, y + h, d], 2); box(0x3a444b, k * w, y + 0.9, d, 6, 1.8, 2.2); }
-      bar(color, [k * w, y + 15, -15], [k * w, y + 15, 15], 1.7); bar(color, [k * w, y + 15, -15], [k * w, y + h, 15], 0.9); bar(color, [k * w, y + h, -15], [k * w * 0.35, y + 73, -11], 1.5); bar(color, [k * w * 0.35, y + 73, -11], [k * w, y + h, 15], 0.8);
-      bar(color, [k * 3, y + h, -15], [k * 3, y + h, 34], 2);
-      const tip: [number, number, number] = raised ? [k * 3, y + h + 52, -32] : [k * 3, y + h, -69]; bar(color, [k * 3, y + h, -15], tip, 1.8); bar(color, [k * 2.6, y + 73, -11], [k * 3, (y + h + tip[1]) / 2, (-15 + tip[2]) / 2], 0.5); bar(color, [k * 2.6, y + 73, -11], tip, 0.5); bar(color, [k * 2.6, y + 73, -11], [k * 3, y + h, 32], 0.5);
-    }
-    for (const d of [-15, 15]) { bar(color, [-w, y + h, d], [w, y + h, d], 1.9); bar(color, [-w, y + 15, d], [w, y + 15, d], 1.7); } bar(color, [-3, y + 73, -11], [3, y + 73, -11], 1.4);
-    box(0xe8ecee, 0, y + h + 4, 20, 8, 6, 14); // machinery house
-    if (!raised) { const t = -28 - rand() * 26; box(0x3a444b, 0, y + h - 1.6, t, 6.4, 1.8, 5); box(0xe8ecee, 2.6, y + h - 4, t + 4.5, 2.4, 2.8, 3); for (const k of [-1, 1]) bar(0x3a444b, [k * 2.6, y + h - 2, t], [k * 2.6, y + 27, t], 0.22); box(BOXES[Math.floor(rand() * 4)], 0, y + 25.5, t, 12.2, 2.6, 2.5); }
-  });
-
-  const shapes = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8) };
-  /** Turn what was placed into a few draws. */
-  const flush = () => {
-    const part = new THREE.Group(); part.name = 'Terminal';
-    for (const kind of ['box', 'cyl'] as const) {
-      const m = new THREE.InstancedMesh(shapes[kind], new THREE.MeshStandardMaterial({ roughness: 0.9 }), batch[kind].length);
-      batch[kind].forEach(([matrix, color], i) => { m.setMatrixAt(i, matrix); m.setColorAt(i, color); }); part.add(m); batch[kind] = [];
-    }
-    part.add(new THREE.Mesh(mergeGeometries(hulls)!, new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true }))); hulls.length = 0;
-    for (const o of part.children) o.raycast = () => {};
-    group.add(part);
-  };
-
-  // Container terminal on the starboard side, a good ship's length and more away
-  const quay = T + 4, edge = 345, x0 = -230, x1 = 760;
-  box(0xb9bfc0, (x0 + x1) / 2, (quay + T - 8) / 2, edge + 155, x1 - x0, quay - T + 8, 310); box(0x7e878b, (x0 + x1) / 2, quay - 1.4, edge - 0.5, x1 - x0, 1.6, 1); box(0xd9c46a, (x0 + x1) / 2, quay + 0.06, edge + 3, x1 - x0, 0.1, 0.6);
-  for (let x = x0 + 10; x < x1; x += 22) box(0x23292d, x, T + 1.6, edge - 0.9, 2.2, 3.4, 1.8); // fenders
-  for (const z of [edge + 5, edge + 35]) box(0x6f787c, (x0 + x1) / 2, quay + 0.08, z, x1 - x0, 0.14, 0.5); // crane rails
-  [[-120, 1], [40, 0], [118, 0], [215, 0], [372, 1], [480, 0], [560, 0], [690, 1]].forEach(([x, up], i) => gantry(x, edge + 20, i % 3 === 2 ? 0xd8702f : 0x2f6fa3, !!up));
-  for (let row = 0; row < 4; row++) for (let x = x0 + 40; x < x1 - 40; x += 13.4) { if (Math.floor((x - x0) / 13.4) % 9 === 0) continue; for (let l = 0; l < 3; l++) { const n = Math.floor(rand() * 5); if (n) box(BOXES[Math.floor(rand() * BOXES.length)], x, quay + n * 1.3, edge + 72 + row * 42 + l * 6.6, 12.2, n * 2.6, 6.2); } }
-  for (const [x, row] of [[-60, 0], [150, 1], [330, 0], [430, 2], [610, 1]]) { const z = edge + 78 + row * 42; for (const k of [-6, 6]) { for (const d of [-13, 13]) bar(0xe0a53a, [x + k, quay, z + d], [x + k, quay + 21, z + d], 1.1); bar(0xe0a53a, [x + k, quay + 21, z - 13], [x + k, quay + 21, z + 13], 1.5); } box(0xe8ecee, x, quay + 19.5, z + 4, 9, 2, 4); }
-  for (const [x, l] of [[-110, 120], [90, 150], [330, 110], [540, 160]]) { box(0xdfe5e7, x, quay + 7, edge + 276, l, 14, 44); box(0x7f929d, x, quay + 14.4, edge + 276, l + 2, 1, 46); for (let d = -l / 2 + 12; d < l / 2; d += 16) box(0x5d707b, x + d, quay + 3.6, edge + 253.8, 8, 7, 0.4); }
-  for (let x = x0 + 60; x < x1; x += 125) for (const z of [edge + 58, edge + 238]) { bar(0xaab3b7, [x, quay, z], [x, quay + 36, z], 0.8, true); box(0xf5f3e4, x, quay + 36, z, 5, 1, 5); }
-
-  at(125, edge - 27, 0, () => containerShip(300, 46, 0x2c5c4e, 7));
-  at(545, edge - 21, 0, () => containerShip(190, 32, 0x7a2d2d, 5));
-  // A tug on its way, and a ship at anchor
-  at(-420, 210, 1.2, () => containerShip(210, 32, 0xb06a33, 5), 0.48);
-  at(500, 150, 2.75, () => tug(0x1f5a7a)); at(-130, 165, 0.4, () => tug(0x9c3b2c));
-  flush();
-
-  return toScene(group) as THREE.Group;
 }

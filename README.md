@@ -33,7 +33,7 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 ### Modes, Groups & Scenes
 * **Three modes**: the simulator opens on the whole ship. **Power**, **Automation** and **Bridge and safety** each show their own machines and a short control panel. Machines and cables load the first time a mode needs them.
 * **Nine groups**: all 68 machines belong to one of nine groups, in the panel, on the ship and in the diagram. A group shows one line of status, and opens to its controls.
-* **At sea or in port**: a switch at the top puts the ship alongside a see-through quay on its port side, where the shore supply can be followed from the port substation to Bus A. The quay loads the first time it is needed.
+* **At sea or in port**: a switch at the top puts the ship alongside in the port of Long Beach, California, with its port side to a container terminal. The ground is made of real aerial photos; the cranes, trucks, containers and larger buildings are simple 3D copies. **X-ray**, or following the shore supply from the port substation to Bus A, dims the port and opens the quay. The port loads the first time it is needed.
 * **Scenes**: thirteen events, from a short circuit to connecting shore power, play by themselves with a caption for each step.
 
 ### 1. Spatial 3D Vessel View
@@ -237,10 +237,12 @@ marine-powersystem-project1/
 │   ├── equipment-review/         # Equipment viewer: exploded and focus views
 │   ├── vessel/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
-│   │   ├── port.ts               # The see-through quay and its cables, loaded in port
+│   │   ├── long-beach.ts         # The port by daylight: aerial map, buildings, yard and cranes, loaded in port
+│   │   ├── port.ts               # The shore supply and the X-ray look under the quay, loaded in port
+│   │   ├── quay-crane.ts         # The quay crane that both of them draw
 │   │   ├── instruments.ts        # Instruments and signal cables on the ship, loaded when shown
 │   │   ├── hv.ts                 # High-voltage exhibits on the ship, loaded when shown
-│   │   ├── surroundings.ts       # Water moved at the ship's true speed, and the harbour
+│   │   ├── surroundings.ts       # Water moved at the ship's true speed
 │   │   ├── open-sea.ts           # Sky, haze, distant islands and fishing boats
 │   │   ├── vessel.ts             # 3D hull, machinery foundations & animations
 │   │   ├── gltf-loader.ts        # GLB loader with the Draco decoder
@@ -322,6 +324,13 @@ The project includes an automated deployment pipeline via [GitHub Actions](.gith
 * **ISO 1496-2 / ISO 668**: Series 1 freight containers — Specification and testing for thermal containers.
 
 ---
+
+## 🛰️ Port Map Sources
+
+* **Aerial photos**: National Agriculture Imagery Program (NAIP), U.S. Department of Agriculture, also distributed by the U.S. Geological Survey. Taken on 6 May 2024 at 0.6 m per pixel. Public domain. Tiles `ca_m_3311814_se`, `ca_m_3311815_sw`, `ca_m_3311815_se`, `ca_m_3311822_ne`, `ca_m_3311823_nw` and `ca_m_3311823_ne` ([USGS image service](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer)). The photos were turned to suit the ship and scaled down. Ships, cranes and containers were painted out at our own berth and yard.
+* **Buildings**: outlines and heights from USA Structures, Oak Ridge National Laboratory and FEMA Geospatial Response Office, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([data](https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer)). Simplified; only the larger ones are used, and unknown heights are estimated.
+* **Shore supply**: the container terminal at Middle Harbor in the same port is fed at [12 kV](https://www.ecmweb.com/project-spotlight/california-modernizes-port-lessen-emissions-and-improve-capacity), and ships there connect at [6.6 kV](https://www.helixelectric.com/?p=2741). The ship in the simulator lies at Pier T, where the same voltages are assumed.
+* The port is for teaching only. Do not use it for navigation.
 
 ## 👨‍💻 Author & Repository
 

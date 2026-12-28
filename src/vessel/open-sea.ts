@@ -10,7 +10,13 @@ export const HORIZON = 26000;
 /** Shared by the sky, the sea and all that stands on it, so that they meet without an edge. `away` is in metres. */
 export const HAZE = `const vec3 HAZE = vec3(.875, .92, .948);
 float hazeAt(float away) { return 1. - exp(-pow(away / 5400., 1.1)); }
-vec3 skyAt(vec3 d) { return mix(HAZE, vec3(.63, .785, .91), smoothstep(.0, .62, d.y)); }`;
+vec3 skyAt(vec3 d) { return mix(HAZE, vec3(.63, .785, .91), smoothstep(.0, .62, d.y)); }
+/** In port the air is clearer, and the haze closes towards the edge of the map. */
+float portHaze(float away, vec2 metres) { return max(1. - exp(-pow(away / 9500., 1.5)), smoothstep(.5, .97, length((metres - vec2(200., -300.)) / vec2(4700., 3950.)))); }
+uniform float dim;
+vec3 dimmed(vec3 c) { return mix(c, vec3(.035, .085, .14) + dot(c, vec3(.3, .5, .2)) * vec3(.12, .20, .27), dim * .94); }`;
+/** How far the surroundings are dimmed, for the X-ray look of the port: 0 to 1. */
+export const dim = { value: 0 };
 
 const random = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const between = (r: number, a: number, b: number) => a + (b - a) * r;
@@ -95,8 +101,11 @@ function trawlerGeometry() {
   return mergeGeometries(parts)!;
 }
 
-/** All of it. Only shown while the ship is at sea. */
+/** Sky, islands and fishing boats. */
 export class OpenSea {
+  /** Shown at sea and in port. */
+  readonly sky: THREE.Mesh;
+  /** Islands and boats, only at sea. */
   readonly group = new THREE.Group();
   readonly fleet = new FishingFleet();
   readonly islands: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
@@ -108,15 +117,15 @@ export class OpenSea {
   constructor() {
     this.group.name = 'OpenSea';
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false,
+      depthTest: false, depthWrite: false, uniforms: { dim },
       vertexShader: `varying vec3 vDir; void main() { vec4 p = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vDir = transpose(mat3(viewMatrix)) * (p.xyz / p.w); gl_Position = vec4(position.xy, 1., 1.); }`,
-      fragmentShader: `${HAZE} varying vec3 vDir; void main() { gl_FragColor = vec4(skyAt(normalize(vDir)), 1.); }`
+      fragmentShader: `${HAZE} varying vec3 vDir; void main() { gl_FragColor = vec4(dimmed(skyAt(normalize(vDir))), 1.); }`
     }));
-    sky.name = 'Sky'; sky.renderOrder = -300; sky.frustumCulled = false; this.group.add(sky);
+    sky.name = 'Sky'; sky.renderOrder = -300; sky.frustumCulled = false; sky.raycast = () => {}; this.sky = sky;
 
     const shapes = [3, 17, 29, 41, 58, 73].map(islandGeometry);
     const land = new THREE.ShaderMaterial({
-      uniforms: { shows: { value: 1 } },
+      uniforms: { shows: { value: 1 }, dim },
       vertexShader: `varying vec3 vW, vN; varying float vH; void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `${HAZE} uniform float shows; varying vec3 vW, vN; varying float vH;
         void main() { if (vH < 0.) discard; vec3 to = vW - cameraPosition; float light = .5 + .5 * dot(normalize(vN), normalize(vec3(35., 62., -40.)));
@@ -130,7 +139,7 @@ export class OpenSea {
 
     const trawler = trawlerGeometry(), paints = [0x2f6d8c, 0xb5473a, 0x3f7d5c, 0xd9a441, 0x41618f];
     const wood = new THREE.ShaderMaterial({
-      transparent: true, uniforms: { shows: { value: 1 }, line: { value: 0 }, hull: { value: new THREE.Color() } }, side: THREE.DoubleSide,
+      transparent: true, uniforms: { shows: { value: 1 }, line: { value: 0 }, dim, hull: { value: new THREE.Color() } }, side: THREE.DoubleSide,
       vertexShader: `attribute vec4 tint; attribute float paint; uniform vec3 hull; varying vec4 vC; varying vec3 vW, vN; void main() { vC = vec4(mix(tint.rgb, hull, paint), tint.a); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `${HAZE} uniform float shows, line; varying vec4 vC; varying vec3 vW, vN;
         void main() { if (vW.y < line) discard; float light = .62 + .42 * max(0., dot(normalize(vN), normalize(vec3(35., 62., -40.)))); gl_FragColor = vec4(mix(vC.rgb * light, HAZE, hazeAt(length(vW - cameraPosition) * 4.) * .8), vC.a * shows); }`

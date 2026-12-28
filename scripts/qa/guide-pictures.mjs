@@ -15,5 +15,5 @@ await page.click('#sceneEnd'); await page.click('#modeTabs [data-mode="automatio
 await page.click('#toggleInstruments'); await page.waitForFunction(() => window.app.vessel.instruments?.group.visible); await page.evaluate(() => window.app.vessel.instruments.ready); await page.click('#instrumentCard [data-device="PT-101"]'); await shot('guide_instruments', 2500);
 await page.click('#instrumentCard .tank-card-head [data-device="ECR-1"]'); await shot('guide_control', 2500);
 await page.click('#toggleInstruments'); await page.click('#modeTabs [data-mode="power"]'); await page.click('#toggleHv'); await page.waitForFunction(() => window.app.vessel.hv?.group.visible); await page.evaluate(() => window.app.vessel.hv.ready); await page.click('#hvCard [data-exhibit="x-panel"]'); await shot('guide_hv', 2500);
-await page.click('#toggleRightPanel'); await page.click('#toggleHv'); await page.click('#shipStateSlot [data-berth="port"]'); await shot('guide_port', 3500);
+await page.click('#toggleRightPanel'); await page.click('#toggleHv'); await page.click('#shipStateSlot [data-berth="port"]'); await page.waitForFunction(() => window.app.vessel.harbour); await page.evaluate(() => window.app.vessel.harbour.ready); await page.click('#toggleXray'); await shot('guide_port', 3500);
 await browser.close();
