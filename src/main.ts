@@ -13,6 +13,10 @@ import { consoleScreens } from './control-screens';
 import { curvePoint } from './control-drawings';
 import { EXHIBITS, HV_PARTS, exhibitById, exhibitsOf, hvShow, syncAt } from './core/hv';
 import { RULES, rulesFor, type Rule } from './core/rules';
+import { resolvePublicAsset } from './vessel/assets';
+import { BRIDGE, BRIDGE_PARTS, bridge, bridgeById, bridgeOf, bridgePower, type BridgeData } from './core/bridge';
+import { drawScreen, noteDepth, screenOf, withOther } from './bridge-screens';
+import { bridgeDrawing, updateBridgeDrawing } from './bridge-drawings';
 import { exhibitDrawing, loadBars, type Load } from './hv-drawings';
 import { DIAGRAMS, diagramHtml, diagramsOf, updateDiagrams, type FluidId } from './diagrams';
 import { DEVICES, DEVICE_TEXT, INSTRUMENTS, InstrumentSystem, STARTERS, TOPICS, deviceById, instrumentById, signalPath, starterById } from './core/instruments';
@@ -59,7 +63,7 @@ type Berth='sea'|'port';
 let berth:Berth='sea';
 const startMessage=()=>berth==='port'?state.closed.shoreBreaker?'In port: the shore supplies the ship, and all engines are stopped.':'In port: diesel generators 1 and 2 supply the ship.':'At sea: both shaft generators and diesel generator 1 share the load. More generators start by themselves when needed.';
 const berthSwitch=(place:string)=>`<div class="tabs berth-switch ${place}" role="group" aria-label="Where the ship is">${([['sea','At sea'],['port','In port']] as [Berth,string][]).map(([id,name])=>`<button type="button" class="tab" data-berth="${id}">${name}</button>`).join('')}</div>`;
-let showShell=true,showLabels=true,solidHull=true,showTanks=false,showInstruments=false,showCables=false,showHv=false;
+let showShell=true,showLabels=true,solidHull=true,showTanks=false,showInstruments=false,showCables=false,showHv=false,showBridge=false;
 let leftPanelOpen=false;
 let rightPanelOpen=false;
 const openMore=new Set<string>();
@@ -149,6 +153,7 @@ app.innerHTML=`
           <button id="toggleTanks" type="button" aria-pressed="false" title="Ballast, fuel, oil, water and bilge tanks with their pipes" data-in-mode>Tanks</button>
           <button id="toggleInstruments" type="button" aria-pressed="false" title="Instruments, motor starters and the control room, with the cables between them" data-in-mode>Instruments</button>
           <button id="toggleHv" type="button" aria-pressed="false" title="High voltage and safety: what to see for each topic of course 1" data-in-mode>High voltage</button>
+          <button id="toggleBridge" type="button" aria-pressed="false" title="The navigation bridge with its roof off: radar, chart, compasses, steering, lights" data-in-mode>Bridge</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
         <p class="stage-note hidden" id="loadingNote" role="status">Loading machines</p>
@@ -181,6 +186,7 @@ app.innerHTML=`
         <section class="tank-card hidden" id="tankCard" aria-label="Tanks"></section>
         <section class="tank-card hidden" id="instrumentCard" aria-label="Instruments"></section>
         <section class="tank-card hidden" id="hvCard" aria-label="High voltage and safety"></section>
+        <section class="tank-card hidden" id="bridgeCard" aria-label="Navigation bridge"></section>
         <div class="view-tools hidden" id="schematicTools">
           <button id="schematicFit" type="button">Fit</button>
           <button id="schematicZoomIn" type="button" aria-label="Zoom in">+</button>
@@ -270,7 +276,7 @@ function toggleSource(id:string){
 let lastInspectorSelected: string | undefined = undefined;
 
 function select(id:string){
-  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id]&&!deviceById[id]&&!exhibitById[id])return;
+  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id]&&!deviceById[id]&&!exhibitById[id]&&!bridgeById[id])return;
   if(instrumentById[id]||isOrder(id)||id==='BR-1')followed=id;else if(!deviceById[id]||(followed&&!signalPath(followed).includes(id)))followed='';
   if(selected !== id){
     selected=id;
@@ -280,7 +286,7 @@ function select(id:string){
   renderInspector();
   renderSchematic();
   vessel.update(state,live,selected);
-  updateTanks();updateInstruments();updateHv();
+  updateTanks();updateInstruments();updateHv();if(showBridge){bridgeHull();updateBridge();}
   layoutStage();
   if(id&&!rightPanelOpen)setRightPanel(true);
 }
@@ -451,7 +457,7 @@ function layoutStage(){
   document.querySelector('#workspace')!.classList.toggle('no-mode',!mode);
   show('#viewTitle',!mode);show('#modeTabs',!!mode);show('#modeStart',!mode&&ship&&!player.scene);show('#toggleLeftPanel',!!mode);
   show('#vesselHost',ship);show('#schematicHost',!ship);show('#viewTools',ship);show('#schematicTools',!ship);
-  show('#vesselFlowBar',ship&&!!mode&&showCables&&!showHv);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene);show('#hvCard',ship&&showHv&&!player.scene); // a scene has its caption there
+  show('#vesselFlowBar',ship&&!!mode&&showCables&&!showHv&&!showBridge);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene);show('#hvCard',ship&&showHv&&!player.scene);show('#bridgeCard',ship&&showBridge&&!player.scene); // a scene has its caption there
   show('#focusEquipment',!!selected);
   show('#diagramBar',!ship);show('#schematicLegendCard',!ship&&!overview);show('#diagramGroup',!!openGroup&&!wholeDiagram);
   if(openGroup)document.querySelector('#diagramGroup')!.textContent=groupById[openGroup].name;
@@ -460,7 +466,7 @@ function layoutStage(){
   const start=document.querySelector<HTMLElement>('#modeStart')!,narrow=document.querySelector('#visualStage')!.clientWidth<=620;
   vessel.setCaption(player.scene?document.querySelector<HTMLElement>('#sceneBar')!.offsetHeight+18:narrow&&!start.classList.contains('hidden')?start.offsetHeight:0);
   document.querySelectorAll<HTMLElement>('[data-in-mode]').forEach(b=>b.classList.toggle('hidden',!mode));
-  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',showTanks||showInstruments||showHv);
+  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',showTanks||showInstruments||showHv||showBridge);
   document.querySelectorAll<HTMLElement>('#modeTabs [data-mode]').forEach(b=>{const on=b.dataset.mode===(mode??'');b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});
 }
 const fly=()=>vessel.flyTo(openGroup?groupById[openGroup].anchor:mode?modeById[mode].focus:undefined);
@@ -475,7 +481,7 @@ function setFlowFilter(filter:FlowFilterMode){vessel.setFlowFilter(filter);docum
 function setMode(next:ModeId|null){
   if(next===mode)return;
   mode=next;openGroup=null;
-  if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);
+  if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);
   setShell(true);setSolid(!next);setCables(next==='power');
   if(!next)select('');
   setLeftPanel(!!next);
@@ -487,6 +493,7 @@ function setMode(next:ModeId|null){
 /** Open one group everywhere: its controls, its machines and its part of the diagram. */
 function setOpenGroup(id:GroupId|null){
   if(id&&(!mode||!modeById[mode].groups.includes(id)))setMode(groupById[id].mode);
+  if(id&&id!=='navigation'&&showBridge)setBridgeShown(false);
   openGroup=id;wholeDiagram=false;vessel.setOpenGroup(id);
   layoutStage();renderPanel();fitSchematicToScreen();renderSchematic();fly();
   if(id)panel.querySelector(`[data-open-group="${id}"]`)?.scrollIntoView({block:'nearest'});
@@ -521,9 +528,10 @@ function follow(id:string){
 function goTo(id:string){
   if(id==='motor')id=starterById[selected]?.motor??'';if(id==='instrument')id=followed;if(!id)return;
   closeAssemblyModal();
+  if(showBridge&&id!=='nav'&&id!=='eRadio')setBridgeShown(false);
   if(deviceById[id])return follow(id);
   if(tankById[id]){if(!mode)setMode('automation');if(!showTanks&&!showInstruments)setTanksShown(true);}
-  else{if(!mode||!modeMachines(mode).has(id))setMode(groupOf(id)?.mode??'power');if(solidHull)setSolid(false);}
+  else{if(!mode||!modeMachines(mode).has(id))setMode(groupOf(id)?.mode??'power');if(solidHull&&!showBridge)setSolid(false);}
   select(id);vessel.flyTo([id]);
 }
 /** Light up on the ship what was clicked in the drawing of the open device. */
@@ -534,20 +542,20 @@ function showBit(el:Element){
 document.addEventListener('click',e=>{const el=(e.target as Element).closest<SVGElement>('[data-go],[data-bit]');if(!el)return;if(el.dataset.go)goTo(el.dataset.go);else showBit(el);});
 document.addEventListener('keydown',e=>{const el=(e.target as Element).closest?.('.tap');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
 const player=new ScenePlayer(step=>{
-  if(step.signal===''&&showHv)setHvShown(false);
-  if(step.signal!==undefined&&step.signal!==selected){if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});select(step.signal);}
+  if(step.signal===''&&showHv)setHvShown(false);if(step.signal===''&&showBridge)setBridgeShown(false);
+  if(step.signal!==undefined&&step.signal!==selected){if(bridgeById[step.signal]){if(!showBridge)setBridgeShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});}else if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});select(step.signal);}
   if(step.look){if(berth==='port'){xrayFollows=step.look.some(x=>portById[x]);showXray();}vessel.flyTo(step.look);}
   else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
   renderScene();refresh();
 });
 function startScene(id:string){
   const wanted=sceneById[id].berth??'sea';setBerth(wanted);resetPlant(false);select('');setRightPanel(false);
-  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);hvShow.reset();
+  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);hvShow.reset();bridge.reset();vessel.autopilot=scene.mode==='bridge';
   if(solidHull)setSolid(false);
   if(innerWidth<=920)setLeftPanel(false);
   player.start(id,state);
 }
-function endScene(){player.stop();resetPlant();hvShow.reset();if(deviceById[selected]||exhibitById[selected])select('');if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
+function endScene(){player.stop();resetPlant();hvShow.reset();bridge.reset();vessel.autopilot=false;if(deviceById[selected]||exhibitById[selected]||bridgeById[selected])select('');if(showBridge)setBridgeShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
 function renderScene(){
   const {scene,index,done,paused}=player;show('#sceneBar',!!scene);layoutStage();if(!scene)return;
   document.querySelector('#sceneName')!.textContent=scene.name;
@@ -1239,7 +1247,7 @@ function modelTypeForSelection():ModelType|undefined {return byId[selected]?.mod
 
 const m3=(v:number)=>`${v<10?v.toFixed(1):Math.round(v).toLocaleString('en-US')} m³`;
 function setTanksShown(on:boolean){
-  if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);
+  if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);
   showTanks=on;vessel.setTanks(on);
   pressed('#toggleTanks',on);layoutStage();
   if(on&&solidHull)setSolid(false); // the tanks are behind the plating
@@ -1282,7 +1290,7 @@ function renderTankInspector(pane:Element){
 }
 
 function setInstrumentsShown(on:boolean){
-  if(on&&showTanks)setTanksShown(false);if(on&&showHv)setHvShown(false);
+  if(on&&showTanks)setTanksShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);
   showInstruments=on;if(on&&solidHull)setSolid(false);
   pressed('#toggleInstruments',on);if(!on&&deviceById[selected])select('');
   layoutStage();renderInstrumentCard();
@@ -1292,7 +1300,7 @@ function setInstrumentsShown(on:boolean){
 /** What there is to see for each topic of course 1. The machines at 6.6 kV belong to the power mode. */
 function setHvShown(on:boolean){
   if(on&&mode!=='power')setMode('power');
-  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);
+  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showBridge)setBridgeShown(false);
   showHv=on;if(on&&solidHull)setSolid(false);
   pressed('#toggleHv',on);if(!on&&exhibitById[selected])select('');
   layoutStage();renderHvCard();
@@ -1308,6 +1316,62 @@ function renderHvCard(){
   const card=document.querySelector('#hvCard')!;if(!showHv){card.innerHTML='';return;}
   card.innerHTML=`<div class="tank-card-head"><h3>High voltage and safety</h3><p>One thing to look at for each topic of course 1. Most stand beside the main switchboards, a little larger than life.</p></div>
     <div class="tank-list">${HV_PARTS.map((title,part)=>`<h4>${title}</h4>${EXHIBITS.filter(x=>x.part===part).map(x=>`<button type="button" data-exhibit="${x.id}"><span>${x.short}</span></button>`).join('')}`).join('')}</div>`;
+}
+/** The navigation bridge with its roof off. The ship keeps its solid look, except for the devices at the bottom of the hull. */
+function setBridgeShown(on:boolean){
+  if(on&&mode!=='bridge'&&!player.scene)setMode('bridge');
+  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);
+  showBridge=on;if(!on&&bridgeById[selected])select('');
+  pressed('#toggleBridge',on);if(on)bridgeHull();else if(solidHull===!!mode)setSolid(!mode);
+  layoutStage();renderBridgeCard();
+  const timer=on?setTimeout(()=>show('#loadingNote',true),150):0;
+  return vessel.setBridge(on).then(()=>{clearTimeout(timer);show('#loadingNote',false);updateBridge();});
+}
+function bridgeHull(){const solid=bridgeById[selected]?.place!=='keel';if(solid!==solidHull)setSolid(solid);}
+function openBridge(id:string){
+  const go=()=>vessel.flyTo([id]),ready=showBridge?null:setBridgeShown(true);
+  select(id);document.querySelector(`#bridgeCard [data-bridge="${id}"]`)?.scrollIntoView({block:'nearest'});if(ready)ready.then(go);else go();
+}
+document.addEventListener('click',e=>{const id=(e.target as Element).closest<HTMLElement>('[data-bridge]')?.dataset.bridge;if(id)openBridge(id);});
+function renderBridgeCard(){
+  const card=document.querySelector('#bridgeCard')!;if(!showBridge){card.innerHTML='';return;}
+  card.innerHTML=`<div class="tank-card-head"><h3>Navigation bridge</h3><p>The roof is off. Click a device to see what it does. The sea, the other ship and the screens are live.</p></div>
+    <div class="tank-list">${BRIDGE_PARTS.map((title,part)=>`<h4>${title}</h4>${BRIDGE.filter(x=>x.part===part).map(x=>`<button type="button" data-bridge="${x.id}"><span>${x.short}</span><b class="dark"></b></button>`).join('')}`).join('')}</div>`;
+}
+/** The outline of the port, for the radar and the chart; fetched the first time it is needed. */
+let portLand:BridgeData['land']=null,portAsked=false;
+function bridgeData():BridgeData{
+  if(berth==='port'&&!portAsked){portAsked=true;fetch(resolvePublicAsset('port/port-map.json')).then(r=>r.json()).then(m=>{portLand=m.land;}).catch(()=>{portAsked=false;});}
+  return {contacts:berth==='port'?[]:withOther(vessel.contacts),land:berth==='port'?portLand:null,rpm:[simEngine.mainEngines.port.rpm,simEngine.mainEngines.stbd.rpm],works:bridgePower(state,live).works};
+}
+function relatedBridge(id:string){const list=bridgeOf(id);return list.length?`<div class="detail-copy"><h3>On the bridge</h3></div><div class="tank-links">${list.map(x=>`<button type="button" data-bridge="${x.id}">${x.short}</button>`).join('')}</div>`:'';}
+const POWER_TEXT={battery:'Stays on in a blackout',emergency:'Returns with the emergency generator',main:'Only with the main supply',none:'Needs no power'};
+function renderBridgeInspector(pane:Element){
+  const x=bridgeById[selected]!;
+  pane.innerHTML=`<div class="inspector-header"><h2>${x.name}</h2><div class="zone">${x.where}</div><span class="status-pill" id="bridgePill"></span></div>
+    <div class="inspector-scroll">
+      <figure class="device-figure">${x.screen?'':bridgeDrawing(x.id,x.seen)}<figcaption>${x.seen}</figcaption></figure>
+      ${x.model?'<div class="inspector-actions"><button class="button button-primary" type="button" id="openBridgeModel">See its parts</button></div>':''}
+      <div class="detail-copy"><h3>Purpose</h3><p>${x.purpose}</p><h3>How it works</h3><p>${x.how}</p><h3>The rule behind it</h3></div>
+      <section class="rule-card">${ruleHtml(x.rule)}</section>
+      ${x.scenes?`<div class="detail-copy"><h3>Watch it happen</h3></div><div class="tank-links">${x.scenes.map(id=>`<button type="button" data-play="${id}">${icon('play')}${sceneById[id].name}</button>`).join('')}</div>`:''}
+      ${x.machines?.length?`<div class="detail-copy"><h3>Connected to</h3></div><div class="tank-links">${x.machines.map(id=>`<button type="button" data-go="${id}">${nameOf(id)}</button>`).join('')}</div>`:''}
+      <div class="facts"><div><span>In a blackout</span><strong>${POWER_TEXT[x.power]}</strong></div></div>
+    </div>`;
+  if(x.screen)pane.querySelector('.device-figure')!.prepend(screenOf(x.screen));
+  pane.querySelector<HTMLButtonElement>('#openBridgeModel')?.addEventListener('click',()=>openAssemblyModal(equipmentPage(x.model)));
+  pane.querySelectorAll<HTMLElement>('[data-play]').forEach(b=>b.onclick=()=>startScene(b.dataset.play!));
+  updateBridge();
+}
+let bridgeTick=0;
+function updateBridge(){
+  const power=bridgePower(state,live);vessel.radarsOn=power.ac;noteDepth();if(!showBridge)return;
+  const data=bridgeData();vessel.updateBridge(data,simEngine.propulsionThrottle);
+  document.querySelectorAll<HTMLElement>('#bridgeCard [data-bridge]').forEach(row=>{const off=data.works(row.dataset.bridge!)?'':'Off',b=row.lastElementChild!;if(b.textContent!==off)b.textContent=off;if(row.dataset.bridge===selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');});
+  const x=bridgeById[selected];if(!x)return;const works=data.works(x.id),pill=document.querySelector('#bridgePill');
+  if(pill){const text=x.power==='none'?'Needs no power':works?(power.ac?'Working':'Working on battery'):'No power';if(pill.textContent!==text)pill.textContent=text;pill.classList.toggle('alarm',!works);pill.classList.toggle('normal',works);}
+  if(x.screen&&bridgeTick++%(x.screen==='radar'?1:4)===0)drawScreen(x.screen,data);
+  const art=document.querySelector<SVGElement>('#inspector .bridge-drawing');if(art)updateBridgeDrawing(art,x.id,data.works,simEngine.propulsionThrottle);
 }
 const loads=():Load[]=>[...['dg1','dg2','dg3','dg4'].map((id,i)=>({name:`DG ${i+1}`,percent:simEngine.generators[id].loadPercent,on:!!state.running[id]&&!!state.closed[`gb${i+1}`]})),
   ...SHAFT_LINES.map((l,i)=>({name:`SG ${i+1}`,percent:Math.max(0,simEngine.shaftGens[l.key].kw)/SHAFT_GEN.ratedKw*100,on:simEngine.shaftGens[l.key].kw>1}))];
@@ -1511,6 +1575,7 @@ function renderInspector(){
     const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;
   }
   if(deviceById[selected]){renderDeviceInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
+  if(bridgeById[selected]){renderBridgeInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   if(exhibitById[selected]){renderExhibitInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   if(tankById[selected]){renderTankInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   const e=byId[selected],c=edgeById[selected];
@@ -1673,7 +1738,7 @@ function renderInspector(){
     <div class="facts"><div><span>Voltage or type</span><strong>${e?.voltage||'Vacuum circuit breaker'}</strong></div><div><span>Normally</span><strong>${normal}</strong></div></div>
     <div class="detail-copy"><h3>How it works</h3><p>${lesson}</p><h3>Power path</h3><p>${path}</p></div>
     ${berth==='port'&&SHORE_PATH.includes(selected)?`<div class="detail-copy">${shorePathHtml()}</div>`:''}
-    ${e?relatedControls(e.id)+relatedTanks(e.id)+relatedInstruments(e.id)+relatedPipes(e.id)+relatedExhibits(e.id)+relatedRules(e.id):''}
+    ${e?relatedControls(e.id)+relatedTanks(e.id)+relatedInstruments(e.id)+relatedPipes(e.id)+relatedExhibits(e.id)+relatedBridge(e.id)+relatedRules(e.id):''}
     ${protection}
     </div>`;
   putStatus(pane.querySelector('#machineStatus')!);
@@ -1803,6 +1868,7 @@ on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWi
 on('#toggleTanks',()=>setTanksShown(!showTanks));
 on('#toggleInstruments',()=>{setInstrumentsShown(!showInstruments).then(()=>{if(showInstruments&&!selected)vessel.flyTo(['PT-102','TE-211','LT-303','FT-411','SC-1']);});});
 on('#toggleHv',()=>{setHvShown(!showHv).then(()=>{if(showHv&&!selected)vessel.flyTo(['x-permit','x-shock','x-sync','x-panel']);});});
+on('#toggleBridge',()=>{setBridgeShown(!showBridge).then(()=>{if(showBridge&&!selected)vessel.flyTo(['b-console','b-gyro','b-table','b-telegraph','b-watch']);});});
 on('#toggleLabels',()=>{showLabels=!showLabels;vessel.setLabels(showLabels);pressed('#toggleLabels',showLabels);});
 on('#btnAckAlarms',()=>{simEngine.acknowledgeAllAlarms();updateAlarms();});
 on('#scenePause',()=>{if(player.done)startScene(player.scene!.id);else player.paused=!player.paused;renderScene();});
@@ -1840,7 +1906,8 @@ setInterval(()=>{
   });
   tanks.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
   instruments.step(0.1,state,live);control.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
-  updateTanks();updateInstruments();updateHv();
+  bridge.step(0.1,simEngine.shipSpeedKn,live.has('steer1')||live.has('eSteer'),berth==='port');
+  updateTanks();updateInstruments();updateHv();updateBridge();
   drainVisualEvents();
   const ratios = simEngine.getFeederLoadRatios();
   const thermalKey = Object.entries(ratios)
@@ -1854,4 +1921,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { vessel, bridge, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };

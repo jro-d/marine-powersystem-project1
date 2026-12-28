@@ -41,6 +41,14 @@ tune('stator_cutaway', tris=20000); tune('sync_panel', tris=9000, move={'needle'
 tune('open_panel', tris=16000, move={'truck': ('Breaker body|Breaker poles', (0, 0, 0)), 'lock': ('Padlock', (0, 0, 0)), 'blades': ('Earth blades', (0, .3, .42))})
 tune('earth_switch', tris=9000, move={'blades': ('Blades|Shaft', (0, .085, .2))})
 for n in ('vacuum_breaker', 'sf6_breaker'): tune(n, tris=12000, detail=.6, move={'moving': ('Moving contact|Gas cylinder', (0, 0, 0)), 'arc': ('Arc$', (0, 0, 0))})
+for n, (_, _, group) in kit.MODELS.items():
+    if group == 'Bridge and navigation': tune(n, tris=7000, detail=.6)
+MODELS['wind_sensor']['move'] = {'cups': ('Hub|First cup|Second cup|Third cup', (-.27, 0, 0)), 'vane': ('Vane$|Counterweight', (.27, 0, 0))}
+MODELS['engine_telegraph']['move'] = {'lever': ('Lever$', (0, 0, .92))}
+MODELS['gyro_compass']['move'] = {'card': ('Compass card', (0, 0, 0)), 'wheels': ('Gyro wheels', (0, 0, .34))}
+MODELS['compass_repeater']['move'] = {'card': ('Card$', (0, 0, 0))}
+MODELS['magnetic_compass']['move'] = {'card': ('Compass card', (0, 0, 0))}
+MODELS['steering_stand']['move'] = {'wheel': ('Steering wheel', (0, -.4, .93))}
 MODELS['control_valve']['move'] = {'pointer': ('Position pointer', (0, 0, 3.52))}
 MODELS['pressure_gauge']['move'] = {'pointer': ('Pointer', (0, 0, 1.35))}
 

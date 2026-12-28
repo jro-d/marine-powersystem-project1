@@ -81,6 +81,10 @@ The details of a pump, engine or tank show the pipes it belongs to. The pipes mo
 
 In **Power**, the **High voltage** button shows one thing to look at for each topic of course 1. Click a name in the list. Most stand on the switchboard deck: a cut-open breaker, a permit board, an earth switch, a panel without its side. Others light up on the ship, such as all areas with high voltage. The scenes **Arc flash** and **Making a panel safe** play here too.
 
+## Navigation bridge
+
+In **Bridge and safety**, the **Bridge** button lifts the roof off the bridge. Click a device to see what it does. The radar, the chart, the compasses and the autopilot are live. Four scenes play here: **Finding another ship**, **Autopilot holds the course**, **Measuring the depth** and **From sailing to anchored**.
+
 The details of every machine end with the rule behind it, in plain words.
 
 ## What the colours mean

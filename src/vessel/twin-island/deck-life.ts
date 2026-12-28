@@ -130,7 +130,7 @@ function addFlags(s: Ship): (time: number) => void {
 /** The staffs are part of the ship's batches, so they are added before those are built. */
 export function flagstaffs(s: Ship) {
   const { x, foot, staff } = FLAGS;
-  for (const z of FLAGS.z) { s.tube('gear', [x, foot, z], [x, foot + staff, z], 0.075); s.ball('shaft', x, foot + staff + 0.1, z, 0.15); s.tube('gear', [x, foot, z], [x, foot + 0.45, z], 0.2); s.tube('dark', [x - 0.13, foot + 1, z], [x - 0.1, foot + staff - 0.2, z], 0.015); }
+  for (const z of FLAGS.z) s.in('bridge-top', () => { s.tube('gear', [x, foot, z], [x, foot + staff, z], 0.075); s.ball('shaft', x, foot + staff + 0.1, z, 0.15); s.tube('gear', [x, foot, z], [x, foot + 0.45, z], 0.2); s.tube('dark', [x - 0.13, foot + 1, z], [x - 0.1, foot + staff - 0.2, z], 0.015); });
 }
 
 /** Pilot ladder: wooden steps on manila ropes, with a long spreader every ninth step to stop it twisting. */
@@ -142,4 +142,4 @@ export function pilotLadder(s: Ship) {
 }
 
 /** Crew and flags. Returns their animation. */
-export function addDeckLife(s: Ship) { addCrew(s); const wave = addFlags(s); s.refresh(); return wave; }
+export function addDeckLife(s: Ship) { addCrew(s); let wave = (_: number) => {}; s.in('bridge-top', () => { wave = addFlags(s); }); s.refresh(); return wave; }

@@ -102,8 +102,10 @@ function bridgeWing(s: Ship, side: number, x0: number, x1: number, y: number, in
   s.box('screen', x1 - 0.04, y + h + 0.42, side * mid, 0.05, 0.68, len - 0.2); for (let i = 0; i <= 4; i++) s.box('steel', x1 - 0.04, y + h + 0.42, side * (inner + 0.1 + (len - 0.2) * i / 4), 0.08, 0.72, 0.06);
   // Control stand, compass repeater on its pedestal, searchlight, engine telegraph lamp
   s.box('steel', x1 - 0.55, y + 0.55, side * (outer - 2.2), 0.6, 1.1, 1.5); s.box('dark', x1 - 0.6, y + 1.14, side * (outer - 2.2), 0.62, 0.08, 1.4, { tiltZ: 0.28 }); for (const d of [-0.4, 0, 0.4]) s.box('lamp', x1 - 0.68, y + 1.18, side * (outer - 2.2 + d), 0.2, 0.05, 0.24, { tiltZ: 0.28 });
+  s.in(side > 0 ? 'bridge-simple' : '', () => {
   s.tube('steel', [x1 - 0.7, y, side * (outer - 0.75)], [x1 - 0.7, y + 1.15, side * (outer - 0.75)], 0.13); s.tube('shaft', [x1 - 0.7, y + 1.15, side * (outer - 0.75)], [x1 - 0.7, y + 1.28, side * (outer - 0.75)], 0.2);
   s.tube('steel', [x0 + 0.6, y, side * (outer - 0.6)], [x0 + 0.6, y + 1.5, side * (outer - 0.6)], 0.06); s.tube('dark', [x0 + 0.45, y + 1.75, side * (outer - 0.6)], [x0 + 0.85, y + 1.75, side * (outer - 0.6)], 0.27); s.tube('lamp', [x0 + 0.85, y + 1.75, side * (outer - 0.6)], [x0 + 0.88, y + 1.75, side * (outer - 0.6)], 0.23);
+  });
   // Side light in its screen: red to port, green to starboard
   s.box('dark', x1 - 1.9, y + 0.5, side * (outer + 0.22), 1.5, 0.75, 0.08); s.box('dark', x1 - 2.6, y + 0.5, side * (outer + 0.32), 0.08, 0.75, 0.55); s.box('dark', x1 - 1.9, y + 0.13, side * (outer + 0.32), 1.5, 0.06, 0.55); s.tube(side < 0 ? 'redLight' : 'greenLight', [x1 - 2.2, y + 0.17, side * (outer + 0.38)], [x1 - 2.2, y + 0.6, side * (outer + 0.38)], 0.16);
   lifebuoy(x0 + 1.9, y + 0.62, side * (outer + 0.1), 'z');
@@ -138,23 +140,36 @@ export function forwardIsland(s: Ship) {
 
   // Navigation bridge: wheelhouse across the middle, open lookout wings out to the ship's sides
   const bx0 = x0 + 1, bx1 = x1 + WING.fore, bh = 4, half = 20.6, aft = bx1 - 6.5;
+  // The room under the roof: floor, low walls all round, and a clear window ahead
+  const hz = w * 0.39, wall = (xa: number, xb: number, za: number, zb: number) => s.box('house', (xa + xb) / 2, y + 0.62, (za + zb) / 2, Math.max(0.14, xb - xa), 1.24, Math.max(0.14, zb - za));
+  s.block('house', x1 + 0.2, bx1, y - 0.2, y, half * 2); s.block('hatch', bx0, aft, y, y + 0.09, hz * 2); s.block('hatch', aft, bx1 - 0.05, y, y + 0.09, half * 2 - 0.1);
+  s.in('bridge-room', () => {
+    wall(bx0 + 0.07, bx0 + 0.07, -hz, hz);
+    for (const d of [-1, 1]) { wall(bx0, aft, d * hz, d * hz); wall(aft + 0.07, aft + 0.07, Math.min(d * hz, d * half), Math.max(d * hz, d * half)); wall(aft, bx1, d * (half - 0.07), d * (half - 0.07)); }
+    wall(bx1 - 0.07, bx1 - 0.07, -half, half);
+    s.box('screen', bx1 - 0.07, y + 2.15, 0, 0.04, 1.8, half * 2 - 0.3); s.box('house', bx1 - 0.07, y + 3.1, 0, 0.16, 0.12, half * 2);
+    for (let i = 0; i <= 20; i++) s.box('house', bx1 - 0.07, y + 2.15, (i / 20 - 0.5) * (half * 2 - 0.2), 0.12, 1.85, 0.1);
+  });
+  s.in('bridge-top', () => {
   s.block('house', aft, bx1, y, y + 1.25, half * 2, { edge: true });
-  s.block('house', bx0, bx1 - 0.6, y, y + bh, w * 0.78, { edge: true });
+  s.block('house', bx0, bx1 - 0.6, y, y + bh, hz * 2, { edge: true });
   s.block('window', aft + 0.15, bx1 - 0.12, y + 1.25, y + 3.05, half * 2 - 0.3);
   s.block('house', aft - 0.2, bx1 + 0.75, y + 3.05, y + bh, half * 2 + 1.6, { edge: true });
   ['accent', 'green', 'clay'].forEach((c, i) => s.block(c as 'accent', aft - 0.25, bx1 + 0.8, y + 3.2 + i * 0.2, y + 3.4 + i * 0.2, half * 2 + 1.7));
   const nm = Math.floor(half * 2 / 2);
   for (let i = 0; i <= nm; i++) { const z = (i / nm - 0.5) * (half * 2 - 0.35); for (const x of [bx1 - 0.06, aft + 0.1]) s.box('house', x, y + 2.15, z, 0.16, 1.9, 0.14); if (i < nm && i % 2 === 0) s.beam('dark', [bx1 + 0.03, y + 3, z + 0.5], [bx1 + 0.03, y + 2, z + 1.1], 0.05, 0.03); } // wipers
   for (const d of [-1, 1]) for (let x = aft + 1.6; x < bx1 - 0.6; x += 1.6) s.box('house', x, y + 2.15, d * (half - 0.08), 0.12, 1.9, 0.14);
+  });
   for (const d of [-1, 1]) {
     bridgeWing(s, d, x1 + WING.aft, x1 + WING.fore, y, half);
     // Brackets that carry the wing down to the house
     for (const x of [bx1 - 0.9, bx1 - 4.2]) { s.tube('house', [x, y - 0.2, d * (BEAM / 2 - 1.6)], [x, y - 5.2, d * (w / 2 - 0.2)], 0.24); s.beam('house', [x, y - 0.45, d * (w / 2)], [x, y - 0.45, d * (BEAM / 2 - 0.6)], 0.5, 0.2); }
-    door(s, bx0, y, d * 12, 'x', -1); for (const z of [3, 6, 9, 15]) pane(s, bx0, y + 2.1, d * z, 'x', -1);
+    s.in('bridge-top', () => { door(s, bx0, y, d * 12, 'x', -1); for (const z of [3, 6, 9, 15]) pane(s, bx0, y + 2.1, d * z, 'x', -1); });
   }
   const front = y; y += bh;
 
   // Compass deck
+  s.in('bridge-top', () => {
   s.rail([[bx0 + 0.1, y, 13.7], [bx0 + 0.1, y, -18.2], [bx1 - 0.4, y, -18.2], [bx1 - 0.4, y, 18.2], [bx0 + 0.1, y, 18.2], [bx0 + 0.1, y, 14.7]]); cagedLadder(s, bx0, 14.2, front, y, -1);
   const m = (bx0 + bx1) / 2 - 1.5;
   // The maker's name, small and pale, on the roof just abaft the flags, in the gap between two of them; it reads from ahead
@@ -171,18 +186,21 @@ export function forwardIsland(s: Ship) {
   // Signal yard with its lights, wind gauge, whistle and whip aerials
   s.tube('house', [m, y + 12.4, -3.4], [m, y + 12.4, 3.4], 0.09); s.tube('house', [m, y + 11.2, -2], [m, y + 11.2, 2], 0.07);
   for (const z of [-3.3, -2, 2, 3.3]) { s.tube('dark', [m, y + 12.45, z], [m, y + 12.6, z], 0.13); s.tube(z === -2 ? 'redLight' : z === 2 ? 'greenLight' : 'lamp', [m, y + 12.6, z], [m, y + 12.85, z], 0.11); }
+  s.in('bridge-simple', () => {
   s.tube('dark', [m + 0.25, y + 14, 0], [m + 0.25, y + 14.15, 0], 0.2); s.tube('lamp', [m + 0.25, y + 14.15, 0], [m + 0.25, y + 14.45, 0], 0.16);
   s.tube('steel', [m, y + 15, 0], [m, y + 15.7, 0], 0.04); s.box('dark', m - 0.2, y + 15.7, 0, 0.7, 0.05, 0.05); s.ball('dark', m + 0.2, y + 15.75, 0, 0.1);
   s.tube('dark', [m + 0.4, y + 7.6, 0.9], [m + 1.5, y + 7.6, 0.9], 0.16); s.tube('dark', [m + 1.3, y + 7.6, 0.9], [m + 1.55, y + 7.6, 0.9], 0.3);
+  });
   for (const [x, z, h] of [[bx0 + 1, -10, 7], [bx0 + 1, 9, 6], [bx1 - 1.4, -16.5, 5], [bx1 - 1.4, 16.5, 5]]) { s.tube('steel', [x, y, z], [x, y + 0.7, z], 0.07); s.tube('rail', [x, y + 0.7, z], [x, y + h, z], 0.025); }
-  for (const z of [-5.5, 5.5, 8]) { s.tube('steel', [bx1 - 2, y, z], [bx1 - 2, y + 1.6, z], 0.05); s.ball('house', bx1 - 2, y + 1.7, z, 0.24, 0.16); } // satellite positioning
-  s.tube('steel', [bx1 - 2.4, y, 0], [bx1 - 2.4, y + 1.1, 0], 0.22); s.ball('shaft', bx1 - 2.4, y + 1.2, 0, 0.26); // magnetic compass
+  for (const z of [-5.5, 5.5, 8]) s.in(z < 0 ? 'bridge-simple' : 'bridge-top', () => { s.tube('steel', [bx1 - 2, y, z], [bx1 - 2, y + 1.6, z], 0.05); s.ball('house', bx1 - 2, y + 1.7, z, 0.24, 0.16); }); // satellite positioning
+  s.in('bridge-simple', () => { s.tube('steel', [bx1 - 2.4, y, 0], [bx1 - 2.4, y + 1.1, 0], 0.22); s.ball('shaft', bx1 - 2.4, y + 1.2, 0, 0.26); }); // magnetic compass
   for (const z of [-11, 11]) { mushroom(s, bx0 + 4.5, y, z * 0.62, 0.45); floodlight(s, bx1 - 0.8, y, z, 1); }
   for (const z of [-1, 1]) {
     s.ball('house', m - 2.5, y + 2.4, z * w * 0.26, 1.35); s.tube('house', [m - 2.5, y, z * w * 0.26], [m - 2.5, y + 1.4, z * w * 0.26], 0.35);
     s.ball('house', m + 3, y + 1.6, z * w * 0.3, 0.7); s.tube('house', [m + 3, y, z * w * 0.3], [m + 3, y + 1.1, z * w * 0.3], 0.18);
-    boatPlatform(s, z);
   }
+  });
+  for (const z of [-1, 1]) boatPlatform(s, z);
   paintDecal(s, new THREE.PlaneGeometry(34, 1).rotateY(HALF).translate(bx1 + 0.02, front + 0.62, 0), 2048, 60, (g, W, H) => {
     g.fillStyle = '#b3241c'; g.font = `800 ${H * 0.92}px Arial, sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText('SAFETY FIRST', W * 0.25, H * 0.54); g.fillText('NO SMOKING', W * 0.75, H * 0.54);
   }, 0.5);

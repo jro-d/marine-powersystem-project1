@@ -1,6 +1,7 @@
 // What is seen from the ship at sea: a hazy sky, islands far away and a few small fishing boats. Metres, with the ship standing still and the sea moving aft.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Contact } from '../core/bridge';
 import { DRAUGHT, LENGTH } from './twin-island/frame';
 import { toScene } from './twin-island/ship';
 
@@ -156,6 +157,10 @@ export class OpenSea {
     const { rand } = this, z = side * between(rand() ** 1.3, 9500, 19500), size = between(rand(), 3200, 7000);
     island.geometry = (island.userData.shapes as THREE.BufferGeometry[])[Math.floor(rand() * 6)]; island.scale.set(size, size * between(rand(), 0.75, 1.15), size); island.rotation.y = (rand() - 0.5) * 1.2;
     island.position.set(Math.sqrt(OpenSea.GONE ** 2 - z * z), DRAUGHT, z);
+  }
+  /** What the radar can see: the fishing boats and the islands, in metres ahead and to starboard of the middle of the ship. */
+  contacts(): Contact[] {
+    return [...this.fleet.boats.map((b): Contact => ({ kind: 'boat', x: b.x, z: b.z, size: 20, id: b.id })), ...this.islands.map((i, id): Contact => ({ kind: 'land', x: i.position.x - LENGTH / 2, z: i.position.z, size: i.scale.x, id: id + 10 }))];
   }
   /** `way`: speed of the ship through the water, m/s. */
   tick(dt: number, way: number) {

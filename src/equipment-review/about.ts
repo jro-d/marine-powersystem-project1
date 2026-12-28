@@ -75,5 +75,22 @@ export const ABOUT: Record<string, string> = {
   portable_earths: 'Earths the place where people work.',
   insulation_tester: 'Finds weak insulation in a generator.',
   thermal_camera: 'Shows a hot joint before it burns.',
-  stator_cutaway: 'A failed winding, and how the fault is found.'
+  stator_cutaway: 'A failed winding, and how the fault is found.',
+  steering_stand: 'Where the ship is steered, by hand or by the autopilot.',
+  engine_telegraph: 'Two levers that order the speed of the engines.',
+  chart_table: 'Where the voyage is planned and drawn on the chart.',
+  pilot_chair: 'A seat that slides, turns and holds in heavy seas.',
+  gyro_compass: 'Finds true north with two fast wheels in a sphere.',
+  magnetic_compass: 'Shows the heading without any power.',
+  compass_repeater: 'Shows the gyro heading outside, for taking bearings.',
+  ais_unit: 'Tells other ships who and where this ship is.',
+  satellite_receiver: 'Works out the position from satellites.',
+  echo_sounder: 'Measures the depth with a pulse of sound.',
+  speed_log: 'Measures the speed with sound under the hull.',
+  voyage_recorder: 'Keeps the last hours of the voyage safe after an accident.',
+  watch_alarm: 'Checks that the officer on watch is awake.',
+  navigation_light: 'Shows other ships at night where this ship is heading.',
+  searchlight: 'Lights up the water, a buoy or a person.',
+  ship_horn: 'Warns other ships, and speaks for the ship in fog.',
+  wind_sensor: 'Measures how strong the wind is, and where it comes from.'
 };

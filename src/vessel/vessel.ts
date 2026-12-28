@@ -80,6 +80,14 @@ export function setVesselHullVisible(ship: THREE.Group, visible: boolean) {
 /** Open the plating over the bow thruster room on the side seen (-1 port, 1 starboard), or close it (0). Solid look only. */
 export function setThrusterCutaway(ship: THREE.Group, side: -1 | 0 | 1) { (ship.userData.twinIsland as Ship).setCutaway(side); }
 
+/** `lift` runs from 0, closed, to 1, when the roof of the wheelhouse is gone. The simple shapes make way for models while the bridge is shown. */
+export function setBridgeRoof(ship: THREE.Group, lift: number, bridgeShown: boolean) {
+  const s = ship.userData.twinIsland as Ship, up = lift * lift * ROOF_RISE;
+  s.setLayer('bridge-top', lift < 1, up); s.setLayer('bridge-simple', !bridgeShown && lift < 1, up); s.setLayer('bridge-room', lift > 0);
+}
+/** Metres the roof rises before it is gone. */
+export const ROOF_RISE = 26;
+
 /** Switch the ship between the translucent 'glass' look, with the machinery visible, and its solid painted look. */
 export function setVesselHullLook(ship: THREE.Group, look: HullLook) {
   (ship.userData.twinIsland as Ship).setLook(look);

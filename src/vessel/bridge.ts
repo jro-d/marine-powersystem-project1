@@ -1,0 +1,195 @@
+// The devices of the navigation bridge on the ship, with what they send, see and shine. Loaded the first time the bridge is shown.
+// Same outside as InstrumentView and HvView.
+import * as THREE from 'three';
+import { BRIDGE, bridge, bridgeById, type BridgeData, type BridgeDevice, type ScreenId } from '../core/bridge';
+import type { P3 } from '../core/instruments';
+import { drawScreen, drawn, screenOf } from '../bridge-screens';
+import { loadModel } from './equipment';
+import SIZES from './ship-models.json';
+import { still } from './open-sea';
+import { DRAUGHT, M, ux, uy } from './twin-island/frame';
+import { BOW, toScene } from './twin-island/ship';
+
+const SCALE = 1.1, UP = new THREE.Vector3(0, 1, 0), RAD = Math.PI / 180, DATA = 0xc22fa0;
+const FLOOR = 65.36, BRIDGE_TOP = 69.2;
+/** The two lights at anchor and the lights under way, in metres. */
+const FORE: P3 = [374.6, BOW.deck + 14.4, 0], MAIN: P3 = [277.75, BRIDGE_TOP + 14.1, 0], STERN: P3 = [0.6, 36, 0], WING: [number, number, number] = [282.8, 65.75, 31.1];
+const v3 = (p: P3) => new THREE.Vector3(...p);
+/** From the gyro compass along the floor to everything that needs the heading. */
+const HEADING_WAYS: P3[][] = [
+  [[276.2, FLOOR, 3.6], [279.9, FLOOR, 3.6], [279.9, FLOOR, 0], [280.5, FLOOR, 0]], [[276.2, FLOOR, 3.6], [279.9, FLOOR, 3.6], [279.9, FLOOR, 3.1], [280.5, FLOOR, 3.1]],
+  [[276.2, FLOOR, 3.6], [279.9, FLOOR, 3.6], [279.9, FLOOR, -5.6], [280.6, FLOOR, -5.6]], [[276.2, FLOOR, 3.6], [276.2, FLOOR, 11.4]], [[276.2, FLOOR, 3.6], [279.9, FLOOR, 3.6], [279.9, FLOOR, 29.8], [285.4, FLOOR, 29.8]]
+];
+interface Screen { id: ScreenId; texture: THREE.CanvasTexture; seen: number }
+
+export class BridgeView {
+  readonly group = new THREE.Group();
+  readonly boxes = new Map<string, THREE.Box3>();
+  /** What the camera shows for a device. */
+  readonly frames = new Map<string, THREE.Box3>();
+  readonly helper = new THREE.Box3Helper(new THREE.Box3(), 0xe07a3f);
+  readonly ready: Promise<unknown>;
+  /** What stands on the roof, and goes with it. */
+  private top = new THREE.Group();
+  private room = new THREE.Group();
+  private low = new THREE.Group();
+  private nodes = new Map<string, Map<string, THREE.Object3D>>();
+  private screens: Screen[] = [];
+  private data = new THREE.Group();
+  private dots: THREE.InstancedMesh;
+  private ways: THREE.CurvePath<THREE.Vector3>[] = [];
+  private sectors = { sail: new THREE.Group(), anchor: new THREE.Group() };
+  private rings: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private beam!: THREE.Mesh;
+  private seabed = new THREE.Group();
+  private pulses: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private sound = new THREE.Group();
+  private streams = new THREE.Group();
+  private chain!: THREE.Mesh;
+  private time = 0;
+  private lastDraw: Partial<Record<ScreenId, number>> = {};
+  private now: BridgeData | null = null;
+  private selected = '';
+  private order = 0;
+
+  constructor() {
+    const inScene = new THREE.Matrix4().makeScale(1 / M, 1 / M, 1 / M).setPosition(ux(0), uy(0), 0);
+    for (const d of BRIDGE) {
+      const box = d.box ? new THREE.Box3(v3(d.box[0]), v3(d.box[1])) : new THREE.Box3(v3(SIZES[d.model as 'steering_stand'].min as P3), v3(SIZES[d.model as 'steering_stand'].max as P3)).applyMatrix4(this.place(d));
+      this.boxes.set(d.id, box.applyMatrix4(inScene)); if (d.frame) this.frames.set(d.id, new THREE.Box3(v3(d.frame[0]), v3(d.frame[1])).applyMatrix4(inScene));
+    }
+    const hawse = v3(BOW.hawse); this.frames.set('anchor-chain', new THREE.Box3(new THREE.Vector3(hawse.x - 45, DRAUGHT - 44, 0), new THREE.Vector3(hawse.x + 40, hawse.y + 6, 24)).applyMatrix4(inScene));
+    const chairs = bridgeById['b-chair']!, second: BridgeDevice = { ...chairs, id: 'chair-2', at: [chairs.at![0], chairs.at![1], -chairs.at![2]] };
+    this.ready = Promise.all([...BRIDGE.filter((d) => d.at), second].map(async (d) => {
+      const { content, nodes } = await loadModel(d.model as 'steering_stand', d.id); content.applyMatrix4(this.place(d)); this.groupOf(d).add(content); this.nodes.set(d.id, nodes);
+      if (d.id === 'b-steering') {
+        const desk = new THREE.Group(), face = new THREE.Group(); desk.position.set(-0.2, 1.06, 0.02); desk.rotation.x = 20.32 * RAD; face.position.set(0, 0.034, -0.02); face.rotation.x = -Math.PI / 2; face.add(this.screen('pilot', 0.3, 0.17)); desk.add(face); content.add(desk);
+        const needle = new THREE.Group(), hand = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.085, 0.003), new THREE.MeshBasicMaterial({ color: 0xc2352b })), plate = new THREE.Mesh(new THREE.CircleGeometry(0.03, 24), new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.5 }));
+        plate.scale.setScalar(1); plate.position.set(0, 1.24, -0.114); hand.position.y = -0.04; needle.position.set(0, 1.265, -0.111); needle.add(hand); needle.name = 'rudder-needle'; content.add(plate, needle);
+      }
+    }));
+    this.console(); this.desk(); this.receiverPost();
+    this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb9ee }), 220); this.dots.frustumCulled = false; this.headings(); this.lights(); this.horn(); this.searchlight(); this.underwater(); this.anchorChain();
+    this.group.name = 'Bridge'; this.group.add(this.room, this.top, this.low, this.data, this.sectors.sail, this.sectors.anchor, this.seabed, this.chain); toScene(this.group);
+    this.group.traverse((o) => { o.raycast = () => {}; }); this.helper.raycast = () => {}; this.helper.visible = false;
+    void this.ready.then(() => this.group.traverse((o) => { o.raycast = () => {}; }));
+  }
+  private place(d: BridgeDevice) { const s = d.scale ?? SCALE; return new THREE.Matrix4().compose(v3(d.at!), new THREE.Quaternion().setFromAxisAngle(UP, d.turn! * Math.PI / 2), new THREE.Vector3(s, s, s)); }
+  private groupOf(d: BridgeDevice) { return d.place === 'keel' ? this.low : d.at![1] >= BRIDGE_TOP ? this.top : this.room; }
+  private screen(id: ScreenId, w: number, h: number) {
+    let s = this.screens.find((x) => x.id === id); if (!s) { const texture = new THREE.CanvasTexture(screenOf(id)); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; this.screens.push(s = { id, texture, seen: -1 }); }
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: s.texture, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  }
+  /** The five screens in the main console, which is one of the machines of the ship. */
+  private console() {
+    const at = new THREE.Group(); at.position.set(280.87, 65.32, 0); at.rotation.y = -Math.PI / 2;
+    (['radarS', 'chart', 'conning', 'chart', 'radar'] as ScreenId[]).forEach((id, i) => { const m = this.screen(id, 0.62, 0.413); m.position.set((i - 2) * 0.72, 1.283, -0.141); m.rotation.x = -22 * RAD; at.add(m); });
+    this.room.add(at);
+  }
+  /** A plain desk for the small devices. */
+  private desk() {
+    const grey = new THREE.MeshStandardMaterial({ color: 0x8b969c, roughness: 0.6, metalness: 0.2 }), dark = new THREE.MeshStandardMaterial({ color: 0x2b3338, roughness: 0.6 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.88, 2.5), grey), top = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 2.6), dark); body.position.set(281.0, 65.3 + 0.44, -5.95); top.position.set(281.0, 65.3 + 0.905, -5.95); this.room.add(body, top);
+    const low = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.4), grey); low.position.set(276.2, 65.3 - 0.2, 3.6); this.room.add(low);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 1.1), grey); board.position.set(281.3, 65.3 + 1.2, -6.6); this.room.add(board); // behind the lamp of the watch alarm
+  }
+  /** What the display of the satellite receiver stands on. */
+  private receiverPost() {
+    const [x, y, z] = bridgeById['b-gps']!.at!, m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.42, 16), new THREE.MeshStandardMaterial({ color: 0xe9ecec, roughness: 0.5 })); m.position.set(x - 0.02, y + 0.21, z + 0.64); this.top.add(m);
+  }
+  private headings() {
+    const line = new THREE.MeshBasicMaterial({ color: DATA });
+    for (const points of HEADING_WAYS) {
+      const path = new THREE.CurvePath<THREE.Vector3>(); for (let i = 1; i < points.length; i++) path.add(new THREE.LineCurve3(v3(points[i - 1]), v3(points[i]))); this.ways.push(path);
+      for (let i = 1; i < points.length; i++) { const a = v3(points[i - 1]), b = v3(points[i]), m = new THREE.Mesh(new THREE.BoxGeometry(a.distanceTo(b) + 0.06, 0.03, 0.06), line); m.position.copy(a).add(b).multiplyScalar(0.5); m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); this.data.add(m); }
+    }
+    this.data.add(this.dots); this.data.visible = false;
+  }
+  /** Lamps, and the part of the horizon from which each is seen, as a fan of light. */
+  private lights() {
+    const glow = new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width: 64, height: 64 })), g = (glow.image as HTMLCanvasElement).getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, '#fff'); r.addColorStop(0.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); glow.needsUpdate = true;
+    const lamp = (to: THREE.Group, at: P3, color: number, size: number) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.position.set(...at); s.scale.setScalar(size); to.add(s); };
+    /** `from` and `to` in degrees clockwise from the bow. */
+    const fan = (group: THREE.Group, at: P3, color: number, radius: number, from: number, to: number) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(radius, 72, -to * RAD, (to - from) * RAD).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { color: { value: new THREE.Color(color) }, radius: { value: radius } },
+        vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: 'uniform vec3 color; uniform float radius; varying vec3 vP; void main() { float d = length(vP) / radius; gl_FragColor = vec4(color, .62 * (1. - d) + .1); }'
+      })); m.position.set(...at); m.renderOrder = 8; group.add(m); lamp(group, at, color, 7);
+    };
+    const { sail, anchor } = this.sectors, white = 0xffefc4;
+    fan(sail, FORE, white, 95, -112.5, 112.5); fan(sail, MAIN, white, 70, -112.5, 112.5); fan(sail, [WING[0], WING[1], -WING[2]], 0xff2a1c, 120, -112.5, 0); fan(sail, WING, 0x16d86a, 120, 0, 112.5); fan(sail, STERN, white, 100, 112.5, 247.5);
+    fan(anchor, FORE, white, 80, 0, 360); fan(anchor, STERN, white, 70, 0, 360); for (const [x, h] of [[90, 60], [135, 48], [190, 48], [240, 48], [310, 48], [350, 42]]) for (const d of [-1, 1]) lamp(anchor, [x, h, d * 24], 0xffd38a, 9);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1.3, 24, 16), new THREE.MeshStandardMaterial({ color: 0x0c0f10, roughness: 0.7 })); ball.position.set(FORE[0] + 2.2, FORE[1] - 5, 0); anchor.add(ball); // the signal for the day
+    sail.visible = anchor.visible = false;
+  }
+  private horn() {
+    const [x, y, z] = bridgeById['b-horn']!.at!;
+    for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 8, 48).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf08a4b, transparent: true, depthWrite: false })); m.position.set(x + 1, y + 0.5, z); this.rings.push(m); this.top.add(m); }
+  }
+  private searchlight() {
+    const l = 90, g = new THREE.CylinderGeometry(3.6, 0.34, l, 40, 1, true).translate(0, l / 2, 0).rotateZ(-Math.PI / 2);
+    this.beam = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying float vA; void main() { vA = position.x / 90.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vA; void main() { gl_FragColor = vec4(1., .95, .78, .38 * pow(1. - vA, 1.4)); }' }));
+    const [x, y, z] = bridgeById['b-search']!.at!; this.beam.position.set(x + 0.1, y + 1.14, z); this.beam.rotation.z = -0.1; this.beam.visible = false; this.room.add(this.beam);
+  }
+  /** A piece of the seabed at its true depth, the pulse of the echo sounder, and the two beams of the speed log. */
+  private underwater() {
+    const g = new THREE.PlaneGeometry(320, 130, 110, 44).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, 0.9 * Math.sin(x * 0.13) * Math.cos(z * 0.17) + 0.5 * Math.sin(x * 0.31 + z * 0.22)); } g.computeVertexNormals();
+    const bed = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xc3a873, roughness: 1, side: THREE.DoubleSide })); this.seabed.add(bed); this.seabed.position.x = bridgeById['b-echo']!.at![0] + 50;
+    const e = bridgeById['b-echo']!.at!, l = bridgeById['b-log']!.at!;
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: i < 3 ? 0xf08a4b : 0xc22fa0, transparent: true, depthWrite: false })); m.position.set(e[0], 0, 0); this.pulses.push(m); this.sound.add(m); }
+    for (const d of [-1, 1]) for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: d > 0 ? 0xf08a4b : 0x2f8fc4, transparent: true, depthWrite: false })); m.userData = { d, i, x: l[0] }; m.rotation.set(0, Math.PI / 2, 0); m.rotation.x = 0; this.streams.add(m); }
+    this.low.add(this.sound, this.streams); this.seabed.visible = this.low.visible = false;
+  }
+  private anchorChain() {
+    const [x, y, z] = BOW.hawse, bed = DRAUGHT - 42, curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x + 0.6, y - 1, z + 0.5), new THREE.Vector3(x + 5, y - 22, z + 2.5), new THREE.Vector3(x + 14, y - 42, z + 5), new THREE.Vector3(x + 34, bed + 0.6, z + 9), new THREE.Vector3(x + 62, bed + 0.4, z + 13)]);
+    // Links, in turn upright and flat
+    const link = new THREE.TorusGeometry(0.5, 0.15, 6, 12).scale(1.5, 1, 1), n = 105, m = new THREE.InstancedMesh(link, new THREE.MeshStandardMaterial({ color: 0x3b4449, roughness: 0.6, metalness: 0.5 }), n), q = new THREE.Quaternion(), tilt = new THREE.Quaternion(), to = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) { const at = curve.getPointAt(i / (n - 1)), t = curve.getTangentAt(i / (n - 1)); q.setFromUnitVectors(new THREE.Vector3(1, 0, 0), t).multiply(tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), i % 2 ? Math.PI / 2 : 0)); m.setMatrixAt(i, to.compose(at, q, new THREE.Vector3(1, 1, 1))); }
+    m.frustumCulled = false; m.count = 0; this.chain = m;
+  }
+
+  /** `order`: speed ordered from the engines, 0 to 1. */
+  update(selected: string, data: BridgeData, order: number) {
+    this.now = data; this.selected = selected; this.order = order;
+    const box = this.boxes.get(selected); this.helper.visible = !!box && this.group.visible; if (box) this.helper.box.copy(box).expandByScalar(0.02);
+  }
+  /** Seen as dusk, so that lights show. */
+  get dusk() { return this.group.visible && (this.selected === 'b-lights' || this.selected === 'b-search' || bridge.dusk); }
+  tick(dt: number, roof: number, rise: number) {
+    this.time += dt; const d = this.now; if (!d) return; const t = still ? 1.4 : this.time, { selected } = this;
+    this.top.position.y = roof * roof * rise; this.top.visible = roof < 1;
+    const low = selected === 'b-echo' || selected === 'b-log'; this.low.visible = low; this.seabed.visible = low || bridge.chain > 0; this.seabed.position.y = -bridge.underKeel; this.sound.visible = selected === 'b-echo' && d.works('b-echo'); this.streams.visible = selected === 'b-log' && d.works('b-log');
+    // Screens: the radar as it sweeps, the others twice a second
+    if (roof > 0) for (const s of this.screens) {
+      const pace = s.id === 'radar' || s.id === 'radarS' ? 0.12 : s.id === 'pilot' ? 0.2 : 0.5; if (this.time - (this.lastDraw[s.id] ?? -9) > pace) { this.lastDraw[s.id] = this.time; drawScreen(s.id, d); }
+      if (drawn[s.id] !== s.seen) { s.seen = drawn[s.id]!; s.texture.needsUpdate = true; }
+    }
+    // Cards of the compasses stand still while the ship turns under them. Their north lies along the length of the model
+    const yaw = bridge.heading * RAD, node = (id: string, name: string) => this.nodes.get(id)?.get(name);
+    for (const id of ['b-gyro', 'b-magnetic', 'b-repeater']) { const card = node(id, 'card'); if (card && (id === 'b-magnetic' || d.works(id))) card.rotation.y = -bridgeById[id]!.turn! * Math.PI / 2 + yaw; }
+    const wheels = node('b-gyro', 'wheels'); if (wheels && d.works('b-gyro')) wheels.rotation.x += dt * 26;
+    const lever = node('b-telegraph', 'lever'); if (lever) lever.rotation.x += (0.25 - this.order * 0.75 - lever.rotation.x) * Math.min(1, dt * 4);
+    const stand = this.room.getObjectByName('rudder-needle'); if (stand) stand.rotation.z = -bridge.rudder * RAD;
+    const wind = bridge.wind, cups = node('b-wind', 'cups'), vane = node('b-wind', 'vane'); if (cups) cups.rotation.y += dt * wind.kn * 0.5; if (vane) vane.rotation.y = -Math.PI / 2 - wind.angle * RAD + 0.06 * Math.sin(t * 2.3);
+    // Heading data on its way to the screens
+    this.data.visible = roof > 0 && d.works('b-gyro') && (selected === 'b-gyro' || selected === 'b-network');
+    if (this.data.visible) { const m = new THREE.Matrix4(); let n = 0; for (const w of this.ways) { const l = w.getLength(); for (let s = t * 1.8 % 0.8; s < l && n < 220; s += 0.8, n++) { const p = w.getPointAt(s / l); this.dots.setMatrixAt(n, m.makeTranslation(p.x, p.y + 0.02, p.z)); } } this.dots.count = n; this.dots.instanceMatrix.needsUpdate = true; }
+    const lit = this.dusk && selected !== 'b-search' && d.works('b-lights'); this.sectors.sail.visible = lit && bridge.lights === 'sail'; this.sectors.anchor.visible = lit && bridge.lights === 'anchor';
+    // One long blast and a pause
+    const blast = t % 9; this.rings.forEach((r, i) => { const a = blast - i * 0.8; r.visible = selected === 'b-horn' && d.works('b-horn') && a > 0 && a < 4; r.position.x = bridgeById['b-horn']!.at![0] + 1 + a * 4; r.scale.setScalar(0.5 + a * 1.7); r.material.opacity = 0.9 * (1 - a / 4); });
+    this.beam.visible = selected === 'b-search' && d.works('b-search'); this.beam.rotation.y = -0.35 + 0.3 * Math.sin(t * 0.5);
+    if (this.sound.visible) { const deep = bridge.underKeel, u = t / 4 % 1; this.pulses.forEach((r, i) => { const down = i < 3, a = u * 2 - (down ? 0 : 1) - (i % 3) * 0.06; r.visible = a > 0 && a < 1; const s = down ? a : 1 - a; r.position.y = -s * deep; r.scale.setScalar(0.5 + (down ? s : 1 - s * 0.6) * 5); r.material.opacity = down ? 1 : 0.8; }); }
+    if (this.streams.visible) for (const m of this.streams.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]) { const { d: way, i, x } = m.userData as { d: number; i: number; x: number }, a = (t * (way > 0 ? 0.62 : 0.42) + i / 4) % 1; m.position.set(x + way * (0.3 + a * 7), -0.2 - a * 7, 0); m.rotation.set(0, way * Math.PI / 2, 0); m.lookAt(m.parent!.localToWorld(new THREE.Vector3(x + way * 14, -14, 0))); m.scale.setScalar(0.3 + a * 1.5); m.material.opacity = 1 - a; }
+    (this.chain as THREE.InstancedMesh).count = Math.ceil(bridge.chain * 105);
+  }
+  /** Things on the roof cannot be picked while it is off, and those under it not while it is on. */
+  open(id: string, roof: number) { const d = bridgeById[id]; if (!d) return false; if (d.place === 'keel') return this.low.visible; if (d.place === 'outside') return roof < 1; return roof > 0 || Math.abs((d.at ?? d.box![0])[2]) > 25; }
+  /** The smallest thing near the front, so that a screen is picked before the console it sits in. */
+  pick(ray: THREE.Ray, roof = 1): { id: string; distance: number } | null {
+    const at = new THREE.Vector3(), size = new THREE.Vector3(), hits: { id: string; distance: number; volume: number }[] = [];
+    for (const [id, b] of this.boxes) if (id !== 'b-windows' && this.open(id, roof) && ray.intersectBox(b, at)) { b.getSize(size); hits.push({ id, distance: at.distanceTo(ray.origin), volume: size.x * size.y * size.z }); }
+    const first = Math.min(...hits.map((h) => h.distance)); return hits.filter((h) => h.distance < first + 0.3).sort((a, b) => a.volume - b.volume)[0] ?? null;
+  }
+}
