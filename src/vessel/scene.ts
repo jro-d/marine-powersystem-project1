@@ -23,9 +23,10 @@ import { TANKS, tankById } from '../core/tanks';
 import { GROUPS, nameOf, type Group, type GroupId } from '../core/groups';
 import { RADARS, FUNNEL_TOPS } from './twin-island/islands';
 import { RUDDERS, shell } from './twin-island/ship';
-import { Water, createHarbour } from './surroundings';
-import { OpenSea } from './open-sea';
+import { Water } from './surroundings';
+import { OpenSea, dim, still } from './open-sea';
 import type { PortView } from './port';
+import type { LongBeach } from './long-beach';
 import { PORT_ITEMS, portById, type PortId } from '../core/port';
 import type { InstrumentView } from './instruments';
 import type { HvView } from './hv';
@@ -214,15 +215,17 @@ export class VesselView {
   private live = new Set<string>();
   private state!: SimState;
   private selection = '';
-  private labelsVisible = true;
+  private labelsWanted = true;
   private flowFilter: FlowFilterMode = 'all';
   private focusedEdges = new Set<string>();
   private focusedNodes = new Set<string>();
   private phase = 0;
   private water = new Water();
   private openSea = new OpenSea();
-  /** The rest of the port; built the first time the ship is in port. */
-  private harbour?: THREE.Group;
+  /** The port by daylight; loaded the first time the ship is in port. */
+  private harbour?: LongBeach;
+  /** The dimmed port with its see-through quay, instead of daylight. */
+  private xray = false;
   /** The see-through berth; loaded the first time the ship is in port. */
   private port?: PortView;
   private inPort = false;
@@ -267,7 +270,7 @@ export class VesselView {
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
-    this.scene.add(this.openSea.group, this.water.group);
+    this.scene.add(this.openSea.sky, this.openSea.group, this.water.group);
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
@@ -409,12 +412,20 @@ export class VesselView {
     this.shown = ids; if (this.state) this.update(this.state, this.live, this.selection);
     return Promise.all([...(ids ?? [])].map((id) => this.objects.get(id)!.userData.load()));
   }
-  /** Alongside the see-through quay, or in open water. */
+  /** Alongside in port, or in open water. */
   async setInPort(on: boolean) {
     this.inPort = on; this.water.setAlongside(on);
-    this.openSea.group.visible = !on; if (on && !this.harbour) this.scene.add(this.harbour = createHarbour()); if (this.harbour) this.harbour.visible = on;
-    if (on && !this.port) { const { PortView } = await import('./port'); this.port ??= new PortView(); this.scene.add(this.port.group, this.port.helper); this.tellPort(true); }
-    if (this.port) { this.port.group.visible = this.inPort; this.tellPort(true); }
+    this.openSea.group.visible = !on; this.controls.maxDistance = on ? 1050 : 260;
+    if (on && !this.port) {
+      const [{ PortView }, { LongBeach }] = await Promise.all([import('./port'), import('./long-beach')]);
+      if (!this.port) { this.port = new PortView(); this.harbour = new LongBeach(); this.scene.add(this.port.group, this.port.helper, this.harbour.group); this.harbour.ready.catch((e) => console.warn('The map of the port did not load.', e)); }
+    }
+    if (this.port) { this.port.group.visible = this.harbour!.group.visible = this.inPort; this.tellPort(true); }
+    this.setXray(this.xray, true);
+  }
+  /** Dim the port and open the quay, or bring back the daylight. */
+  setXray(on: boolean, atOnce = false) {
+    this.xray = on; const cut = on && this.inPort; this.water.setCut(cut); this.harbour?.setCut(cut); this.port?.setXray(cut); if (atOnce || still) dim.value = Number(cut);
   }
   private tellPort(atOnce = false) { if (this.state) this.port?.update(!!this.state.running.shore, this.live.has('shore') && !!this.state.closed.shoreBreaker, this.selection, atOnce); }
   /** Instruments, their cables and the pipes and tanks they measure. `path` is the signal that is being followed. */
@@ -664,7 +675,9 @@ export class VesselView {
     setWireDuctLook(this.hull, on);
     if (this.state) this.update(this.state, this.live, this.selection);
   }
-  setLabels(visible: boolean) { this.labelsVisible = visible; }
+  setLabels(visible: boolean) { this.labelsWanted = visible; }
+  /** Names are left out where the ship is only a small part of the port. */
+  private get labelsVisible() { return this.labelsWanted && this.camera.position.distanceTo(this.controls.target) < 300; }
   setFlowFilter(mode: FlowFilterMode) {
     this.flowFilter = mode;
     if (this.state) this.update(this.state, this.live, this.selection);
@@ -742,7 +755,7 @@ export class VesselView {
       label.classList.toggle('is-selected', id === this.selection); label.classList.toggle('is-live', this.live.has(id));
     };
     for (const [id, label] of this.portLabels) {
-      const box = this.inPort && this.port?.boxes.get(id); if (!box || !this.labelsVisible || this.tanksShown) { label.style.display = 'none'; continue; }
+      const box = this.inPort && this.port?.shows(id) && this.port.boxes.get(id); if (!box || !this.labelsVisible || this.tanksShown) { label.style.display = 'none'; continue; }
       const point = box.getCenter(new THREE.Vector3()); point.y = id === 'shoreCables' ? point.y : box.max.y + .4; place(label, point, id === this.selection || id === this.hovered); label.classList.toggle('is-selected', id === this.selection);
     }
     for (const [id, label] of [...this.deviceLabels].sort(([a], [b]) => Number(b === this.selection) - Number(a === this.selection))) {
@@ -789,7 +802,9 @@ export class VesselView {
     for (const r of RUDDERS) r.rotation.y = rudderAngle;
     // True time, also when frames are slow, so that the ship keeps its true speed
     if (this.shipSpeedKn !== undefined) this.water.tick(sea, this.shipSpeedKn * KNOT); if (!this.inPort) this.openSea.tick(sea, this.water.speed); this.hull.userData.waveFlag?.(this.phase);
-    if (this.inPort) this.port?.tick(dt);
+    if (this.inPort) this.port?.tick(dt); const dimTo = Number(this.xray && this.inPort); dim.value += Math.max(-dt * 2, Math.min(dt * 2, dimTo - dim.value));
+    // Seen from far off, nothing is close to the lens: starting further out keeps surfaces apart that lie nearly in one plane
+    const near = THREE.MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * .004, .1, 3); if (Math.abs(near - this.camera.near) > near * .1) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     this.controls.update(); this.updateLabels();
     if (showCables) this.cables!.animate(this.phase);
     // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)

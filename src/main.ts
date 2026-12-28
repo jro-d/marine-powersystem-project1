@@ -141,6 +141,7 @@ app.innerHTML=`
         </div>
         <div class="view-tools" id="viewTools">
           <button id="resetCamera" type="button">Reset view</button>
+          <button id="toggleXray" class="hidden" type="button" aria-pressed="false" title="See through the quay to the cables, drains and piles under it">X-ray</button>
           <button id="focusEquipment" type="button" class="hidden">Go to machine</button>
           <button id="toggleShell" type="button" aria-pressed="true" data-in-mode>Hull</button>
           <button id="toggleSolid" type="button" aria-pressed="true" title="Painted plating, which hides the machines inside">Solid</button>
@@ -273,6 +274,7 @@ function select(id:string){
   if(instrumentById[id]||isOrder(id)||id==='BR-1')followed=id;else if(!deviceById[id]||(followed&&!signalPath(followed).includes(id)))followed='';
   if(selected !== id){
     selected=id;
+    if(berth==='port'){xrayFollows=!!portById[id]||(xrayFollows&&SHORE_PATH.includes(id));showXray();}
     lastInspectorSelected=undefined;
   }
   renderInspector();
@@ -496,14 +498,21 @@ function setBerth(next:Berth,onShore=true){
   berth=next;setBerthButtons();resetPlant(onShore);
   if(portById[selected])select('');
   setMessage(startMessage());
-  vessel.shipSpeedKn=simEngine.shipSpeedKn;
+  vessel.shipSpeedKn=simEngine.shipSpeedKn;xrayOn=xrayFollows=false;showXray();
   return vessel.setInPort(next==='port');
 }
 /** The view that suits where the ship is: in Power and in port, the shore supply from the port to Bus A. */
-const flyBerth=()=>berth==='port'&&mode==='power'&&!openGroup?vessel.flyTo(['portSub','portConverter','quaySocket','shore','busA']):fly();
+const flyBerth=()=>berth==='port'&&mode==='power'&&!openGroup?vessel.flyTo(['portSub','quaySocket','shore','busA']):fly();
 /** The way of the shore supply, one button for each part. */
 const shorePathHtml=()=>`<h3>Follow the supply</h3><ol class="supply-path">${SHORE_PATH.map(id=>`<li><button type="button" data-follow="${id}" ${id===selected?'aria-current="step"':''}>${portById[id]?.name??(id==='shore'?'Ship’s shore connection':nameOf(id))}</button></li>`).join('')}</ol>`;
+/** The X-ray look of the port: switched on with its button, or by following the shore supply. */
+let xrayOn=false,xrayFollows=false;
+function showXray(){
+  const on=berth==='port'&&(xrayOn||xrayFollows);
+  document.getElementById('toggleXray')!.classList.toggle('hidden',berth!=='port');pressed('#toggleXray',on);vessel.setXray(on);
+}
 function follow(id:string){
+  if(berth==='port'&&SHORE_PATH.includes(id)){xrayFollows=true;showXray();}
   if(id==='busA'&&solidHull){if(mode)setSolid(false);else setMode('power');}
   if(deviceById[id]&&!showInstruments)setInstrumentsShown(true);
   select(id);vessel.flyTo([id]);
@@ -527,7 +536,7 @@ document.addEventListener('keydown',e=>{const el=(e.target as Element).closest?.
 const player=new ScenePlayer(step=>{
   if(step.signal===''&&showHv)setHvShown(false);
   if(step.signal!==undefined&&step.signal!==selected){if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});select(step.signal);}
-  if(step.look)vessel.flyTo(step.look);
+  if(step.look){if(berth==='port'){xrayFollows=step.look.some(x=>portById[x]);showXray();}vessel.flyTo(step.look);}
   else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
   renderScene();refresh();
 });
@@ -1788,6 +1797,7 @@ on('#resetCamera',()=>vessel.flyTo());
 on('#focusEquipment',()=>vessel.focusSelection());
 on('#toggleShell',()=>setShell(!showShell));
 on('#toggleSolid',()=>setSolid(!solidHull));
+on('#toggleXray',()=>{const on=xrayOn||xrayFollows;xrayFollows=false;xrayOn=!on;showXray();});
 on('#toggleCables',()=>setCables(!showCables));
 on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWires',vessel.realWires);});
 on('#toggleTanks',()=>setTanksShown(!showTanks));

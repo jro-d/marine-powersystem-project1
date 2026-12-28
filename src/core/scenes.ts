@@ -28,9 +28,9 @@ const kw = (v: number) => Math.round(v).toLocaleString('en-US');
 export const SCENES: Scene[] = [
   { id: 'shorePower', name: 'Connecting shore power', about: 'In port, the ship plugs in and its engines stop.', mode: 'power', berth: 'port', steps: [
     { text: 'The ship lies alongside. Two of its diesel generators still run to supply it.', show: 'ship' },
-    { text: 'The port’s own supply arrives underground at 22 kV. The substation lowers it to 6.6 kV.', look: ['portSub'] },
-    { text: 'This port runs at 50 Hz, but the ship needs 60 Hz. A frequency converter makes the change.', look: ['portConverter'] },
-    { text: 'From there, the supply runs in a trench under the quay to a socket at the edge.', look: ['portConverter', 'quaySocket'] },
+    { text: 'The port’s own supply arrives underground at 12 kV. The substation lowers it to 6.6 kV.', look: ['portSub'] },
+    { text: 'Long Beach runs at 60 Hz, the same as the ship. In a 50 Hz port, a frequency converter would come next.', look: ['portSub', 'portGrid'] },
+    { text: 'From there, the supply runs in a trench under the quay to a socket at the edge.', look: ['portSub', 'quaySocket'] },
     { text: 'The crew lowers two cables from the ship and plugs them in.', run: (s) => { s.running.shore = true; }, look: ['shoreCables', 'quaySocket', 'shore'] },
     { text: 'The ship matches its voltage and frequency to the shore, and then its shore breaker closes.', run: (s) => { sim.requestHandover('shore', s); }, until: (s) => !!s.closed.shoreBreaker, look: ['shore', 'busA'] },
     { text: () => `The diesel generators have stopped. The shore now supplies ${kw(sim.buses.busA.kw + sim.buses.busB.kw)} kW to the main boards.`, show: 'boards' },

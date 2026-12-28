@@ -488,10 +488,20 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     const plant = () => page.evaluate(() => { const { app } = window as any, s = app.getState(), e = app.simEngine; return { live: app.getLive().has('busA') && app.getLive().has('busB'), shore: s.closed.shoreBreaker, engines: s.running.mainEngine || s.running.mainEngine2, diesels: ['dg1', 'dg2', 'dg3', 'dg4'].filter((id) => s.closed[`gb${id[2]}`]).length, knots: e.shipSpeedKn, blackout: e.alarms.some((a: any) => a.code === 'BLACKOUT') }; });
     expect(await plant()).toEqual({ live: true, shore: true, engines: false, diesels: 0, knots: 0, blackout: false });
 
+    // The port opens in daylight, with its map; X-ray opens the quay, and turning it off brings the daylight back
+    await page.evaluate(() => (window as any).app.vessel.harbour.ready); const xray = page.locator('#toggleXray'), look = () => page.evaluate(() => { const v = (window as any).app.vessel; return [v.xray, v.port.shows('drains'), v.port.clear.visible, v.port.day.visible]; });
+    await expect(xray).toHaveAttribute('aria-pressed', 'false'); expect(await look()).toEqual([false, false, false, true]);
+    await xray.click(); expect(await look()).toEqual([true, true, true, false]); await xray.click(); expect(await look()).toEqual([false, false, false, true]);
+    // Two photos and one outline file, under 2 MB together; nothing of ours stands in the water or on the ship
+    const port = await page.evaluate(async () => { const h = (window as any).app.vessel.harbour, sizes = await Promise.all(['near.webp', 'far.webp', 'port-map.json'].map(async (n) => (await (await fetch(`${document.baseURI}port/${n}`)).arrayBuffer()).byteLength)); return { bytes: sizes.reduce((a, b) => a + b, 0), stacks: h.stacks.length, front: Math.max(...h.stacks.map((s: any) => s.z)), drawn: h.group.children.length }; });
+    expect(port.bytes).toBeLessThan(2e6); expect(port.stacks).toBeGreaterThan(1000); expect(port.front).toBeLessThan(-60); expect(port.drawn).toBe(7);
+
     // Every stop on the way has its own button, and each one is selected in turn
     await page.evaluate(() => { const { app } = window as any; app.setMode('power'); app.select('portGrid'); });
-    const stops = page.locator('#inspector [data-follow]'); await expect(stops).toHaveCount(7);
-    for (const id of ['portSub', 'portConverter', 'quaySocket', 'shoreCables', 'shore', 'busA']) { await page.locator(`#inspector [data-follow="${id}"]`).click(); await expect(page.locator(`#inspector [data-follow="${id}"]`)).toHaveAttribute('aria-current', 'step'); }
+    const stops = page.locator('#inspector [data-follow]'); await expect(stops).toHaveCount(6);
+    for (const id of ['portSub', 'quaySocket', 'shoreCables', 'shore', 'busA']) { await page.locator(`#inspector [data-follow="${id}"]`).click(); await expect(page.locator(`#inspector [data-follow="${id}"]`)).toHaveAttribute('aria-current', 'step'); }
+    // Following the supply opens the quay by itself
+    await expect(xray).toHaveAttribute('aria-pressed', 'true'); await xray.click(); await expect(xray).toHaveAttribute('aria-pressed', 'false');
 
     // Faster than real time: to the ship's generators and back, without losing the boards
     const change = () => page.evaluate(() => { const { app } = window as any; app.toggleSource('shore'); let dark = 0; for (let i = 0; i < 150; i++) { app.simEngine.step(0.1, app.getState()); if (!app.simEngine.buses.busA.live) dark++; } app.refresh(); return dark; });
@@ -505,7 +515,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(lost).toEqual([]);
 
     await sw.getByRole('button', { name: 'At sea' }).click(); expect(await plant()).toMatchObject({ live: true, shore: false, engines: true });
-    expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.port.group.visible, v.scene.getObjectByName('Harbour').visible, v.openSea.group.visible]; })).toEqual([false, false, true]); expect(errors).toEqual([]);
+    expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.port.group.visible, v.scene.getObjectByName('LongBeach').visible, v.openSea.group.visible]; })).toEqual([false, false, true]); expect(errors).toEqual([]);
   });
 
   test('instruments follow the ship, and each signal can be followed to the screen', async ({ page }) => {

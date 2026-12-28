@@ -49,9 +49,9 @@ The **Diagram** starts with the nine groups. Click one to see its part of the el
 
 ## Go into port
 
-![The ship at the see-through quay, with the port substation, the converter and the shore cables](../public/tutorial/guide_port.jpg)
+![The ship at the quay in the X-ray look, with the port substation, the shore cables and the piles under the quay](../public/tutorial/guide_port.jpg)
 
-**In port**, at the top, puts the ship alongside a see-through quay. You can see the cables, drains and piles under the ground. The shore supplies the ship and its engines are stopped. Click the port substation, then use **Follow the supply** to go step by step to the ship's main board.
+**In port**, at the top, puts the ship alongside in the port of Long Beach, California. Scroll out to see the whole port. **X-ray** dims it and shows the cables, drains and piles under the quay. The shore supplies the ship and its engines are stopped. Click the port substation, then use **Follow the supply** to go step by step to the ship's main board.
 
 ## Look into the tanks
 
