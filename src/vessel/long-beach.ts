@@ -20,7 +20,8 @@ export const BOX = { long: 12.2, wide: 2.44, high: 2.6, pitchX: 12.9, pitchZ: 2.
 /** A stack of containers. `tiers` can change, so that a crane can later take from it and add to it. */
 export interface Stack { x: number; z: number; tiers: number; seed: number }
 const random = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-const asset = (name: string) => `${import.meta.env.BASE_URL}port/${name}`;
+/** The published site gives its address without a closing slash. */
+const asset = (name: string) => `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}port/${name}`;
 const glsl = (v: number[]) => `vec${v.length}(${v.map((n) => n.toFixed(1)).join(', ')})`;
 
 const LIT = `vec3 sunlit(vec3 c, vec3 n) { return c * (.62 + .5 * max(0., dot(n, ${`vec3(${SUN.toArray().map((n) => n.toFixed(4)).join(', ')})`}))); }`;
