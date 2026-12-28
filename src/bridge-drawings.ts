@@ -1,13 +1,7 @@
 // Drawings of the bridge devices that have no screen of their own. Styles are in style.css under "The bridge".
 import { bridge } from './core/bridge';
-const say = (x: number, y: number, t: string, anchor = 'middle', cls = '') => `<text x="${x}" y="${y}" text-anchor="${anchor}"${cls ? ` class="${cls}"` : ''}>${t}</text>`;
-/** A ship from above, bow to the top. */
-const ship = (x: number, y: number, l: number, cls = 'steel', turn = 0) => `<path class="${cls}" transform="translate(${x} ${y}) rotate(${turn})" d="M0 ${-l}C${l * .32} ${-l * .6} ${l * .3} ${-l * .3} ${l * .3} 0V${l}H${-l * .3}V0C${-l * .3} ${-l * .3} ${-l * .32} ${-l * .6} 0 ${-l}Z"/>`;
-const wedge = (x: number, y: number, r: number, from: number, to: number, cls: string) => { const p = (a: number) => `${(x + r * Math.sin(a * Math.PI / 180)).toFixed(1)} ${(y - r * Math.cos(a * Math.PI / 180)).toFixed(1)}`; return `<path class="${cls}" d="M${x} ${y}L${p(from)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${p(to)}Z"/>`; };
-const box = (x: number, y: number, w: number, t: string, cls = 'step') => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="30" rx="3"/>${t.split('/').map((s, i, a) => say(x + w / 2, y + 19 + (i - (a.length - 1) / 2) * 12, s)).join('')}`;
-const flow = (d: string) => `<path class="data" d="${d}"/><path class="data-pulse" d="${d}"/>`;
-const sound = (x: number, y: number, turn: number, n = 3, s = 1) => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${s})">${Array.from({ length: n }, (_, i) => `<path class="wave w${i}" d="M${-8 - i * 7} ${12 + i * 13}Q0 ${19 + i * 17} ${8 + i * 7} ${12 + i * 13}"/>`).join('')}</g>`;
-const sea = (y: number) => `<path class="sea-line" d="M0 ${y}q10 -5 20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0"/>`;
+import { box, flow, say, sea, ship, sound, wedge } from './bridge-kit';
+import { RADIO_DRAW, updateRadioDrawing } from './radio-drawings';
 
 const DRAW: Record<string, () => string> = {
   'b-steering': () => `<circle class="outline pipeline" cx="42" cy="66" r="24"/><path class="outline" d="M42 66V42M42 66L21 78M42 66L63 78"/>${say(42, 112, 'Wheel')}${flow('M66 66H98')}${box(98, 51, 58, 'Control')}${flow('M156 66H184')}${box(184, 51, 50, 'Pump')}<path class="outline" d="M234 66H254"/><g class="swings" style="transform-origin:262px 66px"><path class="solid" d="M258 60h8l3 50h-14z"/></g>${say(262, 138, 'Rudder')}`,
@@ -31,10 +25,10 @@ const DRAW: Record<string, () => string> = {
   'b-battery': () => ['Radar:b-radar', 'Chart:b-ecdis', 'Heading:b-gyro', 'Position:b-gps', 'AIS:b-ais', 'Watch alarm:b-watch', 'Steering:b-steering', 'Lights:b-lights', 'Whistle:b-horn', 'Echo sounder:b-echo', 'Searchlight:b-search', 'Compass:b-magnetic'].map((s, i) => { const [t, id] = s.split(':'), x = 8 + i % 3 * 97, y = 8 + Math.floor(i / 3) * 35; return `<g class="supply" data-of="${id}"><rect x="${x}" y="${y}" width="90" height="28" rx="3"/>${say(x + 45, y + 18, t)}</g>`; }).join(''),
   'b-network': () => `${[['Compass', 12], ['Position', 60], ['Depth', 108]].map(([t, y]) => box(8, Number(y), 70, t as string)).join('')}${[['Radar', 12], ['Chart', 60], ['Autopilot', 108]].map(([t, y]) => box(222, Number(y), 70, t as string)).join('')}<path class="outline" d="M78 27H118M78 75H118M78 123H118M182 27H222M182 75H222M182 123H222M118 27V123M182 27V123"/>${flow('M118 52H182')}<path class="data" d="M118 98H182"/><path class="cut-mark" d="M144 91L156 105M156 91L144 105"/>${say(150, 44, 'Cable 1')}${say(150, 118, 'Broken')}`
 };
-export const bridgeDrawing = (id: string, about: string) => DRAW[id] ? `<svg class="device-drawing hv-drawing bridge-drawing" viewBox="0 0 300 150" role="img" aria-label="${about}">${DRAW[id]()}</svg>` : '';
+export const bridgeDrawing = (id: string, about: string) => { const draw = DRAW[id] ?? RADIO_DRAW[id]; return draw ? `<svg class="device-drawing hv-drawing bridge-drawing" viewBox="0 0 300 150" role="img" aria-label="${about}">${draw()}</svg>` : ''; };
 /** What moves in a drawing in step with the ship. */
 export function updateBridgeDrawing(art: SVGElement, id: string, works: (id: string) => boolean, order: number) {
-  const text = art.querySelector('.live-text');
+  const text = art.querySelector('.live-text'); updateRadioDrawing(art, id, works);
   if (id === 'b-rudder') { art.querySelector('.live-needle')!.setAttribute('transform', `rotate(${(-bridge.rudder * 2).toFixed(1)} 150 66)`); text!.textContent = `${Math.abs(bridge.rudder).toFixed(1)}°`; }
   if (id === 'b-telegraph') { art.querySelector('.live-lever')!.setAttribute('transform', `translate(0 ${(-order * 58).toFixed(1)})`); text!.textContent = `${Math.round(order * 100)} %`; }
   if (id === 'b-lights') art.classList.toggle('at-anchor', bridge.lights === 'anchor');

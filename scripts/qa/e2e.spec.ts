@@ -397,7 +397,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button')).toHaveCount(93, { timeout: 15_000 });
+    await expect(viewer.locator('nav button')).toHaveCount(112, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
@@ -668,11 +668,37 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#sceneEnd').click(); await expect(page.locator('#toggleBridge')).toHaveAttribute('aria-pressed', 'false'); expect(await page.evaluate(() => (window as any).app.vessel.bridgeShown)).toBe(false); expect(errors).toEqual([]);
   });
 
+  test('the radio, the telephones and the alarms work on the ship', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 }); await page.evaluate(() => (window as any).app.setMode('bridge'));
+    const card = page.locator('#bridgeCard'), inspector = page.locator('#inspector'), solid = page.locator('#toggleSolid'), seen = (part: string) => page.evaluate((part) => { const s = (window as any).app.vessel.bridgeView.signals; return s[part].visible ?? s[part].filter((x: any) => x.visible).length; }, part);
+    await page.locator('#toggleBridge').click(); await page.waitForFunction(() => (window as any).app.vessel.bridgeView?.group.visible); await page.evaluate(() => (window as any).app.vessel.bridgeView.ready);
+    for (const [area, count] of [[1, 9], [2, 10]]) {
+      await card.locator(`[data-area="${area}"]`).click(); await expect(card.locator(`[data-area="${area}"]`)).toHaveAttribute('aria-pressed', 'true'); await expect(card.locator('[data-bridge]')).toHaveCount(count);
+      for (const row of await card.locator('[data-bridge]').all()) {
+        const id = (await row.getAttribute('data-bridge'))!; await row.click(); await expect(row).toHaveAttribute('aria-current', 'true');
+        await expect(inspector.locator('.bridge-drawing'), id).toHaveCount(1); await expect(inspector.locator('.rule-card'), id).toContainText(/SOLAS|LSA/); await expect(page.locator('#openBridgeModel'), id).toBeVisible();
+      }
+    }
+    // Inside the hull the ship is seen through; on the bridge it is not
+    await card.locator('[data-bridge="b-phone"]').click(); await expect(solid).toHaveAttribute('aria-pressed', 'false'); await card.locator('[data-bridge="b-uhf"]').click(); await expect(solid).toHaveAttribute('aria-pressed', 'true');
+    // The alert goes to the satellite; in a blackout the talkback is silent and the sound-powered telephone is not
+    await card.locator('[data-area="1"]').click(); await card.locator('[data-bridge="b-satcom"]').click(); await expect.poll(() => seen('sky')).toBe(true); await card.locator('[data-bridge="b-vhf"]').click(); await expect.poll(() => seen('sky')).toBe(false);
+    // Seven short blasts and one long
+    const blasts = await page.evaluate(async () => { const { radio } = (window as any).app; radio.stage({ alarm: true }); const list: number[] = [], from = performance.now(); while (performance.now() - from < 13_000 && list.length < 8) { const b = radio.blast; if (b && list.at(-1) !== b) list.push(b); await new Promise((r) => setTimeout(r, 40)); } radio.reset(); return list; });
+    expect(blasts).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    await page.evaluate(() => { const { app } = window as any; app.startScene('blackout'); }); await page.waitForFunction(() => { const { player } = (window as any).app; if (player.index === 2) player.paused = true; else player.hold = 0; return player.paused; }, null, { polling: 20, timeout: 30_000 });
+    await page.evaluate(() => (window as any).app.select('b-voice')); await expect(page.locator('#bridgePill')).toHaveText('Needs no power');
+    await page.evaluate(() => (window as any).app.select('b-talkback')); await expect(page.locator('#bridgePill')).toHaveText('No power'); await page.evaluate(() => (window as any).app.select('b-vhf')); await expect(page.locator('#bridgePill')).toHaveText('Working on battery');
+    await page.locator('#sceneEnd').click(); expect(errors).toEqual([]);
+  });
+
   test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(17);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(20);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 12');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
@@ -689,7 +715,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     for (const id of ids) {
       const r = await play(id);
       expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: id !== 'shorePower', reefers: true }); expect(r.seconds, id).toBeLessThan(120);
-      if (['signal', 'arcFlash', 'makeSafe', 'otherShip', 'holdCourse', 'depth'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
+      if (['signal', 'arcFlash', 'makeSafe', 'otherShip', 'holdCourse', 'depth', 'distress', 'calls', 'alarm'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
       else expect(r.codes, id).toContain(code[id]);
       if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
     }

@@ -14,8 +14,9 @@ import { curvePoint } from './control-drawings';
 import { EXHIBITS, HV_PARTS, exhibitById, exhibitsOf, hvShow, syncAt } from './core/hv';
 import { RULES, rulesFor, type Rule } from './core/rules';
 import { resolvePublicAsset } from './vessel/assets';
-import { BRIDGE, BRIDGE_PARTS, bridge, bridgeById, bridgeOf, bridgePower, type BridgeData } from './core/bridge';
+import { areaOf, BRIDGE, BRIDGE_AREAS, BRIDGE_PARTS, bridge, bridgeById, bridgeOf, bridgePower, type BridgeData } from './core/bridge';
 import { drawScreen, noteDepth, screenOf, withOther } from './bridge-screens';
+import { radio } from './core/radio';
 import { bridgeDrawing, updateBridgeDrawing } from './bridge-drawings';
 import { exhibitDrawing, loadBars, type Load } from './hv-drawings';
 import { DIAGRAMS, diagramHtml, diagramsOf, updateDiagrams, type FluidId } from './diagrams';
@@ -153,7 +154,7 @@ app.innerHTML=`
           <button id="toggleTanks" type="button" aria-pressed="false" title="Ballast, fuel, oil, water and bilge tanks with their pipes" data-in-mode>Tanks</button>
           <button id="toggleInstruments" type="button" aria-pressed="false" title="Instruments, motor starters and the control room, with the cables between them" data-in-mode>Instruments</button>
           <button id="toggleHv" type="button" aria-pressed="false" title="High voltage and safety: what to see for each topic of course 1" data-in-mode>High voltage</button>
-          <button id="toggleBridge" type="button" aria-pressed="false" title="The navigation bridge with its roof off: radar, chart, compasses, steering, lights" data-in-mode>Bridge</button>
+          <button id="toggleBridge" type="button" aria-pressed="false" title="The navigation bridge with its roof off: steering, radar, radio, telephones, alarms" data-in-mode>Bridge</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
         <p class="stage-note hidden" id="loadingNote" role="status">Loading machines</p>
@@ -543,19 +544,21 @@ document.addEventListener('click',e=>{const el=(e.target as Element).closest<SVG
 document.addEventListener('keydown',e=>{const el=(e.target as Element).closest?.('.tap');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
 const player=new ScenePlayer(step=>{
   if(step.signal===''&&showHv)setHvShown(false);if(step.signal===''&&showBridge)setBridgeShown(false);
-  if(step.signal!==undefined&&step.signal!==selected){if(bridgeById[step.signal]){if(!showBridge)setBridgeShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});}else if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{if(player.scene&&step.look)vessel.flyTo(step.look);});select(step.signal);}
+  if(step.signal!==undefined&&step.signal!==selected){if(bridgeById[step.signal]){showArea(areaOf(bridgeById[step.signal]!));if(!showBridge)setBridgeShown(true).then(()=>{lookNow();});}else if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{lookNow();});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{lookNow();});select(step.signal);}
   if(step.look){if(berth==='port'){xrayFollows=step.look.some(x=>portById[x]);showXray();}vessel.flyTo(step.look);}
   else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
   renderScene();refresh();
 });
+/** Where the caption on screen looks. By the time something has loaded, that may be a later one. */
+function lookNow(){const look=player.scene?.steps[player.index]?.look;if(look)vessel.flyTo(look);}
 function startScene(id:string){
   const wanted=sceneById[id].berth??'sea';setBerth(wanted);resetPlant(false);select('');setRightPanel(false);
-  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);hvShow.reset();bridge.reset();vessel.autopilot=scene.mode==='bridge';
+  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=scene.mode==='bridge';
   if(solidHull)setSolid(false);
   if(innerWidth<=920)setLeftPanel(false);
   player.start(id,state);
 }
-function endScene(){player.stop();resetPlant();hvShow.reset();bridge.reset();vessel.autopilot=false;if(deviceById[selected]||exhibitById[selected]||bridgeById[selected])select('');if(showBridge)setBridgeShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
+function endScene(){player.stop();resetPlant();hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=false;if(deviceById[selected]||exhibitById[selected]||bridgeById[selected])select('');if(showBridge)setBridgeShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
 function renderScene(){
   const {scene,index,done,paused}=player;show('#sceneBar',!!scene);layoutStage();if(!scene)return;
   document.querySelector('#sceneName')!.textContent=scene.name;
@@ -1327,16 +1330,21 @@ function setBridgeShown(on:boolean){
   const timer=on?setTimeout(()=>show('#loadingNote',true),150):0;
   return vessel.setBridge(on).then(()=>{clearTimeout(timer);show('#loadingNote',false);updateBridge();});
 }
-function bridgeHull(){const solid=bridgeById[selected]?.place!=='keel';if(solid!==solidHull)setSolid(solid);}
+function bridgeHull(){const place=bridgeById[selected]?.place,solid=place!=='keel'&&place!=='inside'&&!radio.inside;if(solid!==solidHull)setSolid(solid);}
 function openBridge(id:string){
   const go=()=>vessel.flyTo([id]),ready=showBridge?null:setBridgeShown(true);
-  select(id);document.querySelector(`#bridgeCard [data-bridge="${id}"]`)?.scrollIntoView({block:'nearest'});if(ready)ready.then(go);else go();
+  showArea(areaOf(bridgeById[id]!));select(id);document.querySelector(`#bridgeCard [data-bridge="${id}"]`)?.scrollIntoView({block:'nearest'});if(ready)ready.then(go);else go();
 }
 document.addEventListener('click',e=>{const id=(e.target as Element).closest<HTMLElement>('[data-bridge]')?.dataset.bridge;if(id)openBridge(id);});
+/** Navigation, radio, or speaking on board: the card lists one of them at a time. */
+let bridgeArea=0;
+function showArea(area:number){if(area===bridgeArea)return;bridgeArea=area;renderBridgeCard();updateBridge();}
+document.addEventListener('click',e=>{const tab=(e.target as Element).closest<HTMLElement>('[data-area]');if(!tab)return;const area=Number(tab.dataset.area);if(area===bridgeArea)return;if(bridgeById[selected])select('');showArea(area);document.querySelector<HTMLElement>(`[data-area="${area}"]`)?.focus();vessel.flyTo(AREA_VIEW[area]);});
+const AREA_VIEW=[['b-console','b-gyro','b-table','b-telegraph','b-watch'],['b-radio','b-sart','b-survival'],['b-alarm','b-uhf']];
 function renderBridgeCard(){
   const card=document.querySelector('#bridgeCard')!;if(!showBridge){card.innerHTML='';return;}
-  card.innerHTML=`<div class="tank-card-head"><h3>Navigation bridge</h3><p>The roof is off. Click a device to see what it does. The sea, the other ship and the screens are live.</p></div>
-    <div class="tank-list">${BRIDGE_PARTS.map((title,part)=>`<h4>${title}</h4>${BRIDGE.filter(x=>x.part===part).map(x=>`<button type="button" data-bridge="${x.id}"><span>${x.short}</span><b class="dark"></b></button>`).join('')}`).join('')}</div>`;
+  card.innerHTML=`<div class="tank-card-head"><h3>Navigation bridge</h3><div class="area-tabs" role="group" aria-label="Part of the bridge">${BRIDGE_AREAS.map((a,i)=>`<button type="button" data-area="${i}" aria-pressed="${i===bridgeArea}">${a.name}</button>`).join('')}</div><p>${BRIDGE_AREAS[bridgeArea].about}</p></div>
+    <div class="tank-list">${BRIDGE_AREAS[bridgeArea].parts.map(part=>`<h4>${BRIDGE_PARTS[part]}</h4>${BRIDGE.filter(x=>x.part===part).map(x=>`<button type="button" data-bridge="${x.id}"><span>${x.short}</span><b class="dark"></b></button>`).join('')}`).join('')}</div>`;
 }
 /** The outline of the port, for the radar and the chart; fetched the first time it is needed. */
 let portLand:BridgeData['land']=null,portAsked=false;
@@ -1344,7 +1352,7 @@ function bridgeData():BridgeData{
   if(berth==='port'&&!portAsked){portAsked=true;fetch(resolvePublicAsset('port/port-map.json')).then(r=>r.json()).then(m=>{portLand=m.land;}).catch(()=>{portAsked=false;});}
   return {contacts:berth==='port'?[]:withOther(vessel.contacts),land:berth==='port'?portLand:null,rpm:[simEngine.mainEngines.port.rpm,simEngine.mainEngines.stbd.rpm],works:bridgePower(state,live).works};
 }
-function relatedBridge(id:string){const list=bridgeOf(id);return list.length?`<div class="detail-copy"><h3>On the bridge</h3></div><div class="tank-links">${list.map(x=>`<button type="button" data-bridge="${x.id}">${x.short}</button>`).join('')}</div>`:'';}
+function relatedBridge(id:string){const list=bridgeOf(id);return list.length?`<div class="detail-copy"><h3>On the bridge and on board</h3></div><div class="tank-links">${list.map(x=>`<button type="button" data-bridge="${x.id}">${x.short}</button>`).join('')}</div>`:'';}
 const POWER_TEXT={battery:'Stays on in a blackout',emergency:'Returns with the emergency generator',main:'Only with the main supply',none:'Needs no power'};
 function renderBridgeInspector(pane:Element){
   const x=bridgeById[selected]!;
@@ -1366,6 +1374,7 @@ function renderBridgeInspector(pane:Element){
 let bridgeTick=0;
 function updateBridge(){
   const power=bridgePower(state,live);vessel.radarsOn=power.ac;noteDepth();if(!showBridge)return;
+  if(player.scene)bridgeHull();vessel.bridgeArea=bridgeArea;
   const data=bridgeData();vessel.updateBridge(data,simEngine.propulsionThrottle);
   document.querySelectorAll<HTMLElement>('#bridgeCard [data-bridge]').forEach(row=>{const off=data.works(row.dataset.bridge!)?'':'Off',b=row.lastElementChild!;if(b.textContent!==off)b.textContent=off;if(row.dataset.bridge===selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');});
   const x=bridgeById[selected];if(!x)return;const works=data.works(x.id),pill=document.querySelector('#bridgePill');
@@ -1868,7 +1877,7 @@ on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWi
 on('#toggleTanks',()=>setTanksShown(!showTanks));
 on('#toggleInstruments',()=>{setInstrumentsShown(!showInstruments).then(()=>{if(showInstruments&&!selected)vessel.flyTo(['PT-102','TE-211','LT-303','FT-411','SC-1']);});});
 on('#toggleHv',()=>{setHvShown(!showHv).then(()=>{if(showHv&&!selected)vessel.flyTo(['x-permit','x-shock','x-sync','x-panel']);});});
-on('#toggleBridge',()=>{setBridgeShown(!showBridge).then(()=>{if(showBridge&&!selected)vessel.flyTo(['b-console','b-gyro','b-table','b-telegraph','b-watch']);});});
+on('#toggleBridge',()=>{setBridgeShown(!showBridge).then(()=>{if(showBridge&&!selected)vessel.flyTo(AREA_VIEW[bridgeArea]);});});
 on('#toggleLabels',()=>{showLabels=!showLabels;vessel.setLabels(showLabels);pressed('#toggleLabels',showLabels);});
 on('#btnAckAlarms',()=>{simEngine.acknowledgeAllAlarms();updateAlarms();});
 on('#scenePause',()=>{if(player.done)startScene(player.scene!.id);else player.paused=!player.paused;renderScene();});
@@ -1921,4 +1930,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, bridge, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { vessel, bridge, radio, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };

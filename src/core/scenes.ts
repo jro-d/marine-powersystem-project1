@@ -5,6 +5,7 @@ import { simEngine as sim } from './sim-engine';
 import type { GroupId, ModeId } from './groups';
 import { hvShow } from './hv';
 import { bridge, turnTo } from './bridge';
+import { radio } from './radio';
 
 interface Step {
   text: string | ((s: SimState) => string);
@@ -177,6 +178,33 @@ export const SCENES: Scene[] = [
     { text: 'Now the lights change. The coloured lights go out. White lights that shine all round come on at the bow and the stern.', run: () => { bridge.lights = 'anchor'; bridge.dusk = true; }, signal: 'b-lights', look: ['b-lights'], hold: 9 },
     { text: 'A ship of 100 metres or more also lights up its decks. By day, one black ball at the bow says the same.', hold: 7 },
     { text: 'Other ships now know that this one lies still. The officer on watch checks that the anchor holds.', signal: 'b-ecdis', run: () => { bridge.dusk = false; }, look: ['b-ecdis'] }
+  ] },
+  { id: 'distress', name: 'Calling for help', about: 'A distress alert goes to a satellite, to the coast, and an answer comes back.', mode: 'bridge', steps: [
+    { text: 'Far from land, water is coming into the ship faster than the pumps can remove it. The captain decides to call for help.', run: () => { radio.stage(); }, signal: '', show: 'ship' },
+    { text: 'At the radio station, an officer lifts the red cover of the satellite terminal and holds the distress button down.', signal: 'b-satcom', look: ['b-satcom'] },
+    { text: 'The alert goes up to a satellite, and down to a station on land. It carries the name, the position and the time. In real life, the satellite is 36,000 km away.', run: () => { radio.stage({ distress: 'satellite' }); }, look: ['distress-way'], hold: 10 },
+    { text: 'The rescue centre answers, usually within minutes. Now the crew knows that help is being organised.', run: () => { radio.stage({ distress: 'answer' }); }, look: ['distress-way'], hold: 8 },
+    { text: 'The same alert goes out on channel 70. Every ship within about 30 miles rings. Then the officer speaks on channel 16: “Mayday, mayday, mayday.”', run: () => { radio.stage(); }, signal: 'b-vhf', look: ['b-vhf'] },
+    { text: 'If the crew has to leave the ship, they take the radar transponder and the lifeboat radios with them.', signal: 'b-sart', look: ['b-sart', 'b-survival'] },
+    { text: 'If the ship sinks, the emergency beacon floats free and calls the satellites by itself.', run: () => { radio.stage({ distress: 'beacon' }); }, signal: 'b-epirb', look: ['b-epirb'], hold: 7 },
+    { text: 'So there are several ways to call for help, and none of them depends on another.', look: ['distress-way'], hold: 8 }
+  ] },
+  { id: 'calls', name: 'Speaking on board', about: 'Three calls from the bridge, and the way that each one takes.', mode: 'bridge', steps: [
+    { text: 'The officer on the bridge wants to speak with an engineer in the engine room, 180 metres further aft.', run: () => { radio.stage(); }, signal: 'b-uhf', look: ['b-alarm', 'b-uhf'] },
+    { text: 'The call runs down to the telephone exchange, along a passage under the main deck, and down to the engine room.', run: () => { radio.stage({ call: 'phone' }); }, signal: 'b-phone', look: ['call-way'], hold: 10 },
+    { text: 'Nobody can hear a bell beside a running engine. The blue lamp on the light column shows the call.', signal: 'b-column', look: ['b-phone', 'b-column'], hold: 7 },
+    { text: 'To speak with the crew at the anchor, the officer uses the talkback. The horn at the bow speaks, and then it listens.', run: () => { radio.stage({ call: 'talk' }); }, signal: 'b-talkback', look: ['talk-way'], hold: 10 },
+    { text: 'The crew answers with both hands free.', look: ['b-talkback'] },
+    { text: 'What if every power supply fails? The sound-powered telephone still works. The voice itself makes the current.', run: () => { radio.stage({ call: 'voice' }); }, signal: 'b-voice', look: ['voice-way'], hold: 10 },
+    { text: 'It joins the bridge with the steering gear room. If the wheel on the bridge fails, the crew steers from here and hears each order through this telephone.', look: ['b-voice'] }
+  ] },
+  { id: 'alarm', name: 'General alarm', about: 'One button. Seven short blasts and one long, on every deck.', mode: 'bridge', steps: [
+    { text: 'Something serious has happened, and everyone must gather. The officer lifts the cover and pushes the button.', run: () => { radio.stage(); }, signal: 'b-alarm', look: ['b-alarm'] },
+    { text: 'The rack one deck below makes the signal: seven short blasts and one long. Two amplifiers share the work, in case one fails.', run: () => { radio.stage({ alarm: true }); }, signal: 'b-rack', look: ['b-rack'], hold: 7 },
+    { text: 'It sounds on every deck at the same moment: in the cabins, in the engine room, at the bow and at the stern.', look: ['whole-alarm'], hold: 12 },
+    { text: 'In the engine room, the red light flashes as well, for people who wear ear protection.', signal: 'b-column', look: ['b-column', 'b-bell', 'b-speaker'], hold: 9 },
+    { text: 'Everyone takes a lifejacket and goes to their meeting place, where they are counted.', look: ['whole-alarm'], hold: 8 },
+    { text: 'Then the alarm stops, and the captain says through the loudspeakers what has happened and what to do.', run: () => { radio.stage(); }, signal: 'b-speaker', look: ['b-speaker'] }
   ] }
 ];
 export const sceneById = Object.fromEntries(SCENES.map((s) => [s.id, s]));

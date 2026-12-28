@@ -2290,3 +2290,35 @@ input[type="range"]:focus-visible {
 @keyframes bridge-back { 0%, 50% { transform: translate(246px, 92px); opacity: 0; } 52% { opacity: 1; } 100% { transform: translate(66px, 58px); opacity: 1; } }
 @keyframes bridge-wave { 0%, 100% { opacity: .15; } 40% { opacity: 1; } }
 @keyframes bridge-run { 0% { transform: none; } 92%, 100% { transform: translateX(246px); } }
+
+/* Radio, telephones and alarms */
+.area-tabs { display: grid; grid-template-columns: repeat(3, auto); gap: 2px; margin: 8px 0; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.area-tabs button { padding: 6px 4px; border: 0; border-radius: 3px; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.area-tabs button:hover { color: var(--text); }
+.area-tabs button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+.bridge-drawing .reach { fill: none; stroke: #7fa8c4; stroke-width: 2; animation: hv-glow 3s ease-in-out infinite alternate; }
+.bridge-drawing .t1 { animation-delay: -1s; } .bridge-drawing .t2 { animation-delay: -2s; }
+.bridge-drawing .line { animation: radio-line 8s infinite; }
+.bridge-drawing .l1 { animation-delay: .6s; } .bridge-drawing .l2 { animation-delay: 1.2s; } .bridge-drawing .l3 { animation-delay: 1.8s; }
+.bridge-drawing .sinks { animation: radio-sink 6s ease-in infinite; }
+.bridge-drawing .rises { animation: radio-rise 6s ease-in-out infinite; }
+.bridge-drawing .scope { fill: #0d2620; stroke: var(--text-2); stroke-width: 2; }
+.bridge-drawing .ring { fill: none; stroke: #2f6654; }
+.bridge-drawing .echo { fill: #ffd257; }
+.bridge-drawing .sweeps { stroke: #58d39a; stroke-width: 2; animation: bridge-scan 3s linear infinite; }
+.bridge-drawing .shakes { fill: none; stroke: var(--accent); stroke-width: 4; animation: radio-shake .16s linear infinite alternate; }
+.bridge-drawing .shakes-too { animation: radio-shake .16s linear infinite alternate; }
+.bridge-drawing .copper { fill: #c9793f; }
+.bridge-drawing .hammers { animation: radio-hammer .22s ease-in infinite alternate; }
+.bridge-drawing .flash { fill: #4ab4ff; animation: hv-glow .5s infinite alternate; }
+.bridge-drawing .second { stroke: #2f7fa6; }
+.bridge-drawing .blast-live { fill: var(--line); }
+.bridge-drawing .blast-live.on { fill: var(--alarm); }
+.bridge-drawing .lens { opacity: .45; } .bridge-drawing .lens.on { opacity: 1; stroke: var(--text); stroke-width: 2; }
+.bridge-drawing .red { fill: #e2392f; } .bridge-drawing .amber { fill: #eda92f; } .bridge-drawing .green { fill: #25b566; } .bridge-drawing .sky { fill: #3f9be0; }
+@keyframes radio-line { 0% { opacity: 0; } 6%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes radio-sink { from { transform: translateY(-34px); } 60%, to { transform: translateY(26px); } }
+@keyframes radio-rise { 0%, 35% { transform: translateY(8px); } 75%, to { transform: translateY(-38px); } }
+@keyframes radio-shake { from { transform: translateX(-1.5px); } to { transform: translateX(1.5px); } }
+@keyframes radio-hammer { from { transform: rotate(-5deg); } to { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .bridge-drawing .line, .bridge-drawing .sinks, .bridge-drawing .rises, .bridge-drawing .shakes, .bridge-drawing .shakes-too, .bridge-drawing .hammers, .bridge-drawing .sweeps, .bridge-drawing .reach { animation: none; } }

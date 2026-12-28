@@ -1,10 +1,12 @@
 // The devices of the navigation bridge on the ship, with what they send, see and shine. Loaded the first time the bridge is shown.
 // Same outside as InstrumentView and HvView.
 import * as THREE from 'three';
-import { BRIDGE, bridge, bridgeById, type BridgeData, type BridgeDevice, type ScreenId } from '../core/bridge';
+import { areaOf, BRIDGE, bridge, bridgeById, type BridgeData, type BridgeDevice, type ScreenId } from '../core/bridge';
 import type { P3 } from '../core/instruments';
 import { drawScreen, drawn, screenOf } from '../bridge-screens';
+import { LOOKS, STEERING_FLOOR, ENGINE_FLOOR } from '../core/radio';
 import { loadModel } from './equipment';
+import { RadioSignals } from './radio';
 import SIZES from './ship-models.json';
 import { still } from './open-sea';
 import { DRAUGHT, M, ux, uy } from './twin-island/frame';
@@ -46,6 +48,11 @@ export class BridgeView {
   private sound = new THREE.Group();
   private streams = new THREE.Group();
   private chain!: THREE.Mesh;
+  private signals = new RadioSignals();
+  /** Which area the card shows; only its devices have labels and can be clicked. */
+  area = 0;
+  /** From the camera to what it looks at, in metres. */
+  distance = 100;
   private time = 0;
   private lastDraw: Partial<Record<ScreenId, number>> = {};
   private now: BridgeData | null = null;
@@ -59,8 +66,12 @@ export class BridgeView {
       this.boxes.set(d.id, box.applyMatrix4(inScene)); if (d.frame) this.frames.set(d.id, new THREE.Box3(v3(d.frame[0]), v3(d.frame[1])).applyMatrix4(inScene));
     }
     const hawse = v3(BOW.hawse); this.frames.set('anchor-chain', new THREE.Box3(new THREE.Vector3(hawse.x - 45, DRAUGHT - 44, 0), new THREE.Vector3(hawse.x + 40, hawse.y + 6, 24)).applyMatrix4(inScene));
+    for (const [id, l] of Object.entries(LOOKS)) this.frames.set(id, new THREE.Box3(v3(l.box[0]), v3(l.box[1])).applyMatrix4(inScene));
+    const again = (of: string, id: string, at: P3): BridgeDevice => ({ ...bridgeById[of]!, id, at });
     const chairs = bridgeById['b-chair']!, second: BridgeDevice = { ...chairs, id: 'chair-2', at: [chairs.at![0], chairs.at![1], -chairs.at![2]] };
-    this.ready = Promise.all([...BRIDGE.filter((d) => d.at), second].map(async (d) => {
+    this.ready = Promise.all([...BRIDGE.filter((d) => d.at), second,
+      again('b-vhf', 'vhf-2', [281.2, 65.3 + 1.32, 5.75]), again('b-phone', 'phone-2', [281.2, 65.3 + 1.1, 7.7]), again('b-voice', 'voice-2', [281.16, 65.3 + 1.1, 9.6]), again('b-survival', 'survival-2', [281.12, 65.3 + 1.3, -14.2]), again('b-survival', 'survival-3', [281.12, 65.3 + 1.3, -14.5]),
+      again('b-uhf', 'uhf-2', [281.0, 65.3 + 1.32, 8.85]), again('b-sart', 'sart-2', [281.14, 65.3 + 1.25, 10.3])].map(async (d) => {
       const { content, nodes } = await loadModel(d.model as 'steering_stand', d.id); content.applyMatrix4(this.place(d)); this.groupOf(d).add(content); this.nodes.set(d.id, nodes);
       if (d.id === 'b-steering') {
         const desk = new THREE.Group(), face = new THREE.Group(); desk.position.set(-0.2, 1.06, 0.02); desk.rotation.x = 20.32 * RAD; face.position.set(0, 0.034, -0.02); face.rotation.x = -Math.PI / 2; face.add(this.screen('pilot', 0.3, 0.17)); desk.add(face); content.add(desk);
@@ -68,9 +79,9 @@ export class BridgeView {
         plate.scale.setScalar(1); plate.position.set(0, 1.24, -0.114); hand.position.y = -0.04; needle.position.set(0, 1.265, -0.111); needle.add(hand); needle.name = 'rudder-needle'; content.add(plate, needle);
       }
     }));
-    this.console(); this.desk(); this.receiverPost();
+    this.console(); this.desk(); this.receiverPost(); this.boards();
     this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb9ee }), 220); this.dots.frustumCulled = false; this.headings(); this.lights(); this.horn(); this.searchlight(); this.underwater(); this.anchorChain();
-    this.group.name = 'Bridge'; this.group.add(this.room, this.top, this.low, this.data, this.sectors.sail, this.sectors.anchor, this.seabed, this.chain); toScene(this.group);
+    this.group.name = 'Bridge'; this.group.add(this.room, this.top, this.low, this.data, this.sectors.sail, this.sectors.anchor, this.seabed, this.chain, this.signals.group); toScene(this.group);
     this.group.traverse((o) => { o.raycast = () => {}; }); this.helper.raycast = () => {}; this.helper.visible = false;
     void this.ready.then(() => this.group.traverse((o) => { o.raycast = () => {}; }));
   }
@@ -92,6 +103,20 @@ export class BridgeView {
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.88, 2.5), grey), top = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 2.6), dark); body.position.set(281.0, 65.3 + 0.44, -5.95); top.position.set(281.0, 65.3 + 0.905, -5.95); this.room.add(body, top);
     const low = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.4), grey); low.position.set(276.2, 65.3 - 0.2, 3.6); this.room.add(low);
     const board = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 1.1), grey); board.position.set(281.3, 65.3 + 1.2, -6.6); this.room.add(board); // behind the lamp of the watch alarm
+  }
+  /** Walls and posts that carry the radios, telephones and alarms. */
+  private boards() {
+    const grey = new THREE.MeshStandardMaterial({ color: 0x8b969c, roughness: 0.6, metalness: 0.2 }), pale = new THREE.MeshStandardMaterial({ color: 0xd5dad9, roughness: 0.7 }), white = new THREE.MeshStandardMaterial({ color: 0xe9ecec, roughness: 0.5 });
+    /** A plate that looks aft, on two feet, and a shelf in front of it. */
+    const plate = (x: number, floor: number, h: number, z0: number, z1: number, to = this.room) => {
+      const put = (w: number, up: number, d: number, px: number, py: number, pz: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, up, d), m); o.position.set(px, py, pz); to.add(o); };
+      put(0.06, h - 0.5, z1 - z0, x + 0.03, floor + 0.5 + (h - 0.5) / 2, (z0 + z1) / 2, pale); for (const z of [z0 + 0.08, z1 - 0.08]) { put(0.1, h, 0.1, x + 0.1, floor + h / 2, z, grey); put(0.7, 0.05, 0.14, x, floor + 0.025, z, grey); }
+      return (za: number, zb: number, y: number, deep = 0.4) => put(deep, 0.04, zb - za, x - deep / 2, floor + y, (za + zb) / 2, grey);
+    };
+    const F = 65.3, left = plate(281.3, F, 2.0, -14.9, -12.6), right = plate(281.3, F, 2.0, 5.4, 10.7); left(-14.75, -13.65, 1.2); right(5.5, 6.25, 1.27); right(8.3, 9.1, 1.22);
+    plate(104.6, ENGINE_FLOOR, 2.9, -1.55, 1.4); plate(16, STEERING_FLOOR, 2.0, -0.5, 0.5); plate(276.05, 61.3, 2.0, -5.0, -3.75);
+    const [x, y, z] = bridgeById['b-epirb']!.at!, post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.95, 0.5), white); post.position.set(x + 0.26, 69.2 + 0.97, z); this.top.add(post);
+    const a = bridgeById['b-aerials']!, whip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 5, 10), white); whip.position.set(a.at![0], a.at![1] + 2.88 * a.scale! + 2.4, a.at![2] - 0.8 * a.scale!); this.top.add(whip); void y;
   }
   /** What the display of the satellite receiver stands on. */
   private receiverPost() {
@@ -182,10 +207,11 @@ export class BridgeView {
     this.beam.visible = selected === 'b-search' && d.works('b-search'); this.beam.rotation.y = -0.35 + 0.3 * Math.sin(t * 0.5);
     if (this.sound.visible) { const deep = bridge.underKeel, u = t / 4 % 1; this.pulses.forEach((r, i) => { const down = i < 3, a = u * 2 - (down ? 0 : 1) - (i % 3) * 0.06; r.visible = a > 0 && a < 1; const s = down ? a : 1 - a; r.position.y = -s * deep; r.scale.setScalar(0.5 + (down ? s : 1 - s * 0.6) * 5); r.material.opacity = down ? 1 : 0.8; }); }
     if (this.streams.visible) for (const m of this.streams.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]) { const { d: way, i, x } = m.userData as { d: number; i: number; x: number }, a = (t * (way > 0 ? 0.62 : 0.42) + i / 4) % 1; m.position.set(x + way * (0.3 + a * 7), -0.2 - a * 7, 0); m.rotation.set(0, way * Math.PI / 2, 0); m.lookAt(m.parent!.localToWorld(new THREE.Vector3(x + way * 14, -14, 0))); m.scale.setScalar(0.3 + a * 1.5); m.material.opacity = 1 - a; }
+    this.signals.tick(t, selected, d.works, this.distance);
     (this.chain as THREE.InstancedMesh).count = Math.ceil(bridge.chain * 105);
   }
   /** Things on the roof cannot be picked while it is off, and those under it not while it is on. */
-  open(id: string, roof: number) { const d = bridgeById[id]; if (!d) return false; if (d.place === 'keel') return this.low.visible; if (d.place === 'outside') return roof < 1; return roof > 0 || Math.abs((d.at ?? d.box![0])[2]) > 25; }
+  open(id: string, roof: number) { const d = bridgeById[id]; if (!d) return false; if (areaOf(d) !== this.area) return false; if (d.place === 'keel') return this.low.visible; if (d.place === 'inside') return true; if (d.place === 'outside') return roof < 1; return roof > 0 || Math.abs((d.at ?? d.box![0])[2]) > 25; }
   /** The smallest thing near the front, so that a screen is picked before the console it sits in. */
   pick(ray: THREE.Ray, roof = 1): { id: string; distance: number } | null {
     const at = new THREE.Vector3(), size = new THREE.Vector3(), hits: { id: string; distance: number; volume: number }[] = [];

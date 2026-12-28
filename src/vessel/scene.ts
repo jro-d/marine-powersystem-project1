@@ -32,6 +32,7 @@ import type { InstrumentView } from './instruments';
 import type { HvView } from './hv';
 import type { BridgeView } from './bridge';
 import { BRIDGE, bridge, bridgeById, type BridgeData } from '../core/bridge';
+import { LOOKS } from '../core/radio';
 import { EXHIBITS, EXHIBIT_SIDE, exhibitById } from '../core/hv';
 import type { Load } from '../hv-drawings';
 import type { ControlSystem } from '../core/control';
@@ -470,6 +471,8 @@ export class VesselView {
     if (this.bridgeView) { this.bridgeView.group.visible = this.bridgeShown; if (!this.bridgeShown) this.bridgeView.helper.visible = false; }
     this.liftRoof(0, true);
   }
+  /** Which of the areas on the bridge card is open. */
+  set bridgeArea(area: number) { if (this.bridgeView) this.bridgeView.area = area; }
   updateBridge(data: BridgeData, order: number) { this.orderedSpeed = order; if (this.bridgeShown) this.bridgeView?.update(this.selection, data, order); }
   get contacts() { return this.openSea.contacts(); }
   /** The roof is off while something inside is looked at, and back on for what stands on it. */
@@ -753,7 +756,7 @@ export class VesselView {
     this.flight = null; this.framed = 'ship';
     const [position, target] = this.wholeShip(); this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update();
   }
-  private framedView() { return this.framed instanceof Array ? this.viewOf(this.framed.reduce((all, id) => all.union(this.bridgeView?.frames.get(id) ?? this.box(id)), new THREE.Box3()).expandByScalar(this.framed.every((id) => bridgeById[id]) ? .12 : this.framed.every((id) => deviceById[id] || exhibitById[id]) ? .3 : 1.6), undefined, OPEN_SIDE[this.framed[0]] ?? (this.framed[0] === 'anchor-chain' ? [.35, .12, 1] : bridgeById[this.framed[0]]?.from) ?? this.exhibitSide(this.framed[0])) : this.wholeShip(); }
+  private framedView() { return this.framed instanceof Array ? this.viewOf(this.framed.reduce((all, id) => all.union(this.bridgeView?.frames.get(id) ?? this.box(id)), new THREE.Box3()).expandByScalar(this.framed.every((id) => bridgeById[id]) ? .12 : this.framed.every((id) => deviceById[id] || exhibitById[id]) ? .3 : 1.6), undefined, OPEN_SIDE[this.framed[0]] ?? (this.framed[0] === 'anchor-chain' ? [.35, .12, 1] : LOOKS[this.framed[0]]?.from ?? bridgeById[this.framed[0]]?.from) ?? this.exhibitSide(this.framed[0])) : this.wholeShip(); }
   /** From the front of an exhibit, a little to its side. */
   private exhibitSide(id: string): [number, number, number] | undefined { const e = exhibitById[id]; return EXHIBIT_SIDE[id] ?? (e?.at && (e.turn ? [-.35, .4, -1] : [.35, .4, 1])); }
   /** Move to a view of some machines, or of the whole ship. */
@@ -832,7 +835,7 @@ export class VesselView {
     const showCables = this.cablesShown && showInterior && (!this.tanksShown && !this.instrumentsShown && !this.hvShown || this.realWires);
     if (this.cables) this.cables.group.visible = showCables;
     this.hull.userData.wireDucts.visible = showCables;
-    this.liftRoof(dt); if (this.bridgeShown) this.bridgeView?.tick(dt, this.roof, ROOF_RISE);
+    this.liftRoof(dt); if (this.bridgeShown && this.bridgeView) this.bridgeView.distance = this.camera.position.distanceTo(this.controls.target) * GA.hull.metresPerUnit; if (this.bridgeShown) this.bridgeView?.tick(dt, this.roof, ROOF_RISE);
     for (const id of this.interior) this.objects.get(id)!.visible = (showInterior || this.roof > 0 && ON_BRIDGE.has(id)) && this.inView(id);
     if (this.tanksShown || this.instrumentsShown) this.tanks.tick(dt);
     if (this.instruments) { this.instruments.group.visible = this.instrumentsShown && showInterior; if (this.instrumentsShown) this.instruments.tick(dt); }

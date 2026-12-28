@@ -83,7 +83,9 @@ In **Power**, the **High voltage** button shows one thing to look at for each to
 
 ## Navigation bridge
 
-In **Bridge and safety**, the **Bridge** button lifts the roof off the bridge. Click a device to see what it does. The radar, the chart, the compasses and the autopilot are live. Four scenes play here: **Finding another ship**, **Autopilot holds the course**, **Measuring the depth** and **From sailing to anchored**.
+In **Bridge and safety**, the **Bridge** button lifts the roof off the bridge. Click a device to see what it does. The radar, the chart, the compasses and the autopilot are live. Seven scenes play here: **Finding another ship**, **Autopilot holds the course**, **Measuring the depth**, **From sailing to anchored**, **Calling for help**, **Speaking on board** and **General alarm**.
+
+Three buttons on the card change what it lists. **Navigation** is the first. **Radio** shows how the ship speaks with the world and calls for help. **On board** shows the telephones, the loudspeakers and the general alarm.
 
 The details of every machine end with the rule behind it, in plain words.
 
