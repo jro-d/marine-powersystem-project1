@@ -31,16 +31,18 @@ function loft(rings: [number, number, number, number][], sides = 22): THREE.Buff
 }
 const ball = (x: number, y: number, z: number, rx: number, ry = rx, rz = rx) => new THREE.SphereGeometry(1, 16, 12).scale(rx, ry, rz).translate(x, y, z);
 
-/** A deckhand 1.80 m tall in boiler suit, helmet, life vest, gloves and boots, facing +x. */
-function seafarer(pose: 'radio' | 'wave' | 'lookout', suit: number, helmet: number, skin: number): THREE.BufferGeometry {
+export type Pose = 'radio' | 'wave' | 'lookout' | 'stand' | 'stepA' | 'stepB' | 'hose';
+/** A deckhand 1.80 m tall in boiler suit, helmet, life vest, gloves and boots, facing +x. `gear`: with a lifejacket, or an air cylinder on the back. */
+export function seafarer(pose: Pose, suit: number, helmet: number, skin: number, gear?: 'lifejacket' | 'air'): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [], add = (g: THREE.BufferGeometry, c: number, r = 0.8) => parts.push(bodyGeometry(g, c, r)), BOOT = 0x1d1f22, TAPE = 0xe9efd2, VEST = 0xf2c21a, GLOVE = 0x3b4046;
   for (const k of [-1, 1]) {
-    const z = k * 0.105, foot = k * 0.135, fwd = pose === 'radio' ? k * 0.07 : k * -0.04;
+    const z = k * 0.105, foot = k * 0.135, fwd = pose === 'radio' ? k * 0.07 : pose === 'stepA' ? k * 0.24 : pose === 'stepB' ? k * -0.24 : pose === 'hose' ? k * 0.2 : k * -0.04;
     add(limb([[0, 0.94, z], [0.015 + fwd * 0.4, 0.7, z * 1.08], [0.03 + fwd * 0.7, 0.5, foot * 0.95], [fwd, 0.28, foot], [fwd - 0.01, 0.15, foot]], [0.105, 0.098, 0.077, 0.074, 0.07]), suit);
     add(limb([[fwd - 0.01, 0.27, foot], [fwd - 0.012, 0.14, foot], [fwd - 0.01, 0.06, foot]], [0.07, 0.062, 0.06]), BOOT, 0.55); add(ball(fwd + 0.06, 0.055, foot, 0.145, 0.055, 0.054), BOOT, 0.55); add(new THREE.BoxGeometry(0.29, 0.025, 0.1).translate(fwd + 0.05, 0.0125, foot), 0x0d0e10);
     add(limb([[fwd * 0.9 + 0.005, 0.4, foot], [fwd * 0.95, 0.35, foot]], [0.081, 0.081]), TAPE, 0.35);
     // Shoulder, elbow, wrist
-    const arm: P3[] = pose === 'lookout' ? [[0, 1.42, k * 0.19], [0.13, 1.25, k * 0.31], [0.2, 1.44, k * 0.22], [0.17, 1.6, k * 0.1]] : pose === 'radio' && k > 0 ? [[0, 1.42, 0.19], [0.03, 1.17, 0.29], [0.2, 1.24, 0.25], [0.19, 1.47, 0.12]] : pose === 'wave' && k > 0 ? [[0, 1.42, 0.19], [0.02, 1.5, 0.42], [0.05, 1.74, 0.5], [0.06, 1.88, 0.47]] : [[0, 1.42, k * 0.19], [-0.02, 1.17, k * 0.265], [0.05, 0.98, k * 0.28], [0.1, 0.87, k * 0.265]];
+    const swing = pose === 'stepA' ? -k * 0.16 : pose === 'stepB' ? k * 0.16 : 0;
+    const arm: P3[] = swing ? [[0, 1.42, k * 0.19], [swing * 0.5 - 0.02, 1.17, k * 0.25], [swing + 0.05, 0.98, k * 0.25], [swing * 1.3 + 0.08, 0.86, k * 0.24]] : pose === 'hose' ? [[0, 1.42, k * 0.19], [0.05, 1.17, k * 0.25], [0.2 + k * 0.08, 1.1, k * 0.16], [0.36 + k * 0.1, 1.12, k * 0.07]] : pose === 'lookout' ? [[0, 1.42, k * 0.19], [0.13, 1.25, k * 0.31], [0.2, 1.44, k * 0.22], [0.17, 1.6, k * 0.1]] : pose === 'radio' && k > 0 ? [[0, 1.42, 0.19], [0.03, 1.17, 0.29], [0.2, 1.24, 0.25], [0.19, 1.47, 0.12]] : pose === 'wave' && k > 0 ? [[0, 1.42, 0.19], [0.02, 1.5, 0.42], [0.05, 1.74, 0.5], [0.06, 1.88, 0.47]] : [[0, 1.42, k * 0.19], [-0.02, 1.17, k * 0.265], [0.05, 0.98, k * 0.28], [0.1, 0.87, k * 0.265]];
     add(limb([arm[0], arm[1], arm[2], arm[3]], [0.073, 0.057, 0.05, 0.043]), suit); add(ball(arm[0][0], arm[0][1] - 0.005, arm[0][2] - k * 0.01, 0.078), suit);
     const wrist = v3(arm[3]), dir = wrist.clone().sub(v3(arm[2])).normalize(), hand = wrist.clone().addScaledVector(dir, 0.055), tip = wrist.clone().addScaledVector(dir, 0.16);
     add(limb([arm[3], hand.toArray() as P3, tip.toArray() as P3], [0.044, 0.05, 0.02], 10), GLOVE); add(limb([hand.toArray() as P3, hand.clone().add(new THREE.Vector3(0.055, 0.04, -k * 0.02)).toArray() as P3], [0.02, 0.013], 8), GLOVE);
@@ -50,6 +52,8 @@ function seafarer(pose: 'radio' | 'wave' | 'lookout', suit: number, helmet: numb
   add(loft([[0.86, 0, 0.1, 0.15], [0.95, 0, 0.125, 0.182], [1.06, 0.005, 0.112, 0.162], [1.2, 0.005, 0.118, 0.172], [1.36, 0, 0.12, 0.196], [1.45, -0.005, 0.095, 0.17], [1.505, -0.005, 0.06, 0.075]]), suit);
   add(loft([[1.045, 0.005, 0.12, 0.17], [1.085, 0.005, 0.12, 0.17]]), BOOT, 0.5); // belt
   add(loft([[1.1, 0.01, 0.135, 0.18], [1.2, 0.012, 0.15, 0.188], [1.36, 0.008, 0.15, 0.2], [1.455, 0, 0.115, 0.145]]), VEST, 0.75); add(loft([[1.2, 0.012, 0.155, 0.193], [1.245, 0.012, 0.156, 0.195]]), TAPE, 0.35);
+  if (gear === 'lifejacket') { add(loft([[1.02, 0.03, 0.19, 0.21], [1.1, 0.03, 0.215, 0.225], [1.34, 0.025, 0.215, 0.225], [1.47, 0.0, 0.17, 0.17], [1.53, -0.02, 0.13, 0.13]]), 0xff6a13, 0.8); add(loft([[1.2, 0.03, 0.222, 0.231], [1.25, 0.03, 0.222, 0.231]]), TAPE, 0.35); }
+  if (gear === 'air') { add(new THREE.CapsuleGeometry(0.085, 0.4, 6, 14).translate(-0.24, 1.22, 0), 0xf0c419, 0.4); add(new THREE.BoxGeometry(0.05, 0.5, 0.24).translate(-0.15, 1.2, 0), 0x1d1f22); add(ball(0.075, 1.645, 0, 0.055, 0.085, 0.07), 0x15171a, 0.25); }
   add(limb([[-0.005, 1.48, 0], [0.004, 1.58, 0]], [0.06, 0.055]), skin, 0.65);
   add(ball(0.005, 1.665, 0, 0.097, 0.118, 0.078), skin, 0.65); add(ball(0.035, 1.605, 0, 0.066, 0.055, 0.056), skin, 0.65); add(ball(0.104, 1.65, 0, 0.018, 0.026, 0.014), skin, 0.65);
   for (const k of [-1, 1]) add(ball(0.09, 1.675, k * 0.032, 0.01, 0.009, 0.014), 0x1a1512, 0.3);
@@ -62,8 +66,8 @@ function seafarer(pose: 'radio' | 'wave' | 'lookout', suit: number, helmet: numb
 export const crewPlaces = (): { at: P3; turn: number }[] => [{ at: [397.2, BOW.deck, -1.2], turn: 0.25 }, { at: [2.3, D, -1.4], turn: Math.PI }, { at: [285.75, 65.24, -25.6], turn: 0.55 }];
 function addCrew(s: Ship) {
   const people = [seafarer('radio', 0xe0561c, 0xf3f5f4, 0xb97f5c), seafarer('wave', 0x1f3f66, 0xf0b91e, 0x8d5a3c), seafarer('lookout', 0x1f3f66, 0xf3f5f4, 0xc68f6a)];
-  const places = crewPlaces(), g = mergeGeometries(people.map((p, i) => p.rotateY(places[i].turn).translate(...places[i].at)))!;
-  s.mesh([bodyMaterial, bodyMaterial], g).name = 'Seafarers';
+  const places = crewPlaces(), g = people.map((p, i) => p.rotateY(places[i].turn).translate(...places[i].at));
+  s.mesh([bodyMaterial, bodyMaterial], mergeGeometries(g.slice(0, 2))!).name = 'Seafarers'; s.deck = 9; s.mesh([bodyMaterial, bodyMaterial], g[2]).name = 'Lookout'; s.deck = 0; // on the bridge wing
 }
 
 /** Accommodation ladder abaft the forward island, stowed to starboard. To port it is lowered halfway, clear of the sea, and a pilot ladder hangs beside its foot for the climb from the boat. */

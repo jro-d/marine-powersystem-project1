@@ -9,7 +9,7 @@ import { BOW, hull } from './ship';
 import type { Ship } from './kit';
 
 type P3 = [number, number, number];
-type Fitting = 'anchor' | 'windlass' | 'mooring_winch' | 'bitts' | 'chock' | 'roller' | 'rope_coil' | 'lifeboat';
+type Fitting = 'anchor' | 'windlass' | 'mooring_winch' | 'bitts' | 'chock' | 'roller' | 'rope_coil' | 'lifeboat' | 'liferaft';
 interface Item { model: Fitting; at: P3; turn?: number }
 interface Line { points: P3[]; eye?: boolean }
 interface Extra { model: Fitting; matrix: THREE.Matrix4 }
@@ -104,7 +104,7 @@ export function addFittings(ship: Ship, onLoad?: () => void) {
   const fore = bow(), anchor = new THREE.Matrix4().makeTranslation(...BOW.hawse).multiply(hawseTurn);
   // The hawse pipe, from the deck down to the anchor
   const pipe = new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(BOW.windlassX + 6.35, BOW.deck, BOW.chainZ), new THREE.Vector3(0, 0, -1.4).applyMatrix4(anchor)), 1, 0.88, 24);
-  const boats: Area = { items: [{ model: 'lifeboat', at: [BOAT_DECK.x, BOAT_DECK.y, BOAT_DECK.z] }], lines: [] };
+  const boats: Area = { items: [{ model: 'lifeboat', at: [BOAT_DECK.x, BOAT_DECK.y, BOAT_DECK.z] }, ...[-3.6, -1.9].map((d) => ({ model: 'liferaft' as const, at: [BOAT_DECK.x + d, hull.D, BOAT_DECK.z + 0.7] as P3 }))], lines: [] };
   for (const [name, job] of [['Forecastle', () => build(fore, [{ model: 'anchor', matrix: anchor }], pipe)], ['AftMooringDeck', () => build(stern())], ['Lifeboats', () => build(boats)]] as const)
     job().then((g) => { ship.mesh([bodyMaterial, bodyMaterial], g).name = name; ship.refresh(); onLoad?.(); }).catch((err) => console.warn(`${name}: deck gear did not load`, err));
 }

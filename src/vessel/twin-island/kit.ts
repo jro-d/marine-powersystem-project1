@@ -158,7 +158,9 @@ const UNIT = {
   cyl: new THREE.CylinderGeometry(1, 1, 1, 14),
   /** For rails, rungs and wires: too thin for more sides or end caps to show. */
   rod: new THREE.CylinderGeometry(1, 1, 1, 6, 1, true),
-  ball: new THREE.SphereGeometry(1, 20, 14)
+  ball: new THREE.SphereGeometry(1, 20, 14),
+  /** Lifebuoy of 0.75 m, in metres. */
+  ring: new THREE.TorusGeometry(0.3, 0.075, 7, 20)
 };
 const EDGES = new THREE.EdgesGeometry(UNIT.box).attributes.position;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -170,7 +172,7 @@ interface PartLook { solid: THREE.Material | null; glass: THREE.Material | null;
 
 /** Parts of the ship that come off together: the roof of the wheelhouse with all that stands on it, simple shapes that make way for
  * detailed models when the bridge is shown, and what is only seen once the roof is off. */
-export type Layer = '' | 'bridge-top' | 'bridge-simple' | 'bridge-room';
+export type Layer = '' | 'bridge-top' | 'bridge-simple' | 'bridge-room' | 'stores';
 
 export class Ship {
   readonly group = new THREE.Group();
@@ -180,18 +182,37 @@ export class Ship {
   constructor(openings?: Openings) {
     if (openings) { for (const key of ['topsides', 'under'] as const) for (const m of this.mats[key]) pierce(m, openings, this.cutSide, key); for (const m of this.mats.tunnel) pierce(m, openings, this.cutSide, 'tunnel'); }
   }
-  private batches = new Map<string, { kind: Kind; key: Paint; layer: Layer; items: { m: THREE.Matrix4; color?: number }[] }>();
-  private edgePts = new Map<Layer, number[]>();
+  private batches = new Map<string, { kind: Kind; key: Paint; layer: Layer; items: { m: THREE.Matrix4; color?: number; deck: number }[] }>();
+  private edgePts = new Map<string, { layer: Layer; deck: number; pts: number[] }>();
   private layer: Layer = '';
   private hidden = new Set<Layer>(['bridge-room']);
+  /** Deck of the forward house that parts made now belong to: 1 to 8, 9 for the bridge, 0 for the rest of the ship. */
+  deck = 0;
+  private house = { below: 99, from: 99, lift: 0, shown: false };
   /** Parts made in `fn` can be hidden or lifted together. */
-  in(layer: Layer, fn: () => void) { const keep = this.layer; this.layer = layer; fn(); this.layer = keep; }
+  in(layer: Layer, fn: () => void) { const keep = [this.layer, this.deck] as const; this.layer = layer; if (layer.startsWith('bridge')) this.deck = 9; fn(); [this.layer, this.deck] = keep; }
   /** Show or hide a layer, or lift it by some metres. */
   setLayer(layer: Layer, shown: boolean, lift = 0) {
     for (const o of this.group.children) if (o.userData.layer === layer) o.position.y = lift;
     if (shown === !this.hidden.has(layer)) return;
     if (shown) this.hidden.delete(layer); else this.hidden.add(layer); this.refresh();
   }
+  /** Show the closed house only below deck `below`. What lies above `from` hangs `lift` metres higher, or is gone when `lift` is null. */
+  setHouse(below: number, from: number, lift: number | null) {
+    const moved = from !== this.house.from; this.house = { below, from, lift: lift ?? 0, shown: lift !== null };
+    if (moved) for (const o of this.group.children.filter((c) => c.userData.lifted)) { this.group.remove(o); if (o instanceof THREE.InstancedMesh) o.dispose(); }
+    for (const o of [...this.group.children]) {
+      const cuts = o.userData.cuts as number[] | undefined; if (!cuts || o.userData.lifted) { if (o.userData.lifted) o.position.y = this.house.lift; else if (moved && from > 9 && o.userData.deck) o.position.y = 0; continue; }
+      const im = o as THREE.InstancedMesh; im.count = cuts[Math.min(below, 10)];
+      if (!moved || from > 9 || cuts[from] === cuts[10]) continue;
+      // The upper decks as a second set, on the same numbers
+      const up = new THREE.InstancedMesh(im.geometry, im.material, 0); up.instanceMatrix = new THREE.InstancedBufferAttribute((im.instanceMatrix.array as Float32Array).subarray(cuts[from] * 16), 16); up.count = cuts[10] - cuts[from];
+      if (im.instanceColor) up.instanceColor = new THREE.InstancedBufferAttribute((im.instanceColor.array as Float32Array).subarray(cuts[from] * 3), 3);
+      up.frustumCulled = false; up.raycast = () => {}; up.userData = { look: im.userData.look, layer: im.userData.layer, lifted: true }; up.position.y = this.house.lift; this.group.add(up);
+    }
+    this.refresh();
+  }
+  private inHouse(o: THREE.Object3D) { const { below, from, shown, lift } = this.house; if (o.userData.lifted) return shown; const deck = o.userData.deck as number; if (!deck) return true; if (from > 9) return deck < below; const up = deck >= from; o.position.y = up ? lift : 0; return up ? shown : deck < below; }
   /** Current local frame, for parts built around their own origin. */
   private frame = new THREE.Matrix4();
   within(matrix: THREE.Matrix4, fn: () => void) { const keep = this.frame.clone(); this.frame.multiply(matrix); fn(); this.frame.copy(keep); }
@@ -200,14 +221,14 @@ export class Ship {
     let batch = this.batches.get(id);
     if (!batch) this.batches.set(id, batch = { kind, key, layer: this.layer, items: [] });
     const m = new THREE.Matrix4().compose(p, q, s).premultiply(this.frame);
-    batch.items.push({ m, color });
+    batch.items.push({ m, color, deck: this.deck });
     return m;
   }
   // Box by centre and size. edge: draw its outline in the translucent view.
   box(key: Paint, x: number, y: number, z: number, sx: number, sy: number, sz: number, { edge = false, color, tiltZ = 0, rotY = 0 }: BoxOptions = {}) {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, tiltZ));
     const m = this.put('box', key, new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz), color);
-    if (edge) { const v = new THREE.Vector3(), pts = this.edgePts.get(this.layer) ?? []; this.edgePts.set(this.layer, pts); for (let i = 0; i < EDGES.count; i++) { v.fromBufferAttribute(EDGES, i).applyMatrix4(m); pts.push(v.x, v.y, v.z); } }
+    if (edge) { const v = new THREE.Vector3(), key = `${this.layer}|${this.deck}`; if (!this.edgePts.has(key)) this.edgePts.set(key, { layer: this.layer, deck: this.deck, pts: [] }); const { pts } = this.edgePts.get(key)!; for (let i = 0; i < EDGES.count; i++) { v.fromBufferAttribute(EDGES, i).applyMatrix4(m); pts.push(v.x, v.y, v.z); } }
   }
   // Box by its extents, standing on y0.
   block(key: Paint, x0: number, x1: number, y0: number, y1: number, w: number, opt?: BoxOptions) { this.box(key, (x0 + x1) / 2, (y0 + y1) / 2, 0, x1 - x0, y1 - y0, w, opt); }
@@ -222,10 +243,12 @@ export class Ship {
     this.put('box', key, A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)), new THREE.Vector3(l, h, t));
   }
   ball(key: Paint, x: number, y: number, z: number, rx: number, ry = rx, rz = rx) { this.put('ball', key, new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(rx, ry, rz)); }
+  /** Lifebuoy, facing along z or turned about the vertical. */
+  ring(key: Paint, x: number, y: number, z: number, turn: number) { this.put('ring', key, new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3(1, 1, 1)); }
   mesh(paintOrLook: Paint | Look, geometry: THREE.BufferGeometry, { shadow = true, order = 0, receive = true, cutaway = false } = {}) {
     const [solid, glass]: Look = typeof paintOrLook === 'string' ? this.mats[paintOrLook] as Look : paintOrLook;
     const m = new THREE.Mesh(geometry, (solid ?? glass)!);
-    m.userData.look = { solid, glass, shadow, order, receive, cutaway } satisfies PartLook; m.userData.layer = this.layer;
+    m.userData.look = { solid, glass, shadow, order, receive, cutaway } satisfies PartLook; m.userData.layer = this.layer; m.userData.deck = this.deck;
     this.group.add(m); return m;
   }
   /** Line work shown only in the translucent view. */
@@ -249,12 +272,14 @@ export class Ship {
     for (const { kind, key, layer, items } of this.batches.values()) {
       const [solid, glass] = this.mats[key] as Look;
       const im = new THREE.InstancedMesh(UNIT[kind], (solid ?? glass)!, items.length);
+      items.sort((a, b) => a.deck - b.deck);
+      if (items.at(-1)!.deck) im.userData.cuts = Array.from({ length: 11 }, (_, d) => items.filter((it) => it.deck < d).length);
       items.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.color !== undefined) im.setColorAt(i, c.set(it.color)); });
       im.frustumCulled = false;
       im.userData.look = { solid, glass, shadow: key !== 'rail', order: 0 } satisfies PartLook; im.userData.layer = layer;
       this.group.add(im);
     }
-    for (const [layer, pts] of this.edgePts) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); this.lines(g, 0.24).userData.layer = layer; }
+    for (const { layer, deck, pts } of this.edgePts.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); Object.assign(this.lines(g, 0.24).userData, { layer, deck }); }
     return this;
   }
   /** Open the shell over the thruster room on one side (-1 port, 1 starboard); 0 closes it. */
@@ -267,7 +292,7 @@ export class Ship {
   setLook(look: 'solid' | 'glass') {
     this.look = look;
     for (const o of this.group.children) {
-      const l = o.userData.look as PartLook | 'glass', here = !this.hidden.has(o.userData.layer ?? '');
+      const l = o.userData.look as PartLook | 'glass', here = !this.hidden.has(o.userData.layer ?? '') && this.inHouse(o);
       if (l === 'glass') { o.visible = here && look === 'glass'; continue; }
       const mat = l[look];
       o.visible = here && !!mat && (!l.cutaway || this.cutSide.value !== 0);

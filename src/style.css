@@ -2296,6 +2296,13 @@ input[type="range"]:focus-visible {
 .area-tabs button { padding: 6px 4px; border: 0; border-radius: 3px; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
 .area-tabs button:hover { color: var(--text); }
 .area-tabs button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+/* The levels of the ship, laid out like the buttons in a lift */
+.deck-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 8px 0; }
+.deck-buttons button { min-height: 30px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.deck-buttons button:hover { border-color: var(--text-2); }
+.deck-buttons button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--surface); }
+.deck-buttons :is([data-level="bridge"], [data-level="all"]) { grid-column: 1 / -1; }
+.deck-buttons :is([data-level="stores"], [data-level="below"]) { grid-column: span 2; }
 .bridge-drawing .reach { fill: none; stroke: #7fa8c4; stroke-width: 2; animation: hv-glow 3s ease-in-out infinite alternate; }
 .bridge-drawing .t1 { animation-delay: -1s; } .bridge-drawing .t2 { animation-delay: -2s; }
 .bridge-drawing .line { animation: radio-line 8s infinite; }
@@ -2322,3 +2329,5 @@ input[type="range"]:focus-visible {
 @keyframes radio-shake { from { transform: translateX(-1.5px); } to { transform: translateX(1.5px); } }
 @keyframes radio-hammer { from { transform: rotate(-5deg); } to { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) { .bridge-drawing .line, .bridge-drawing .sinks, .bridge-drawing .rises, .bridge-drawing .shakes, .bridge-drawing .shakes-too, .bridge-drawing .hammers, .bridge-drawing .sweeps, .bridge-drawing .reach { animation: none; } }
+/* On a phone: three rows of buttons over the full width */
+@container stage (max-width: 620px) { .deck-buttons { grid-column: 1 / -1; grid-template-columns: repeat(8, 1fr); margin: 0; } .deck-buttons button { min-height: 34px; padding: 2px; } .deck-buttons [data-level="all"] { grid-column: span 4; } }

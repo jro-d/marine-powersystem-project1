@@ -85,6 +85,10 @@ export function setBridgeRoof(ship: THREE.Group, lift: number, bridgeShown: bool
   const s = ship.userData.twinIsland as Ship, up = lift * lift * ROOF_RISE;
   s.setLayer('bridge-top', lift < 1, up); s.setLayer('bridge-simple', !bridgeShown && lift < 1, up); s.setLayer('bridge-room', lift > 0);
 }
+/** Take off the forward house from deck `below` up. What stood above `from` hangs `lift` metres higher, or is gone when `lift` is null. */
+export function setHouse(ship: THREE.Group, below: number, from: number, lift: number | null) { (ship.userData.twinIsland as Ship).setHouse(below, from, lift); }
+/** Open the stores on deck, whose rooms then take the place of the closed shapes. */
+export function setStores(ship: THREE.Group, open: boolean) { (ship.userData.twinIsland as Ship).setLayer('stores', !open); }
 /** Metres the roof rises before it is gone. */
 export const ROOF_RISE = 26;
 

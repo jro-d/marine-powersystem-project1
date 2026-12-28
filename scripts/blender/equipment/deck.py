@@ -136,13 +136,16 @@ def superloop(x, b, z0, z1, p, half, n=12):
     e = 2 / p; pt = lambda t: (math.copysign(abs(math.cos(t)) ** e, math.cos(t)) * b, abs(math.sin(t)) ** e * (z1 - z0) + z0)
     return [(x, *pt(PI * i / n)) for i in range(n + 1)]
 @fitting('lifeboat', tris=17000, detail=.7)
-def lifeboat():
+def lifeboat(boat=True, davit=True):
     """Totally enclosed lifeboat on its cradle under a gravity davit. Origin: platform, below the middle of the boat."""
     L = 4.7
     def beam(t): return 1.62 * max(0, 1 - abs(t) ** (3.0 if t > 0 else 5.5)) ** (.62 if t > 0 else .5) + .03
     keel = lambda t: .95 + (.62 * t ** 4 if t > 0 else .3 * t ** 4); gun = lambda t: 2.2 + .22 * t * t; roof = lambda t: gun(t) + .05 + 1.32 * max(0, 1 - abs(t) ** 3.4) ** .55
     ts = [-1, -.985, -.94, -.86, -.72, -.5, -.25, 0, .25, .45, .62, .76, .87, .95, .985, 1]
     side = lambda t, z: beam(t) * (1 - ((z - gun(t)) / (roof(t) - gun(t))) ** 2.8) ** (1 / 2.8)
+    if boat: _boat(L, beam, keel, gun, roof, ts, side)
+    if davit: _davit(roof, boat)
+def _boat(L, beam, keel, gun, roof, ts, side):
     with part('Boat'):
         loft([superloop(t * L, beam(t), gun(t), keel(t), 2.3, 0) for t in ts], 'boat'); loft([superloop(t * L, beam(t) * .985, gun(t), roof(t), 2.8, 0) for t in ts], 'boat')
         for s in (-1, 1):
@@ -178,6 +181,7 @@ def lifeboat():
             with at(-4.9, 0, 1.35, rx=120 * i, rz=0):
                 with at(0, 0, 0, rz=35): bx(-.02, .02, -.09, .09, .04, .3, 'bronze')
         prism([(-5.4, 1.0), (-5.12, .98), (-5.12, 1.75), (-5.35, 1.7)], -.025, .025, 'bitt')
+def _davit(roof, falls):
     with part('Davit'):
         sec = rect(.34, .22)
         for s in (-1, 1):
@@ -186,8 +190,15 @@ def lifeboat():
             bx(x - .3, x + .3, 1.6, 2.3, 0, .16, 'white'); bx(x - .12, x + .12, -1.5, 2.1, .06, .34, 'white')
             for y in (-1.0, 1.0): prism([(y - .14, .3), (y + .14, .3), (y + .3 * (1 if y > 0 else -1) + .1, 1.42), (y + .3 * (1 if y > 0 else -1) - .1, 1.38)], x - .1, x + .1, 'white', 'x')
             bx(x - .1, x + .1, -.9, .9, .84, .98, 'bitt'); cx(x - .09, x + .09, .24, 'yellow', z=4.72, seg=22)
-            z = roof(.77); cz(z + .55, 4.6, .028, 'steel', x=x, y=-.12, seg=6); cz(z + .55, 4.6, .028, 'steel', x=x, y=.12, seg=6); cx(x - .07, x + .07, .19, 'yellow', z=z + .5, seg=20)
+            z = roof(.77)
+            if falls: cz(z + .55, 4.6, .028, 'steel', x=x, y=-.12, seg=6); cz(z + .55, 4.6, .028, 'steel', x=x, y=.12, seg=6); cx(x - .07, x + .07, .19, 'yellow', z=z + .5, seg=20)
             pipe([(x, .15, 4.95), (x, 1.4, 5.12), (x, 2.2, 4.3), (x * .5, 2.2, 1.0)], .02, 'steel', .2, 6)
         cx(-3.6, 3.6, .1, 'white', y=1.95, z=4.0); cx(-.9, .9, .26, 'green', y=2.1, z=.62); cx(.9, 1.7, .2, 'dgreen', y=2.1, z=.62)
         for x in (-.95, 0, .95): cx(x - .03, x + .03, .4, 'green', y=2.1, z=.62)
         bx(-1.1, 1.8, 1.85, 2.35, 0, .18, 'dgreen')
+
+# The same two again on their own, for the scene in which the boat goes down to the water
+@fitting('lifeboat_only', tris=9000, detail=.6)
+def lifeboat_only(): lifeboat(True, False)
+@fitting('davit_only', tris=4000, detail=.5)
+def davit_only(): lifeboat(False, True)

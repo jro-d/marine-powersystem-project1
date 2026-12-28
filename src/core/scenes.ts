@@ -6,6 +6,8 @@ import type { GroupId, ModeId } from './groups';
 import { hvShow } from './hv';
 import { bridge, turnTo } from './bridge';
 import { radio } from './radio';
+import { CREW, drill } from './drill';
+import type { OpenLevel } from './rooms';
 
 interface Step {
   text: string | ((s: SimState) => string);
@@ -21,6 +23,8 @@ interface Step {
   look?: string[];
   /** An instrument, a stop on its cable, or a high-voltage exhibit that is opened. Empty closes it. */
   signal?: string;
+  /** The deck that is lifted open. 'out': the ship as it is, from outside. Empty closes it. */
+  level?: OpenLevel | 'out' | '';
 }
 export interface Scene { id: string; name: string; about: string; mode: ModeId; berth?: 'port'; steps: Step[] }
 
@@ -205,6 +209,35 @@ export const SCENES: Scene[] = [
     { text: 'In the engine room, the red light flashes as well, for people who wear ear protection.', signal: 'b-column', look: ['b-column', 'b-bell', 'b-speaker'], hold: 9 },
     { text: 'Everyone takes a lifejacket and goes to their meeting place, where they are counted.', look: ['whole-alarm'], hold: 8 },
     { text: 'Then the alarm stops, and the captain says through the loudspeakers what has happened and what to do.', run: () => { radio.stage(); }, signal: 'b-speaker', look: ['b-speaker'] }
+  ] },
+  { id: 'engineFire', name: 'Fire in the engine room', about: 'Fight it, leave, count everyone, close the room, then let in the gas.', mode: 'bridge', steps: [
+    { text: 'A machine that cleans fuel begins to leak. The oil touches a hot surface and catches fire.', run: () => { drill.reset(true); drill.fireTo = .45; radio.stage(); }, signal: '', level: 'below', look: ['drill-fire'], hold: 8 },
+    { text: 'A flame detector sees the light of the fire. The smoke detectors answer too.', signal: 's-flame', look: ['drill-fire'] },
+    { text: 'The fire alarm panel shows where the fire is. The people on watch now know which room to go to.', signal: 's-panel', level: '1', look: ['s-panel'] },
+    { text: 'On the bridge, an officer sounds the general alarm: seven short blasts and one long, on every deck.', run: () => { radio.stage({ alarm: true }); drill.send('leaving'); }, signal: 'b-alarm', level: '', look: ['b-alarm'], hold: 7 },
+    { text: 'The first answer is water. The emergency fire pump starts, far forward and away from the fire. It fills the fire pipes with sea water.', run: (s) => { s.closed.eFireFeed = true; }, signal: '', level: 'below', look: ['eFire'], hold: 8 },
+    { text: 'Two people in firefighter’s outfits, with their own air to breathe, attack the fire with a hose.', run: () => { drill.hose = true; drill.fireTo = .35; }, look: ['drill-fire'], hold: 9 },
+    { text: 'But the oil keeps burning, and the fire grows. The captain calls everyone out of the engine room.', run: () => { drill.hose = false; drill.fireTo = 1; }, look: ['drill-room'], hold: 7 },
+    { text: `At the meeting place on deck, everyone is counted: ${CREW} of ${CREW}. This matters, because the gas that comes next would also kill people.`, run: () => { radio.stage(); drill.send('muster'); }, signal: '', level: 'out', look: ['drill-muster'], hold: 11 },
+    { text: 'The fuel and the fans are stopped from outside the engine room. The engines stop, and the emergency generator starts by itself.', run: (s) => { sim.triggerBlackout(s); s.closed.eFireFeed = true; }, until: (s) => !!s.closed.egBreaker, level: '1', look: ['eg'], hold: 8 },
+    { text: 'The fire doors are closed. They hold back flames and smoke, so the stairs stay safe.', signal: 's-door', look: ['s-door'] },
+    { text: 'Flaps close every opening for air. The engine room is now sealed.', run: () => { drill.shutTo = 1; }, signal: '', level: 'out', look: ['drill-vents'], hold: 7, until: () => drill.shut === 1 },
+    { text: 'Everyone is out and every opening is closed. Only now does the captain give the order to open the release box.', signal: 's-release', level: '1', look: ['s-release'] },
+    { text: 'The carbon dioxide leaves its cylinders. An alarm warns the engine room before the gas arrives.', signal: 's-co2', level: 'stores', look: ['s-co2'] },
+    { text: 'The gas takes the place of the air, and a fire cannot burn without air. In real life, most of the gas arrives within two minutes.', run: () => { drill.gasTo = 1; drill.fireTo = 0; }, signal: '', level: 'below', look: ['drill-room'], hold: 11, until: () => drill.gas === 1 && drill.fire === 0 },
+    { text: 'The fire is out. The room stays closed while it cools, and it is filled with fresh air before anyone goes back in.', hold: 8 }
+  ] },
+  { id: 'abandonShip', name: 'Leaving the ship', about: 'Alarm, escape route, meeting place, lifejackets, and the lifeboat down to the water.', mode: 'bridge', steps: [
+    { text: 'Water is coming into the ship, and the pumps cannot keep up. The captain stops the ship and decides that everyone must leave.', run: () => { drill.reset(true); radio.stage(); sim.propulsionThrottle = 0; }, signal: '', level: 'out', show: 'ship' },
+    { text: 'The general alarm sounds on every deck: seven short blasts and one long.', run: () => { radio.stage({ alarm: true }); }, signal: 'b-alarm', level: '', look: ['b-alarm'] },
+    { text: 'People leave their cabins. Lights with an arrow show the way out, also when the normal power is gone.', run: () => { radio.stage(); drill.send('leaving'); }, signal: 's-light', level: '5', look: ['drill-corridor'], hold: 11 },
+    { text: `Everyone gathers at the meeting place on deck, near the boats. An officer counts them: ${CREW} of ${CREW}.`, run: () => { drill.send('muster'); }, signal: '', level: 'out', look: ['drill-muster'], hold: 11 },
+    { text: 'Each person puts on a lifejacket. In cold water, an immersion suit also keeps them warm.', run: () => { drill.jackets = true; }, look: ['drill-muster'], hold: 7 },
+    { text: 'They stand beside the lifeboat and climb in through the door in its side. Inside, everyone puts on a seat belt.', run: () => { drill.send('queue'); }, look: ['drill-platform'], hold: 12, until: () => drill.crewTime > 11 },
+    { text: 'The arms swing the boat out over the side. This needs no electric power, because the weight of the boat does the work.', run: () => { drill.send('aboard'); drill.boat('out'); }, look: ['drill-boat'], hold: 8, until: () => drill.out === 1 },
+    { text: 'Two steel wires lower the boat to the water. A brake keeps the speed safe.', run: () => { drill.boat('down'); }, look: ['drill-side'], hold: 10, until: () => drill.down === 1 },
+    { text: 'The hooks open, and the boat drives away from the ship. Its engine makes at least 6 knots, and it has fuel for 24 hours.', run: () => { drill.boat('away'); }, look: ['drill-water'], hold: 11 },
+    { text: 'All boats must be in the water within 10 minutes of the captain’s order. That is why crews practise this every month.', look: ['drill-side'], hold: 8 }
   ] }
 ];
 export const sceneById = Object.fromEntries(SCENES.map((s) => [s.id, s]));
