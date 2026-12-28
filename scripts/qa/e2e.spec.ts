@@ -397,7 +397,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button')).toHaveCount(76, { timeout: 15_000 });
+    await expect(viewer.locator('nav button')).toHaveCount(93, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
@@ -640,28 +640,56 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#sceneEnd').click(); await expect(page.locator('#toggleHv')).toHaveAttribute('aria-pressed', 'false'); expect(errors).toEqual([]);
   });
 
+  test('the bridge opens, its screens are live and the autopilot steers', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    const models = new Set<string>(); page.on('request', (r) => { const m = /models\/ship\/(\w+)\.glb/.exec(r.url()); if (m) models.add(m[1]); });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
+    await page.evaluate(() => (window as any).app.setMode('bridge')); await page.waitForTimeout(400); expect(models.has('gyro_compass')).toBe(false); // loaded only when shown
+    const card = page.locator('#bridgeCard'), inspector = page.locator('#inspector'), roof = () => page.evaluate(() => (window as any).app.vessel.roof);
+    await page.locator('#toggleBridge').click(); await expect(card.locator('[data-bridge]')).toHaveCount(26);
+    await page.waitForFunction(() => (window as any).app.vessel.bridgeView?.group.visible); await page.evaluate(() => (window as any).app.vessel.bridgeView.ready); await expect.poll(roof).toBe(1);
+    for (const row of await card.locator('[data-bridge]').all()) {
+      const id = (await row.getAttribute('data-bridge'))!; await row.click(); await expect(row).toHaveAttribute('aria-current', 'true');
+      await expect(inspector.locator('.bridge-drawing, .bridge-screen'), id).toHaveCount(1); await expect(inspector.locator('.rule-card'), id).toContainText(/SOLAS|Collision|Resolution/);
+      expect(await page.evaluate((id) => (window as any).app.vessel.bridgeView.boxes.has(id), id), id).toBe(true);
+    }
+    // The roof is back on for what stands on it, and the hull is seen through for what sits at its bottom
+    await card.locator('[data-bridge="b-gps"]').click(); await expect.poll(roof).toBe(0);
+    await card.locator('[data-bridge="b-echo"]').click(); await expect(page.locator('#toggleSolid')).toHaveAttribute('aria-pressed', 'false');
+    await card.locator('[data-bridge="b-autopilot"]').click(); await expect(page.locator('#toggleSolid')).toHaveAttribute('aria-pressed', 'true'); await expect.poll(roof).toBe(1);
+    // A new course turns the rudder, then the ship, and the rudder comes back
+    const ship = () => page.evaluate(() => { const { bridge } = (window as any).app; return { heading: bridge.heading, rudder: bridge.rudder }; });
+    await page.evaluate(() => { (window as any).app.bridge.course = 283; }); await expect.poll(async () => (await ship()).rudder, { timeout: 15_000 }).toBeGreaterThan(8);
+    await expect.poll(async () => Math.abs((await ship()).heading - 283), { timeout: 45_000 }).toBeLessThan(0.6); expect(Math.abs((await ship()).rudder)).toBeLessThan(5);
+    // In a blackout the battery keeps the chart, not the radar
+    await page.evaluate(() => { const { app } = window as any; app.startScene('blackout'); }); await page.waitForFunction(() => { const { player } = (window as any).app; if (player.index === 2) player.paused = true; else player.hold = 0; return player.paused; }, null, { polling: 20, timeout: 30_000 });
+    const dark = (i: string) => card.locator(`[data-bridge="${i}"] b`); await expect(dark('b-radar')).toHaveText('Off'); await expect(dark('b-ecdis')).toHaveText(''); await expect(dark('b-magnetic')).toHaveText('');
+    await page.locator('#sceneEnd').click(); await expect(page.locator('#toggleBridge')).toHaveAttribute('aria-pressed', 'false'); expect(await page.evaluate(() => (window as any).app.vessel.bridgeShown)).toBe(false); expect(errors).toEqual([]);
+  });
+
   test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(13);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(17);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
-    await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 10');
+    await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 12');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
 
     // Faster than real time: the same steps the page takes ten times a second
     const play = (id: string) => page.evaluate((id) => {
       const app = (window as any).app, { player, simEngine: e } = app; app.startScene(id); let seconds = 0; const codes = new Set<string>(), steps = player.scene.steps.length;
-      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); app.instruments.step(0.1, app.getState(), app.getLive()); app.control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
+      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); app.instruments.step(0.1, app.getState(), app.getLive()); app.control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); app.bridge.step(0.1, e.shipSpeedKn, app.getLive().has('steer1') || app.getLive().has('eSteer'), false); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
       app.refresh(); const st = app.getState(), live = app.getLive();
       return { done: player.done, last: player.index === steps - 1, seconds, boards: live.has('busA') && live.has('busB') && live.has('lvBusA') && live.has('lvBusB'), closed: { ...st.closed }, codes: [...codes], engines: st.running.mainEngine && st.running.mainEngine2, reefers: live.has('reeferUnitA') };
     }, id);
     const opened: Record<string, string> = { standbyPump: 'lubePump1Feed', shortCircuit: 'propFeed', overload: 'hvacFeed', reversePower: 'gb1', fieldLoss: 'gb1', transformer: 'txAFeed' };
-    const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON' };
+    const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON', anchoring: 'SG-SPEED' };
     for (const id of ids) {
       const r = await play(id);
       expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: id !== 'shorePower', reefers: true }); expect(r.seconds, id).toBeLessThan(120);
-      if (['signal', 'arcFlash', 'makeSafe'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
+      if (['signal', 'arcFlash', 'makeSafe', 'otherShip', 'holdCourse', 'depth'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
       else expect(r.codes, id).toContain(code[id]);
       if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
     }

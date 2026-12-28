@@ -168,6 +168,10 @@ type V3 = [number, number, number];
 interface BoxOptions { edge?: boolean; color?: number; tiltZ?: number; rotY?: number }
 interface PartLook { solid: THREE.Material | null; glass: THREE.Material | null; shadow: boolean; order: number; receive?: boolean; cutaway?: boolean }
 
+/** Parts of the ship that come off together: the roof of the wheelhouse with all that stands on it, simple shapes that make way for
+ * detailed models when the bridge is shown, and what is only seen once the roof is off. */
+export type Layer = '' | 'bridge-top' | 'bridge-simple' | 'bridge-room';
+
 export class Ship {
   readonly group = new THREE.Group();
   private mats = makeMaterials();
@@ -176,15 +180,25 @@ export class Ship {
   constructor(openings?: Openings) {
     if (openings) { for (const key of ['topsides', 'under'] as const) for (const m of this.mats[key]) pierce(m, openings, this.cutSide, key); for (const m of this.mats.tunnel) pierce(m, openings, this.cutSide, 'tunnel'); }
   }
-  private batches = new Map<string, { kind: Kind; key: Paint; items: { m: THREE.Matrix4; color?: number }[] }>();
-  private edgePts: number[] = [];
+  private batches = new Map<string, { kind: Kind; key: Paint; layer: Layer; items: { m: THREE.Matrix4; color?: number }[] }>();
+  private edgePts = new Map<Layer, number[]>();
+  private layer: Layer = '';
+  private hidden = new Set<Layer>(['bridge-room']);
+  /** Parts made in `fn` can be hidden or lifted together. */
+  in(layer: Layer, fn: () => void) { const keep = this.layer; this.layer = layer; fn(); this.layer = keep; }
+  /** Show or hide a layer, or lift it by some metres. */
+  setLayer(layer: Layer, shown: boolean, lift = 0) {
+    for (const o of this.group.children) if (o.userData.layer === layer) o.position.y = lift;
+    if (shown === !this.hidden.has(layer)) return;
+    if (shown) this.hidden.delete(layer); else this.hidden.add(layer); this.refresh();
+  }
   /** Current local frame, for parts built around their own origin. */
   private frame = new THREE.Matrix4();
   within(matrix: THREE.Matrix4, fn: () => void) { const keep = this.frame.clone(); this.frame.multiply(matrix); fn(); this.frame.copy(keep); }
   private put(kind: Kind, key: Paint, p: THREE.Vector3, q: THREE.Quaternion, s: THREE.Vector3, color?: number) {
-    const id = kind + ':' + key;
+    const id = `${this.layer}|${kind}:${key}`;
     let batch = this.batches.get(id);
-    if (!batch) this.batches.set(id, batch = { kind, key, items: [] });
+    if (!batch) this.batches.set(id, batch = { kind, key, layer: this.layer, items: [] });
     const m = new THREE.Matrix4().compose(p, q, s).premultiply(this.frame);
     batch.items.push({ m, color });
     return m;
@@ -193,7 +207,7 @@ export class Ship {
   box(key: Paint, x: number, y: number, z: number, sx: number, sy: number, sz: number, { edge = false, color, tiltZ = 0, rotY = 0 }: BoxOptions = {}) {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, tiltZ));
     const m = this.put('box', key, new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz), color);
-    if (edge) { const v = new THREE.Vector3(); for (let i = 0; i < EDGES.count; i++) { v.fromBufferAttribute(EDGES, i).applyMatrix4(m); this.edgePts.push(v.x, v.y, v.z); } }
+    if (edge) { const v = new THREE.Vector3(), pts = this.edgePts.get(this.layer) ?? []; this.edgePts.set(this.layer, pts); for (let i = 0; i < EDGES.count; i++) { v.fromBufferAttribute(EDGES, i).applyMatrix4(m); pts.push(v.x, v.y, v.z); } }
   }
   // Box by its extents, standing on y0.
   block(key: Paint, x0: number, x1: number, y0: number, y1: number, w: number, opt?: BoxOptions) { this.box(key, (x0 + x1) / 2, (y0 + y1) / 2, 0, x1 - x0, y1 - y0, w, opt); }
@@ -211,7 +225,7 @@ export class Ship {
   mesh(paintOrLook: Paint | Look, geometry: THREE.BufferGeometry, { shadow = true, order = 0, receive = true, cutaway = false } = {}) {
     const [solid, glass]: Look = typeof paintOrLook === 'string' ? this.mats[paintOrLook] as Look : paintOrLook;
     const m = new THREE.Mesh(geometry, (solid ?? glass)!);
-    m.userData.look = { solid, glass, shadow, order, receive, cutaway } satisfies PartLook;
+    m.userData.look = { solid, glass, shadow, order, receive, cutaway } satisfies PartLook; m.userData.layer = this.layer;
     this.group.add(m); return m;
   }
   /** Line work shown only in the translucent view. */
@@ -232,16 +246,15 @@ export class Ship {
   railRect(x0: number, x1: number, y: number, w: number) { const h = w / 2; this.rail([[x0, y, -h], [x1, y, -h], [x1, y, h], [x0, y, h], [x0, y, -h]]); }
   finish() {
     const c = new THREE.Color();
-    for (const { kind, key, items } of this.batches.values()) {
+    for (const { kind, key, layer, items } of this.batches.values()) {
       const [solid, glass] = this.mats[key] as Look;
       const im = new THREE.InstancedMesh(UNIT[kind], (solid ?? glass)!, items.length);
       items.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.color !== undefined) im.setColorAt(i, c.set(it.color)); });
       im.frustumCulled = false;
-      im.userData.look = { solid, glass, shadow: key !== 'rail', order: 0 } satisfies PartLook;
+      im.userData.look = { solid, glass, shadow: key !== 'rail', order: 0 } satisfies PartLook; im.userData.layer = layer;
       this.group.add(im);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.edgePts, 3));
-    this.lines(g, 0.24);
+    for (const [layer, pts] of this.edgePts) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); this.lines(g, 0.24).userData.layer = layer; }
     return this;
   }
   /** Open the shell over the thruster room on one side (-1 port, 1 starboard); 0 closes it. */
@@ -254,10 +267,10 @@ export class Ship {
   setLook(look: 'solid' | 'glass') {
     this.look = look;
     for (const o of this.group.children) {
-      const l = o.userData.look as PartLook | 'glass';
-      if (l === 'glass') { o.visible = look === 'glass'; continue; }
+      const l = o.userData.look as PartLook | 'glass', here = !this.hidden.has(o.userData.layer ?? '');
+      if (l === 'glass') { o.visible = here && look === 'glass'; continue; }
       const mat = l[look];
-      o.visible = !!mat && (!l.cutaway || this.cutSide.value !== 0);
+      o.visible = here && !!mat && (!l.cutaway || this.cutSide.value !== 0);
       if (mat) (o as THREE.Mesh).material = mat;
       o.castShadow = look === 'solid' && l.shadow; o.receiveShadow = look === 'solid' && l.receive !== false;
       o.renderOrder = look === 'glass' ? 2 + l.order : Math.min(0, l.order);

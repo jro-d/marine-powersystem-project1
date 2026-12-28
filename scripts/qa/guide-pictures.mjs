@@ -10,10 +10,11 @@ await page.goto(url); await page.waitForFunction(() => window.app?.vessel?.hull?
 await page.click('#modeStart [data-mode="power"]'); await page.click('#groups [data-open-group="generation"]'); await page.waitForLoadState('networkidle'); await shot('guide_group', 2500);
 await page.click('#groups [data-select="dg1"]'); await shot('guide_machine');
 await page.click('#toggleRightPanel'); await page.click('#groups [data-open-group="generation"]'); await page.click('[data-view="schematic"]'); await shot('guide_diagram', 500);
-await page.click('[data-view="vessel"]'); await page.click('#openScenes'); await page.click('[data-scene="blackout"]'); await page.waitForFunction(() => window.app.player.index === 2); await shot('guide_scene');
+await page.click('[data-view="vessel"]'); await page.click('#openScenes'); await page.click('[data-scene="blackout"]'); await page.waitForFunction(() => window.app.player.index === 4); await shot('guide_scene');
 await page.click('#sceneEnd'); await page.click('#modeTabs [data-mode="automation"]'); await page.click('#toggleTanks'); await shot('guide_tanks', 2500);
 await page.click('#toggleInstruments'); await page.waitForFunction(() => window.app.vessel.instruments?.group.visible); await page.evaluate(() => window.app.vessel.instruments.ready); await page.click('#instrumentCard [data-device="PT-101"]'); await shot('guide_instruments', 2500);
 await page.click('#instrumentCard .tank-card-head [data-device="ECR-1"]'); await shot('guide_control', 2500);
 await page.click('#toggleInstruments'); await page.click('#modeTabs [data-mode="power"]'); await page.click('#toggleHv'); await page.waitForFunction(() => window.app.vessel.hv?.group.visible); await page.evaluate(() => window.app.vessel.hv.ready); await page.click('#hvCard [data-exhibit="x-panel"]'); await shot('guide_hv', 2500);
-await page.click('#toggleRightPanel'); await page.click('#toggleHv'); await page.click('#shipStateSlot [data-berth="port"]'); await page.waitForFunction(() => window.app.vessel.harbour); await page.evaluate(() => window.app.vessel.harbour.ready); await page.click('#toggleXray'); await shot('guide_port', 3500);
+await page.click('#toggleBridge'); await page.waitForFunction(() => window.app.vessel.roof === 1); await page.click('#bridgeCard [data-bridge="b-radar"]'); await shot('guide_bridge', 2500);
+await page.click('#toggleRightPanel'); await page.click('#toggleBridge'); await page.click('#shipStateSlot [data-berth="port"]'); await page.waitForFunction(() => window.app.vessel.harbour); await page.evaluate(() => window.app.vessel.harbour.ready); await page.click('#toggleXray'); await shot('guide_port', 3500);
 await browser.close();

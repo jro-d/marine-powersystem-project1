@@ -849,7 +849,7 @@ input[type=range] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  padding: 5px 7px;
   border: 0;
   border-right: 1px solid var(--line);
   background: transparent;
@@ -2238,3 +2238,55 @@ input[type="range"]:focus-visible {
 @keyframes hv-trip { 0%, 34% { fill: var(--ok); } 37%, 100% { fill: var(--surface); } }
 @keyframes hv-flash { 0%, 28% { opacity: 0; } 30%, 38% { opacity: 1; } 42%, 100% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .pipe-diagram * { animation: none !important; } .hv-drawing .grow { stroke-dashoffset: 0; } }
+
+/* The bridge */
+#bridgeCard .tank-list button { padding: 6px; }
+#bridgeCard .tank-list b.dark { color: var(--alarm); }
+.bridge-screen { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.bridge-drawing .data { stroke: #b0268f; stroke-width: 3; }
+.bridge-drawing .data-pulse { stroke: #ffd3f3; stroke-width: 3; stroke-linecap: round; stroke-dasharray: .1 23.9; animation: device-run .9s linear infinite; }
+.bridge-drawing .swings, .bridge-drawing .yaws { animation: bridge-swing 5s ease-in-out infinite alternate; }
+.bridge-drawing .settles { animation: bridge-settle 6s ease-out infinite; }
+.bridge-drawing .live-needle, .bridge-drawing .north, .bridge-drawing .warn-text { fill: var(--alarm); }
+.bridge-drawing .go, .bridge-drawing .iron { fill: var(--ok); }
+.bridge-drawing .halt { fill: #e3b52c; }
+.bridge-drawing .back { fill: var(--alarm); }
+.bridge-drawing .sea-line { stroke: #5f8fb0; stroke-width: 2; }
+.bridge-drawing .scan { transform-origin: 44px 38px; animation: bridge-scan 2.5s linear infinite; }
+.bridge-drawing .pulse-out, .bridge-drawing .pulse-back { fill: #e98a15; animation: bridge-out 2.4s linear infinite; }
+.bridge-drawing .pulse-back { fill: #b0268f; animation-name: bridge-back; }
+.bridge-drawing .paper { fill: #d8ebf4; stroke: var(--text-2); }
+.bridge-drawing .land { fill: #efdf9f; }
+.bridge-drawing .radius { stroke: #7fa8c4; stroke-width: 1.4; }
+.bridge-drawing .signal { stroke: #b0268f; stroke-width: 1.6; stroke-dasharray: 3 6; animation: device-run 1.4s linear infinite; }
+.bridge-drawing .wheel { stroke: #c07a3e; stroke-width: 5; stroke-dasharray: 9 5; animation: device-run .5s linear infinite; }
+.bridge-drawing .wave { stroke: var(--accent); stroke-width: 2.4; animation: bridge-wave 1.5s infinite; }
+.bridge-drawing .w1 { animation-delay: .25s; } .bridge-drawing .w2 { animation-delay: .5s; }
+.bridge-drawing .flowing-water { stroke: #5f8fb0; stroke-width: 2; stroke-dasharray: 12 12; animation: device-run .8s linear infinite reverse; }
+.bridge-drawing .stop { fill: var(--surface); stroke: var(--text-2); stroke-width: 2; }
+.bridge-drawing .n1 { fill: #e98a15; } .bridge-drawing .n2, .bridge-drawing .n3, .bridge-drawing .n4 { fill: var(--alarm); }
+.bridge-drawing .runner { fill: var(--text); animation: bridge-run 7s linear infinite; }
+.bridge-drawing .capsule { fill: #f0813a; stroke: var(--text-2); }
+.bridge-drawing .capsule + text { fill: #1d120a; }
+.bridge-drawing .night { fill: #0e1c2a; }
+.bridge-drawing .lit-red { fill: #e2392f; opacity: .62; } .bridge-drawing .lit-green { fill: #25b566; opacity: .62; } .bridge-drawing .lit-white { fill: #fff6d6; opacity: .5; }
+.bridge-drawing .hull { fill: #8296a3; }
+.bridge-drawing text.pale { fill: #dfe9ef; }
+.bridge-drawing .anchored, .bridge-drawing.at-anchor .sailing { display: none; }
+.bridge-drawing.at-anchor .anchored { display: inline; }
+.bridge-drawing .mirror { stroke: #cfdae0; stroke-width: 4; }
+.bridge-drawing .ray { stroke: #ffe9a6; stroke-width: 1.4; }
+.bridge-drawing .lamp-dot { fill: #fff; }
+.bridge-drawing .blast { fill: var(--accent); animation: hv-glow 1.6s ease-in-out infinite alternate; }
+.bridge-drawing .arrow-a { stroke: #3f7f86; stroke-width: 4; } .bridge-drawing .arrow-b { stroke: var(--text-2); stroke-width: 4; } .bridge-drawing .arrow-c { stroke: var(--accent); stroke-width: 4; stroke-dasharray: 7 4; }
+.bridge-drawing .supply rect { fill: color-mix(in srgb, var(--ok) 20%, var(--surface)); stroke: var(--ok); stroke-width: 1.6; }
+.bridge-drawing .supply.off rect { fill: var(--surface-2); stroke: var(--text-2); }
+.bridge-drawing .supply.off text { opacity: .6; }
+.bridge-drawing .cut-mark { stroke: var(--alarm); stroke-width: 3; }
+@keyframes bridge-swing { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+@keyframes bridge-settle { 0% { transform: rotate(-55deg); } 18% { transform: rotate(26deg); } 34% { transform: rotate(-11deg); } 48% { transform: rotate(5deg); } 60%, 100% { transform: rotate(0); } }
+@keyframes bridge-scan { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.15); } }
+@keyframes bridge-out { 0% { transform: translate(66px, 48px); opacity: 1; } 48% { transform: translate(246px, 82px); opacity: 1; } 50%, 100% { transform: translate(246px, 82px); opacity: 0; } }
+@keyframes bridge-back { 0%, 50% { transform: translate(246px, 92px); opacity: 0; } 52% { opacity: 1; } 100% { transform: translate(66px, 58px); opacity: 1; } }
+@keyframes bridge-wave { 0%, 100% { opacity: .15; } 40% { opacity: 1; } }
+@keyframes bridge-run { 0% { transform: none; } 92%, 100% { transform: translateX(246px); } }

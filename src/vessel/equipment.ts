@@ -116,11 +116,11 @@ const GALLEY_SIZE: ModelSize = { min: [-1.3, 0, -.65], max: [1.3, 1.48, .65] };
 interface Moving { id: string; node: THREE.Object3D; motion: Motion; }
 const moving: Moving[] = [];
 
-function instantiate(t: Template, id: string, content: THREE.Object3D, motions: Record<string, Motion> = {}) {
+function instantiate(t: Template, id: string, content: THREE.Object3D, motions: Record<string, Motion> = {}, driver = id) {
   const nodes = new Map([...t.pivots].map(([name, pivot]) => {
     const frame = new THREE.Group(), node = new THREE.Group();
     frame.position.copy(pivot); frame.add(node); content.add(frame);
-    if (motions[name]) moving.push({ id, node, motion: motions[name] });
+    if (motions[name]) moving.push({ id: driver, node, motion: motions[name] });
     return [name, node];
   }));
   for (const p of t.parts) {
@@ -178,28 +178,30 @@ export function createVesselEquipment(e: Equipment, onLoad?: () => void): THREE.
   return root;
 }
 
-/** The radar scanners on the mast. They belong to the navigation bridge and turn while it has power. */
+/** The radar scanners on the mast. They belong to the navigation bridge and turn while it has more than its battery. */
 export function createRadars(positions: THREE.Vector3[]): THREE.Group {
   const group = new THREE.Group(); group.name = 'RadarScanners';
   load('radar_scanner').then((t) => positions.forEach((p) => {
     const content = new THREE.Group(); content.position.copy(p); content.scale.setScalar(REAL); content.rotation.y = Math.PI / 2;
-    group.add(content); instantiate(t, 'nav', content, MOTIONS.radar_scanner);
+    group.add(content); instantiate(t, 'nav', content, MOTIONS.radar_scanner, 'radars');
   })).catch((err) => console.warn('radar scanner: model did not load', err));
   return group;
 }
 
-let helmTime = 0;
+let helmTime = 0, helm = 0;
 /** Rudder angle in radians, as the steering gear holds it. */
 export let rudderAngle = 0;
-/** Turn everything that moves: supplied machines at their display speed, each shaft line at its own engine's speed. */
-export function animateEquipment(dt: number, live: Set<string>, shaftRpm: Record<ShaftKey, number>) {
+/** Turn everything that moves: supplied machines at their display speed, each shaft line at its own engine's speed. The rudder goes from
+ * side to side to show the steering gear at work, or follows the autopilot (`pilot`, in radians) while the bridge is shown. */
+export function animateEquipment(dt: number, live: Set<string>, shaftRpm: Record<ShaftKey, number>, radars: boolean, pilot?: number) {
   helmTime += dt;
-  const helm = Math.sin(helmTime * .5) * Math.PI / 9, steering = live.has('steer1') || live.has('eSteer');
+  const wanted = pilot ?? Math.sin(helmTime * .5) * Math.PI / 9, steering = live.has('steer1') || live.has('eSteer');
+  if (steering) helm += Math.max(-.21 * dt, Math.min(.21 * dt, wanted - helm));
   if (steering) rudderAngle = helm;
   for (const { id, node, motion } of moving) {
     if (motion.drive === 'helm') { if (steering) node.rotation.y = helm; }
     else if (motion.drive === 'ram') { if (steering) node.position.x = motion.sign! * Math.tan(helm); }
     else if (motion.drive === 'shaft') node.rotation[motion.axis] += dt * shaftRpm[shaftLineOf(id)!.key] * Math.PI / 30;
-    else if (live.has(id)) node.rotation[motion.axis] += dt * motion.rpm! * Math.PI / 30;
+    else if (id === 'radars' ? radars : live.has(id)) node.rotation[motion.axis] += dt * motion.rpm! * Math.PI / 30;
   }
 }

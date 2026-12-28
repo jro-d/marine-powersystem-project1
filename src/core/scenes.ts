@@ -4,6 +4,7 @@ import type { SimState } from './network';
 import { simEngine as sim } from './sim-engine';
 import type { GroupId, ModeId } from './groups';
 import { hvShow } from './hv';
+import { bridge, turnTo } from './bridge';
 
 interface Step {
   text: string | ((s: SimState) => string);
@@ -38,8 +39,10 @@ export const SCENES: Scene[] = [
   ] },
   { id: 'blackout', name: 'Blackout and recovery', about: 'Every generator stops. Watch the ship bring its power back in stages.', mode: 'power', steps: [
     { text: 'The ship is at sea. Two shaft generators and one diesel generator share the load.', show: 'ship' },
-    { text: 'All generators trip. The main switchboards are dead, and the bridge screens stay on from a battery.', run: (s) => { sim.triggerBlackout(s); sim.setWaterfallTimeScale(1.4); }, until: (s) => !!s.closed.egBreaker },
-    { text: 'The emergency generator started by itself. It feeds steering, emergency lights, radios and the bridge.', show: 'emergency' },
+    { text: 'This is the navigation bridge. The radars, the chart, the compass and the autopilot all have power.', signal: 'b-console', look: ['b-console', 'b-steering'] },
+    { text: 'All generators trip. Both radars and the autopilot go dark. A battery keeps the chart, the compass and the position alive.', run: (s) => { sim.triggerBlackout(s); sim.setWaterfallTimeScale(1.4); }, until: (s) => !!s.closed.egBreaker },
+    { text: 'The emergency generator started by itself. The radars and the autopilot are back.', look: ['b-console', 'b-steering'], until: (s) => !!s.closed.navEmFeed || !!s.closed.navFeed },
+    { text: 'It also feeds steering, emergency lights and radios.', signal: '', show: 'emergency' },
     { text: 'The main engines have lost their oil, water and fuel pumps, so they shut down.', until: (s) => !s.running.mainEngine, show: 'propulsion' },
     { text: 'Recovery begins. The power management system first makes sure the emergency board is healthy.', run: (s) => { sim.startPmsRecovery(s, 0); }, until: stage(1), show: 'emergency' },
     { text: 'Diesel generators 1 and 2 are back on the main board. The oil, water and fuel pumps restart.', until: stage(2), show: 'generation' },
@@ -136,6 +139,44 @@ export const SCENES: Scene[] = [
     { text: 'The lowest value is 4 mA, not zero. So if the current falls to zero, the screen knows that a wire is broken.', signal: 'SC-1', look: ['SC-1'] },
     { text: 'Fuel tanks need one more step. A safety barrier keeps any dangerous energy out of the tank.', signal: 'LT-301', look: ['LT-301', 'JB-3', 'SB-1'] },
     { text: 'All instruments on the ship work this way. Click any of them to follow its signal.', signal: '', look: ['LT-301', 'PT-101', 'SC-1', 'FT-411'] }
+  ] },
+  { id: 'otherShip', name: 'Finding another ship', about: 'Radar, AIS and the chart find a ship that nobody can see yet.', mode: 'bridge', steps: [
+    { text: 'The ship is at sea. Haze hides everything more than a few miles away.', run: () => { bridge.meet(); }, signal: '', show: 'ship' },
+    { text: 'High on the mast, two scanners turn. They send short pulses of radio waves in every direction.', signal: 'b-scanners', look: ['b-scanners'] },
+    { text: 'What the pulses hit sends back an echo. The time it takes gives the distance.', signal: 'b-radar', look: ['b-radar'] },
+    { text: 'The dots close to the middle are small fishing boats. Far away on the left of our course there is one more echo.', look: ['b-radar'], hold: 8 },
+    { text: () => `AIS gives this echo a name: ${bridge.other.name}. It sends its position, course and speed by radio.`, signal: 'b-ais', look: ['b-ais'] },
+    { text: 'The electronic chart shows the same ship at the same place, together with the land, the depths and our route.', signal: 'b-ecdis', look: ['b-ecdis'] },
+    { text: () => `The radar works out how close it will come: ${bridge.otherSeen.cpa.toFixed(1)} miles, on our port side. There is no danger.`, signal: 'b-radar', look: ['b-radar'] },
+    { text: 'No screen replaces the eyes. The rules ask for a good look-out by sight and hearing at all times.', signal: 'b-windows', look: ['b-console', 'b-windows'] }
+  ] },
+  { id: 'holdCourse', name: 'Autopilot holds the course', about: 'The course changes by 15 degrees. Watch the real rudder answer.', mode: 'bridge', steps: [
+    { text: () => `The autopilot holds a course of ${bridge.course}°. It makes small movements of the rudder against the waves.`, run: () => { bridge.reset(); }, signal: 'b-autopilot', look: ['b-autopilot'] },
+    { text: 'The heading comes from the gyro compass. Purple dots carry it to every screen that needs it.', signal: 'b-gyro', look: ['b-gyro', 'b-steering'] },
+    { text: 'The officer sets a new course, 15° to starboard. The ship does not point there yet.', run: () => { bridge.course = bridge.base + 15; }, signal: 'b-autopilot', look: ['b-autopilot'], hold: 5 },
+    { text: 'At the stern, 280 metres away, the steering gear turns both rudders to starboard.', signal: '', look: ['prop', 'prop2'], hold: 6 },
+    { text: 'As the ship comes near the new course, the autopilot turns the rudder back, so that it does not swing too far.', signal: 'b-autopilot', look: ['b-autopilot'], until: () => Math.abs(turnTo(bridge.heading - bridge.course)) < 1 },
+    { text: () => `The ship is on its new course of ${bridge.course}°. The rudder is almost in the middle again.`, look: ['b-autopilot'] },
+    { text: 'Near other ships, or in a narrow channel, a helmsman takes over and steers by hand.', signal: 'b-steering', look: ['b-steering'] }
+  ] },
+  { id: 'depth', name: 'Measuring the depth', about: 'A pulse of sound goes down to the seabed and comes back.', mode: 'bridge', steps: [
+    { text: 'Much of this ship is under water. How much water is left below it? Nobody can see that.', signal: '', show: 'ship' },
+    { text: 'In the bottom of the ship, near the bow, a crystal sends a short sound straight down.', signal: 'b-echo', look: ['b-echo'], hold: 8 },
+    { text: 'The seabed sends the sound back. The rings are slowed down here: the real echo takes only a small part of a second.', look: ['b-echo'], hold: 9 },
+    { text: () => `Sound travels 1500 metres a second in sea water. This echo took ${(bridge.underKeel * 2 / 1500).toFixed(3)} seconds, so there are ${bridge.underKeel.toFixed(0)} metres under the keel.`, look: ['b-echo'], hold: 9 },
+    { text: 'The speed log beside it also uses sound. One beam looks ahead and one looks back.', signal: 'b-log', look: ['b-log'], hold: 8 },
+    { text: 'On the bridge, depth and speed stand side by side on the middle screen.', signal: 'b-console', look: ['b-console'] },
+    { text: 'The officer compares the depth with the chart. If they do not agree, something is wrong with one of them.', signal: 'b-ecdis', look: ['b-ecdis'] }
+  ] },
+  { id: 'anchoring', name: 'From sailing to anchored', about: 'The ship stops, drops its anchor and changes its lights.', mode: 'bridge', steps: [
+    { text: 'It is getting dark. A sailing ship shows red to port, green to starboard and white ahead and astern.', run: () => { bridge.reset(); bridge.dusk = true; }, signal: 'b-lights', look: ['b-lights'], hold: 8 },
+    { text: 'The officer pulls the levers of the engine telegraph back to stop.', run: () => { bridge.dusk = false; sim.propulsionThrottle = 0; }, signal: 'b-telegraph', look: ['b-telegraph'] },
+    { text: 'The ship loses speed. In real life, a ship this size needs several miles to stop.', signal: 'b-console', look: ['b-console'], until: () => sim.shipSpeedKn < 1 },
+    { text: 'The echo sounder shows that the water is shallow enough for the chain.', signal: 'b-echo', look: ['b-echo'] },
+    { text: 'The anchor goes down. Most of the chain lies on the seabed, and its weight helps to hold the ship.', run: () => { bridge.anchor = true; }, look: ['anchor-chain'], until: () => bridge.chain >= 1, hold: 11 },
+    { text: 'Now the lights change. The coloured lights go out. White lights that shine all round come on at the bow and the stern.', run: () => { bridge.lights = 'anchor'; bridge.dusk = true; }, signal: 'b-lights', look: ['b-lights'], hold: 9 },
+    { text: 'A ship of 100 metres or more also lights up its decks. By day, one black ball at the bow says the same.', hold: 7 },
+    { text: 'Other ships now know that this one lies still. The officer on watch checks that the anchor holds.', signal: 'b-ecdis', run: () => { bridge.dusk = false; }, look: ['b-ecdis'] }
   ] }
 ];
 export const sceneById = Object.fromEntries(SCENES.map((s) => [s.id, s]));
