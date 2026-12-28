@@ -19,7 +19,7 @@ An interactive, browser-based 3D digital twin and marine electrical power simula
 The **Marine Power System Simulator** is a full-featured educational platform engineered for marine engineers, Electro-Technical Officers (ETOs), naval architects, and maritime simulator instructors. It bridges the gap between abstract 2D single-line diagrams and physical shipboard equipment layouts by combining:
 
 1. **Interactive 3D Vessel Machinery Spaces**: A spatial 3D model of the container vessel's hull, compartments, foundation chocks, equipment placement, and real-time animated electric power flow tracing.
-2. **Equipment Viewer with 112 Detailed Models**: Pull any major machine or instrument on board apart into its named parts, or focus on one part with the rest translucent.
+2. **Equipment Viewer with 140 Detailed Models**: Pull any major machine or instrument on board apart into its named parts, or focus on one part with the rest translucent.
 3. **Synchronized Dynamic Single-Line Diagram (SLD)**: A zoomable, pan-enabled vector schematic displaying real-time busbar energization, circuit breaker contact positions, load currents, voltage drops, and bus frequency.
 4. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of load sharing, automatic synchronizing, ANSI 32/40/50/51/67N/87T protection, High-Resistance Earthing (NER 381 Ω) and a five-stage blackout recovery.
 
@@ -34,7 +34,7 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Three modes**: the simulator opens on the whole ship. **Power**, **Automation** and **Bridge and safety** each show their own machines and a short control panel. Machines and cables load the first time a mode needs them.
 * **Nine groups**: all 68 machines belong to one of nine groups, in the panel, on the ship and in the diagram. A group shows one line of status, and opens to its controls.
 * **At sea or in port**: a switch at the top puts the ship alongside in the port of Long Beach, California, with its port side to a container terminal. The ground is made of real aerial photos; the cranes, trucks, containers and larger buildings are simple 3D copies. **X-ray**, or following the shore supply from the port substation to Bus A, dims the port and opens the quay. The port loads the first time it is needed.
-* **Scenes**: twenty events, from a short circuit to finding another ship on the radar, play by themselves with a caption for each step.
+* **Scenes**: twenty-two events, from a short circuit to a fire in the engine room, play by themselves with a caption for each step.
 
 ### 1. Spatial 3D Vessel View
 * **Translucent Machinery Hull & Engineered Grid Datum**: A translucent hull with dual-sided depth sorting reveals internal machinery compartments, tanktop chocks, and watertight bulkheads without geometry clipping. The **Solid** button in the vessel toolbar switches to the painted, textured hull.
@@ -49,15 +49,17 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **High Voltage & Safety**: The **High voltage** button shows 22 exhibits for the 19 topics of course 1: vacuum and SF6 breakers cut open, an open 6.6 kV panel, an earth switch, a permit board, protective clothing, a synchronizing panel with live load bars, all high-voltage areas and the path of a short circuit. The details of every machine give the rule behind it in plain words. They are shortened for training and do not replace the full text.
 * **Navigation Bridge**: The **Bridge** button lifts the roof off the bridge and shows 26 devices, each with its purpose, how it works, a drawing or live screen and the rule behind it. The radar, chart, compasses and autopilot are live: they follow the same sea, the same other ship and the real rudder. Four scenes show how another ship is found, how the autopilot holds a course, how the depth is measured and how a ship goes to anchor. The blackout scene also shows which bridge screens stay on.
 * **Radio, Telephones & Alarms**: Two more lists on the bridge card add 19 devices. **Radio** covers the VHF, MF/HF and satellite sets, their aerials, the emergency beacon, the radar transponder and the lifeboat radios. **On board** covers the telephones, talkback, handheld radios, loudspeakers and the general alarm. Three scenes show a distress alert going to a satellite and the coast, calls taking their way through the ship, and the alarm sounding on every deck.
+* **Rooms**: The **Rooms** button lifts a deck off the accommodation, so that people look down into it, or takes off the whole front wall like a doll's house. Every deck has its rooms, corridor, stairs and lift: the captain's suite, cabins, galley, mess rooms, laundry, hospital and more. The workshop, spare parts store, paint store, gas bottle store and CO₂ room are there too. Each deck loads when it is first opened, and equal cabins and furniture are drawn together.
+* **Fire Safety & Lifesaving**: The **Safety** button lists 19 kinds of equipment, from the smoke detector to the lifeboat, placed where ships have them. Each has its purpose, how it works and the rule behind it, shortened for training. Two scenes play by themselves: a fire in the engine room, and the crew leaving the ship.
 * **Open Sea & Life on Board**: The ship, *GCC*, is named after Gemini, ChatGPT and Claude, the AI tools used to build the simulator, with Claude's orange on its hull and all their colours on its funnels, logo and flags. At sea it sails through open water that reaches a hazy horizon. Waves, foam and wake pass at the ship's true speed: at full sea speed (18 knots) the ship passes its own length in about 43 seconds, and it glides on slowly when the engines stop. Hazy islands go by 8 to 20 km away, and three to five small fishing boats keep at least 1.5 km from the ship and 1 km from each other. With reduced motion switched on, the sea stands still. The bridge has open lookout wings, the rudders turn with the steering gear, and the accommodation ladder is half lowered beside a rope pilot ladder. Seafarers at true size stand at the bow, at the stern and on the bridge wing as lookout. Refrigerated containers are stacked beside the reefer substations, plugged into the lashing bridges. Three flags above the bridge carry the marks of Gemini, ChatGPT and Claude. The marks belong to their owners, and using them does not imply endorsement.
 * **Manoeuvring & Steering**: Two 2.5 MW bow thrusters on different bus sections, and two steering power units: one on the main board, one on the emergency board.
 * **Reefer Substations by Hold**: Four 6.6 kV / 440 V substations stand beside the containers they feed, so the long cable runs stay at 6.6 kV.
 * **Lightweight Rendering**: The ship carries light versions of the equipment models: only what can be seen from outside, merged into one mesh per machine and shared between identical units. The equipment viewer loads the full part-by-part models.
 * **Active Power Flow Visualization**: The **Cables** button shows live cables coloured by voltage, with pulses moving in the direction of the power. It is on in Power mode.
 
-### 2. Equipment Viewer (112 Models)
+### 2. Equipment Viewer (140 Models)
 Select any machine and press **See inside**, or open **Machines**. The viewer (`equipment.html`) does two things:
-* **Exploded view**: drag the slider, or press Assembled / Exploded, to pull a machine apart. Models have 12 to 39 named parts, each with a short explanation.
+* **Exploded view**: drag the slider, or press Assembled / Exploded, to pull a machine apart. Models have 7 to 39 named parts, each with a short explanation.
 * **Focus view**: click a part, its number, or its name in the list. It stays solid while the rest turns translucent. Previous and Next step through the parts.
 
 Numbers on the exploded model match the parts list. The assembled model shows its real length, width and height, with a person beside the larger machines for scale. **Labels** turns both off.
@@ -86,7 +88,7 @@ Numbers on the exploded model match the parts list. The assembled model shows it
 
 ---
 
-## 📦 Equipment Models (112)
+## 📦 Equipment Models (140)
 
 | Group | Models |
 | :--- | :--- |
@@ -101,6 +103,8 @@ Numbers on the exploded model match the parts list. The assembled model shows it
 | Bridge and navigation | Steering stand, engine telegraph, chart table, bridge chair, gyro compass, magnetic compass, compass repeater, ship identification system, satellite receiver, echo sounder, speed log, voyage recorder, watch alarm, navigation light, searchlight, whistle, wind sensor |
 | Radio and communication | Radio station, VHF radio, MF/HF radio, satellite terminal, NAVTEX receiver, radio aerials, emergency beacon, radar transponder, survival craft radio, UHF handheld radio, telephone exchange, ship telephone, sound-powered telephone, talkback station, loudspeakers, announcement and alarm rack, general alarm panel, alarm bell, light column |
 | Bridge, deck and accommodation | Navigation console, radar scanner, refrigerated container, LED light fitting |
+| Accommodation and galley | Galley range, fan oven, galley refrigerator, cold store cooling unit, dishwasher, washing machine, tumble dryer, lift, air handling unit |
+| Fire safety and lifesaving | Smoke, heat and flame detectors, manual call point, fire alarm panel, CO₂ cylinder bank, CO₂ release cabinet, fire door, fire extinguisher, fire hydrant with hose, breathing apparatus, firefighter's outfit, escape breathing set, escape route light, lifeboat with launching gear, liferaft, lifejacket, immersion suit, lifebuoy |
 
 The models are generic, not copies of a brand. They are drawn by Python scripts in `scripts/blender/equipment/`. To rebuild them:
 
@@ -110,7 +114,7 @@ npm run build:equipment -- cooling_pump      # one model
 node scripts/qa/equipment-pictures.mjs http://localhost:5173/equipment.html   # pictures for the list, with the dev server running
 ```
 
-Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view. The deck gear (anchors, windlasses, winches, fairleads, lifeboats) is in `deck.py` and only drawn on the ship.
+Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view. The deck gear (anchors, windlasses, winches, fairleads, lifeboats) is in `deck.py` and only drawn on the ship. So is the furniture of the rooms, in `furniture.py`.
 
 ---
 
@@ -237,6 +241,9 @@ marine-powersystem-project1/
 │   │   ├── hv.ts                 # High-voltage exhibits, topic by topic
 │   │   ├── bridge.ts             # Bridge devices, the steering of the ship and what the radar sees
 │   │   ├── radio.ts              # Radio sets, telephones and alarms, and what is being sent
+│   │   ├── rooms.ts              # Every room: where it is, what stands in it and which machines are there
+│   │   ├── safety.ts             # Fire safety and lifesaving equipment, its places on board and its rules
+│   │   ├── drill.ts              # What the two emergency scenes show
 │   │   ├── rules.ts              # The rule behind each machine
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
 │   │   └── sim-engine.ts         # Electrical solver, load specs & telemetry

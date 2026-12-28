@@ -89,6 +89,16 @@ Three buttons on the card change what it lists. **Navigation** is the first. **R
 
 The details of every machine end with the rule behind it, in plain words.
 
+## Rooms and safety equipment
+
+![Deck 2 with the decks above it lifted off](../public/tutorial/guide_rooms.jpg)
+
+The **Rooms** button shows the inside of the ship. Choose a deck, and everything above it lifts off. **All decks, front wall off** shows the whole house at once. Click a room to go closer.
+
+The **Safety** button lists the fire safety and lifesaving equipment. Click a device to see where it hangs, how it works and the rule behind it. **See its parts** takes it apart.
+
+Two scenes play here: **Fire in the engine room** and **Leaving the ship**.
+
 ## What the colours mean
 
 | Colour | Meaning |

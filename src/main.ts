@@ -15,6 +15,9 @@ import { EXHIBITS, HV_PARTS, exhibitById, exhibitsOf, hvShow, syncAt } from './c
 import { RULES, rulesFor, type Rule } from './core/rules';
 import { resolvePublicAsset } from './vessel/assets';
 import { areaOf, BRIDGE, BRIDGE_AREAS, BRIDGE_PARTS, bridge, bridgeById, bridgeOf, bridgePower, type BridgeData } from './core/bridge';
+import { centreOf, HOUSE_MACHINES, LEVELS, ROOMS, roomById, type OpenLevel } from './core/rooms';
+import { drill } from './core/drill';
+import { levelOf, SAFETY, SAFETY_PARTS, safetyById } from './core/safety';
 import { drawScreen, noteDepth, screenOf, withOther } from './bridge-screens';
 import { radio } from './core/radio';
 import { bridgeDrawing, updateBridgeDrawing } from './bridge-drawings';
@@ -65,6 +68,8 @@ let berth:Berth='sea';
 const startMessage=()=>berth==='port'?state.closed.shoreBreaker?'In port: the shore supplies the ship, and all engines are stopped.':'In port: diesel generators 1 and 2 supply the ship.':'At sea: both shaft generators and diesel generator 1 share the load. More generators start by themselves when needed.';
 const berthSwitch=(place:string)=>`<div class="tabs berth-switch ${place}" role="group" aria-label="Where the ship is">${([['sea','At sea'],['port','In port']] as [Berth,string][]).map(([id,name])=>`<button type="button" class="tab" data-berth="${id}">${name}</button>`).join('')}</div>`;
 let showShell=true,showLabels=true,solidHull=true,showTanks=false,showInstruments=false,showCables=false,showHv=false,showBridge=false;
+/** The rooms, or the safety equipment, and the level that is open. */
+let showRooms:''|'rooms'|'safety'='',roomLevel:OpenLevel|null=null;
 let leftPanelOpen=false;
 let rightPanelOpen=false;
 const openMore=new Set<string>();
@@ -155,6 +160,8 @@ app.innerHTML=`
           <button id="toggleInstruments" type="button" aria-pressed="false" title="Instruments, motor starters and the control room, with the cables between them" data-in-mode>Instruments</button>
           <button id="toggleHv" type="button" aria-pressed="false" title="High voltage and safety: what to see for each topic of course 1" data-in-mode>High voltage</button>
           <button id="toggleBridge" type="button" aria-pressed="false" title="The navigation bridge with its roof off: steering, radar, radio, telephones, alarms" data-in-mode>Bridge</button>
+          <button id="toggleRooms" type="button" aria-pressed="false" title="Lift off a deck and look into the rooms: cabins, galley, mess rooms, stores" data-in-mode>Rooms</button>
+          <button id="toggleSafety" type="button" aria-pressed="false" title="Fire safety and lifesaving equipment, where it is on board" data-in-mode>Safety</button>
           <button id="toggleLabels" type="button" aria-pressed="true">Labels</button>
         </div>
         <p class="stage-note hidden" id="loadingNote" role="status">Loading machines</p>
@@ -188,6 +195,7 @@ app.innerHTML=`
         <section class="tank-card hidden" id="instrumentCard" aria-label="Instruments"></section>
         <section class="tank-card hidden" id="hvCard" aria-label="High voltage and safety"></section>
         <section class="tank-card hidden" id="bridgeCard" aria-label="Navigation bridge"></section>
+        <section class="tank-card hidden" id="roomsCard" aria-label="Rooms and safety equipment"></section>
         <div class="view-tools hidden" id="schematicTools">
           <button id="schematicFit" type="button">Fit</button>
           <button id="schematicZoomIn" type="button" aria-label="Zoom in">+</button>
@@ -277,7 +285,7 @@ function toggleSource(id:string){
 let lastInspectorSelected: string | undefined = undefined;
 
 function select(id:string){
-  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id]&&!deviceById[id]&&!exhibitById[id]&&!bridgeById[id])return;
+  if(id&&!byId[id]&&!edgeById[id]&&!tankById[id]&&!portById[id]&&!deviceById[id]&&!exhibitById[id]&&!bridgeById[id]&&!roomById[id]&&!safetyById[id])return;
   if(instrumentById[id]||isOrder(id)||id==='BR-1')followed=id;else if(!deviceById[id]||(followed&&!signalPath(followed).includes(id)))followed='';
   if(selected !== id){
     selected=id;
@@ -287,9 +295,9 @@ function select(id:string){
   renderInspector();
   renderSchematic();
   vessel.update(state,live,selected);
-  updateTanks();updateInstruments();updateHv();if(showBridge){bridgeHull();updateBridge();}
+  updateTanks();updateInstruments();updateHv();if(showBridge){bridgeHull();updateBridge();}markRoom();
   layoutStage();
-  if(id&&!rightPanelOpen)setRightPanel(true);
+  if(id&&!rightPanelOpen&&!drill.on)setRightPanel(true); // the emergency scenes need the whole view
 }
 /** Put the electrical plant back to how it starts at sea or in port. The tanks keep their levels. */
 function resetPlant(onShore=true){
@@ -299,7 +307,7 @@ function resetPlant(onShore=true){
   refresh();
 }
 function reset(){
-  if(player.scene){player.stop();renderScene();}
+  if(player.scene)endScene();
   tanks.reset();control.reset();resetPlant();select('');setRightPanel(false);
   setOpenGroup(null);
   setMessage(startMessage());
@@ -458,7 +466,7 @@ function layoutStage(){
   document.querySelector('#workspace')!.classList.toggle('no-mode',!mode);
   show('#viewTitle',!mode);show('#modeTabs',!!mode);show('#modeStart',!mode&&ship&&!player.scene);show('#toggleLeftPanel',!!mode);
   show('#vesselHost',ship);show('#schematicHost',!ship);show('#viewTools',ship);show('#schematicTools',!ship);
-  show('#vesselFlowBar',ship&&!!mode&&showCables&&!showHv&&!showBridge);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene);show('#hvCard',ship&&showHv&&!player.scene);show('#bridgeCard',ship&&showBridge&&!player.scene); // a scene has its caption there
+  show('#vesselFlowBar',ship&&!!mode&&showCables&&!showHv&&!showBridge&&!showRooms);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene);show('#hvCard',ship&&showHv&&!player.scene);show('#bridgeCard',ship&&showBridge&&!player.scene);show('#roomsCard',ship&&!!showRooms&&!player.scene); // a scene has its caption there
   show('#focusEquipment',!!selected);
   show('#diagramBar',!ship);show('#schematicLegendCard',!ship&&!overview);show('#diagramGroup',!!openGroup&&!wholeDiagram);
   if(openGroup)document.querySelector('#diagramGroup')!.textContent=groupById[openGroup].name;
@@ -467,7 +475,7 @@ function layoutStage(){
   const start=document.querySelector<HTMLElement>('#modeStart')!,narrow=document.querySelector('#visualStage')!.clientWidth<=620;
   vessel.setCaption(player.scene?document.querySelector<HTMLElement>('#sceneBar')!.offsetHeight+18:narrow&&!start.classList.contains('hidden')?start.offsetHeight:0);
   document.querySelectorAll<HTMLElement>('[data-in-mode]').forEach(b=>b.classList.toggle('hidden',!mode));
-  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',showTanks||showInstruments||showHv||showBridge);
+  document.querySelector('#visualStage')!.classList.toggle('shows-tanks',showTanks||showInstruments||showHv||showBridge||!!showRooms);
   document.querySelectorAll<HTMLElement>('#modeTabs [data-mode]').forEach(b=>{const on=b.dataset.mode===(mode??'');b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});
 }
 const fly=()=>vessel.flyTo(openGroup?groupById[openGroup].anchor:mode?modeById[mode].focus:undefined);
@@ -482,7 +490,7 @@ function setFlowFilter(filter:FlowFilterMode){vessel.setFlowFilter(filter);docum
 function setMode(next:ModeId|null){
   if(next===mode)return;
   mode=next;openGroup=null;
-  if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);
+  if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');
   setShell(true);setSolid(!next);setCables(next==='power');
   if(!next)select('');
   setLeftPanel(!!next);
@@ -494,7 +502,7 @@ function setMode(next:ModeId|null){
 /** Open one group everywhere: its controls, its machines and its part of the diagram. */
 function setOpenGroup(id:GroupId|null){
   if(id&&(!mode||!modeById[mode].groups.includes(id)))setMode(groupById[id].mode);
-  if(id&&id!=='navigation'&&showBridge)setBridgeShown(false);
+  if(id&&id!=='navigation'&&showBridge)setBridgeShown(false);if(id&&showRooms)setRoomsShown('');
   openGroup=id;wholeDiagram=false;vessel.setOpenGroup(id);
   layoutStage();renderPanel();fitSchematicToScreen();renderSchematic();fly();
   if(id)panel.querySelector(`[data-open-group="${id}"]`)?.scrollIntoView({block:'nearest'});
@@ -529,7 +537,8 @@ function follow(id:string){
 function goTo(id:string){
   if(id==='motor')id=starterById[selected]?.motor??'';if(id==='instrument')id=followed;if(!id)return;
   closeAssemblyModal();
-  if(showBridge&&id!=='nav'&&id!=='eRadio')setBridgeShown(false);
+  if(showRooms&&roomLevel&&((roomLevel==='all'?Object.values(HOUSE_MACHINES).flat():HOUSE_MACHINES[roomLevel])?.includes(id)||roomLevel==='below'&&!groupById.accommodation.members.includes(id))){select(id);vessel.flyTo([id]);return;}
+  if(showRooms)setRoomsShown('');if(showBridge&&id!=='nav'&&id!=='eRadio')setBridgeShown(false);
   if(deviceById[id])return follow(id);
   if(tankById[id]){if(!mode)setMode('automation');if(!showTanks&&!showInstruments)setTanksShown(true);}
   else{if(!mode||!modeMachines(mode).has(id))setMode(groupOf(id)?.mode??'power');if(solidHull&&!showBridge)setSolid(false);}
@@ -544,7 +553,8 @@ document.addEventListener('click',e=>{const el=(e.target as Element).closest<SVG
 document.addEventListener('keydown',e=>{const el=(e.target as Element).closest?.('.tap');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
 const player=new ScenePlayer(step=>{
   if(step.signal===''&&showHv)setHvShown(false);if(step.signal===''&&showBridge)setBridgeShown(false);
-  if(step.signal!==undefined&&step.signal!==selected){if(bridgeById[step.signal]){showArea(areaOf(bridgeById[step.signal]!));if(!showBridge)setBridgeShown(true).then(()=>{lookNow();});}else if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{lookNow();});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{lookNow();});select(step.signal);}
+  if(step.level!==undefined){const level=step.level==='out'?null:step.level;if(!step.level){if(showRooms)setRoomsShown('');}else if(!showRooms||roomLevel!==level)setRoomsShown('safety',level as OpenLevel|null).then(current=>{if(current)lookNow();});}
+  if(step.signal!==undefined&&step.signal!==selected){if(safetyById[step.signal])select(step.signal);else if(bridgeById[step.signal]){showArea(areaOf(bridgeById[step.signal]!));if(!showBridge)setBridgeShown(true).then(()=>{lookNow();});}else if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{lookNow();});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{lookNow();});select(step.signal);}
   if(step.look){if(berth==='port'){xrayFollows=step.look.some(x=>portById[x]);showXray();}vessel.flyTo(step.look);}
   else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
   renderScene();refresh();
@@ -553,12 +563,12 @@ const player=new ScenePlayer(step=>{
 function lookNow(){const look=player.scene?.steps[player.index]?.look;if(look)vessel.flyTo(look);}
 function startScene(id:string){
   const wanted=sceneById[id].berth??'sea';setBerth(wanted);resetPlant(false);select('');setRightPanel(false);
-  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=scene.mode==='bridge';
+  const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=scene.mode==='bridge';
   if(solidHull)setSolid(false);
   if(innerWidth<=920)setLeftPanel(false);
-  player.start(id,state);
+  drill.reset(scene.steps.some(x=>x.look?.some(l=>l.startsWith('drill-'))));player.start(id,state);vessel.setDrill(drill.on).then(()=>{if(drill.on)lookNow();});
 }
-function endScene(){player.stop();resetPlant();hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=false;if(deviceById[selected]||exhibitById[selected]||bridgeById[selected])select('');if(showBridge)setBridgeShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
+function endScene(){player.stop();drill.reset();vessel.setDrill(false);resetPlant();hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=false;if(deviceById[selected]||exhibitById[selected]||bridgeById[selected]||safetyById[selected])select('');if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
 function renderScene(){
   const {scene,index,done,paused}=player;show('#sceneBar',!!scene);layoutStage();if(!scene)return;
   document.querySelector('#sceneName')!.textContent=scene.name;
@@ -1250,7 +1260,7 @@ function modelTypeForSelection():ModelType|undefined {return byId[selected]?.mod
 
 const m3=(v:number)=>`${v<10?v.toFixed(1):Math.round(v).toLocaleString('en-US')} m³`;
 function setTanksShown(on:boolean){
-  if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);
+  if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showRooms)setRoomsShown('');
   showTanks=on;vessel.setTanks(on);
   pressed('#toggleTanks',on);layoutStage();
   if(on&&solidHull)setSolid(false); // the tanks are behind the plating
@@ -1293,7 +1303,7 @@ function renderTankInspector(pane:Element){
 }
 
 function setInstrumentsShown(on:boolean){
-  if(on&&showTanks)setTanksShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);
+  if(on&&showTanks)setTanksShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showRooms)setRoomsShown('');
   showInstruments=on;if(on&&solidHull)setSolid(false);
   pressed('#toggleInstruments',on);if(!on&&deviceById[selected])select('');
   layoutStage();renderInstrumentCard();
@@ -1303,7 +1313,7 @@ function setInstrumentsShown(on:boolean){
 /** What there is to see for each topic of course 1. The machines at 6.6 kV belong to the power mode. */
 function setHvShown(on:boolean){
   if(on&&mode!=='power')setMode('power');
-  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showBridge)setBridgeShown(false);
+  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showRooms)setRoomsShown('');
   showHv=on;if(on&&solidHull)setSolid(false);
   pressed('#toggleHv',on);if(!on&&exhibitById[selected])select('');
   layoutStage();renderHvCard();
@@ -1323,7 +1333,7 @@ function renderHvCard(){
 /** The navigation bridge with its roof off. The ship keeps its solid look, except for the devices at the bottom of the hull. */
 function setBridgeShown(on:boolean){
   if(on&&mode!=='bridge'&&!player.scene)setMode('bridge');
-  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);
+  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showRooms)setRoomsShown('');
   showBridge=on;if(!on&&bridgeById[selected])select('');
   pressed('#toggleBridge',on);if(on)bridgeHull();else if(solidHull===!!mode)setSolid(!mode);
   layoutStage();renderBridgeCard();
@@ -1381,6 +1391,73 @@ function updateBridge(){
   if(pill){const text=x.power==='none'?'Needs no power':works?(power.ac?'Working':'Working on battery'):'No power';if(pill.textContent!==text)pill.textContent=text;pill.classList.toggle('alarm',!works);pill.classList.toggle('normal',works);}
   if(x.screen&&bridgeTick++%(x.screen==='radar'?1:4)===0)drawScreen(x.screen,data);
   const art=document.querySelector<SVGElement>('#inspector .bridge-drawing');if(art)updateBridgeDrawing(art,x.id,data.works,simEngine.propulsionThrottle);
+}
+/** Rooms seen from above, one level at a time, or the safety equipment where it hangs. Below deck the hull is see-through.
+    Answers false when something newer was chosen while it loaded, so that the camera follows the last click only. */
+let roomsAsked=0;
+function setRoomsShown(what:''|'rooms'|'safety',level:OpenLevel|null=null){
+  const asked=++roomsAsked;
+  const on=!!what;if(on&&mode!=='bridge'&&!player.scene)setMode('bridge');
+  if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showCables&&!player.scene)setCables(false);
+  showRooms=what;roomLevel=on?level:null;if(roomById[selected]&&(what!=='rooms'||roomById[selected]!.level!==level&&level!=='all')||safetyById[selected]&&what!=='safety')select('');
+  pressed('#toggleRooms',what==='rooms');pressed('#toggleSafety',what==='safety');
+  const solid=on?level!=='below':!mode;if(solid!==solidHull&&!(player.scene&&!on))setSolid(solid);
+  layoutStage();renderRoomsCard();
+  const timer=on?setTimeout(()=>show('#loadingNote',true),150):0;
+  return vessel.setRooms(on,roomLevel,what||'rooms',!!player.scene).then(()=>{clearTimeout(timer);const current=asked===roomsAsked;if(current){show('#loadingNote',false);markRoom();}return current;});
+}
+const levelView=(level:OpenLevel|null)=>vessel.flyTo(level?[`level-${level}`]:undefined);
+function openRoom(id:string){
+  const r=roomById[id]!,stay=showRooms==='rooms'&&(roomLevel===r.level||roomLevel==='all'),go=()=>{if(selected===id)vessel.flyTo([id]);};
+  const ready=stay?null:setRoomsShown('rooms',r.level);select(id);scrollToRow(id);if(ready)ready.then(go);else go();
+}
+function openSafety(id:string){
+  const s=safetyById[id]!,level=levelOf(s),go=()=>{if(selected===id)vessel.flyTo([id]);},ready=showRooms==='safety'&&(level===null||level===roomLevel)?null:setRoomsShown('safety',level);
+  select(id);scrollToRow(id);if(ready)ready.then(go);else go();
+}
+const scrollToRow=(id:string)=>document.querySelector(`#roomsCard [data-room="${id}"],#roomsCard [data-safety="${id}"]`)?.scrollIntoView({block:'nearest'});
+document.addEventListener('click',e=>{
+  const at=(e.target as Element).closest<HTMLElement>('[data-room],[data-safety],[data-level]');if(!at)return;const {room,safety,level}=at.dataset;
+  if(room)openRoom(room);else if(safety)openSafety(safety);
+  else if(level==='bridge')setBridgeShown(true).then(()=>vessel.flyTo(AREA_VIEW[bridgeArea]));
+  else if(level){const next=level===roomLevel?null:level as OpenLevel;setRoomsShown('rooms',next).then(current=>{if(current)levelView(next);});document.querySelector<HTMLElement>(`#roomsCard [data-level="${level}"]`)?.focus();}
+});
+function renderRoomsCard(){
+  const card=document.querySelector('#roomsCard')!;if(!showRooms){card.innerHTML='';return;}
+  if(showRooms==='safety'){
+    card.innerHTML=`<div class="tank-card-head"><h3>Fire safety and lifesaving</h3><p>Choose a device. Its deck opens, and the camera goes to the nearest one.</p></div>
+      <div class="tank-list">${SAFETY_PARTS.map((title,part)=>`<h4>${title}</h4>${SAFETY.filter(x=>x.part===part).map(x=>`<button type="button" data-safety="${x.id}"><span>${x.short}</span></button>`).join('')}`).join('')}</div>`;return;}
+  const level=LEVELS.find(l=>l.id===roomLevel),button=(l:{id:string;button:string;name:string})=>`<button type="button" data-level="${l.id}" aria-pressed="${l.id===roomLevel}" ${l.button===l.name?'':`aria-label="${l.name}"`}>${l.button}</button>`;
+  const rows=(on:string)=>ROOMS.filter(r=>r.level===on).map(r=>`<button type="button" data-room="${r.id}"><span>${r.name}</span><b class="dark">${r.cabins&&r.cabins>1?r.cabins:''}</b></button>`).join('');
+  card.innerHTML=`<div class="tank-card-head"><h3>Rooms</h3><div class="deck-buttons" role="group" aria-label="Level">${LEVELS.map(button).join('')}<button type="button" data-level="all" aria-pressed="${roomLevel==='all'}">All decks, front wall off</button></div><p>${level?`<strong>${level.name}.</strong> ${level.about}`:roomLevel==='all'?'The forward wall is off. Click a room to go closer.':'Choose a deck. Everything above it lifts off, so that you can look into the rooms.'}</p></div>
+    <div class="tank-list">${level?rows(roomLevel!):roomLevel==='all'?LEVELS.filter(l=>/^\d$/.test(l.id)).map(l=>`<h4>${l.name}</h4>${rows(l.id)}`).join(''):''}</div>`;
+}
+function markRoom(){document.querySelectorAll<HTMLElement>('#roomsCard [data-room],#roomsCard [data-safety]').forEach(b=>{if((b.dataset.room??b.dataset.safety)===selected)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});}
+const modelButtons=(models:string[])=>models.map(m=>`<button type="button" data-model="${m}">${modelName(m)}</button>`).join('');
+const MODEL_NAMES:Record<string,string>={galley_range:'Galley range',galley_oven:'Oven',galley_refrigerator:'Refrigerator',galley_dishwasher:'Dishwasher',cold_store_cooler:'Cooling unit',washing_machine:'Washing machine',tumble_dryer:'Tumble dryer',air_handling_unit:'Air handling unit',passenger_lift:'Lift',network_cabinet:'Network cabinet',announcement_rack:'Announcement rack',telephone_exchange:'Telephone exchange',control_console:'Control room console'};
+const modelName=(m:string)=>MODEL_NAMES[m]??SAFETY.find(s=>s.model===m)?.short??m;
+document.addEventListener('click',e=>{const m=(e.target as Element).closest<HTMLElement>('[data-model]')?.dataset.model;if(m)openAssemblyModal(equipmentPage(m));});
+function renderRoomInspector(pane:Element){
+  const r=roomById[selected]!,size=[r.box[3]-r.box[2],r.box[1]-r.box[0]].map((v,i)=>i?v:v/(r.cabins??1)).sort((a,b)=>b-a),house=/^\d$/.test(r.level),up=Math.round(centreOf(r)[1]-15.5),gear=SAFETY.filter(s=>s.spots.some(p=>p.level===r.level&&p.at[0]>r.box[0]-.2&&p.at[0]<r.box[1]+.2&&p.at[2]>r.box[2]-.2&&p.at[2]<r.box[3]+.2));
+  pane.innerHTML=`<div class="inspector-header"><h2>${r.name}</h2><div class="zone">${LEVELS.find(l=>l.id===r.level)!.name}</div></div>
+    <div class="inspector-scroll">
+      <div class="detail-copy"><p>${r.about}</p></div>
+      ${r.models?`<div class="detail-copy"><h3>See the parts of</h3></div><div class="tank-links">${modelButtons(r.models)}</div>`:''}
+      ${gear.length?`<div class="detail-copy"><h3>Safety equipment here</h3></div><div class="tank-links">${gear.map(s=>`<button type="button" data-safety="${s.id}">${s.short}</button>`).join('')}</div>`:''}
+      ${r.machines?`<div class="detail-copy"><h3>Machines</h3></div><div class="tank-links">${r.machines.map(id=>`<button type="button" data-go="${id}">${nameOf(id)}</button>`).join('')}</div>`:''}
+      <div class="facts">${r.cabins&&r.cabins>1?`<div><span>Cabins</span><strong>${r.cabins}</strong></div>`:''}${r.open?'':`<div><span>${r.cabins&&r.cabins>1?'Size of one':'Size'}</span><strong>${size.map(v=>v.toFixed(1)).join(' × ')} m</strong></div>`}${house?`<div><span>Height above the water</span><strong>about ${up} m</strong></div>`:''}</div>
+    </div>`;
+}
+function renderSafetyInspector(pane:Element){
+  const x=safetyById[selected]!;
+  pane.innerHTML=`<div class="inspector-header"><h2>${x.name}</h2><div class="zone">${x.where}</div></div>
+    <div class="inspector-scroll">
+      <div class="inspector-actions"><button class="button button-primary" type="button" data-model="${x.model}">See its parts</button></div>
+      <div class="detail-copy"><h3>Purpose</h3><p>${x.purpose}</p><h3>How it works</h3><p>${x.how}</p><h3>The rule behind it</h3></div>
+      <section class="rule-card">${ruleHtml(x.rule)}</section>
+      ${x.scenes?`<div class="detail-copy"><h3>Watch it happen</h3></div><div class="tank-links">${x.scenes.map(id=>`<button type="button" data-play="${id}">${icon('play')}${sceneById[id]?.name??''}</button>`).join('')}</div>`:''}
+    </div>`;
+  pane.querySelectorAll<HTMLElement>('[data-play]').forEach(b=>b.onclick=()=>startScene(b.dataset.play!));
 }
 const loads=():Load[]=>[...['dg1','dg2','dg3','dg4'].map((id,i)=>({name:`DG ${i+1}`,percent:simEngine.generators[id].loadPercent,on:!!state.running[id]&&!!state.closed[`gb${i+1}`]})),
   ...SHAFT_LINES.map((l,i)=>({name:`SG ${i+1}`,percent:Math.max(0,simEngine.shaftGens[l.key].kw)/SHAFT_GEN.ratedKw*100,on:simEngine.shaftGens[l.key].kw>1}))];
@@ -1584,6 +1661,7 @@ function renderInspector(){
     const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;
   }
   if(deviceById[selected]){renderDeviceInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
+  if(roomById[selected]||safetyById[selected]){if(roomById[selected])renderRoomInspector(pane);else renderSafetyInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   if(bridgeById[selected]){renderBridgeInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   if(exhibitById[selected]){renderExhibitInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
   if(tankById[selected]){renderTankInspector(pane);const el=pane.querySelector('.inspector-scroll');if(el)el.scrollTop=prevScroll;return;}
@@ -1877,6 +1955,8 @@ on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWi
 on('#toggleTanks',()=>setTanksShown(!showTanks));
 on('#toggleInstruments',()=>{setInstrumentsShown(!showInstruments).then(()=>{if(showInstruments&&!selected)vessel.flyTo(['PT-102','TE-211','LT-303','FT-411','SC-1']);});});
 on('#toggleHv',()=>{setHvShown(!showHv).then(()=>{if(showHv&&!selected)vessel.flyTo(['x-permit','x-shock','x-sync','x-panel']);});});
+on('#toggleRooms',()=>{const on=showRooms!=='rooms';setRoomsShown(on?'rooms':'').then(current=>{if(current&&on&&!selected)vessel.flyTo();});});
+on('#toggleSafety',()=>{const on=showRooms!=='safety';setRoomsShown(on?'safety':'').then(current=>{if(current&&on&&!selected)vessel.flyTo();});});
 on('#toggleBridge',()=>{setBridgeShown(!showBridge).then(()=>{if(showBridge&&!selected)vessel.flyTo(AREA_VIEW[bridgeArea]);});});
 on('#toggleLabels',()=>{showLabels=!showLabels;vessel.setLabels(showLabels);pressed('#toggleLabels',showLabels);});
 on('#btnAckAlarms',()=>{simEngine.acknowledgeAllAlarms();updateAlarms();});
@@ -1908,7 +1988,7 @@ refresh();
 // The electrical plant, ten steps a second
 let lastThermalKey = '';
 setInterval(()=>{
-  if(player.scene){if(player.paused)return;player.tick(0.1,state);}
+  if(player.scene){if(player.paused)return;player.tick(0.1,state);drill.step(0.1);}
   simEngine.step(0.1,state,msg=>{
     setMessage(msg);
     refresh();
@@ -1930,4 +2010,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, bridge, radio, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { vessel, bridge, radio, drill, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, openRoom, openSafety, setRoomsShown, levelView, ROOMS, SAFETY, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };

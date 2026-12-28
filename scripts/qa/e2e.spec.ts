@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -397,7 +397,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button')).toHaveCount(112, { timeout: 15_000 });
+    await expect(viewer.locator('nav button')).toHaveCount(140, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
@@ -694,11 +694,67 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#sceneEnd').click(); expect(errors).toEqual([]);
   });
 
+  const watch = (page: Page) => { const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); }); return errors; };
+  const LEVELS = ['8', '7', '6', '5', '4', '3', '2', '1', 'stores', 'below', 'all'];
+
+  test('every deck lifts off, and every room can be chosen', async ({ page }) => {
+    test.setTimeout(150_000); const errors = watch(page), card = page.locator('#roomsCard');
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 }); await page.evaluate(() => (window as any).app.setMode('bridge'));
+    const ship = () => page.evaluate(() => { const v = (window as any).app.vessel; return { open: v.openLevel, built: v.roomLevels, lifted: v.liftAt, radars: v.radars.visible }; });
+    expect((await ship()).built).toEqual([]); // nothing of it is loaded before people ask for it
+    await page.locator('#toggleRooms').click(); await expect(card).toBeVisible(); await expect.poll(async () => (await ship()).built).toEqual(['out']);
+    // Two quick clicks: the camera follows the last one
+    await page.evaluate(() => { const q = (s: string) => document.querySelector<HTMLElement>(s)!; q('#toggleRooms').click(); q('#toggleRooms').click(); q('#roomsCard [data-level="8"]').click(); });
+    await expect.poll(() => page.evaluate(() => { const v = (window as any).app.vessel; return v.camera.position.distanceTo(v.controls.target); }), { timeout: 15_000 }).toBeLessThan(40);
+    await card.locator('[data-level="8"]').click(); await expect.poll(async () => (await ship()).open).toBe(null); // the same button closes the deck again
+    let rooms = 0;
+    for (const [i, level] of LEVELS.entries()) {
+      const button = card.locator(`[data-level="${level}"]`); await button.click(); await expect(button).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('#loadingNote')).toBeHidden({ timeout: 20_000 });
+      const s = await ship(); expect(s.open).toBe(level); if (level !== 'all') expect(s.built, level).toHaveLength(i + 2); await expect.poll(async () => (await ship()).lifted, level).toBe(/^\d$/.test(level) ? 1 : 0); expect((await ship()).radars, level).toBe(!/^\d$/.test(level));
+      // Every piece of furniture has arrived
+      expect(await page.evaluate((level) => { const v = (window as any).app.vessel.roomsView, l = v.levels.get(level); return level === 'all' || l.group.visible && l.group.children.filter((c: any) => c.isInstancedMesh && c.count > 0).length; }, level), level).toBeTruthy();
+      const rows = card.locator('[data-room]'), ids = await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.room!)); expect(ids.length, level).toBeGreaterThan(2);
+      if (level === 'all') break; rooms += ids.length;
+      for (const id of ids) { await card.locator(`[data-room="${id}"]`).click(); await expect(card.locator(`[data-room="${id}"]`), id).toHaveAttribute('aria-current', 'true'); await expect(page.locator('#inspector h2').first(), id).toHaveText((await card.locator(`[data-room="${id}"] span`).textContent())!); }
+    }
+    expect(rooms).toBe(await page.evaluate(() => (window as any).app.ROOMS.length));
+    // A room leads to its machines and models, the lift buttons to the bridge, and everything closes again
+    await page.evaluate(() => (window as any).app.openRoom('r-galley')); await expect(page.locator('#inspector [data-model]')).toHaveCount(4); await page.locator('#inspector [data-go="galley440"]').click(); await expect(page.locator('#toggleRooms')).toHaveAttribute('aria-pressed', 'true');
+    await card.locator('[data-level="bridge"]').click(); await expect(page.locator('#toggleBridge')).toHaveAttribute('aria-pressed', 'true'); await expect(card).toBeHidden(); await expect.poll(async () => (await ship()).lifted).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('all safety equipment stands on board, with its rule, and opens in the viewer', async ({ page }) => {
+    test.setTimeout(150_000); const errors = watch(page), card = page.locator('#roomsCard'), viewer = page.frameLocator('#assemblyFrame');
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 }); await page.evaluate(() => (window as any).app.setMode('bridge'));
+    await page.locator('#toggleSafety').click(); const ids = await card.locator('[data-safety]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.safety!)); expect(ids).toHaveLength(19);
+    for (const id of ids) {
+      await card.locator(`[data-safety="${id}"]`).click(); await expect(card.locator(`[data-safety="${id}"]`), id).toHaveAttribute('aria-current', 'true'); await expect(page.locator('#inspector .rule-card'), id).toContainText(/SOLAS|FSS|LSA/);
+      const model = await page.evaluate((id) => (window as any).app.SAFETY.find((s: any) => s.id === id).model, id);
+      await page.locator('#inspector [data-model]').dispatchEvent('click'); await expect(viewer.locator(`canvas[data-ready="${model}"]`), id).toBeVisible({ timeout: 30_000 }); await page.locator('#assemblyClose').dispatchEvent('click');
+    }
+    await page.locator('#toggleSafety').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
+  });
+
+  for (const [id, steps] of [['engineFire', 15], ['abandonShip', 10]] as const) test(`the ${id} scene plays on the ship, stops and plays again`, async ({ page }) => {
+    test.setTimeout(150_000); const errors = watch(page), drill = () => page.evaluate(() => { const { drill, vessel, player } = (window as any).app; return { fire: drill.fire, gas: drill.gas, shut: drill.shut, down: drill.down, jackets: drill.jackets, on: drill.on, drawn: vessel.drillShown && vessel.drills?.group.visible, done: player.done }; });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
+    await page.locator('#openScenes').click(); await page.locator(`#scenesMenu [data-scene="${id}"]`).click(); await expect(page.locator('#sceneStep')).toHaveText(`1 of ${steps}`); await expect.poll(async () => (await drill()).drawn, { timeout: 20_000 }).toBe(true);
+    if (id === 'engineFire') await expect.poll(async () => (await drill()).fire).toBeGreaterThan(0.3);
+    // Captions are read faster here, but each one still waits for what it describes
+    await page.evaluate(() => { const { player } = (window as any).app; (window as any).hurry = setInterval(() => { player.hold = Math.min(player.hold, 1); }, 50); });
+    await expect(page.locator('#sceneStep')).toHaveText('Finished', { timeout: 100_000 }); const end = await drill();
+    expect(end).toMatchObject(id === 'engineFire' ? { fire: 0, gas: 1, shut: 1, done: true } : { down: 1, jackets: true, done: true });
+    await page.locator('#scenePause').click(); await expect(page.locator('#sceneStep')).toHaveText(`1 of ${steps}`); expect(await drill()).toMatchObject({ gas: 0, down: 0, done: false });
+    await page.locator('#sceneEnd').click(); await expect(page.locator('#sceneBar')).toBeHidden(); expect(await drill()).toMatchObject({ on: false, drawn: false }); expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.roomsShown, v.bridgeShown, v.hull.getObjectByName('Lifeboats').visible]; })).toEqual([false, false, true]);
+    expect(errors).toEqual([]);
+  });
+
   test('every scene plays to its end by itself, and its captions are true', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(20);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(22);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 12');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
@@ -706,15 +762,15 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // Faster than real time: the same steps the page takes ten times a second
     const play = (id: string) => page.evaluate((id) => {
       const app = (window as any).app, { player, simEngine: e } = app; app.startScene(id); let seconds = 0; const codes = new Set<string>(), steps = player.scene.steps.length;
-      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); app.instruments.step(0.1, app.getState(), app.getLive()); app.control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); app.bridge.step(0.1, e.shipSpeedKn, app.getLive().has('steer1') || app.getLive().has('eSteer'), false); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
+      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); app.instruments.step(0.1, app.getState(), app.getLive()); app.control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); app.drill.step(0.1); app.bridge.step(0.1, e.shipSpeedKn, app.getLive().has('steer1') || app.getLive().has('eSteer'), false); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
       app.refresh(); const st = app.getState(), live = app.getLive();
       return { done: player.done, last: player.index === steps - 1, seconds, boards: live.has('busA') && live.has('busB') && live.has('lvBusA') && live.has('lvBusB'), closed: { ...st.closed }, codes: [...codes], engines: st.running.mainEngine && st.running.mainEngine2, reefers: live.has('reeferUnitA') };
     }, id);
     const opened: Record<string, string> = { standbyPump: 'lubePump1Feed', shortCircuit: 'propFeed', overload: 'hvacFeed', reversePower: 'gb1', fieldLoss: 'gb1', transformer: 'txAFeed' };
-    const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON', anchoring: 'SG-SPEED' };
+    const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON', anchoring: 'SG-SPEED', abandonShip: 'SG-SPEED', engineFire: 'BLACKOUT' };
     for (const id of ids) {
       const r = await play(id);
-      expect(r, id).toMatchObject({ done: true, last: true, boards: true, engines: id !== 'shorePower', reefers: true }); expect(r.seconds, id).toBeLessThan(120);
+      expect(r, id).toMatchObject({ done: true, last: true, boards: id !== 'engineFire', engines: !['shorePower', 'engineFire'].includes(id), reefers: id !== 'engineFire' }); // the fuel is shut off in the fire expect(r.seconds, id).toBeLessThan(120);
       if (['signal', 'arcFlash', 'makeSafe', 'otherShip', 'holdCourse', 'depth', 'distress', 'calls', 'alarm'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
       else expect(r.codes, id).toContain(code[id]);
       if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);

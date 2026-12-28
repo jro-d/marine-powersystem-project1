@@ -1454,5 +1454,369 @@
    0.74,
    0.21
   ]
+ },
+ {
+  "id": "galley_range",
+  "title": "Galley range",
+  "group": "Accommodation and galley",
+  "parts": 16,
+  "pieces": 38,
+  "tris": 31268,
+  "size": [
+   1.6,
+   1.3,
+   1.09
+  ]
+ },
+ {
+  "id": "galley_oven",
+  "title": "Fan oven",
+  "group": "Accommodation and galley",
+  "parts": 17,
+  "pieces": 22,
+  "tris": 32026,
+  "size": [
+   0.92,
+   1.62,
+   1.05
+  ]
+ },
+ {
+  "id": "galley_refrigerator",
+  "title": "Galley refrigerator",
+  "group": "Accommodation and galley",
+  "parts": 14,
+  "pieces": 26,
+  "tris": 20366,
+  "size": [
+   1.4,
+   2.02,
+   0.9
+  ]
+ },
+ {
+  "id": "cold_store_cooler",
+  "title": "Cold store cooling unit",
+  "group": "Accommodation and galley",
+  "parts": 12,
+  "pieces": 14,
+  "tris": 17640,
+  "size": [
+   1.88,
+   1.0,
+   0.74
+  ]
+ },
+ {
+  "id": "galley_dishwasher",
+  "title": "Dishwasher",
+  "group": "Accommodation and galley",
+  "parts": 17,
+  "pieces": 20,
+  "tris": 18640,
+  "size": [
+   0.74,
+   1.4,
+   0.85
+  ]
+ },
+ {
+  "id": "washing_machine",
+  "title": "Washing machine",
+  "group": "Accommodation and galley",
+  "parts": 16,
+  "pieces": 16,
+  "tris": 23806,
+  "size": [
+   0.8,
+   1.2,
+   0.94
+  ]
+ },
+ {
+  "id": "tumble_dryer",
+  "title": "Tumble dryer",
+  "group": "Accommodation and galley",
+  "parts": 14,
+  "pieces": 17,
+  "tris": 24914,
+  "size": [
+   0.8,
+   1.24,
+   1.12
+  ]
+ },
+ {
+  "id": "passenger_lift",
+  "title": "Lift",
+  "group": "Accommodation and galley",
+  "parts": 18,
+  "pieces": 24,
+  "tris": 17202,
+  "size": [
+   1.55,
+   4.92,
+   1.72
+  ]
+ },
+ {
+  "id": "air_handling_unit",
+  "title": "Air handling unit",
+  "group": "Accommodation and galley",
+  "parts": 19,
+  "pieces": 20,
+  "tris": 25142,
+  "size": [
+   4.32,
+   1.71,
+   1.47
+  ]
+ },
+ {
+  "id": "smoke_detector",
+  "title": "Smoke detector",
+  "group": "Fire safety and lifesaving",
+  "parts": 9,
+  "pieces": 9,
+  "tris": 9496,
+  "size": [
+   0.26,
+   0.26,
+   0.13
+  ]
+ },
+ {
+  "id": "heat_detector",
+  "title": "Heat detector",
+  "group": "Fire safety and lifesaving",
+  "parts": 7,
+  "pieces": 7,
+  "tris": 5532,
+  "size": [
+   0.26,
+   0.26,
+   0.14
+  ]
+ },
+ {
+  "id": "flame_detector",
+  "title": "Flame detector",
+  "group": "Fire safety and lifesaving",
+  "parts": 8,
+  "pieces": 10,
+  "tris": 7084,
+  "size": [
+   0.12,
+   0.24,
+   0.17
+  ]
+ },
+ {
+  "id": "manual_call_point",
+  "title": "Manual call point",
+  "group": "Fire safety and lifesaving",
+  "parts": 9,
+  "pieces": 9,
+  "tris": 2970,
+  "size": [
+   0.11,
+   0.18,
+   0.08
+  ]
+ },
+ {
+  "id": "fire_alarm_panel",
+  "title": "Fire alarm panel",
+  "group": "Fire safety and lifesaving",
+  "parts": 13,
+  "pieces": 18,
+  "tris": 12240,
+  "size": [
+   0.6,
+   0.92,
+   0.28
+  ]
+ },
+ {
+  "id": "co2_bank",
+  "title": "CO2 cylinder bank",
+  "group": "Fire safety and lifesaving",
+  "parts": 13,
+  "pieces": 57,
+  "tris": 29012,
+  "size": [
+   3.31,
+   2.26,
+   0.73
+  ]
+ },
+ {
+  "id": "co2_release_cabinet",
+  "title": "CO2 release cabinet",
+  "group": "Fire safety and lifesaving",
+  "parts": 13,
+  "pieces": 15,
+  "tris": 6164,
+  "size": [
+   0.93,
+   1.12,
+   0.3
+  ]
+ },
+ {
+  "id": "fire_door",
+  "title": "Fire door",
+  "group": "Fire safety and lifesaving",
+  "parts": 11,
+  "pieces": 13,
+  "tris": 3498,
+  "size": [
+   1.9,
+   2.4,
+   0.27
+  ]
+ },
+ {
+  "id": "fire_extinguisher",
+  "title": "Fire extinguisher",
+  "group": "Fire safety and lifesaving",
+  "parts": 10,
+  "pieces": 10,
+  "tris": 4360,
+  "size": [
+   0.23,
+   0.65,
+   0.18
+  ]
+ },
+ {
+  "id": "fire_hydrant",
+  "title": "Fire hydrant with hose",
+  "group": "Fire safety and lifesaving",
+  "parts": 10,
+  "pieces": 10,
+  "tris": 13702,
+  "size": [
+   1.52,
+   1.19,
+   0.49
+  ]
+ },
+ {
+  "id": "breathing_apparatus",
+  "title": "Breathing apparatus",
+  "group": "Fire safety and lifesaving",
+  "parts": 10,
+  "pieces": 11,
+  "tris": 7174,
+  "size": [
+   0.35,
+   0.87,
+   0.57
+  ]
+ },
+ {
+  "id": "firefighter_outfit",
+  "title": "Firefighter's outfit",
+  "group": "Fire safety and lifesaving",
+  "parts": 12,
+  "pieces": 14,
+  "tris": 14640,
+  "size": [
+   0.87,
+   1.88,
+   0.62
+  ]
+ },
+ {
+  "id": "escape_breathing_set",
+  "title": "Escape breathing set",
+  "group": "Fire safety and lifesaving",
+  "parts": 11,
+  "pieces": 11,
+  "tris": 3824,
+  "size": [
+   0.37,
+   0.43,
+   0.23
+  ]
+ },
+ {
+  "id": "escape_route_light",
+  "title": "Escape route light",
+  "group": "Fire safety and lifesaving",
+  "parts": 9,
+  "pieces": 9,
+  "tris": 3274,
+  "size": [
+   0.49,
+   0.3,
+   0.08
+  ]
+ },
+ {
+  "id": "lifeboat_davit",
+  "title": "Lifeboat with launching gear",
+  "group": "Fire safety and lifesaving",
+  "parts": 17,
+  "pieces": 22,
+  "tris": 17868,
+  "size": [
+   10.16,
+   5.12,
+   4.41
+  ]
+ },
+ {
+  "id": "liferaft",
+  "title": "Liferaft",
+  "group": "Fire safety and lifesaving",
+  "parts": 10,
+  "pieces": 11,
+  "tris": 13414,
+  "size": [
+   1.38,
+   0.92,
+   0.88
+  ]
+ },
+ {
+  "id": "lifejacket",
+  "title": "Lifejacket",
+  "group": "Fire safety and lifesaving",
+  "parts": 11,
+  "pieces": 13,
+  "tris": 5924,
+  "size": [
+   0.44,
+   1.2,
+   0.45
+  ]
+ },
+ {
+  "id": "immersion_suit",
+  "title": "Immersion suit",
+  "group": "Fire safety and lifesaving",
+  "parts": 12,
+  "pieces": 15,
+  "tris": 9632,
+  "size": [
+   1.0,
+   1.76,
+   0.45
+  ]
+ },
+ {
+  "id": "lifebuoy",
+  "title": "Lifebuoy with light and smoke signal",
+  "group": "Fire safety and lifesaving",
+  "parts": 8,
+  "pieces": 8,
+  "tris": 18986,
+  "size": [
+   1.08,
+   1.0,
+   0.2
+  ]
  }
 ]

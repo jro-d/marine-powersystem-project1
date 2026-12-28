@@ -72,6 +72,9 @@ export const bodyGeometry = (geometry: THREE.BufferGeometry, color: number, roug
 /** A model without moving parts, as one geometry in metres. */
 export const loadBody = (model: string) => load(model).then((t) => t.parts.find((p) => p.material === body)!.geometry);
 
+/** Every part of a model at rest, for drawing many copies at once. */
+export const loadParts = (model: string) => load(model).then((t) => t.parts.map((p) => ({ material: p.material, geometry: p.node ? p.geometry.clone().translate(...t.pivots.get(p.node)!.toArray()) : p.geometry })));
+
 /** Merge a model by node and material. */
 function compile(source: THREE.Object3D): Template {
   source.updateMatrixWorld(true);
