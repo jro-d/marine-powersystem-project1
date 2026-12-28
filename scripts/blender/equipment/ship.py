@@ -42,7 +42,7 @@ tune('open_panel', tris=16000, move={'truck': ('Breaker body|Breaker poles', (0,
 tune('earth_switch', tris=9000, move={'blades': ('Blades|Shaft', (0, .085, .2))})
 for n in ('vacuum_breaker', 'sf6_breaker'): tune(n, tris=12000, detail=.6, move={'moving': ('Moving contact|Gas cylinder', (0, 0, 0)), 'arc': ('Arc$', (0, 0, 0))})
 for n, (_, _, group) in kit.MODELS.items():
-    if group == 'Bridge and navigation': tune(n, tris=7000, detail=.6)
+    if group in ('Bridge and navigation', 'Radio and communication'): tune(n, tris=7000, detail=.6)
 MODELS['wind_sensor']['move'] = {'cups': ('Hub|First cup|Second cup|Third cup', (-.27, 0, 0)), 'vane': ('Vane$|Counterweight', (.27, 0, 0))}
 MODELS['engine_telegraph']['move'] = {'lever': ('Lever$', (0, 0, .92))}
 MODELS['gyro_compass']['move'] = {'card': ('Compass card', (0, 0, 0)), 'wheels': ('Gyro wheels', (0, 0, .34))}

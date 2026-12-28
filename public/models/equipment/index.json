@@ -1207,5 +1207,252 @@
    0.75,
    0.34
   ]
+ },
+ {
+  "id": "radio_console",
+  "title": "Radio station",
+  "group": "Radio and communication",
+  "parts": 15,
+  "pieces": 18,
+  "tris": 5698,
+  "size": [
+   1.84,
+   1.62,
+   0.95
+  ]
+ },
+ {
+  "id": "vhf_radio",
+  "title": "VHF radio",
+  "group": "Radio and communication",
+  "parts": 17,
+  "pieces": 18,
+  "tris": 5610,
+  "size": [
+   0.4,
+   0.31,
+   0.34
+  ]
+ },
+ {
+  "id": "mfhf_radio",
+  "title": "MF/HF radio",
+  "group": "Radio and communication",
+  "parts": 18,
+  "pieces": 19,
+  "tris": 9070,
+  "size": [
+   0.54,
+   0.32,
+   0.42
+  ]
+ },
+ {
+  "id": "satellite_terminal",
+  "title": "Satellite terminal",
+  "group": "Radio and communication",
+  "parts": 16,
+  "pieces": 17,
+  "tris": 7254,
+  "size": [
+   0.7,
+   0.32,
+   0.55
+  ]
+ },
+ {
+  "id": "navtex_receiver",
+  "title": "NAVTEX receiver",
+  "group": "Radio and communication",
+  "parts": 14,
+  "pieces": 15,
+  "tris": 4774,
+  "size": [
+   0.45,
+   0.27,
+   0.25
+  ]
+ },
+ {
+  "id": "radio_aerials",
+  "title": "Radio aerials and satellite dome",
+  "group": "Radio and communication",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 9104,
+  "size": [
+   2.2,
+   2.9,
+   0.71
+  ]
+ },
+ {
+  "id": "emergency_beacon",
+  "title": "Emergency beacon (EPIRB)",
+  "group": "Radio and communication",
+  "parts": 15,
+  "pieces": 15,
+  "tris": 7648,
+  "size": [
+   0.29,
+   0.5,
+   0.19
+  ]
+ },
+ {
+  "id": "radar_transponder",
+  "title": "Radar transponder (SART)",
+  "group": "Radio and communication",
+  "parts": 13,
+  "pieces": 13,
+  "tris": 8516,
+  "size": [
+   0.24,
+   0.42,
+   0.14
+  ]
+ },
+ {
+  "id": "survival_radio",
+  "title": "Survival craft radio",
+  "group": "Radio and communication",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 3014,
+  "size": [
+   0.11,
+   0.32,
+   0.11
+  ]
+ },
+ {
+  "id": "uhf_radio",
+  "title": "UHF handheld radio",
+  "group": "Radio and communication",
+  "parts": 16,
+  "pieces": 16,
+  "tris": 3928,
+  "size": [
+   0.17,
+   0.32,
+   0.11
+  ]
+ },
+ {
+  "id": "telephone_exchange",
+  "title": "Telephone exchange",
+  "group": "Radio and communication",
+  "parts": 13,
+  "pieces": 20,
+  "tris": 11228,
+  "size": [
+   0.84,
+   1.05,
+   0.82
+  ]
+ },
+ {
+  "id": "ship_telephone",
+  "title": "Ship telephone",
+  "group": "Radio and communication",
+  "parts": 13,
+  "pieces": 13,
+  "tris": 6022,
+  "size": [
+   0.24,
+   0.5,
+   0.2
+  ]
+ },
+ {
+  "id": "sound_powered_phone",
+  "title": "Sound-powered telephone",
+  "group": "Radio and communication",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 5658,
+  "size": [
+   0.31,
+   0.39,
+   0.22
+  ]
+ },
+ {
+  "id": "talkback_station",
+  "title": "Talkback station",
+  "group": "Radio and communication",
+  "parts": 13,
+  "pieces": 20,
+  "tris": 6020,
+  "size": [
+   0.26,
+   0.85,
+   0.38
+  ]
+ },
+ {
+  "id": "loudspeaker",
+  "title": "Loudspeakers",
+  "group": "Radio and communication",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 6480,
+  "size": [
+   0.8,
+   0.5,
+   0.4
+  ]
+ },
+ {
+  "id": "announcement_rack",
+  "title": "Announcement and alarm rack",
+  "group": "Radio and communication",
+  "parts": 12,
+  "pieces": 16,
+  "tris": 7854,
+  "size": [
+   0.6,
+   1.95,
+   0.74
+  ]
+ },
+ {
+  "id": "general_alarm_panel",
+  "title": "General alarm panel",
+  "group": "Radio and communication",
+  "parts": 14,
+  "pieces": 14,
+  "tris": 5106,
+  "size": [
+   0.32,
+   0.48,
+   0.17
+  ]
+ },
+ {
+  "id": "alarm_bell",
+  "title": "Alarm bell",
+  "group": "Radio and communication",
+  "parts": 13,
+  "pieces": 13,
+  "tris": 5730,
+  "size": [
+   0.22,
+   0.44,
+   0.18
+  ]
+ },
+ {
+  "id": "light_column",
+  "title": "Light column",
+  "group": "Radio and communication",
+  "parts": 13,
+  "pieces": 13,
+  "tris": 7680,
+  "size": [
+   0.2,
+   0.74,
+   0.21
+  ]
  }
 ]

@@ -2,15 +2,17 @@
 // Rules were checked against the published texts of SOLAS chapter V, the collision regulations and the IMO performance standards.
 import type { P3 } from './instruments';
 import type { SimState } from './network';
+import { RADIO } from './radio';
 import type { Rule } from './rules';
 
 /** Live pictures that are drawn for a device. */
 export type ScreenId = 'radar' | 'radarS' | 'chart' | 'conning' | 'pilot' | 'echo' | 'ais';
-export type BridgeModel = 'navigation_console' | 'steering_stand' | 'engine_telegraph' | 'pilot_chair' | 'radar_scanner' | 'chart_table' | 'ais_unit' | 'satellite_receiver' | 'gyro_compass' | 'magnetic_compass' | 'compass_repeater' | 'speed_log' | 'echo_sounder' | 'watch_alarm' | 'voyage_recorder' | 'navigation_light' | 'searchlight' | 'ship_horn' | 'wind_sensor' | 'battery_24v' | 'network_cabinet';
+export type BridgeModel = 'navigation_console' | 'steering_stand' | 'engine_telegraph' | 'pilot_chair' | 'radar_scanner' | 'chart_table' | 'ais_unit' | 'satellite_receiver' | 'gyro_compass' | 'magnetic_compass' | 'compass_repeater' | 'speed_log' | 'echo_sounder' | 'watch_alarm' | 'voyage_recorder' | 'navigation_light' | 'searchlight' | 'ship_horn' | 'wind_sensor' | 'battery_24v' | 'network_cabinet'
+  | 'radio_console' | 'vhf_radio' | 'mfhf_radio' | 'satellite_terminal' | 'navtex_receiver' | 'radio_aerials' | 'emergency_beacon' | 'radar_transponder' | 'survival_radio' | 'ship_telephone' | 'telephone_exchange' | 'sound_powered_phone' | 'talkback_station' | 'uhf_radio' | 'general_alarm_panel' | 'announcement_rack' | 'loudspeaker' | 'alarm_bell' | 'light_column';
 /** What keeps a device alive: the bridge battery, only the main or emergency supply, only the main supply, or nothing at all. */
 export type Power = 'battery' | 'emergency' | 'main' | 'none';
 export interface BridgeDevice {
-  id: string; name: string; short: string; where: string; part: 0 | 1 | 2 | 3;
+  id: string; name: string; short: string; where: string; part: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
   purpose: string; how: string; rule: Rule; power: Power;
   /** What the drawing or the live screen shows. */
   seen: string; screen?: ScreenId;
@@ -18,15 +20,22 @@ export interface BridgeDevice {
   model?: BridgeModel;
   /** Its place in metres from stern, keel and centre line, with quarter turns (0 faces starboard) and size. Without it, `box` marks something that is on board already. */
   at?: P3; turn?: number; scale?: number; box?: [P3, P3];
-  /** In the room under the roof, outside on the ship, or at the bottom of the hull. */
-  place: 'room' | 'outside' | 'keel';
+  /** In the room under the roof, outside on the ship, at the bottom of the hull, or inside the hull and the deckhouse. */
+  place: 'room' | 'outside' | 'keel' | 'inside';
   /** What the camera shows when it is more than the device itself. */
   frame?: [P3, P3];
   /** Direction of the camera. */
   from?: P3;
   machines?: string[]; scenes?: string[];
 }
-export const BRIDGE_PARTS = ['Steering and control', 'Finding the way', 'Watch, lights and signals', 'Power and data'];
+export const BRIDGE_PARTS = ['Steering and control', 'Finding the way', 'Watch, lights and signals', 'Power and data', 'Radio sets', 'Aerials and emergency radios', 'Speaking on board', 'Alarms and announcements'];
+/** The card shows one of these areas at a time. */
+export const BRIDGE_AREAS = [
+  { name: 'Navigation', parts: [0, 1, 2, 3], about: 'The roof is off. Click a device to see what it does. The sea, the other ship and the screens are live.' },
+  { name: 'Radio', parts: [4, 5], about: 'How the ship speaks with the world, and calls for help. Click a device to see what it does.' },
+  { name: 'On board', parts: [6, 7], about: 'How people on board speak with each other, and how an alarm reaches everyone.' }
+];
+export const areaOf = (d: BridgeDevice) => BRIDGE_AREAS.findIndex((a) => a.parts.includes(d.part));
 
 const y = 65.3, TOP = 69.2, AFT = 3, AHEAD = 1;
 const CONSOLE = 'In the main console', TOPDECK = 'On the deck above the bridge';
@@ -119,7 +128,8 @@ export const BRIDGE: BridgeDevice[] = [
     rule: rule('The emergency supply feeds the navigation equipment, the lights and the whistle for 18 hours on a cargo ship.', 'SOLAS II-1, regulation 43') }),
   D(3, 'network', 'Network cabinet', 'Network cabinet', 'Behind the main console, on the right', { model: 'network_cabinet', at: [275.8, y, 11.4], turn: AFT, from: [-1, 0.55, -0.4], machines: ['NET-1'], seen: 'Two separate networks. If one cable breaks, the other still carries everything.',
     purpose: 'Passes the data of every sensor on to every screen.', how: 'Position, heading, speed and depth come in on one side and go out to all screens on the other. Firewalls keep it apart from the internet of the crew.',
-    rule: rule('Safety management on board also covers attacks on computers.', 'Resolution MSC.428(98)') })
+    rule: rule('Safety management on board also covers attacks on computers.', 'Resolution MSC.428(98)') }),
+  ...RADIO
 ];
 export const bridgeById: Record<string, BridgeDevice | undefined> = Object.fromEntries(BRIDGE.map((d) => [d.id, d]));
 export const bridgeOf = (machine: string) => BRIDGE.filter((d) => d.machines?.includes(machine));
