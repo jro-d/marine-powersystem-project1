@@ -190,3 +190,30 @@ def insulator(p, d, r, L, mat='epoxy', ribs=4):
     for i in range(ribs): a = L * (.1 + .8 * (i + .5) / ribs); q = L * .8 / ribs; prof += [(a - q * .32, r * .72), (a - q * .14, r * .98), (a, r), (a + q * .12, r * .95), (a + q * .3, r * .72)]
     lathe(prof + [(L * .9, r * .82), (L * .95, r * .76), (L * .95, 0)], mat, p, d, 28, ch=0); p = V(p); d = frame(d)[0]; cyl(p, p + d * L * .06, r * .5, 'steel', seg=16, ch=0); cyl(p + d * L * .94, p + d * L, r * .5, 'steel', seg=16, ch=0)
 
+# ---------- fittings that turn up on many machines
+TURN = {'-y': 0, 'x': 90, 'y': 180, '-x': -90}
+def jbox(c, w, h, d, mat='lgrey', face='-y', glands=2, cable='cblack', drop=.12, label=None):
+    """Junction box whose back stands on c: a cast body, a lid with a seal and four screws, cable glands below."""
+    with at(*c, rz=TURN[face]):
+        t = d * .22; bx(-w / 2, w / 2, -d + t, 0, -h / 2, h / 2, mat, min(w, h) * .05); bx(-w * .485, w * .485, -d + t * .8, -d + t, -h * .485, h * .485, 'rubber', 0); bx(-w / 2, w / 2, -d, -d + t * .8, -h / 2, h / 2, mat, min(w, h) * .045)
+        for sx in (-1, 1):
+            for sz in (-1, 1): bolt((sx * w * .42, -d, sz * h * .42), '-y', min(w, h) * .032)
+        for i in range(glands): gland((w * ((i + .5) / glands - .5) * .8, -d * .5, -h / 2), '-z', min(d * .16, w * .5 / max(1, glands) * .42), 'brass', cable, drop)
+        if label: decal((0, -d - .0004, 0), '-y', w * .6, h * .34, label)
+def lagged(p0, p1, r, mat='insul', pitch=.6, strap='galv'):
+    """Insulated pipe or drum: sheet jacket with rounded ends, straps over the joints and a seam along its side."""
+    p0, p1 = V(p0), V(p1); d = p1 - p0; L = d.length; k = min(r * .22, L * .1); lathe([(0, 0), (0, r - k), (k * .3, r - k * .3), (k, r), (L - k, r), (L - k * .3, r - k * .3), (L, r - k), (L, 0)], mat, p0, d, 48, ch=0)
+    n = max(1, round(L / pitch)); u = d.normalized(); a, b = frame(u)[1:]
+    for i in range(n + 1): q = p0 + d * ((k + (L - 2 * k) * i / n) / L); cyl(q - u * r * .025, q + u * r * .025, r * 1.012, strap, ri=r * .99, seg=48, ch=0)
+    if S.detail >= 1: s = (a * -.5 + b * .866); sweep([p0 + u * k + s * r, p1 - u * k + s * r], rect(r * .012, r * .05), strap)
+def thermometer(p, d, r, L=None):
+    """Dial thermometer on a stem in a brass pocket."""
+    p = V(p); d = frame(d)[0]; L = L or r * 2.4; lathe([(0, 0), (0, r * .4), (r * .5, r * .4), (r * .5, 0)], 'brass', p, d, 6, ch=0); cyl(p + d * r * .4, p + d * L, r * .14, 'stainless', seg=10); up = V((0, 0, 1)) if abs(d.z) < .7 else V((0, -1, 0)); gauge(p + d * L, d if abs(d.z) < .7 else up, r, 'stainless', 'gauge')
+def clip(p, axis, r, stand=.05, down=(0, 0, -1), mat='galv'):
+    """Pipe clamp: two half rings with ears and a foot."""
+    p = V(p); ax = frame(axis)[0]; dn = V(down); w = r * .5; cyl(p - ax * w, p + ax * w, r * 1.12, mat, ri=r * 1.0, seg=24, ch=0); s = ax.cross(dn).normalized()
+    for e in (-1, 1): q = p + s * e * r * 1.3; cyl(q - dn * r * .25, q + dn * r * .25, r * .28, mat, seg=8, ch=0); bolt(q - dn * r * .25, -dn, r * .14)
+    cyl(p + dn * r, p + dn * (r + stand), r * .2, mat, seg=8, ch=0)
+def cutwheel(p, d, r, n=6, mat='castgrey'):
+    """Blind cover with bolts and a grip in the middle."""
+    p = V(p); d = frame(d)[0]; cyl(p, p + d * r * .14, r, mat, seg=36); bolts(p + d * r * .14, d, r * .82, n, r * .075); lathe([(0, 0), (0, r * .4), (r * .1, r * .36), (r * .12, 0)], mat, p + d * r * .14, d, 28, ch=0)

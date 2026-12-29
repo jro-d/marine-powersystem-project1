@@ -1,1 +1,1 @@
-{"id": "junction_box", "title": "Junction box", "group": "Instruments and signals", "parts": 15, "pieces": 48, "tris": 16666, "size": [0.32, 0.42, 0.1]}
+{"id": "junction_box", "title": "Junction box", "group": "Instruments and signals", "parts": 15, "pieces": 48, "tris": 25260, "size": [0.32, 0.42, 0.1], "exact": [0.32, 0.415, 0.0967]}

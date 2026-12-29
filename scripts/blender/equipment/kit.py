@@ -5,6 +5,8 @@ A model is a list of parts. Everything drawn inside `with part(...)` becomes one
 (`inst`) and carries its name, description, explode vector and explode order to the web page as glTF extras.
 Surface detail comes from the page's material library: each material here says which one it uses (`kind`).
 """
+import re
+from casing import CASING
 import bpy, bmesh, math, os, json
 from contextlib import contextmanager
 from mathutils import Matrix, Vector as V
@@ -44,7 +46,7 @@ S = type('S', (), {})()
 S.detail = 1   # below 1 draws a coarse version for the ship: fewer sides on round parts, no chamfers, no washers
 
 def begin():
-    S.parts = []; S.M = Matrix(); S.cur = None; S.shift = V((0, 0, 0)); S.first = 0; S.until = 0; S.spread = 1
+    S.parts = []; S.M = Matrix(); S.cur = None; S.shift = V((0, 0, 0)); S.first = 0; S.until = 0; S.since = 0; S.spread = 1
 
 @contextmanager
 def at(x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
@@ -54,12 +56,12 @@ def at(x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
     finally: S.M = old
 
 @contextmanager
-def moved(x=0, y=0, z=0, order=0, until=0):
+def moved(x=0, y=0, z=0, order=0, until=0, since=0):
     """Everything inside is first taken away as a whole by this much (at its own turn, `order`), and then comes apart.
-    until: the share of the way (0 to 1) at which it has been taken away; only near that point do its own parts start to move."""
-    old = S.shift, S.first, S.until; S.shift = old[0] + V((x, y, z)); S.first = order; S.until = until
+    until: the share of the way (0 to 1) at which it has been taken away; only near that point do its own parts start to move. since: the share of the way at which it sets off."""
+    old = S.shift, S.first, S.until, S.since; S.shift = old[0] + V((x, y, z)); S.first = order; S.until = until; S.since = since
     try: yield
-    finally: S.shift, S.first, S.until = old
+    finally: S.shift, S.first, S.until, S.since = old
 
 @contextmanager
 def part(label, info='', ex=(0, 0, 0), order=1, inst=None, exi=None, case=False, when=None):
@@ -68,7 +70,7 @@ def part(label, info='', ex=(0, 0, 0), order=1, inst=None, exi=None, case=False,
     p = Part(label=label, info=info, order=order, case=case)
     inst = inst or [(0, 0, 0)]
     p.inst = [R @ V(i) for i in inst]
-    p.ex = [R @ V(exi(i) if exi else ex) * S.spread for i in range(len(inst))]; p.lift = S.shift * S.spread; p.first = S.first; p.until = S.until; p.when = when
+    p.ex = [R @ V(exi(i) if exi else ex) * S.spread for i in range(len(inst))]; p.lift = S.shift * S.spread; p.first = S.first; p.until = S.until; p.since = S.since; p.when = when
     prev, S.cur = S.cur, p
     try: yield p
     finally: S.cur = prev
@@ -82,6 +84,7 @@ def add(verts, faces, mat):
 # ---------- polygons
 ROUND = .0045  # edges with a radius from here on (metres) are really round; smaller ones are a single chamfer
 def unit(): return S.M.median_scale
+def rounded(k): return k * unit() >= (ROUND if unit() > .5 else ROUND * .24)  # instruments are looked at from close by
 def coarse(n): return n if S.detail >= 1 or n <= 6 else max(6, 2 * round(n * S.detail / 2))
 def chamfer(pts, c, closed=True, minturn=.45, keep=None):
     """Cut the corners of a polygon."""
@@ -95,7 +98,7 @@ def chamfer(pts, c, closed=True, minturn=.45, keep=None):
         if turn < minturn: out.append(p); continue
         k = min(c, d1.length * .4, d2.length * .4)
         u, w = q + d1.normalized() * k, q + d2.normalized() * k
-        out += [tuple(u), tuple((u + w) / 4 + q / 2), tuple(w)] if k * unit() >= ROUND and turn > 1 else [tuple(u), tuple(w)]
+        out += [tuple(u), tuple((u + w) / 4 + q / 2), tuple(w)] if rounded(k) and turn > 1 else [tuple(u), tuple(w)]
     return out
 def fillet(pts, r, n=5, closed=True):
     n = n if S.detail >= 1 else max(2, n // 2)
@@ -118,7 +121,7 @@ def box(c, size, mat, ch=None):
     if S.detail < 1:
         x, y, z = [s / 2 for s in size]; add([(c[0] + a * x, c[1] + b * y, c[2] + d * z) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)], [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]], mat); return
     x, y, z = [s / 2 for s in size]; k = min(min(.012 / unit(), max(.003, min(x, y, z) * .09)) if ch is None else ch, x * .5, y * .5, z * .5)
-    if k * unit() >= ROUND: roundbox(c, (x, y, z), k, mat); return
+    if rounded(k): roundbox(c, (x, y, z), k, mat); return
     vs = []; ix = {}
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -207,7 +210,7 @@ def prism(poly, a, b, mat, ax='y', holes=(), ch=.003):
             nn = V((-e1.y - e2.y, e1.x + e2.x)); k = nn.length
             ins.append(tuple(q + nn / k * c * min(2, 2 / k)) if k > 1e-4 else tuple(q))
         s = len(vs); mid = [tuple(V(p) * .71 + V(q) * .29) for p, q in zip(l, ins)]
-        rows = [(ins, a), (mid, a + c * .29), (l, a + c), (l, b - c), (mid, b - c * .29), (ins, b)] if c * unit() >= ROUND else [(ins, a), (l, a + c), (l, b - c), (ins, b)] if c > 1e-5 else [(l, a), (l, b)]
+        rows = [(ins, a), (mid, a + c * .29), (l, a + c), (l, b - c), (mid, b - c * .29), (ins, b)] if rounded(c) else [(ins, a), (l, a + c), (l, b - c), (ins, b)] if c > 1e-5 else [(l, a), (l, b)]
         for pts, t in rows: vs += [put(p, t) for p in pts]
         for j in range(len(rows) - 1):
             for i in range(n): f.append([s + j * n + i, s + j * n + (i + 1) % n, s + (j + 1) * n + (i + 1) % n, s + (j + 1) * n + i])
@@ -434,9 +437,10 @@ def finish(name, title, group, out):
             o.parent = root; o.location = p.inst[j]; e = p.ex[j]; o['part'] = i; o['ex'] = [round(e.x, 4), round(e.z, 4), round(-e.y, 4)]; o['order'] = float(p.order)
             if p.lift.length > 1e-5: o['lift'] = [round(p.lift.x, 4), round(p.lift.z, 4), round(-p.lift.y, 4)]; o['first'] = float(p.first)
             if p.until: o['until'] = float(p.until)
+            if p.since: o['since'] = float(p.since)
             if p.when: o['when'] = [float(q) for q in p.when]
             if not j: o['label'] = p.label; o['info'] = p.info
-            if not j and p.case: o['case'] = 1
+            if not j and (p.case or re.match(CASING.get(name) or '$.', p.label)): o['case'] = 1
             for v in list(p.v) + list(p.dv): lo = V(map(min, lo, v + p.inst[j])); hi = V(map(max, hi, v + p.inst[j]))
     path = os.path.join(out, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_extras=True, export_apply=False, export_animations=False, export_draco_mesh_compression_enable=True,

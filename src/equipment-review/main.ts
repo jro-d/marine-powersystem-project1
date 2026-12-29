@@ -1,4 +1,5 @@
 // The equipment viewer: turn a machine, look inside it, pull it apart, and read what each part is for.
+import moves from './moves.json';
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -15,7 +16,7 @@ import { Notes, aside, type Room, type Tag } from './notes';
 import { backdrop, PartMap, studioLight } from './studio';
 
 interface Card { id: string; title: string; group: string; parts: number; pieces: number; size: [number, number, number] }
-interface Piece { object: THREE.Object3D; meshes: THREE.Mesh[]; home: THREE.Vector3; travel: THREE.Vector3; order: number; lift: THREE.Vector3; first: number; until: number; when?: [number, number]; box: THREE.Box3 }
+interface Piece { object: THREE.Object3D; meshes: THREE.Mesh[]; home: THREE.Vector3; travel: THREE.Vector3; order: number; lift: THREE.Vector3; first: number; until: number; since: number; when?: [number, number]; leg?: THREE.Vector3; legWhen: [number, number]; box: THREE.Box3 }
 interface Part { label: string; info: string; casing: boolean; pieces: Piece[]; button: HTMLButtonElement }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -43,8 +44,16 @@ const LAG = .3, between = (a: number, b: number, t: number) => { const u = THREE
 /** How far a piece has come: first with the group it belongs to (a motor is lifted off as a whole), then by itself. */
 const shift = (q: Piece, way: number) => {
   const t = way ** 1.35; // slow at first: half way, the covers are only just off
-  const wait = q.until * .7, own = q.when ? between(...q.when, t) : share(q.order, Math.max(0, t - wait) / (1 - wait));
-  return moved.copy(q.travel).multiplyScalar(own).addScaledVector(q.lift, q.until ? between(0, q.until, t) : share(q.first, t));
+  const wait = q.since + (q.until - q.since) * .7, own = q.when ? between(...q.when, t) : share(q.order, Math.max(0, t - wait) / (1 - wait));
+  moved.copy(q.travel); if (q.leg) moved.sub(q.leg).multiplyScalar(own).addScaledVector(q.leg, between(...q.legWhen, t)); else moved.multiplyScalar(own);
+  return moved.addScaledVector(q.lift, q.until ? between(q.since, q.until, t) : share(q.first, t));
+};
+/** Timing from moves.json (scripts/qa/equipment-moves.mjs works it out): when a part sets off, and for a part that has to be drawn out before it can turn away, the leg it goes first. */
+const follow = (p: Part, q: Piece, id: string) => {
+  const m = (moves as Record<string, { spread?: number; parts?: Record<string, { when: number[]; leg?: string; legWhen?: number[] }> }>)[id]; if (!m) return;
+  if (m.spread) { q.travel.multiplyScalar(m.spread); q.lift.multiplyScalar(m.spread); }
+  const own = m.parts?.[p.label]; if (!own) return; q.when = own.when as [number, number];
+  if (own.leg) { q.leg = new THREE.Vector3(...(['x', 'y', 'z'] as const).map((a) => own.leg!.includes(a) ? q.travel[a] : 0) as [number, number, number]); q.legWhen = own.legWhen as [number, number]; }
 };
 const boxAt = (q: Piece, t: number) => q.box.clone().translate(shift(q, t));
 function place(t: number) {
@@ -167,7 +176,7 @@ async function open(id: string) {
     if (!p) { p = { label: o.userData.label, info: o.userData.info, casing: !!o.userData.case, pieces: [], button: document.createElement('button') }; byIndex.set(o.userData.part, p); parts.push(p); }
     const meshes: THREE.Mesh[] = []; const index = parts.indexOf(p);
     o.traverse((m) => { if (m instanceof THREE.Mesh) { m.material = m.userData.surface = surface(m.material as THREE.MeshStandardMaterial); m.castShadow = m.receiveShadow = true; m.userData.index = index; meshes.push(m); } });
-    p.pieces.push({ object: o, meshes, home: o.position.clone(), travel: new THREE.Vector3(...(o.userData.ex as [number, number, number])), order: o.userData.order, lift: new THREE.Vector3(...((o.userData.lift ?? [0, 0, 0]) as [number, number, number])), first: o.userData.first ?? 0, until: o.userData.until ?? 0, when: o.userData.when, box: new THREE.Box3() });
+    p.pieces.push({ object: o, meshes, home: o.position.clone(), travel: new THREE.Vector3(...(o.userData.ex as [number, number, number])), order: o.userData.order, lift: new THREE.Vector3(...((o.userData.lift ?? [0, 0, 0]) as [number, number, number])), first: o.userData.first ?? 0, until: o.userData.until ?? 0, since: o.userData.since ?? 0, when: o.userData.when, legWhen: [0, 1], box: new THREE.Box3() }); follow(p, p.pieces.at(-1)!, card.id);
   }
   scene.add(model); model.updateMatrixWorld(true); near = new THREE.Box3(); for (const p of parts) for (const q of p.pieces) { q.box.setFromObject(q.object); near.union(q.box); }
   parts.forEach((p, i) => { const li = document.createElement('li'), dot = document.createElement('i'), b = p.button; b.type = 'button'; dot.style.background = mainColour(p); b.append(dot, p.label); b.onpointerenter = () => over(i); b.onpointerleave = () => over(-1); if (p.pieces.length > 1) { const n = document.createElement('span'); n.textContent = `× ${p.pieces.length}`; b.append(n); } b.onclick = () => focus(i); li.append(b); list.append(li); });
@@ -225,7 +234,7 @@ frame();
 /** Picture of the open model for the list, as a data URL (scripts/qa/equipment-pictures.mjs). */
 function picture(w: number, h: number) {
   const wall = scene.background; scene.background = new THREE.Color(0xe8eef2); floor.group.visible = person.group.visible = withPerson = false; renderer.setPixelRatio(2); renderer.setSize(w, h, false); composer.setPixelRatio(2); composer.setSize(w, h); camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix();
-  const d = FIRST, { target, dist } = frameBoxes(pieceBoxes(), d, { left: 0, right: canvas.clientHeight * w / h + 300, top: 0, bottom: canvas.clientHeight + 40, names: [20, 20] }); controls.target.copy(target); camera.position.copy(target).addScaledVector(d, dist); camera.lookAt(target); composer.render();
+  const d = FIRST, { target, dist } = frameBoxes(pieceBoxes(), d, { left: 0, right: canvas.clientHeight * w / h, top: 0, bottom: canvas.clientHeight + 20, names: [8, 8] }); controls.target.copy(target); camera.position.copy(target).addScaledVector(d, dist); camera.lookAt(target); composer.render();
   const url = canvas.toDataURL('image/webp', .86); scene.background = wall; return url;
 }
 Object.assign(window, { review: { open, setGoal, focus, setInside, step: (v: number) => { goal = v; show(v); step(v); }, view: (x: number, y: number, z: number) => look(pieceBoxes(), new THREE.Vector3(x, y, z).normalize(), true), parts: () => parts, render: () => composer.render(), picture, info: () => renderer.info.render } });

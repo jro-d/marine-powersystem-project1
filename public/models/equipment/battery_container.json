@@ -1,1 +1,1 @@
-{"id": "battery_container", "title": "Battery energy storage container", "group": "Generation and storage", "parts": 14, "pieces": 148, "tris": 108288, "size": [6.26, 2.62, 2.47]}
+{"id": "battery_container", "title": "Battery energy storage container", "group": "Generation and storage", "parts": 14, "pieces": 148, "tris": 290124, "size": [6.26, 2.62, 2.48], "exact": [6.265, 2.6212, 2.476]}
