@@ -104,7 +104,7 @@ function picture(kind: string): THREE.CanvasTexture {
     fill('#f5f5f0'); const a0 = Math.PI * .75, sp = Math.PI * 1.5; arc('#2f8f4e', 16, 196, a0 + sp * .3, a0 + sp * .6);
     for (let i = 0; i <= 50; i++) { const a = a0 + sp * i / 50, l = i % 5 ? 18 : 36; line('#1b1b1b', i % 5 ? 3 : 7, 256 + 232 * Math.cos(a), 256 + 232 * Math.sin(a), 256 + (232 - l) * Math.cos(a), 256 + (232 - l) * Math.sin(a)); if (!(i % 10)) text(String(i / 5), 256 + 148 * Math.cos(a), 256 + 148 * Math.sin(a), 50, '#222'); }
     text('bar', 256, 370, 44, '#333');
-  } else if (kind.startsWith('reading:')) { const [, value, unit] = /^reading:([^/]+)\/(.+)$/.exec(kind)!; fill('#16242b'); text(value, 256, 135, 190, '#d9f2e4'); text(unit, 256, 265, 66, '#9fc4b3'); }
+  } else if (kind.startsWith('reading:')) { const [, value, unit] = /^reading:([^/]+)\/(.*)$/.exec(kind)!; fill('#16242b'); text(value, 256, 135, 190, '#d9f2e4'); text(unit, 256, 265, 66, '#9fc4b3'); }
   else if (kind === 'exit') { // running figure, door and arrow of an escape route sign
     fill('#12804a'); fill('#f4f7f4', 330, 40, 130, 240); fill('#12804a', 350, 60, 90, 220); line('#f4f7f4', 26, 40, 160, 190, 160); g.fillStyle = '#f4f7f4'; g.beginPath(); g.moveTo(150, 95); g.lineTo(235, 160); g.lineTo(150, 225); g.fill();
     g.beginPath(); g.arc(318, 82, 20, 0, 7); g.fill(); g.lineCap = 'round'; line('#f4f7f4', 26, 308, 120, 290, 185); line('#f4f7f4', 15, 306, 122, 350, 150, 378, 138); line('#f4f7f4', 15, 304, 122, 268, 128, 256, 160); line('#f4f7f4', 18, 292, 188, 330, 225, 322, 272); line('#f4f7f4', 18, 288, 188, 270, 230, 230, 240);

@@ -495,12 +495,12 @@
   "size": [
    2.21,
    1.22,
-   1.2
+   1.17
   ],
   "exact": [
    2.2101,
    1.2204,
-   1.1962
+   1.1692
   ]
  },
  {
@@ -644,7 +644,7 @@
   "exact": [
    0.0649,
    0.2721,
-   0.051
+   0.0503
   ]
  },
  {
@@ -711,12 +711,12 @@
   "size": [
    0.2,
    0.44,
-   0.11
+   0.1
   ],
   "exact": [
    0.1985,
    0.4392,
-   0.106
+   0.1045
   ]
  },
  {
@@ -768,7 +768,7 @@
    0.17
   ],
   "exact": [
-   0.098,
+   0.0974,
    0.443,
    0.1697
   ]
@@ -797,7 +797,7 @@
   "group": "Instruments and signals",
   "parts": 22,
   "pieces": 25,
-  "tris": 42382,
+  "tris": 42366,
   "size": [
    0.32,
    0.44,
@@ -1057,8 +1057,8 @@
   ],
   "exact": [
    0.1655,
-   0.5142,
-   0.1292
+   0.514,
+   0.1265
   ]
  },
  {
@@ -1085,15 +1085,15 @@
   "group": "High voltage and safety",
   "parts": 15,
   "pieces": 15,
-  "tris": 10798,
+  "tris": 32904,
   "size": [
    1.9,
-   1.85,
+   1.83,
    1.2
   ],
   "exact": [
    1.9024,
-   1.8457,
+   1.8277,
    1.2
   ]
  },
@@ -1103,7 +1103,7 @@
   "group": "High voltage and safety",
   "parts": 14,
   "pieces": 25,
-  "tris": 8786,
+  "tris": 27242,
   "size": [
    4.03,
    1.32,
@@ -1121,7 +1121,7 @@
   "group": "High voltage and safety",
   "parts": 16,
   "pieces": 25,
-  "tris": 3622,
+  "tris": 10114,
   "size": [
    1.78,
    1.97,
@@ -1130,7 +1130,7 @@
   "exact": [
    1.78,
    1.97,
-   0.54
+   0.542
   ]
  },
  {
@@ -1138,16 +1138,16 @@
   "title": "Arc flash suit",
   "group": "High voltage and safety",
   "parts": 13,
-  "pieces": 17,
-  "tris": 9666,
+  "pieces": 14,
+  "tris": 50316,
   "size": [
    0.86,
    1.92,
    0.64
   ],
   "exact": [
-   0.8595,
-   1.92,
+   0.8557,
+   1.924,
    0.64
   ]
  },
@@ -1157,7 +1157,7 @@
   "group": "High voltage and safety",
   "parts": 14,
   "pieces": 15,
-  "tris": 4580,
+  "tris": 18972,
   "size": [
    1.8,
    2.0,
@@ -1175,7 +1175,7 @@
   "group": "High voltage and safety",
   "parts": 14,
   "pieces": 35,
-  "tris": 9304,
+  "tris": 24182,
   "size": [
    1.3,
    1.75,
@@ -1184,7 +1184,7 @@
   "exact": [
    1.3,
    1.75,
-   0.4208
+   0.422
   ]
  },
  {
@@ -1193,7 +1193,7 @@
   "group": "High voltage and safety",
   "parts": 15,
   "pieces": 18,
-  "tris": 10502,
+  "tris": 29632,
   "size": [
    0.68,
    1.48,
@@ -1201,8 +1201,8 @@
   ],
   "exact": [
    0.68,
-   1.48,
-   0.82
+   1.4815,
+   0.8223
   ]
  },
  {
@@ -1211,16 +1211,16 @@
   "group": "High voltage and safety",
   "parts": 18,
   "pieces": 20,
-  "tris": 13100,
+  "tris": 30072,
   "size": [
    0.68,
-   1.5,
+   1.52,
    0.82
   ],
   "exact": [
    0.68,
-   1.505,
-   0.82
+   1.5152,
+   0.8223
   ]
  },
  {
@@ -1229,16 +1229,16 @@
   "group": "High voltage and safety",
   "parts": 19,
   "pieces": 35,
-  "tris": 33114,
+  "tris": 59658,
   "size": [
    1.36,
    2.35,
-   2.7
+   2.72
   ],
   "exact": [
    1.3585,
    2.35,
-   2.7018
+   2.7242
   ]
  },
  {
@@ -1247,15 +1247,15 @@
   "group": "High voltage and safety",
   "parts": 13,
   "pieces": 22,
-  "tris": 12902,
+  "tris": 28562,
   "size": [
    1.37,
    1.46,
    0.86
   ],
   "exact": [
-   1.369,
-   1.46,
+   1.3708,
+   1.462,
    0.8578
   ]
  },
@@ -1265,16 +1265,16 @@
   "group": "High voltage and safety",
   "parts": 13,
   "pieces": 21,
-  "tris": 9682,
+  "tris": 28358,
   "size": [
    1.28,
    1.7,
-   1.31
+   1.32
   ],
   "exact": [
    1.28,
    1.7,
-   1.3105
+   1.3154
   ]
  },
  {
@@ -1283,7 +1283,7 @@
   "group": "High voltage and safety",
   "parts": 16,
   "pieces": 24,
-  "tris": 8334,
+  "tris": 22732,
   "size": [
    1.89,
    1.4,
@@ -1301,15 +1301,15 @@
   "group": "High voltage and safety",
   "parts": 16,
   "pieces": 18,
-  "tris": 4970,
+  "tris": 16948,
   "size": [
    0.77,
-   1.41,
+   1.42,
    0.67
   ],
   "exact": [
    0.7676,
-   1.41,
+   1.4172,
    0.6699
   ]
  },
@@ -1319,14 +1319,14 @@
   "group": "High voltage and safety",
   "parts": 14,
   "pieces": 14,
-  "tris": 48294,
+  "tris": 60356,
   "size": [
    2.97,
    1.85,
    1.65
   ],
   "exact": [
-   2.97,
+   2.972,
    1.8507,
    1.6508
   ]
@@ -1337,7 +1337,7 @@
   "group": "High voltage and safety",
   "parts": 20,
   "pieces": 22,
-  "tris": 21200,
+  "tris": 31242,
   "size": [
    1.56,
    2.22,
@@ -1355,7 +1355,7 @@
   "group": "Control and starters",
   "parts": 14,
   "pieces": 20,
-  "tris": 14376,
+  "tris": 25086,
   "size": [
    1.54,
    1.64,
@@ -1373,7 +1373,7 @@
   "group": "Bridge and navigation",
   "parts": 16,
   "pieces": 18,
-  "tris": 12880,
+  "tris": 28726,
   "size": [
    0.86,
    1.48,
@@ -1382,7 +1382,7 @@
   "exact": [
    0.864,
    1.482,
-   0.8078
+   0.8073
   ]
  },
  {
@@ -1391,7 +1391,7 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 19,
-  "tris": 9348,
+  "tris": 19640,
   "size": [
    0.64,
    1.34,
@@ -1399,7 +1399,7 @@
   ],
   "exact": [
    0.64,
-   1.3406,
+   1.34,
    0.52
   ]
  },
@@ -1409,15 +1409,15 @@
   "group": "Bridge and navigation",
   "parts": 13,
   "pieces": 17,
-  "tris": 6176,
+  "tris": 16932,
   "size": [
-   1.96,
-   1.36,
+   1.97,
+   1.37,
    1.06
   ],
   "exact": [
-   1.96,
-   1.36,
+   1.97,
+   1.373,
    1.06
   ]
  },
@@ -1427,7 +1427,7 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 15,
-  "tris": 5040,
+  "tris": 9914,
   "size": [
    0.91,
    1.55,
@@ -1435,8 +1435,8 @@
   ],
   "exact": [
    0.91,
-   1.5502,
-   0.69
+   1.5482,
+   0.694
   ]
  },
  {
@@ -1445,7 +1445,7 @@
   "group": "Bridge and navigation",
   "parts": 15,
   "pieces": 19,
-  "tris": 14754,
+  "tris": 34826,
   "size": [
    0.65,
    0.69,
@@ -1453,7 +1453,7 @@
   ],
   "exact": [
    0.65,
-   0.69,
+   0.6905,
    0.62
   ]
  },
@@ -1463,7 +1463,7 @@
   "group": "Bridge and navigation",
   "parts": 15,
   "pieces": 19,
-  "tris": 9300,
+  "tris": 19664,
   "size": [
    0.92,
    1.43,
@@ -1481,7 +1481,7 @@
   "group": "Bridge and navigation",
   "parts": 15,
   "pieces": 16,
-  "tris": 7452,
+  "tris": 17168,
   "size": [
    0.45,
    1.51,
@@ -1489,7 +1489,7 @@
   ],
   "exact": [
    0.453,
-   1.51,
+   1.514,
    0.4
   ]
  },
@@ -1499,16 +1499,16 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 16,
-  "tris": 5282,
+  "tris": 14938,
   "size": [
    0.62,
    0.74,
    0.19
   ],
   "exact": [
-   0.62,
+   0.6215,
    0.74,
-   0.19
+   0.1905
   ]
  },
  {
@@ -1517,14 +1517,14 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 14,
-  "tris": 5346,
+  "tris": 13494,
   "size": [
    0.76,
    1.37,
    0.26
   ],
   "exact": [
-   0.76,
+   0.763,
    1.37,
    0.26
   ]
@@ -1535,7 +1535,7 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 15,
-  "tris": 9172,
+  "tris": 14972,
   "size": [
    0.84,
    0.82,
@@ -1553,7 +1553,7 @@
   "group": "Bridge and navigation",
   "parts": 15,
   "pieces": 17,
-  "tris": 7294,
+  "tris": 14724,
   "size": [
    0.84,
    1.13,
@@ -1571,7 +1571,7 @@
   "group": "Bridge and navigation",
   "parts": 13,
   "pieces": 15,
-  "tris": 6606,
+  "tris": 15160,
   "size": [
    0.6,
    0.62,
@@ -1579,7 +1579,7 @@
   ],
   "exact": [
    0.6,
-   0.6217,
+   0.6247,
    0.5
   ]
  },
@@ -1589,7 +1589,7 @@
   "group": "Bridge and navigation",
   "parts": 13,
   "pieces": 15,
-  "tris": 5072,
+  "tris": 13280,
   "size": [
    0.5,
    0.54,
@@ -1607,7 +1607,7 @@
   "group": "Bridge and navigation",
   "parts": 13,
   "pieces": 15,
-  "tris": 6984,
+  "tris": 17414,
   "size": [
    0.31,
    0.41,
@@ -1625,16 +1625,16 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 15,
-  "tris": 8080,
+  "tris": 19640,
   "size": [
    0.83,
    1.26,
    0.54
   ],
   "exact": [
-   0.832,
-   1.26,
-   0.5408
+   0.835,
+   1.264,
+   0.5448
   ]
  },
  {
@@ -1643,16 +1643,16 @@
   "group": "Bridge and navigation",
   "parts": 13,
   "pieces": 19,
-  "tris": 8608,
+  "tris": 15072,
   "size": [
    0.54,
    0.64,
-   1.01
+   1.02
   ],
   "exact": [
-   0.54,
-   0.635,
-   1.015
+   0.5425,
+   0.641,
+   1.0243
   ]
  },
  {
@@ -1661,16 +1661,16 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 15,
-  "tris": 6412,
+  "tris": 10276,
   "size": [
-   0.67,
+   0.68,
    0.75,
    0.34
   ],
   "exact": [
-   0.6725,
+   0.6775,
    0.75,
-   0.34
+   0.342
   ]
  },
  {
@@ -1679,7 +1679,7 @@
   "group": "Radio and communication",
   "parts": 15,
   "pieces": 18,
-  "tris": 11034,
+  "tris": 21024,
   "size": [
    1.84,
    1.62,
@@ -1697,7 +1697,7 @@
   "group": "Radio and communication",
   "parts": 17,
   "pieces": 18,
-  "tris": 5674,
+  "tris": 19386,
   "size": [
    0.4,
    0.31,
@@ -1705,8 +1705,8 @@
   ],
   "exact": [
    0.396,
-   0.3116,
-   0.3375
+   0.3121,
+   0.3367
   ]
  },
  {
@@ -1715,7 +1715,7 @@
   "group": "Radio and communication",
   "parts": 18,
   "pieces": 19,
-  "tris": 9134,
+  "tris": 24980,
   "size": [
    0.54,
    0.32,
@@ -1724,7 +1724,7 @@
   "exact": [
    0.536,
    0.3206,
-   0.4205
+   0.4197
   ]
  },
  {
@@ -1733,7 +1733,7 @@
   "group": "Radio and communication",
   "parts": 16,
   "pieces": 17,
-  "tris": 7382,
+  "tris": 18788,
   "size": [
    0.7,
    0.32,
@@ -1751,14 +1751,14 @@
   "group": "Radio and communication",
   "parts": 14,
   "pieces": 15,
-  "tris": 4838,
+  "tris": 15092,
   "size": [
    0.45,
    0.3,
    0.25
   ],
   "exact": [
-   0.446,
+   0.4481,
    0.3015,
    0.2476
   ]
@@ -1769,7 +1769,7 @@
   "group": "Radio and communication",
   "parts": 14,
   "pieces": 14,
-  "tris": 9168,
+  "tris": 17490,
   "size": [
    2.2,
    2.9,
@@ -1787,16 +1787,16 @@
   "group": "Radio and communication",
   "parts": 15,
   "pieces": 15,
-  "tris": 7712,
+  "tris": 12840,
   "size": [
    0.29,
    0.5,
    0.19
   ],
   "exact": [
-   0.286,
+   0.2888,
    0.5,
-   0.193
+   0.1947
   ]
  },
  {
@@ -1805,7 +1805,7 @@
   "group": "Radio and communication",
   "parts": 13,
   "pieces": 13,
-  "tris": 8516,
+  "tris": 14334,
   "size": [
    0.24,
    0.42,
@@ -1823,7 +1823,7 @@
   "group": "Radio and communication",
   "parts": 14,
   "pieces": 14,
-  "tris": 3078,
+  "tris": 7356,
   "size": [
    0.11,
    0.32,
@@ -1841,7 +1841,7 @@
   "group": "Radio and communication",
   "parts": 16,
   "pieces": 16,
-  "tris": 4056,
+  "tris": 9316,
   "size": [
    0.17,
    0.32,
@@ -1859,7 +1859,7 @@
   "group": "Radio and communication",
   "parts": 13,
   "pieces": 20,
-  "tris": 11356,
+  "tris": 29014,
   "size": [
    0.84,
    1.05,
@@ -1877,7 +1877,7 @@
   "group": "Radio and communication",
   "parts": 13,
   "pieces": 13,
-  "tris": 6022,
+  "tris": 16686,
   "size": [
    0.24,
    0.51,
@@ -1886,7 +1886,7 @@
   "exact": [
    0.24,
    0.5104,
-   0.197
+   0.1995
   ]
  },
  {
@@ -1895,16 +1895,16 @@
   "group": "Radio and communication",
   "parts": 14,
   "pieces": 14,
-  "tris": 5658,
+  "tris": 15444,
   "size": [
    0.31,
-   0.4,
+   0.41,
    0.22
   ],
   "exact": [
    0.305,
-   0.4032,
-   0.216
+   0.4069,
+   0.217
   ]
  },
  {
@@ -1913,16 +1913,16 @@
   "group": "Radio and communication",
   "parts": 13,
   "pieces": 20,
-  "tris": 6020,
+  "tris": 17950,
   "size": [
    0.26,
    0.85,
-   0.38
+   0.39
   ],
   "exact": [
-   0.26,
-   0.85,
-   0.38
+   0.263,
+   0.8515,
+   0.3865
   ]
  },
  {
@@ -1931,16 +1931,16 @@
   "group": "Radio and communication",
   "parts": 14,
   "pieces": 14,
-  "tris": 6480,
+  "tris": 13260,
   "size": [
    0.8,
    0.5,
    0.4
   ],
   "exact": [
-   0.8,
-   0.5007,
-   0.4
+   0.801,
+   0.5017,
+   0.401
   ]
  },
  {
@@ -1949,16 +1949,16 @@
   "group": "Radio and communication",
   "parts": 12,
   "pieces": 16,
-  "tris": 8366,
+  "tris": 24710,
   "size": [
    0.6,
    1.95,
-   0.75
+   0.76
   ],
   "exact": [
-   0.6,
+   0.6006,
    1.95,
-   0.7471
+   0.7567
   ]
  },
  {
@@ -1967,7 +1967,7 @@
   "group": "Radio and communication",
   "parts": 14,
   "pieces": 14,
-  "tris": 5106,
+  "tris": 12468,
   "size": [
    0.32,
    0.48,
@@ -1985,14 +1985,14 @@
   "group": "Radio and communication",
   "parts": 13,
   "pieces": 13,
-  "tris": 5730,
+  "tris": 14446,
   "size": [
    0.22,
    0.44,
    0.18
   ],
   "exact": [
-   0.2188,
+   0.2204,
    0.4403,
    0.18
   ]
@@ -2003,7 +2003,7 @@
   "group": "Radio and communication",
   "parts": 13,
   "pieces": 13,
-  "tris": 7680,
+  "tris": 15636,
   "size": [
    0.2,
    0.74,
@@ -2021,16 +2021,16 @@
   "group": "Accommodation and galley",
   "parts": 16,
   "pieces": 38,
-  "tris": 31972,
+  "tris": 52870,
   "size": [
-   1.6,
+   1.61,
    1.3,
    1.1
   ],
   "exact": [
-   1.6,
+   1.6093,
    1.3,
-   1.0967
+   1.1023
   ]
  },
  {
@@ -2039,16 +2039,16 @@
   "group": "Accommodation and galley",
   "parts": 17,
   "pieces": 22,
-  "tris": 32154,
+  "tris": 50190,
   "size": [
-   0.92,
+   0.93,
    1.62,
    1.06
   ],
   "exact": [
-   0.92,
+   0.9274,
    1.624,
-   1.055
+   1.0555
   ]
  },
  {
@@ -2057,16 +2057,16 @@
   "group": "Accommodation and galley",
   "parts": 14,
   "pieces": 26,
-  "tris": 21326,
+  "tris": 48550,
   "size": [
-   1.4,
+   1.41,
    2.02,
    0.9
   ],
   "exact": [
-   1.4,
+   1.4093,
    2.02,
-   0.896
+   0.898
   ]
  },
  {
@@ -2075,16 +2075,16 @@
   "group": "Accommodation and galley",
   "parts": 12,
   "pieces": 14,
-  "tris": 17640,
+  "tris": 28690,
   "size": [
-   1.88,
-   1.0,
+   1.89,
+   1.01,
    0.74
   ],
   "exact": [
-   1.882,
-   1.0,
-   0.7422
+   1.892,
+   1.006,
+   0.743
   ]
  },
  {
@@ -2093,16 +2093,16 @@
   "group": "Accommodation and galley",
   "parts": 17,
   "pieces": 20,
-  "tris": 18704,
+  "tris": 27532,
   "size": [
    0.74,
    1.4,
-   0.85
+   0.86
   ],
   "exact": [
    0.744,
    1.4,
-   0.854
+   0.8603
   ]
  },
  {
@@ -2111,16 +2111,16 @@
   "group": "Accommodation and galley",
   "parts": 16,
   "pieces": 16,
-  "tris": 24062,
+  "tris": 41920,
   "size": [
-   0.8,
+   0.81,
    1.2,
    0.95
   ],
   "exact": [
-   0.8,
+   0.8093,
    1.2,
-   0.95
+   0.9546
   ]
  },
  {
@@ -2129,16 +2129,16 @@
   "group": "Accommodation and galley",
   "parts": 14,
   "pieces": 17,
-  "tris": 25170,
+  "tris": 54634,
   "size": [
-   0.8,
+   0.81,
    1.24,
    1.13
   ],
   "exact": [
-   0.8,
+   0.8093,
    1.24,
-   1.1325
+   1.133
   ]
  },
  {
@@ -2147,15 +2147,15 @@
   "group": "Accommodation and galley",
   "parts": 18,
   "pieces": 24,
-  "tris": 18226,
+  "tris": 43376,
   "size": [
-   1.59,
+   1.68,
    4.93,
    1.72
   ],
   "exact": [
-   1.59,
-   4.928,
+   1.68,
+   4.932,
    1.72
   ]
  },
@@ -2165,15 +2165,15 @@
   "group": "Accommodation and galley",
   "parts": 19,
   "pieces": 20,
-  "tris": 26870,
+  "tris": 60800,
   "size": [
-   4.32,
-   1.71,
+   4.33,
+   1.72,
    1.47
   ],
   "exact": [
-   4.32,
-   1.71,
+   4.3277,
+   1.7156,
    1.472
   ]
  },
@@ -2183,7 +2183,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 9,
   "pieces": 9,
-  "tris": 9496,
+  "tris": 13530,
   "size": [
    0.26,
    0.26,
@@ -2192,7 +2192,7 @@
   "exact": [
    0.26,
    0.26,
-   0.126
+   0.1276
   ]
  },
  {
@@ -2201,7 +2201,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 7,
   "pieces": 7,
-  "tris": 5532,
+  "tris": 11060,
   "size": [
    0.26,
    0.26,
@@ -2219,7 +2219,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 8,
   "pieces": 10,
-  "tris": 7084,
+  "tris": 10672,
   "size": [
    0.12,
    0.24,
@@ -2228,7 +2228,7 @@
   "exact": [
    0.122,
    0.2445,
-   0.176
+   0.1779
   ]
  },
  {
@@ -2237,16 +2237,16 @@
   "group": "Fire safety and lifesaving",
   "parts": 9,
   "pieces": 9,
-  "tris": 2970,
+  "tris": 4580,
   "size": [
-   0.11,
-   0.18,
+   0.13,
+   0.19,
    0.08
   ],
   "exact": [
-   0.112,
-   0.1845,
-   0.081
+   0.134,
+   0.1855,
+   0.0835
   ]
  },
  {
@@ -2255,14 +2255,14 @@
   "group": "Fire safety and lifesaving",
   "parts": 13,
   "pieces": 18,
-  "tris": 12432,
+  "tris": 30950,
   "size": [
-   0.6,
+   0.61,
    0.92,
    0.28
   ],
   "exact": [
-   0.6,
+   0.6093,
    0.918,
    0.279
   ]
@@ -2273,16 +2273,16 @@
   "group": "Fire safety and lifesaving",
   "parts": 13,
   "pieces": 57,
-  "tris": 29140,
+  "tris": 87864,
   "size": [
-   3.31,
-   2.26,
-   0.73
+   3.36,
+   2.27,
+   0.77
   ],
   "exact": [
-   3.315,
-   2.2625,
-   0.725
+   3.3552,
+   2.265,
+   0.773
   ]
  },
  {
@@ -2291,7 +2291,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 13,
   "pieces": 15,
-  "tris": 6292,
+  "tris": 15908,
   "size": [
    0.93,
    1.12,
@@ -2309,16 +2309,16 @@
   "group": "Fire safety and lifesaving",
   "parts": 11,
   "pieces": 13,
-  "tris": 3818,
+  "tris": 13168,
   "size": [
    1.9,
    2.4,
-   0.28
+   0.29
   ],
   "exact": [
    1.9,
    2.403,
-   0.28
+   0.29
   ]
  },
  {
@@ -2327,15 +2327,15 @@
   "group": "Fire safety and lifesaving",
   "parts": 10,
   "pieces": 10,
-  "tris": 4360,
+  "tris": 11960,
   "size": [
-   0.23,
+   0.24,
    0.65,
    0.18
   ],
   "exact": [
-   0.2345,
-   0.652,
+   0.2359,
+   0.6535,
    0.1805
   ]
  },
@@ -2345,16 +2345,16 @@
   "group": "Fire safety and lifesaving",
   "parts": 10,
   "pieces": 10,
-  "tris": 13926,
+  "tris": 21096,
   "size": [
    1.52,
-   1.19,
-   0.49
+   1.25,
+   0.5
   ],
   "exact": [
    1.5177,
-   1.195,
-   0.485
+   1.255,
+   0.504
   ]
  },
  {
@@ -2363,16 +2363,16 @@
   "group": "Fire safety and lifesaving",
   "parts": 10,
   "pieces": 11,
-  "tris": 7174,
+  "tris": 12964,
   "size": [
-   0.35,
+   0.36,
    0.88,
-   0.57
+   0.58
   ],
   "exact": [
-   0.3476,
+   0.36,
    0.878,
-   0.573
+   0.5765
   ]
  },
  {
@@ -2380,17 +2380,17 @@
   "title": "Firefighter's outfit",
   "group": "Fire safety and lifesaving",
   "parts": 12,
-  "pieces": 14,
-  "tris": 15728,
+  "pieces": 12,
+  "tris": 61233,
   "size": [
-   0.88,
-   1.88,
-   0.62
+   0.83,
+   1.9,
+   0.64
   ],
   "exact": [
-   0.8815,
-   1.885,
-   0.625
+   0.8316,
+   1.897,
+   0.6352
   ]
  },
  {
@@ -2399,7 +2399,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 11,
   "pieces": 11,
-  "tris": 3824,
+  "tris": 6254,
   "size": [
    0.37,
    0.43,
@@ -2408,7 +2408,7 @@
   "exact": [
    0.3725,
    0.429,
-   0.231
+   0.2325
   ]
  },
  {
@@ -2417,7 +2417,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 9,
   "pieces": 9,
-  "tris": 3274,
+  "tris": 6122,
   "size": [
    0.49,
    0.3,
@@ -2426,7 +2426,7 @@
   "exact": [
    0.49,
    0.297,
-   0.078
+   0.0817
   ]
  },
  {
@@ -2435,16 +2435,16 @@
   "group": "Fire safety and lifesaving",
   "parts": 17,
   "pieces": 22,
-  "tris": 20044,
+  "tris": 59368,
   "size": [
    10.16,
-   5.12,
-   4.43
+   5.13,
+   4.44
   ],
   "exact": [
    10.163,
-   5.12,
-   4.4303
+   5.13,
+   4.4362
   ]
  },
  {
@@ -2453,14 +2453,14 @@
   "group": "Fire safety and lifesaving",
   "parts": 10,
   "pieces": 11,
-  "tris": 13478,
+  "tris": 19538,
   "size": [
-   1.38,
+   1.39,
    0.92,
    0.88
   ],
   "exact": [
-   1.3774,
+   1.3874,
    0.922,
    0.88
   ]
@@ -2471,7 +2471,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 11,
   "pieces": 13,
-  "tris": 6116,
+  "tris": 9336,
   "size": [
    0.45,
    1.2,
@@ -2480,7 +2480,7 @@
   "exact": [
    0.4515,
    1.2,
-   0.4496
+   0.4513
   ]
  },
  {
@@ -2488,17 +2488,17 @@
   "title": "Immersion suit",
   "group": "Fire safety and lifesaving",
   "parts": 12,
-  "pieces": 15,
-  "tris": 10656,
+  "pieces": 12,
+  "tris": 45487,
   "size": [
-   1.01,
-   1.8,
-   0.47
+   0.99,
+   1.81,
+   0.36
   ],
   "exact": [
-   1.0053,
-   1.8,
-   0.475
+   0.9924,
+   1.807,
+   0.3641
   ]
  },
  {
@@ -2507,7 +2507,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 8,
   "pieces": 8,
-  "tris": 18986,
+  "tris": 54634,
   "size": [
    1.08,
    1.02,

@@ -66,7 +66,7 @@ def small_head(z, ex, element):
     with moved(*(.1 * e for e in ex)), at(z=z):
         with part('Head cover', 'Unscrews to reach the wires.', (0, 0, 2.6), 0):
             lathe([(.42, 0), (.42, .5), (.62, .5), (.72, .42), (.74, 0)], 'lblue', (0, 0, 0), 'z', 40, ch=.02); [cz(.44, .62, .035, 'lblue', .5 * math.cos(a), .5 * math.sin(a), seg=8) for a in [2 * PI * i / 14 for i in range(14)]]
-            torus((0, 0, .46), 'z', .512, .018, 'lblue', 56, 8); decal((0, 0, .7405), 'z', .5, .16, 'text:SENSOR'); pipe([(.43, .27, .5), (.46, .28, .36), (.45, .27, .2), (.4, .24, .12)], .014, 'steel', .06, 8); ball((.43, .27, .5), .03, 'steel', 12)
+            torus((0, 0, .46), 'z', .505, .014, 'lblue', 56, 8); decal((0, 0, .7405), 'z', .5, .16, 'text:SENSOR'); pipe([(.43, .27, .5), (.46, .28, .36), (.45, .27, .2), (.4, .24, .12)], .014, 'steel', .06, 8); ball((.43, .27, .5), .03, 'steel', 12)
         with part('Cover seal', 'Keeps water out of the head.', (0, 0, 2.1), 1): torus((0, 0, .42), 'z', .43, .03, 'rubber', 40, 10)
         with part('Head transmitter', f'Turns the tiny signal of the {element} into 4 to 20 mA, which can travel far without loss.', (0, 0, 1.5), 2):
             cz(.16, .34, .34, 'cblue', seg=36, ch=.02); [cz(.34, .37, .05, 'brass', .25 * math.cos(a), .25 * math.sin(a), seg=12) for a in (.4, 1.2, 1.95, 2.75, 4.2, 5.2)]; decal((0, 0, .342), 'z', .26, .16, 'text:TT')
@@ -120,11 +120,11 @@ def pressure_transducer():
     with part('Socket pins', 'Two wires bring the supply and take the signal.', (0, 0, 2.5), 1): cz(1.5, 1.6, .12, 'plastic', seg=24); [cz(1.6, 1.74, .014, 'brass', .06 * math.cos(a), .06 * math.sin(a), seg=8) for a in (0, 1.57, 3.14, 4.71)]
     with part('Top cap', 'Closes the case.', (0, 0, 2.05), 2):
         lathe([(1.36, .1), (1.36, .24), (1.5, .24), (1.5, .16), (1.62, .16), (1.62, .1)], 'stainless', (0, 0, 0), 'z', 32, ch=.01); thread(1.55, 1.72, .16)
-        [box((.24 * math.cos(q), .24 * math.sin(q), 1.43), (.03, .03, .1), 'stainless', .004) for q in (0, PI / 2, PI, 3 * PI / 2)]
+        [box((.234 * math.cos(q), .234 * math.sin(q), 1.43), (.03, .03, .1), 'stainless', .004) for q in (0, PI / 2, PI, 3 * PI / 2)]
     with part('Cap seal', 'Rubber ring.', (0, 0, 1.75), 3): torus((0, 0, 1.36), 'z', .21, .02, 'rubber', 30, 8)
     with part('Case', 'Laser-welded stainless steel.', (1.2, 0, .8), 4):
-        cz(.68, 1.36, .25, 'stainless', ri=.225, seg=40, ch=.008); decal((0, -.2515, 1.02), '-y', .2, .3, 'text:PT/0-10/bar')
-        bead_ring((0, 0, 1.352), 'z', .245, .008, 'dsteel'); bead_ring((0, 0, .69), 'z', .245, .008, 'dsteel'); [torus((0, 0, z), 'z', .2465, .006, 'dsteel', 48, 6) for z in (.76, 1.27)]
+        cz(.68, 1.36, .25, 'stainless', ri=.225, seg=40, ch=.008); decal((0, -.2495, 1.02), '-y', .2, .3, 'text:PT/0-10/bar')
+        bead_ring((0, 0, 1.352), 'z', .245, .008, 'dsteel'); bead_ring((0, 0, .69), 'z', .245, .008, 'dsteel'); [torus((0, 0, z), 'z', .244, .006, 'dsteel', 48, 6) for z in (.76, 1.27)]
     with part('Amplifier board', 'Strengthens the signal of the chip and sends it as 4 to 20 mA.', (0, 0, 1.15), 4):
         bx(-.16, .16, -.012, .012, .8, 1.32, 'pcb', 0); [bx(x - .04, x + .04, -.04, -.012, z - .05, z + .05, 'plastic', .005) for x, z in ((-.06, 1.0), (.07, 1.16), (.06, .92))]; [cz(1.32, 1.38, .01, 'brass', x, 0, seg=6) for x in (-.09, -.03, .03, .09)]
         [bx(x - .016, x + .016, -.028, -.012, z - .008, z + .008, c, .002) for x, z, c in ((-.12, .85, 'enamel'), (-.05, .85, 'black'), (.1, 1.0, 'enamel'), (.1, 1.04, 'black'), (-.1, 1.12, 'enamel'), (-.1, 1.2, 'enamel'), (0, 1.27, 'black'))]; cy(-.06, -.012, .028, 'alu', -.02, 1.18, seg=16); [pipe([(x, 0, .8), (x * 1.1, 0, .74), (x, .02, .72)], .008, c, .02, 6) for x, c in ((-.09, 'cred'), (-.03, 'cblack'), (.03, 'cgreen'), (.09, 'cyellow'))]
@@ -213,7 +213,7 @@ def thermocouple():
         hexnut(2.62, 2.78, .2); [torus((0, 0, z), 'z', .13, .009, 'stainless', 28, 6) for z in (2.83, 2.88, 2.93)]
     with part('Flange', 'Bolted to the exhaust pipe.', (0, 0, .35), 5):
         cz(2.35, 2.55, .52, 'steel', ri=.15, seg=40, ch=.015); [cz(2.33, 2.57, .06, 'dsteel', .39 * math.cos(a), .39 * math.sin(a), seg=16) for a in (.785, 2.356, 3.927, 5.498)]
-        nameplate((0, -.5205, 2.45), '-y', .24, .1); bead_ring((0, 0, 2.55), 'z', .15, .016, 'dsteel'); [cz(2.549, 2.556, .1, 'machined', .39 * math.cos(a), .39 * math.sin(a), seg=20) for a in (.785, 2.356, 3.927, 5.498)]
+        nameplate((0, -.517, 2.45), '-y', .24, .1); bead_ring((0, 0, 2.55), 'z', .15, .016, 'dsteel'); [cz(2.549, 2.556, .1, 'machined', .39 * math.cos(a), .39 * math.sin(a), seg=20) for a in (.785, 2.356, 3.927, 5.498)]
     with part('Flange bolts', 'Heat-proof steel.', order=1, inst=[(.39 * math.cos(a), .39 * math.sin(a), 0) for a in (.785, 2.356, 3.927, 5.498)], ex=(0, 0, 1.05)):
         cz(2.2, 2.6, .045, 'steel', seg=14); cz(2.56, 2.64, .085, 'steel', seg=6)
         cz(2.2, 2.26, .08, 'steel', seg=6); cz(2.555, 2.565, .1, 'steel', seg=20)
@@ -293,7 +293,7 @@ def sight_glass():
     with part('Level scale', 'Marks the lowest and highest level.', (0, -3.0, 0), 0): bx(.42, .56, -.52, -.505, .8, 3.2, 'white', 0); [bx(.42, .42 + (.12 if k % 5 == 0 else .07), -.5225, -.52, .8 + .12 * k - .006, .8 + .12 * k + .006, 'black', 0) for k in range(21)]; bx(.42, .56, -.523, -.52, 1.1, 1.13, 'red', 0); bx(.42, .56, -.523, -.52, 2.9, 2.93, 'red', 0)
     with part('Body', 'Steel channel that the oil fills.', (0, 0, 0), 6):
         prism(rrect(.82, 3.0, .12, 0, 2.0), -.13, .3, 'castgrey', 'y', [rrect(.3, 2.6, .08, 0, 2.0)], ch=.02); prism(rrect(.82, 3.0, .12, 0, 2.0), .2, .3, 'castgrey', 'y', ch=.02)
-        [bx(s * .41 - .01, s * .41 + .01, -.05, .22, .75, 3.25, 'castgrey', .008) for s in (-1, 1)]; decal((.4215, .08, 2.0), 'x', .12, .3, 'text:PN 16')
+        [bx(s * .403 - .008, s * .403 + .008, -.05, .22, .75, 3.25, 'castgrey', .006) for s in (-1, 1)]; decal((.4115, .08, 2.0), 'x', .12, .3, 'text:PN 16')
     with part('Cover bolts', 'Tightened a little at a time, from the middle outwards.', order=0, inst=[(s * .33, 0, .72 + .43 * k) for s in (-1, 1) for k in range(7)], ex=(0, -3.3, 0)): cy(-.56, .1, .035, 'steel', seg=10); cy(-.58, -.5, .07, 'steel', seg=6)
     for z, s, lab in ((3.72, 1, 'Upper'), (.28, -1, 'Lower')):
         with part(f'{lab} valve', 'Closes if the glass breaks, and for cleaning.', (0, 0, s * .9), 4):
@@ -340,21 +340,21 @@ def fuel_flow_meter():
 def mag_flow_meter():
     head(3.9, (0, 0, 1.2), '940/m³/h')
     R = 1.0; Z = 1.5
-    with part('Measuring pipe', 'Stainless steel, because the magnetic field must pass through it. Drawn cut open.', (0, 0, 0), 6): lathe([(-1.35, R * .84), (-1.35, R * .9), (1.35, R * .9), (1.35, R * .84)], 'stainless', (0, 0, Z), 'x', 52, 50, 310, ch=0)
+    with part('Measuring pipe', 'Stainless steel, because the magnetic field must pass through it. Drawn cut open.', (0, 0, 0), 5): lathe([(-1.35, R * .84), (-1.35, R * .9), (1.35, R * .9), (1.35, R * .84)], 'stainless', (0, 0, Z), 'x', 52, 50, 310, ch=0)
     with part('Rubber lining', 'Insulates the water from the steel pipe. Drawn cut open.', (0, -.0, 0), 5): lathe([(-1.5, R * .77), (-1.5, R * .83), (1.5, R * .83), (1.5, R * .77)], 'rubber', (0, 0, Z), 'x', 52, 60, 300, ch=0)
-    with part('Coils', 'Make a magnetic field across the pipe.', order=4, ex=(0, 0, .5)):
+    with part('Coils', 'Make a magnetic field across the pipe.', ex=(0, 0, .5), when=(.7, 1)):
         [pipe([(x, y, Z + math.sqrt(max(0, (.98 + .035 * k) ** 2 - y * y))) for x, y in rrect(1.3 - .12 * k, 1.0 - .1 * k, .2, n=4)], .035, 'copper', 0, 8, closed=True) for k in range(4)]
         [pipe([(x, y, Z + math.sqrt(max(0, 1.12 ** 2 - y * y))) for x, y in ((0, -.55), (0, 0), (0, .55))], .05, 'tape', .1, 8)]
-    with part('Lower coil', 'The second half of the pair.', (0, 0, -.6), 4): [pipe([(x, y, Z - math.sqrt(max(0, (.98 + .035 * k) ** 2 - y * y))) for x, y in rrect(1.3 - .12 * k, 1.0 - .1 * k, .2, n=4)], .035, 'copper', 0, 8, closed=True) for k in range(4)]
+    with part('Lower coil', 'The second half of the pair.', (0, 0, -.6), when=(.7, 1)): [pipe([(x, y, Z - math.sqrt(max(0, (.98 + .035 * k) ** 2 - y * y))) for x, y in rrect(1.3 - .12 * k, 1.0 - .1 * k, .2, n=4)], .035, 'copper', 0, 8, closed=True) for k in range(4)]
     with part('Electrodes', 'Two small studs touch the water. Water that moves through the field makes a voltage between them.', order=3, ex=(0, 1.6, 0)): cy(R * .74, R * 1.12, .05, 'machined', 0, Z, seg=16); cy(R * .74, R * .78, .1, 'machined', 0, Z, seg=20); cy(R * 1.0, R * 1.08, .1, 'wplastic', 0, Z, seg=20)
     with part('Front electrode', 'The faster the water, the higher the voltage.', (0, -1.6, 0), 3): cy(-R * 1.12, -R * .74, .05, 'machined', 0, Z, seg=16); cy(-R * .78, -R * .74, .1, 'machined', 0, Z, seg=20); cy(-R * 1.08, -R * 1.0, .1, 'wplastic', 0, Z, seg=20)
     with part('Electrode wires', 'Take the small voltage up to the electronics.', (0, -1.3, 1.6), 3): [pipe([(0, s * 1.1, Z), (0, s * 1.16, Z + .4), (0, s * .6, Z + 1.15), (0, s * .06, Z + 1.3)], .02, c, .2, 8) for s, c in ((-1, 'cred'), (1, 'cblue'))]
     with part('Outer case, back', 'Protects the coils from water and knocks.', (0, 2.6, 0), 2):
-        lathe([(-.95, 1.22), (-.95, 1.3), (.95, 1.3), (.95, 1.22)], 'blue', (0, 0, Z), 'x', 56, -90, 90, ch=0)
-        [lathe([(x, 1.3), (x, 1.315), (x + .04, 1.315), (x + .04, 1.3)], 'blue', (0, 0, Z), 'x', 56, -88, 88, ch=0) for x in (-.9, .86)]
+        lathe([(-1.29, 1.22), (-1.29, 1.3), (1.29, 1.3), (1.29, 1.22)], 'blue', (0, 0, Z), 'x', 56, 180.4, 359.6, ch=0)
+        [lathe([(x, 1.3), (x, 1.315), (x + .04, 1.315), (x + .04, 1.3)], 'blue', (0, 0, Z), 'x', 56, 182, 358, ch=0) for x in (-1.2, 1.16)]
     with part('Outer case, front', 'The other half of the case.', (0, -2.6, 0), 1):
-        lathe([(-.95, 1.22), (-.95, 1.3), (.95, 1.3), (.95, 1.22)], 'blue', (0, 0, Z), 'x', 56, 90, 270, ch=0); decal((0, -1.302, Z), '-y', .8, .3, 'text:FLOW')
-        nameplate((.0, -1.24, Z - .42), (0, -1.24, -.42), .5, .26); decal((0, -1.235, Z + .45), (0, -1.235, .45), .7, .16, 'arrow'); [lathe([(x, 1.3), (x, 1.315), (x + .04, 1.315), (x + .04, 1.3)], 'blue', (0, 0, Z), 'x', 56, 92, 268, ch=0) for x in (-.9, .86)]
+        lathe([(-1.29, 1.22), (-1.29, 1.3), (1.29, 1.3), (1.29, 1.22)], 'blue', (0, 0, Z), 'x', 56, .4, 179.6, ch=0); decal((0, -1.302, Z), '-y', .8, .3, 'text:FLOW')
+        nameplate((.0, -1.24, Z - .42), (0, -1.24, -.42), .5, .26); decal((0, -1.235, Z + .45), (0, -1.235, .45), .7, .16, 'arrow'); [lathe([(x, 1.3), (x, 1.315), (x + .04, 1.315), (x + .04, 1.3)], 'blue', (0, 0, Z), 'x', 56, 2, 178, ch=0) for x in (-1.2, 1.16)]
     with part('Flanges', 'Bolted between two lengths of pipe.', order=4, inst=[(-1.4, 0, 0), (1.4, 0, 0)], exi=lambda i: ((-1.1, 1.1)[i], 0, 0)):
         prism(circ(1.42, 60, 0, Z), -.1, .1, 'blue', 'x', [circ(R * .84, 44, 0, Z)] + [circ(.08, 12, 1.2 * math.cos(a), Z + 1.2 * math.sin(a)) for a in [PI / 4 * (i + .5) for i in range(8)]], ch=.015)
         [cx(-.105, .105, .13, 'machined', y=1.2 * math.cos(a), z=Z + 1.2 * math.sin(a), ri=.081, seg=20, ch=0) for a in [PI / 4 * (i + .5) for i in range(8)]]

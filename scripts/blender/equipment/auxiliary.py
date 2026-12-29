@@ -1,5 +1,6 @@
 """Pumps, purifier, compressor, boiler, chiller, fan, separator, reefer container and bridge equipment."""
 from common import *
+def cable(pts, r, mat='cblack'): pipe(pts, r, mat, None, 12)
 
 G1, G2, G3 = 'Pumps', 'Engine room auxiliaries', 'Bridge, deck and accommodation'
 
@@ -400,8 +401,8 @@ def air_compressor():
                     lathe([(top + .07, 0), (top + .07, R + .05), (top + .15, R + .05), (top + .17, R + .03), (top + .17, 0)], f, d='z', seg=44); bolts((0, 0, top + .16), 'z', R + .03, 6, .012); cy(-(R + .1), -(R + .02), .025, f, 0, top + .11); cy(R + .02, R + .1, .025, f, 0, top + .11)
                     nameplate((0, 0, top + .1702), 'z', R * .8, R * .45); [flange((0, s_ * (R + .1), top + .11), 'y' if s_ < 0 else '-y', .042, f, .01, 4) for s_ in (-1, 1)]; plug((R + .048, 0, top + .1), 'x', .01)
         with part('Air intake filter', 'Keeps dust out and reduces the noise.', (.75, -2.6, 1.9), 1):
-            cy(-.63, -.5, .1, 'black', .415, .56, seg=36); [cy(-.62 + .018 * k, -.612 + .018 * k, .105, 'wplastic', .415, .56, seg=36) for k in range(6)]; cy(-.52, -.4, .03, 'steel', .415, .56)
-            cy(-.645, -.63, .108, 'black', .415, .56, seg=36, ch=.003); bolt((.415, -.645, .56), '-y', .012); [torus((.415, -.618 + .009 * k, .56), 'y', .1045, .002, 'gplastic', 40, 6) for k in range(12)]; cy(-.5, -.485, .034, 'steel', .415, .56, seg=24)
+            cy(-.605, -.5, .1, 'black', .415, .56, seg=36); [cy(-.6 + .016 * k, -.592 + .016 * k, .105, 'wplastic', .415, .56, seg=36) for k in range(6)]; cy(-.52, -.4, .03, 'steel', .415, .56)
+            cy(-.618, -.604, .108, 'black', .415, .56, seg=36, ch=.003); bolt((.415, -.618, .56), '-y', .012); [torus((.415, -.594 + .008 * k, .56), 'y', .1045, .002, 'gplastic', 40, 6) for k in range(12)]; cy(-.5, -.485, .034, 'steel', .415, .56, seg=24)
     with part('Intercooler', 'Tubes in sea water cool the air between both stages.', (1.4, 1.5, 0), 3):
         cx(.1, .95, .085, 'blue', y=.42, z=.26, seg=36); [flange((x, .42, .26), d, .12, 'blue', .016, 8) for x, d in ((.1, 'x'), (.95, '-x'))]; [lathe([(0, 0), (0, .12), (.02, .12), (.05, .08), (.06, 0)], 'blue', (x, .42, .26), d, 32) for x, d in ((.95, 'x'), (.1, '-x'))]; [bx(x - .02, x + .02, .34, .5, .13, .2, 'dgreen', .004) for x in (.25, .8)]; [cz(.33, .4, .02, 'blue', x, .42) for x in (.2, .85)]
         nameplate((.52, .334, .28), '-y', .12, .06); plug((.52, .42, .174), '-z', .012); [flange((x, .42, .4), '-z', .045, 'blue', .01, 4) for x in (.2, .85)]; [cx(*sorted((x, x + s * .05)), .03, 'blue', y=.42, z=.26, seg=24) or flange((x + s * .055, .42, .26), 'x' if s < 0 else '-x', .055, 'blue', .01, 4) for x, s in ((1.0, 1), (.05, -1))]; [bolt((x, .36, .2), 'z', .008) for x in (.25, .8)]
@@ -590,14 +591,21 @@ def reefer_container():
         for y in (y0 + .05, y1 - .05): bx(x0, x1, y - .05, y + .05, .02, .17, 'white', .006); bx(x0, x1, y - .035, y + .035, H - .09, H - .015, 'white', .006)
         for x in (x0 + .05, x1 - .05): bx(x - .05, x + .05, y0, y1, .02, .17, 'white', .006); bx(x - .035, x + .035, y0, y1, H - .09, H - .015, 'white', .006)
         [bx(x - .03, x + .03, y0 + .08, y1 - .08, .03, .13, 'grey', .004) for x in [x0 + .5 * k for k in range(1, 24)]]
+        [bx(x1 - .08, x1 - .0, s * (W / 2 - .3) - .06, s * (W / 2 - .3) + .06, .02, .06, 'galv', .003) for s in (-1, 1)]; [bead([(x, s * (W / 2 - .135), z), (x, s * (W / 2 - .02), z)], .006, 'white') for x in (x0 + .02, x1 - .02) for s in (-1, 1) for z in (.172, H - .092)]
     def wall(y, s):
         n = 44; a, b = x0 + .97, x1 - .14; p = [(a + (b - a) * (i + o) / n, y + s * d) for i in range(n) for o, d in ((0, 0), (.3, 0), (.42, .018), (.88, .018))] + [(b, y)]; prism(p + [(x, q - s * .004) for x, q in p[::-1]], .17, H - .09, 'white', 'z', ch=0)
     for s, lab in ((-1, 'front'), (1, 'back')):
         y = s * (W / 2 - .03)
-        with part(f'Outer wall, {lab}', 'Painted aluminium sheet.', (0, s * 3.4, 0), 1): wall(y, s)
-        with part(f'Wall insulation, {lab}', 'Polyurethane foam that also makes the wall stiff.', (0, s * 2.5, 0), 2): bx(x0 + .97, x1 - .14, y - s * .008, y - s * .07, .2, H - .12, 'foam', .004)
+        with part(f'Outer wall, {lab}', 'Painted aluminium sheet.', (0, s * 3.4, 0), 1):
+            wall(y, s)
+            decal((x1 - 2.1, s * 1.2095, 2.2), '-y' if s < 0 else 'y', 2.2, .22, 'wide:GCCU 402618 5'); decal((x1 - 1.55, s * 1.2095, 1.95), '-y' if s < 0 else 'y', .5, .2, 'wide:45R1'); decal((x0 + 2.6, s * 1.2095, 1.5), '-y' if s < 0 else 'y', 1.8, .7, 'text:GCC/REEFER')
+        with part(f'Wall insulation, {lab}', 'Polyurethane foam that also makes the wall stiff.', (0, s * 2.5, 0), 2):
+            bx(x0 + .97, x1 - .14, y - s * .008, y - s * .07, .2, H - .12, 'foam', .004)
+            [bx(x - .02, x + .02, y - s * .008 - .001, y - s * .008 + .001, .2, H - .12, 'galv', 0) for x in [x0 + 1.4 + 1.2 * k for k in range(9)]]
         with part(f'Inner wall, {lab}', 'Stainless steel sheet, easy to wash.', (0, s * 1.6, 0), 3): bx(x0 + .97, x1 - .14, y - s * .072, y - s * .077, .24, H - .13, 'stainless', 0); [bx(x - .012, x + .012, y - s * .077, y - s * .084, .24, H - .13, 'stainless', .001) for x in [x0 + 1.2 + .4 * k for k in range(27)]]
-    with part('Roof', 'Aluminium roof.', (0, 0, 2.7), 1): bx(x0 + .1, x1 - .1, y0 + .08, y1 - .08, H - .03, H - .022, 'white', .002); [bx(x - .03, x + .03, y0 + .1, y1 - .1, H - .022, H - .014, 'white', .002) for x in [x0 + .4 + .4 * k for k in range(29)]]
+    with part('Roof', 'Aluminium roof.', (0, 0, 2.7), 1):
+        bx(x0 + .1, x1 - .1, y0 + .08, y1 - .08, H - .03, H - .022, 'white', .002); [bx(x - .03, x + .03, y0 + .1, y1 - .1, H - .022, H - .014, 'white', .002) for x in [x0 + .4 + .4 * k for k in range(29)]]
+        [bolt((x, s * (W / 2 - .1), H - .022), 'z', .006) for x in [x0 + .6 + .8 * k for k in range(14)] for s in (-1, 1)]; decal((x1 - 1.2, 0, H - .0215), 'z', 1.4, .2, 'wide:GCCU 402618 5')
     with part('Roof insulation', 'Foam under the roof sheet.', (0, 0, 2.0), 2): bx(x0 + .97, x1 - .14, y0 + .1, y1 - .1, H - .12, H - .035, 'foam', .004)
     with part('T-bar floor', 'Cold air flows through the channels under the cargo.', (0, 0, .55), 4): [bx(x0 + .97, x1 - .16, y - .015, y + .015, .262, .27, 'alu', 0) or bx(x0 + .97, x1 - .16, y - .004, y + .004, .2, .264, 'alu', 0) for y in [y0 + .14 + .06 * k for k in range(37)]]; bx(x0 + .97, x1 - .16, y0 + .11, y1 - .11, .19, .2, 'alu', 0)
     with part('Floor insulation', 'Foam under the floor.', (0, 0, -.6), 4): bx(x0 + .97, x1 - .14, y0 + .1, y1 - .1, .135, .188, 'foam', .003)
@@ -605,6 +613,7 @@ def reefer_container():
         with part('Cargo door, ' + ('left' if s < 0 else 'right'), 'Insulated door with a double rubber seal and locking bars.', (2.2, s * .5, 0), 1):
             bx(x1 - .1, x1 - .015, min(s * .005, s * (W / 2 - .14)), max(s * .005, s * (W / 2 - .14)), .18, H - .1, 'white', .01); [cz(.2, H - .12, .016, 'galv', x1 + .012, s * y, seg=12) or [bx(x1 - .015, x1 + .03, s * y - .03, s * y + .03, z, z + .06, 'galv', .004) for z in (.3, 1.0, 1.7, 2.3)] or bx(x1 + .02, x1 + .035, min(s * y, s * (y - .28)), max(s * y, s * (y - .28)), 1.13, 1.16, 'galv', .003) for y in (.33, .8)]; [bx(x1 - .05, x1 + .01, s * (W / 2 - .13) - .04, s * (W / 2 - .13) + .04, z, z + .1, 'galv', .005) for z in (.35, 1.0, 1.65, 2.25)]
             y = W / 4 - .03; decal((x1 - .0145, s * (W / 4 - .05), 2.05), 'x', .3, .19, 'text:-25 °C' if s < 0 else 'plate')
+            [bx(x1 - .015, x1 + .026, s * y - .028, s * y + .028, z, z + .05, 'dsteel', .003) for y in (.33, .8) for z in (.2, H - .17)]; [bolt((x1 - .015, s * y + d, z), 'x', .006) for y in (.33, .8) for z in (.33, 1.03, 1.73, 2.33) for d in (-.022, .022)]; [bx(x1 - .015, x1 + .02, s * (y - .24) - .025, s * (y - .24) + .025, 1.1, 1.19, 'galv', .003) for y in (.33, .8)]; [cz(z - .015, z + .115, .012, 'steel', x1 + .0, s * (W / 2 - .1), seg=12) for z in (.35, 1.0, 1.65, 2.25)]
     with part('Door seals', 'Keep the cold in and the salt water out.', (1.3, 0, 0), 2): [pipe([(x1 - .12, s * .03, .2), (x1 - .12, s * 1.06, .2), (x1 - .12, s * 1.06, H - .12), (x1 - .12, s * .03, H - .12)], .012, 'rubber', .03, 8, closed=True) for s in (-1, 1)]
     # The refrigeration unit fills the -x end. It is drawn facing -y, then turned.
     with at(x=x0 + .98, rz=-90):
@@ -612,79 +621,139 @@ def reefer_container():
         with part('Unit frame', 'Aluminium frame that closes the front end of the container.', (0, -1.2, 0), 7): bx(-w, w, -.08, 0, .18, H - .1, 'white', .008); [bx(s * w - .03, s * w + .03, F + .06, -.08, .18, H - .1, 'white', .006) for s in (-1, 1)]; bx(-w, w, F + .06, -.08, 1.42, 1.48, 'white', .006); bx(-w, w, F + .06, -.08, .18, .24, 'white', .006); bx(-w, w, F + .06, F + .1, H - .16, H - .1, 'white', .004)
         with part('Compressor', 'Scroll compressor. It pumps the refrigerant round the circuit.', (0, -3.1, -.0), 4):
             with at(x=-.62, y=-.6, z=.24): lathe([(.02, 0), (.03, .1), (.07, .125), (.46, .125), (.52, .09), (.54, 0)], 'black', d='z', seg=40); cz(0, .025, .15, 'black', seg=4); [cyl((.1, 0, z), (.22, 0, z), .02, 'copper') for z in (.2, .43)]; bx(-.07, .07, -.18, -.11, .2, .36, 'plastic', .006)
-        with part('Condenser coil', 'Finned copper tubes give the heat from the cargo to the outside air.', (0, -1.9, -.0), 4): [bx(-.3 + .0065 * k, -.299 + .0065 * k, -.42, -.3, .3, 1.36, 'alu', 0) for k in range(185)]; [cx(-.33, .93, .008, 'copper', y=y, z=.34 + .066 * k, seg=8) for k in range(16) for y in (-.39, -.33)]; [bx(x - .004, x + .004, -.43, -.29, .28, 1.38, 'galv', .001) for x in (-.31, .91)]
+            [torus((0, 0, z), 'z', .125, .003, 'black', 40, 6) for z in (.075, .455)]; [bolt((-.06 + .12 * i, -.181, .22 + .12 * j), '-y', .004) for i in (0, 1) for j in (0, 1)]; [cx(.1, .14, .028, 'brass', y=0, z=z, seg=6) for z in (.2, .43)]; [cz(.0, .035, .02, 'rubber', .11 * a, .11 * b, seg=16) for a in (-1, 1) for b in (-1, 1)]; decal((-.07, -.105, .4), (-.55, -.83, 0), .07, .05, 'plate')
+        with part('Condenser coil', 'Finned copper tubes give the heat from the cargo to the outside air.', (0, -1.9, -.0), 4):
+            [bx(-.3 + .0065 * k, -.299 + .0065 * k, -.42, -.3, .3, 1.36, 'alu', 0) for k in range(185)]; [cx(-.33, .93, .008, 'copper', y=y, z=.34 + .066 * k, seg=8) for k in range(16) for y in (-.39, -.33)]; [bx(x - .004, x + .004, -.43, -.29, .28, 1.38, 'galv', .001) for x in (-.31, .91)]
+            [torus((.93, y, .373 + .132 * k), 'y', .033, .008, 'copper', 16, 8, -90, 90) for k in range(8) for y in (-.39, -.33)]; bx(-.31, .91, -.43, -.29, 1.375, 1.38, 'galv', .001); bx(-.31, .91, -.43, -.29, .28, .285, 'galv', .001)
         with part('Condenser fan', 'Pulls outside air through the condenser.', (0, -2.6, 0), 3):
             with at(x=.3, y=-.62, z=.83): cy(-.03, .2, .06, 'black')
             with at(x=.3, y=-.62, z=.83):
                 for i in range(5):
                     with at(ry=72 * i): prism([(-.03, .05), (.05, .05), (.17, .3), (-.0, .37), (-.09, .25)], -.012, -.004, 'black', 'y', ch=.001)
                 torus((0, 0, 0), 'y', .4, .012, 'white', 56, 8)
-        with part('Condenser grille', 'Guard over the fan.', (0, -3.3, 0), 1): [torus((.3, F + .1, .83), 'y', .045 * k, .004, 'galv', 48, 6) for k in range(1, 10)]; [cyl((.3, F + .1, .83), (.3 + .42 * math.cos(a), F + .1, .83 + .42 * math.sin(a)), .005, 'galv', seg=6) for a in [k * PI / 4 for k in range(8)]]; prism(rect(1.26, 1.14, .3, .83), F + .06, F + .08, 'white', 'y', [circ(.43, 48, .3, .83)], ch=.003)
-        with part('Control box', 'Computer that keeps the cargo within a quarter of a degree and records the temperature.', (0, -3.3, -.0), 2): bx(-.95, -.4, F + .06, -.7, .86, 1.4, 'lgrey', .01); y = F + .06; decal((-.67, y, 1.24), '-y', .3, .18, 'hmi'); [button((-.8 + .06 * k, y, 1.08), '-y', .012, 'lgrey') for k in range(5)]; decal((-.67, y, .96), '-y', .34, .07, 'dark:-18.0 °C')
-        with part('Power cable and plug', 'Eighteen metres of 440 V cable. It plugs into the socket board on deck.', (0, -4.0, -.3), 0): [torus((-.62, F + .12 + .03 * (k % 2), .62), 'y', .15 + .022 * (k // 2), .012, 'cyellow', 48, 8) for k in range(6)] ; cyl((-.42, F + .08, .5), (-.36, F + .08, .36), .04, 'red'); cyl((-.36, F + .08, .36), (-.345, F + .08, .32), .048, 'red')
-        with part('Evaporator coil', 'The cold side: refrigerant boils in these tubes and cools the air inside.', (0, -1.9, .9), 4): [bx(-.9 + .0075 * k, -.899 + .0075 * k, -.5, -.18, 1.55, 1.95, 'alu', 0) for k in range(240)]; [cx(-.94, .94, .008, 'copper', y=-.46 + .08 * j, z=1.59 + .08 * k, seg=8) for k in range(5) for j in range(4)]
+        with part('Condenser grille', 'Guard over the fan.', (0, -3.3, 0), 1):
+            [torus((.3, F + .1, .83), 'y', .045 * k, .004, 'galv', 48, 6) for k in range(1, 10)]; [cyl((.3, F + .1, .83), (.3 + .42 * math.cos(a), F + .1, .83 + .42 * math.sin(a)), .005, 'galv', seg=6) for a in [k * PI / 4 for k in range(8)]]; prism(rect(1.26, 1.14, .3, .83), F + .06, F + .08, 'white', 'y', [circ(.43, 48, .3, .83)], ch=.003)
+            [bolt((x, F + .06, z), '-y', .005) for x in (-.3, .3, .9) for z in (.29, 1.37)]; cy(F + .085, F + .1, .04, 'galv', .3, .83, seg=24)
+        with part('Control box', 'Computer that keeps the cargo within a quarter of a degree and records the temperature.', (0, -3.3, -.0), 2):
+            bx(-.95, -.4, F + .06, -.7, .86, 1.4, 'lgrey', .01); y = F + .06; decal((-.67, y, 1.24), '-y', .3, .18, 'hmi'); [button((-.8 + .06 * k, y, 1.08), '-y', .012, 'lgrey') for k in range(5)]; decal((-.67, y, .96), '-y', .34, .07, 'dark:-18.0 °C')
+            [bolt((x, y, z), '-y', .005) for x in (-.93, -.42) for z in (.88, 1.38)]; [gland((x, -.82, .86), '-z', .012, 'brass', 'cblack', .1) for x in (-.85, -.75, -.5)]; [hinge((-.955, y, z), .05, .005) for z in (.95, 1.3)]; decal((-.67, y, 1.37), '-y', .3, .03, 'wide:-25 °C TO +25 °C')
+        with part('Power cable and plug', 'Eighteen metres of 440 V cable. It plugs into the socket board on deck.', (0, -4.0, -.3), 0):
+            [torus((-.62, F + .12 + .03 * (k % 2), .62), 'y', .15 + .022 * (k // 2), .012, 'cyellow', 48, 8) for k in range(6)] ; cyl((-.42, F + .08, .5), (-.36, F + .08, .36), .04, 'red'); cyl((-.36, F + .08, .36), (-.345, F + .08, .32), .048, 'red')
+            torus((-.42, F + .08, .5), (.4, 0, -.92), .036, .004, 'black', 20, 6); [cyl((-.345 + d, F + .08, .325), (-.34 + d, F + .08, .305), .006, 'brass', seg=8) for d in (-.02, 0, .02)]
+        with part('Evaporator coil', 'The cold side: refrigerant boils in these tubes and cools the air inside.', (0, -1.9, .9), 4):
+            [bx(-.9 + .0075 * k, -.899 + .0075 * k, -.5, -.18, 1.55, 1.95, 'alu', 0) for k in range(240)]; [cx(-.94, .94, .008, 'copper', y=-.46 + .08 * j, z=1.59 + .08 * k, seg=8) for k in range(5) for j in range(4)]
+            [torus((.94, -.46 + .08 * j, 1.63 + .16 * k), 'y', .04, .008, 'copper', 16, 8, -90, 90) for k in range(2) for j in range(4)]; [bx(x - .003, x + .003, -.51, -.17, 1.54, 1.96, 'galv', .001) for x in (-.91, .91)]
         with part('Evaporator fans', 'Blow the cold air down into the floor channels.', order=3, inst=[(-.48, 0, 0), (.48, 0, 0)], ex=(0, -1.9, 1.7)): 
             with at(y=-.34, z=2.12): cz(-.04, .04, .05, 'black'); torus((0, 0, 0), 'z', .24, .01, 'galv', 48, 8); [cz(.04, .18, .06, 'grey')]
             for i in range(6):
                 with at(y=-.34, z=2.12, rz=60 * i): prism([(-.03, .045), (.05, .045), (.08, .22), (-.05, .22)], -.006, .002, 'alu', 'z', ch=.001)
         with part('Defrost heaters', 'Melt the ice from the coil a few times a day.', (0, -1.9, .35), 4): [pipe([(-.88, -.44 + .12 * k, 1.52), (.88, -.44 + .12 * k, 1.52), (.88, -.38 + .12 * k, 1.52), (-.88, -.38 + .12 * k, 1.52)], .007, 'stainless', .02, 8) for k in range(2)]
-        with part('Access panels', 'Cover the evaporator section.', order=1, inst=[(-.5, 0, 0), (.5, 0, 0)], ex=(0, -3.0, .9)): bx(-.48, .48, F + .06, F + .08, 1.5, H - .17, 'white', .006); [cy(F + .05, F + .06, .014, 'steel', x, z, seg=10) for x in (-.44, .44) for z in (1.55, 2.0, H - .21)]
+        with part('Access panels', 'Cover the evaporator section.', order=1, inst=[(-.5, 0, 0), (.5, 0, 0)], ex=(0, -3.0, .9)):
+            bx(-.48, .48, F + .06, F + .08, 1.5, H - .17, 'white', .006); [cy(F + .05, F + .06, .014, 'steel', x, z, seg=10) for x in (-.44, .44) for z in (1.55, 2.0, H - .21)]
+            bx(-.18, .18, F + .055, F + .06, 1.85, 1.9, 'grey', .002); [bx(x - .004, x + .004, F + .048, F + .05, z - .01, z + .01, 'black', 0) for x in (-.44, .44) for z in (1.55, 2.0, H - .21)]
         with part('Fresh air vent', 'Lets in fresh air for fruit, which still breathes.', (-.0, -3.6, 1.2), 0): cy(F + .035, F + .06, .11, 'gplastic', -.7, 2.05, seg=36); [bx(-.7 - .07, -.7 + .07, F + .03, F + .036, 2.0 + .03 * k, 2.012 + .03 * k, 'plastic', .001) for k in range(4)]
-        with part('Refrigerant pipes and receiver', 'Copper pipes join all parts of the circuit.', (0, -2.4, -.7), 3): cz(.28, .62, .06, 'black', -.88, -.35); pipe([(-.4, -.6, .67), (-.38, -.5, .67), (-.38, -.36, 1.2), (-.3, -.36, 1.3)], .012, 'copper', .04, 10); pipe([(-.4, -.6, .44), (-.42, -.25, .44), (-.42, -.2, 1.6)], .016, 'copper', .05, 10); pipe([(-.88, -.35, .62), (-.88, -.35, .75), (-.95, -.15, .8), (-.95, -.15, 1.6)], .01, 'copper', .04, 10)
+        with part('Refrigerant pipes and receiver', 'Copper pipes join all parts of the circuit.', (0, -2.4, -.7), 3):
+            cz(.28, .62, .06, 'black', -.88, -.35); pipe([(-.4, -.6, .67), (-.38, -.5, .67), (-.38, -.36, 1.2), (-.3, -.36, 1.3)], .012, 'copper', .04, 10); pipe([(-.4, -.6, .44), (-.42, -.25, .44), (-.42, -.2, 1.6)], .016, 'copper', .05, 10); pipe([(-.88, -.35, .62), (-.88, -.35, .75), (-.95, -.15, .8), (-.95, -.15, 1.6)], .01, 'copper', .04, 10)
+            [torus((-.88, -.35, z), 'z', .06, .003, 'black', 28, 6) for z in (.32, .58)]; cz(.62, .66, .02, 'brass', -.88, -.35, seg=6)
 
 @model('navigation_console', 'Navigation console', G3)
 def navigation_console():
     W, n = .72, 5; X = [(i - 2) * W for i in range(n)]
     side = [(-.42, 0), (.42, 0), (.42, 1.12), (.3, 1.18), (-.02, .98), (-.5, .82), (-.5, .74), (-.42, .7)]
-    with part('Console frame', 'Bolted to the bridge deck.', (0, 0, 0), 8): [prism([(y * .985, z * .985 + .005) for y, z in side], x - .012, x + .012, 'dark', 'x', [[(-.3, .12), (.3, .12), (.3, .95), (.1, .92), (-.3, .68)]]) for x in [-1.8 + W * i for i in range(n + 1)]]; bx(-1.8, 1.8, -.36, .4, 0, .08, 'dark', .004); [cx(-1.8, 1.8, .014, 'galv', y=y, z=z, seg=10) for y, z in ((.38, .6), (.28, 1.13), (-.4, .72))]
+    with part('Console frame', 'Bolted to the bridge deck.', (0, 0, 0), 8):
+        [prism([(y * .985, z * .985 + .005) for y, z in side], x - .012, x + .012, 'dark', 'x', [[(-.3, .12), (.3, .12), (.3, .95), (.1, .92), (-.3, .68)]]) for x in [-1.8 + W * i for i in range(n + 1)]]; bx(-1.8, 1.8, -.36, .4, 0, .08, 'dark', .004); [cx(-1.8, 1.8, .014, 'galv', y=y, z=z, seg=10) for y, z in ((.38, .6), (.28, 1.13), (-.4, .72))]
+        [bolt((-1.7 + .68 * k, y, .08), 'z', .012) for k in range(6) for y in (-.33, .37)]
     for s in (-1, 1):
-        with part('End panel, ' + ('port' if s < 0 else 'starboard'), 'Closes the console.', (s * .8, 0, 0), 2): prism(side, s * 1.812, s * 1.84, 'grey', 'x', ch=.006)
-    with part('Front doors', 'Give access to the computers and wiring.', order=1, inst=[(x, 0, 0) for x in X], ex=(0, -1.1, -.15)): door(-W / 2, W / 2, .09, .7, -.42, 'lgrey', vent=(.08, .3))
+        with part('End panel, ' + ('port' if s < 0 else 'starboard'), 'Closes the console.', (s * .8, 0, 0), 2):
+            prism(side, s * 1.812, s * 1.84, 'grey', 'x', ch=.006)
+            [bolt((s * 1.838, y, z), 'x' if s > 0 else '-x', .006) for y, z in ((-.36, .08), (.36, .08), (.36, 1.08), (-.36, .68))]
+    with part('Front doors', 'Give access to the computers and wiring.', order=1, inst=[(x, 0, 0) for x in X], ex=(0, -1.1, -.15)):
+        door(-W / 2, W / 2, .09, .7, -.42, 'lgrey', vent=(.08, .3))
+        decal((0, -.4225 - .001, .6), '-y', .14, .03, 'plate')
     with part('Back covers', 'Removable covers at the window side.', order=1, inst=[(x, 0, 0) for x in X], ex=(0, 1.1, 0)): bx(-W / 2 + .004, W / 2 - .004, .42, .435, .09, 1.1, 'lgrey', .004); [bolt((x, .435, z), 'y', .006) for x in (-.32, .32) for z in (.14, .6, 1.05)]
-    with part('Desk plates', 'Carry the keyboards, levers and buttons.', order=3, inst=[(x, 0, 0) for x in X], ex=(0, -.35, .5)): prism([(-.5, .82), (-.02, .98), (-.02, .995), (-.502, .835)], -W / 2 + .003, W / 2 - .003, 'dark', 'x', ch=.002); bx(-W / 2 + .003, W / 2 - .003, -.5, -.42, .705, .82, 'dark', .003)
-    with part('Handrail', 'Something to hold in heavy seas.', (0, -1.6, .0), 0): pipe([(-1.75, -.48, .78), (-1.75, -.56, .8), (1.75, -.56, .8), (1.75, -.48, .78)], .017, 'stainless', .05, 12); [cyl((x, -.56, .8), (x, -.48, .78), .011, 'stainless', seg=10) for x in (-.87, 0, .87)]
+    with part('Desk plates', 'Carry the keyboards, levers and buttons.', order=3, inst=[(x, 0, 0) for x in X], ex=(0, -.35, .5)):
+        prism([(-.5, .82), (-.02, .98), (-.02, .995), (-.502, .835)], -W / 2 + .003, W / 2 - .003, 'dark', 'x', ch=.002); bx(-W / 2 + .003, W / 2 - .003, -.5, -.42, .705, .82, 'dark', .003)
+        [bolt((x, -.45, .8445), (0, -.316, .949), .004) for x in (-.33, .33)]; [bolt((x, -.06, .9765), (0, -.316, .949), .004) for x in (-.33, .33)]
+    with part('Handrail', 'Something to hold in heavy seas.', (0, -1.6, .0), 0):
+        pipe([(-1.75, -.48, .78), (-1.75, -.56, .8), (1.75, -.56, .8), (1.75, -.48, .78)], .017, 'stainless', .05, 12); [cyl((x, -.56, .8), (x, -.48, .78), .011, 'stainless', seg=10) for x in (-.87, 0, .87)]
+        [cyl((x, -.485, .782), (x, -.478, .78), .022, 'stainless', seg=20) for x in (-1.75, -.87, 0, .87, 1.75)]
     kinds = ('radar', 'ecdis', 'hmi', 'ecdis', 'radar'); labs = ('Radar display, 10 cm', 'Electronic chart', 'Conning display', 'Electronic chart, backup', 'Radar display, 3 cm'); infos = ('Sees through rain and is used for long range.', 'Shows the ship on the official sea chart.', 'Speed, heading, rudder, engine and wind in one picture.', 'An independent second chart computer. The rules demand it on ships without paper charts.', 'Gives a sharper picture and is used close to the coast.')
     for i in range(n):
         with part(labs[i], infos[i], (X[i] * .25, -.3, 1.25), 2):
             with at(x=X[i], y=.08, z=1.07, rx=-22): bx(-.33, .33, -.02, .05, -.03, .46, 'plastic', .012); bx(-.2, .2, .05, .09, .05, .38, 'plastic', .01); w, h = (.4, .4) if kinds[i] == 'radar' else (.6, .4); 
             with at(x=X[i], y=.08, z=1.07, rx=-22): decal((0 if w > .5 else -.1, -.02, .22), '-y', w, h, kinds[i]); 
+            with at(x=X[i], y=.08, z=1.07, rx=-22): prism(rrect(.64, .47, .012, 0, .215), -.0215, -.0195, 'black', 'y', [rrect(.612, .412, .006, 0, .22)], ch=.0006); [cy(-.024, -.02, .004, 'gplastic', .2 + .02 * k, -.0125, seg=12) for k in range(5)]; lamp((-.3, -.02, -.0125), '-y', .003, 'lens_g'); [bx(-.3 + .03 * k, -.28 + .03 * k, .0495, .0505, .41, .43, 'black', 0) for k in range(20)]
             if kinds[i] == 'radar':
                 with at(x=X[i], y=.08, z=1.07, rx=-22): decal((.21, -.02, .22), '-y', .2, .4, 'hmi')
     sl = math.degrees(math.atan2(.16, .48))
     def desk(x): return at(x=x, y=-.26, z=.918, rx=sl)
     with part('Trackball keyboards', 'Used to work the radar and chart computers.', order=1, inst=[(X[i], 0, 0) for i in (0, 1, 3, 4)], ex=(0, -.75, .85)):
         with desk(0): bx(-.2, .2, -.09, .09, .0, .018, 'plastic', .005); [bx(-.18 + .026 * k, -.158 + .026 * k, -.07 + .03 * j, -.046 + .03 * j, .018, .024, 'gplastic', .002) for k in range(9) for j in range(4)]; ball((.12, -.01, .02), .026, 'red', 24); [bx(.08 + .03 * k, .105 + .03 * k, -.075, -.05, .018, .024, 'gplastic', .002) for k in range(3)]
+        torus((.12, -.01, .018), 'z', .028, .003, 'gplastic', 28, 6); bx(-.18, -.05, .055, .08, .018, .0195, 'black', 0); [bx(-.12, -.0, -.088, -.076, .018, .024, 'gplastic', .002)]
     with part('Steering wheel', 'Small, because the rudder is moved by hydraulics. The autopilot steers most of the time.', (0, -1.1, .55), 1):
         with at(x=X[2] - .14, y=-.3, z=.99, rx=30): torus((0, 0, 0), 'y', .13, .014, 'black', 44, 10); cy(-.02, .06, .035, 'black'); [cyl((0, 0, 0), (.125 * math.cos(a), 0, .125 * math.sin(a)), .01, 'black', seg=10) for a in (PI / 2, PI * 7 / 6, PI * 11 / 6)]; cy(.05, .13, .025, 'steel')
+        torus((0, 0, 0), 'y', .13, .0155, 'rubber', 44, 10, 60, 120); torus((0, 0, 0), 'y', .13, .0155, 'rubber', 44, 10, 240, 300); cy(-.024, -.02, .022, 'steel', seg=24); torus((0, .1, 0), 'y', .03, .006, 'rubber', 24, 6)
     with part('Engine telegraph', 'Two levers, one for each engine and propeller.', (0, -.9, .85), 1):
         with desk(X[2] + .2): bx(-.1, .1, -.12, .12, 0, .05, 'plastic', .01); [bx(s * .045 - .008, s * .045 + .008, -.09, .09, .05, .052, 'black', 0) or cyl((s * .045, .02, .04), (s * .045, .05, .16), .009, 'stainless', seg=12) or cx(s * .045 - .03, s * .045 + .03, .018, 'red' if s < 0 else 'cgreen', y=.052, z=.168) for s in (-1, 1)]; [bx(-.002, .002, -.08 + .02 * k, -.078 + .02 * k, .05, .0525, 'wplastic', 0) for k in range(9)]
+        decal((0, -.105, .0505), 'z', .16, .02, 'wide:PORT  STBD'); [bolt((x, y, .05), 'z', .003) for x in (-.09, .09) for y in (-.11, .11)]; [cx(s * .045 - .031, s * .045 + .031, .006, 'steel', y=.052, z=.168, seg=10) for s in (-1, 1)]
     with part('Bow thruster control', 'Pushes the bow to the left or right in port.', (.3, -.75, 1.05), 1):
         with desk(X[2] + .36): bx(-.045, .045, -.09, .09, 0, .025, 'plastic', .006); cyl((0, 0, .02), (0, 0, .07), .008, 'stainless', seg=12); ball((0, 0, .08), .02, 'black', 16); [lamp((s * .025, .065, .025), 'z', .007, c) for s, c in ((-1, 'lens_g'), (1, 'lens_r'))]
+        torus((0, 0, .025), 'z', .016, .004, 'rubber', 22, 6); decal((0, -.06, .0255), 'z', .07, .02, 'wide:BOW THRUSTER')
     with part('VHF radios', 'For talking to other ships and the port.', order=1, inst=[(X[0] + .29, 0, 0), (X[4] + .29, 0, 0)], ex=(.0, -.6, 1.05)):
         with desk(0): bx(-.05, .05, -.1, .1, 0, .03, 'plastic', .006); prism(rrect(.045, .19, .018), .03, .055, 'black', 'z', ch=.006); decal((0, .0, .0552), 'z', .03, .05, 'hmi'); pipe(helix((-.03, -.1, .015), '-y', .009, .006, 14, 10), .002, 'cblack', 0, 6)
-    with part('Alarm panel', 'General alarm, fire alarm and watch alarm.', (0, .35, 1.75), 1): bx(-.6, .6, .3, .36, 1.62, 1.76, 'lgrey', .006) ; [button((-.52 + .08 * k, .3, 1.69), '-y', .014, ('red', 'yellow', 'green', 'blue', 'lgrey')[k % 5]) for k in range(14)]; [bx(x - .01, x + .01, .33, .35, 1.13, 1.63, 'galv', .002) for x in (-.55, .55)]
-    with part('Rudder and speed indicators', 'Large dials that can be read from anywhere on the bridge.', (0, .35, 2.15), 1): [cy(.29, .35, .085, 'plastic', x, 1.87, seg=40) or disc((x, .29, 1.87), '-y', .078, k) for x, k in ((-.4, 'rudder'), (-.13, 'gauge'), (.13, 'gauge'), (.4, 'rudder'))]; bx(-.5, .5, .33, .345, 1.76, 1.8, 'galv', .002)
-    with part('Navigation computers', 'Marine computers without moving fans. They keep running on battery power.', order=4, inst=[(x, 0, 0) for x in X], ex=(0, -.6, -.1)): bx(-.2, .2, -.2, .15, .12, .28, 'black', .005); [bx(-.19 + .02 * k, -.186 + .02 * k, -.2, .15, .28, .3, 'black', 0) for k in range(20)]; [bx(-.17 + .05 * k, -.14 + .05 * k, -.203, -.2, .17, .19, 'gplastic', 0) for k in range(5)]; lamp((.16, -.2, .2), '-y', .005, 'lens_g'); 
-    with part('Power supplies and terminals', 'Fed by 220 V and by the 24 V emergency battery.', order=4, inst=[(x, 0, 0) for x in X], ex=(0, .55, .1)): bx(-.3, .3, .28, .285, .35, .85, 'galv', .002); [bx(-.26 + .11 * k, -.17 + .11 * k, .2, .28, .62, .78, ('gplastic', 'plastic')[k % 2], .004) for k in range(4)]; [bx(-.27 + .018 * k, -.256 + .018 * k, .24, .28, .44, .5, ('wplastic', 'cblue', 'cred', 'wplastic')[k % 4], .001) for k in range(30)]
+        [bx(-.012 + .01 * k, -.006 + .01 * k, -.045 - .012 * j, -.037 - .012 * j, .055, .0565, 'gplastic', 0) for k in range(3) for j in range(3)]; cy(-.106, -.094, .006, 'steel', .035, .02, seg=16)
+    with part('Alarm panel', 'General alarm, fire alarm and watch alarm.', (0, .35, 1.75), 1):
+        bx(-.6, .6, .3, .36, 1.62, 1.76, 'lgrey', .006) ; [button((-.52 + .08 * k, .3, 1.69), '-y', .014, ('red', 'yellow', 'green', 'blue', 'lgrey')[k % 5]) for k in range(14)]; [bx(x - .01, x + .01, .33, .35, 1.13, 1.63, 'galv', .002) for x in (-.55, .55)]
+        [decal((-.52 + .08 * k, .2995, 1.655), '-y', .055, .012, 'text:' + t) for k, t in enumerate(('FIRE', 'HIGH TEMP', 'POWER', 'TEST', 'MUTE', 'BILGE', 'STEERING', 'GYRO', 'GPS', 'WATCH', 'DOOR', 'RADIO', 'LIGHTS', 'RESET'))]; [bolt((x, .3, z), '-y', .004) for x in (-.585, .585) for z in (1.635, 1.745)]
+    with part('Rudder and speed indicators', 'Large dials that can be read from anywhere on the bridge.', (0, .35, 2.15), 1):
+        [cy(.29, .35, .085, 'plastic', x, 1.87, seg=40) or disc((x, .29, 1.87), '-y', .078, k) for x, k in ((-.4, 'rudder'), (-.13, 'gauge'), (.13, 'gauge'), (.4, 'rudder'))]; bx(-.5, .5, .33, .345, 1.76, 1.8, 'galv', .002)
+        [lathe([(0, .078), (0, .088), (.008, .086), (.008, .078)], 'steel', (x, .29, 1.87), '-y', 44, ch=0) for x in (-.4, -.13, .13, .4)]
+    with part('Navigation computers', 'Marine computers without moving fans. They keep running on battery power.', order=4, inst=[(x, 0, 0) for x in X], ex=(0, -.6, -.1)):
+        bx(-.2, .2, -.2, .15, .12, .28, 'black', .005); [bx(-.19 + .02 * k, -.186 + .02 * k, -.2, .15, .28, .3, 'black', 0) for k in range(20)]; [bx(-.17 + .05 * k, -.14 + .05 * k, -.203, -.2, .17, .19, 'gplastic', 0) for k in range(5)]; lamp((.16, -.2, .2), '-y', .005, 'lens_g'); 
+        [bx(s * .2 - .02, s * .2 + .02, -.18, .13, .105, .12, 'galv', .001) for s in (-1, 1)]; [bolt((x, -.2, z), '-y', .003) for x in (-.19, .19) for z in (.13, .27)]; decal((.1, -.2005, .25), '-y', .1, .03, 'plate'); cable([(-.1, .15, .2), (-.1, .19, .2), (-.12, .2, .15)], .005, 'cblue')
+    with part('Power supplies and terminals', 'Fed by 220 V and by the 24 V emergency battery.', order=4, inst=[(x, 0, 0) for x in X], ex=(0, .55, .1)):
+        bx(-.3, .3, .28, .285, .35, .85, 'galv', .002); [bx(-.26 + .11 * k, -.17 + .11 * k, .2, .28, .62, .78, ('gplastic', 'plastic')[k % 2], .004) for k in range(4)]; [bx(-.27 + .018 * k, -.256 + .018 * k, .24, .28, .44, .5, ('wplastic', 'cblue', 'cred', 'wplastic')[k % 4], .001) for k in range(30)]
+        [bolt((-.26 + .11 * k + .02 + .025 * j, .2, .635), '-y', .003, 'brass') for k in range(4) for j in range(3)]; bx(-.28, .28, .27, .28, .455, .485, 'steel', .001); [bolt((x, .28, z), '-y', .004) for x in (-.285, .285) for z in (.37, .83)]
     with part('Cable tray', 'Data and power cables along the console.', (0, .5, -.5), 5): bx(-1.78, 1.78, .2, .36, .1, .104, 'galv', .001); [bx(-1.78, 1.78, y - .001, y + .001, .1, .13, 'galv', 0) for y in (.2, .36)]; [cx(-1.76, 1.76, .009, c, y=.22 + .02 * k, z=.115, seg=8) for k, c in enumerate(('cblack', 'cblue', 'cblack', 'gplastic', 'cblack', 'cyellow', 'cblack'))]
 
 @model('radar_scanner', 'Radar scanner', G3)
 def radar_scanner():
-    with part('Mast platform', 'High on the mast, so nothing blocks the view.', (0, 0, -.5), 7): prism(circ(.42, 8), 0, .02, 'white', 'z'); cz(-.3, 0, .11, 'white', ri=.1); [prism([(0, -.2), (0, 0), (.32, 0), (.12, -.2)], -.006, .006, 'white', 'y') for _ in (0,)]; bolts((0, 0, .02), 'z', .22, 8, .014)
-    with part('Lower housing', 'Watertight aluminium casting.', (0, 0, 0), 6): lathe([(.03, .1), (.03, .24), (.05, .24), (.06, .2), (.12, .19), (.36, .19), (.36, .21), (.375, .21), (.375, .175), (.13, .175), (.07, .1)], 'white', d='z', seg=48, scale=(1.25, 1)); [gland((x, -.18, .12), '-y', .012, 'brass', 'cblack', .2) for x in (-.05, .05)]
-    with part('Transceiver', 'Sends short pulses of radio waves and listens for the echoes.', (-.75, 0, .35), 4): bx(-.17, .03, -.1, .1, .15, .3, 'alu', .004); [bx(-.17 + .02 * k, -.165 + .02 * k, -.1, .1, .3, .325, 'alu', 0) for k in range(10)]; decal((-.07, -.1, .22), '-y', .12, .07, 'plate'); cz(.325, .345, .02, 'copper', -.1, 0)
+    with part('Mast platform', 'High on the mast, so nothing blocks the view.', (0, 0, -.5), 7):
+        prism(circ(.42, 8), 0, .02, 'white', 'z'); cz(-.3, 0, .11, 'white', ri=.1); [prism([(0, -.2), (0, 0), (.32, 0), (.12, -.2)], -.006, .006, 'white', 'y') for _ in (0,)]; bolts((0, 0, .02), 'z', .22, 8, .014)
+        bead_ring((0, 0, -.001), 'z', .113, .005, 'white'); bolts((0, 0, .02), 'z', .38, 8, .01)
+    with part('Lower housing', 'Watertight aluminium casting.', (0, 0, 0), 6):
+        lathe([(.03, .1), (.03, .24), (.05, .24), (.06, .2), (.12, .19), (.36, .19), (.36, .21), (.375, .21), (.375, .175), (.13, .175), (.07, .1)], 'white', d='z', seg=48, scale=(1.25, 1)); [gland((x, -.18, .12), '-y', .012, 'brass', 'cblack', .2) for x in (-.05, .05)]
+        [bolt((1.25 * .225 * math.cos(q), .225 * math.sin(q), .05), 'z', .012) for q in [PI / 8 + PI / 4 * k for k in range(8)]]; [bolt((1.25 * .2 * math.cos(q), .2 * math.sin(q), .362), '-z', .007) for q in [PI * k / 6 for k in range(12)]]; decal((0, -.1905, .24), '-y', .16, .08, 'plate'); [prism([(1.25 * .19, .06), (1.25 * .205, .06), (1.25 * .205, .34), (1.25 * .19, .34)], -.004, .004, 'white', 'y')]
+    with part('Transceiver', 'Sends short pulses of radio waves and listens for the echoes.', (-.75, 0, .35), 4):
+        bx(-.17, .03, -.1, .1, .15, .3, 'alu', .004); [bx(-.17 + .02 * k, -.165 + .02 * k, -.1, .1, .3, .325, 'alu', 0) for k in range(10)]; decal((-.07, -.1, .22), '-y', .12, .07, 'plate'); cz(.325, .345, .02, 'copper', -.1, 0)
+        [bolt((-.155 + .17 * i, -.1, .165 + .12 * j), '-y', .004) for i in (0, 1) for j in (0, 1)]; cable([(.03, 0, .2), (.05, 0, .2), (.055, .03, .175)], .004, 'cblack')
     with part('Control board', 'Forms the pulses and sends the picture data to the bridge.', (.75, 0, .35), 4): bx(.06, .2, -.11, .11, .16, .163, 'pcb', 0); [bx(.07 + .03 * (k % 4), .09 + .03 * (k % 4), -.09 + .06 * (k // 4), -.055 + .06 * (k // 4), .163, .172, 'plastic', .001) for k in range(12)]; [cz(.163, .19, .008, 'dsteel', .19, -.08 + .04 * k, seg=12) for k in range(5)]
-    with part('Drive motor', 'Turns the antenna 24 times per minute, also in storm.', (.75, -.75, .3), 4): cz(.17, .33, .045, 'blue', .12, 0) ; cz(.33, .345, .05, 'blue', .12, 0); cz(.345, .4, .008, 'machined', .12, 0); cz(.375, .4, .018, 'brass', .12, 0, seg=18)
-    with part('Main gear', 'Large gear on the hollow antenna shaft.', (0, 0, 1.05), 4): k = 72; prism([(r * math.cos(2 * PI * (i + o) / k), r * math.sin(2 * PI * (i + o) / k)) for i in range(k) for o, r in ((-.3, .094), (-.15, .102), (.15, .102), (.3, .094))], .377, .398, 'bronze', 'z', [circ(.032, 24)], ch=0)
+    with part('Drive motor', 'Turns the antenna 24 times per minute, also in storm.', (.75, -.75, .3), 4):
+        cz(.17, .33, .045, 'blue', .12, 0) ; cz(.33, .345, .05, 'blue', .12, 0); cz(.345, .4, .008, 'machined', .12, 0); cz(.375, .4, .018, 'brass', .12, 0, seg=18)
+        [torus((.12, 0, z), 'z', .046, .002, 'blue', 32, 6) for z in [.19 + .015 * k for k in range(9)]]; bx(.1, .14, -.07, -.04, .2, .24, 'blue', .003); cz(.39, .4005, .012, 'steel', .12, 0, seg=6)
+    with part('Main gear', 'Large gear on the hollow antenna shaft.', (0, 0, 1.05), 4):
+        k = 72; prism([(r * math.cos(2 * PI * (i + o) / k), r * math.sin(2 * PI * (i + o) / k)) for i in range(k) for o, r in ((-.3, .094), (-.15, .102), (.15, .102), (.3, .094))], .377, .398, 'bronze', 'z', [circ(.032, 24)], ch=0)
+        lathe([(.372, .032), (.372, .05), (.403, .05), (.403, .032)], 'bronze', d='z', seg=40); [bolt((.065 * math.cos(q), .065 * math.sin(q), .398), 'z', .006) for q in [PI / 3 * k for k in range(6)]]
     with part('Antenna shaft and bearings', 'The radar waves pass through a rotary joint inside the shaft.', (0, 0, .62), 4):
         cz(.2, .62, .03, 'machined', ri=.018); 
         for z in (.4, .52):
             with at(z=z, ry=-90): ring_bearing(0, .03, .062, .025)
-    with part('Upper housing', 'Covers the gear and holds the bearings.', (0, 0, 1.6), 3): lathe([(.378, .175), (.378, .21), (.395, .21), (.4, .19), (.44, .15), (.5, .085), (.56, .08), (.56, .064), (.43, .064), (.42, .13), (.395, .175)], 'white', d='z', seg=48, scale=(1.25, 1))
+    with part('Upper housing', 'Covers the gear and holds the bearings.', (0, 0, 1.6), 3):
+        lathe([(.378, .175), (.378, .21), (.395, .21), (.4, .19), (.44, .15), (.5, .085), (.56, .08), (.56, .064), (.43, .064), (.42, .13), (.395, .175)], 'white', d='z', seg=48, scale=(1.25, 1))
+        [bolt((1.25 * .2 * math.cos(q), .2 * math.sin(q), .395), 'z', .007) for q in [PI * k / 6 for k in range(12)]]
     with part('Housing seal', 'Keeps rain and salt out.', (0, 0, 1.35), 3): lathe([(.3752, .18), (.3752, .2), (.3778, .2), (.3778, .18)], 'rubber', d='z', seg=48, scale=(1.25, 1), ch=0)
-    with part('Antenna bracket', 'Clamps the antenna on the turning shaft.', (0, 0, 2.05), 2): cz(.57, .6, .1, 'white'); bx(-.3, .3, -.06, .06, .6, .635, 'white', .008); bolts((0, 0, .6), 'z', .08, 4, .008); [bx(s * .27 - .02, s * .27 + .02, -.07, .07, .63, .67, 'white', .005) for s in (-1, 1)]
-    with part('Slotted waveguide', 'Metal tube with many narrow slots. Each slot sends out a little of the energy, which together make a beam less than one degree wide.', (0, 0, 2.9), 2): bx(-1.75, 1.75, -.0, .025, .7, .75, 'brass', .001); [bx(-1.72 + .05 * k, -1.716 + .05 * k, -.0006, 0, .705, .745, 'black', 0) for k in range(70)]; pipe([(0, .012, .7), (0, .012, .62)], .015, 'brass')
-    with part('Beam-forming horn', 'Flared metal plates that shape the beam vertically.', (0, -.5, 2.45), 2): [prism([(-.01, .727 + s * .028), (-.1, .727 + s * .075), (-.1, .727 + s * .078), (-.01, .727 + s * .031)], -1.76, 1.76, 'alu', 'x', ch=0) for s in (-1, 1)]
-    with part('Radome, front half', 'Plastic cover that lets the radar waves through.', (0, -1.1, 2.9), 1): prism([(-.02, .66), (-.1, .64), (-.14, .67), (-.15, .727), (-.14, .785), (-.1, .815), (-.02, .8), (-.02, .796), (-.1, .81), (-.135, .782), (-.145, .727), (-.135, .673), (-.1, .645), (-.02, .664)], -1.85, 1.85, 'wplastic', 'x', ch=0)
+    with part('Antenna bracket', 'Clamps the antenna on the turning shaft.', (0, 0, 2.05), 2):
+        cz(.57, .6, .1, 'white'); bx(-.3, .3, -.06, .06, .6, .635, 'white', .008); bolts((0, 0, .6), 'z', .08, 4, .008); [bx(s * .27 - .02, s * .27 + .02, -.07, .07, .63, .67, 'white', .005) for s in (-1, 1)]
+        [prism([(s * .1, .6), (s * .1, .58), (s * .28, .6)], -.004, .004, 'white', 'y') for s in (-1, 1)]
+    with part('Slotted waveguide', 'Metal tube with many narrow slots. Each slot sends out a little of the energy, which together make a beam less than one degree wide.', (0, 0, 2.9), 2):
+        bx(-1.75, 1.75, -.0, .025, .7, .75, 'brass', .001); [bx(-1.72 + .05 * k, -1.716 + .05 * k, -.0006, 0, .705, .745, 'black', 0) for k in range(70)]; pipe([(0, .012, .7), (0, .012, .62)], .015, 'brass')
+        [bx(s * 1.75 - .003, s * 1.75 + .003, -.008, .033, .692, .758, 'brass', .001) for s in (-1, 1)]; [bolt((0 + d, .025, .725), 'y', .004) for d in (-.04, .04)]
+    with part('Beam-forming horn', 'Flared metal plates that shape the beam vertically.', (0, -.5, 2.45), 2):
+        [prism([(-.01, .727 + s * .028), (-.1, .727 + s * .075), (-.1, .727 + s * .078), (-.01, .727 + s * .031)], -1.76, 1.76, 'alu', 'x', ch=0) for s in (-1, 1)]
+        [bx(-1.76, 1.76, -.012, -.006, .727 + s * .031 - .003, .727 + s * .031 + .003, 'alu', 0) for s in (-1, 1)]
+    with part('Radome, front half', 'Plastic cover that lets the radar waves through.', (0, -1.1, 2.9), 1):
+        prism([(-.02, .66), (-.1, .64), (-.14, .67), (-.15, .727), (-.14, .785), (-.1, .815), (-.02, .8), (-.02, .796), (-.1, .81), (-.135, .782), (-.145, .727), (-.135, .673), (-.1, .645), (-.02, .664)], -1.85, 1.85, 'wplastic', 'x', ch=0)
+        decal((0, -.1505, .727), '-y', .9, .06, 'wide:KEEP CLEAR  ROTATING ANTENNA')
     with part('Radome, back half', 'Closes the antenna.', (0, .9, 2.9), 1): prism([(-.02, .66), (.03, .665), (.05, .69), (.05, .77), (.03, .795), (-.02, .8), (-.02, .796), (.028, .791), (.046, .768), (.046, .692), (.028, .669), (-.02, .664)], -1.85, 1.85, 'wplastic', 'x', ch=0)
-    with part('End caps', 'Seal both ends of the antenna.', order=1, inst=[(-1.86, 0, 0), (1.86, 0, 0)], exi=lambda i: ((-.6, .6)[i], 0, 2.9)): prism([(-.145, .727), (-.135, .672), (-.1, .645), (.028, .667), (.048, .69), (.048, .77), (.028, .793), (-.1, .81), (-.135, .782)], -.012, .012, 'wplastic', 'x')
+    with part('End caps', 'Seal both ends of the antenna.', order=1, inst=[(-1.86, 0, 0), (1.86, 0, 0)], exi=lambda i: ((-.6, .6)[i], 0, 2.9)):
+        prism([(-.145, .727), (-.135, .672), (-.1, .645), (.028, .667), (.048, .69), (.048, .77), (.028, .793), (-.1, .81), (-.135, .782)], -.012, .012, 'wplastic', 'x')

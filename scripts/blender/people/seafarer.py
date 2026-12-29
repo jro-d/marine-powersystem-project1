@@ -35,6 +35,7 @@ def tube(n, pts, r, mat, k=8, flat=1.0, closed=False, up=(0, 0, 1)):
 def box(n, c, s, mat, b=.004):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); [setattr(v, 'co', V([c[i] + v.co[i] * s[i] for i in range(3)])) for v in bm.verts]; bmesh.ops.bevel(bm, geom=list(bm.edges), offset=b, segments=2, affect='EDGES'); me = bpy.data.meshes.new(n); bm.to_mesh(me); bm.free(); me.materials.append(material(mat)); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.set_sharp_from_angle(angle=.7); o = bpy.data.objects.new(n, me); bpy.context.scene.collection.objects.link(o); return o
 
+SUIT = {}
 def suit(B, pose):
     """Boiler suit: the close-fitting helper surface of the base, let out, cut into bands and left to fall over the body."""
     F = B.faces['helper-tights']; u, f = subset(F); P = pose[u]; W = B.W[u]; N = B.names
@@ -65,6 +66,7 @@ def suit(B, pose):
     for _ in range(12): # smooth the direction in which it is let out, so that it does not tear at armpits and crotch
         e = np.empty(len(me.edges) * 2, int); me.edges.foreach_get('vertices', e); e = e.reshape(-1, 2); q = nr.copy(); np.add.at(q, e[:, 0], nr[e[:, 1]]); np.add.at(q, e[:, 1], nr[e[:, 0]]); nr = q / np.linalg.norm(q, axis=1, keepdims=True)
     X = X + nr * off[:, None]; me.vertices.foreach_set('co', X.ravel()); me.update()
+    SUIT['W'] = g  # which bones each point follows; its order stays the same through the simulation
     pin = np.zeros(len(X)); pin = np.maximum(pin, np.exp(-((z - 1.03) / .009) ** 2) * (a < .5)); pin = np.maximum(pin, (wr < .035) * (a > .5)); nd = (X - nc) @ nn; pin = np.maximum(pin, np.clip((nd + .045) / .03, 0, 1) * (a < .4)); vg = o.vertex_groups.new(name='pin'); [vg.add([int(i)], float(w), 'REPLACE') for i, w in enumerate(pin) if w > .02]
     return o
 
@@ -172,7 +174,7 @@ def build(folder):
 
     # Radio clipped to the chest pocket
     q = T.ray_cast(V((.083, -.4, 1.365)), V((0, 1, 0)), .5)[0]; c = q + V((0, -.021, .012)); out.append(box('radio', c, (.054, .028, .105), 'radio', .005)); out.append(tube('aerial', [c + V((-.016, .002, .05)), c + V((-.016, .002, .155))], .0048, 'radio', 10)); out.append(tube('knob', [c + V((.014, .0, .05)), c + V((.014, .0, .066))], .0065, 'strap', 12)); out.append(box('radio screen', c + V((0, -.0142, .028)), (.034, .0016, .018), 'zip', .0005)); [out.append(box('grille', c + V((0, -.0142, -.006 - .007 * i)), (.036, .0014, .002), 'strap', .0004)) for i in range(5)]
-    bpy.data.objects.remove(body); return out
+    SUIT.update(B=B, pose=pose); bpy.data.objects.remove(body); return out
 
 def export(out, path, keep):
     """One mesh per material, scaled to the height of the man with his helmet and shoes on, feet at z = 0 round the origin."""
