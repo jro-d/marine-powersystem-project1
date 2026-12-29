@@ -563,7 +563,7 @@ def engine_room_fan():
             for i in range(10):
                 with at(rx=36 * i): blade(); cz(.2, .24, .03, 'alu', -.265, 0, seg=16)
         with part('Hub cap', 'Guides the air smoothly into the blades.', (-1.15, 0, 0), 2): lathe([(-.35, .19), (-.35, .2), (-.42, .18), (-.47, .12), (-.5, .05), (-.505, 0), (-.5, 0), (-.46, .11), (-.41, .17)], 'alu', d='x', seg=44, ch=0)
-        with moved(0, 0, 1.75, 5, since=.45, until=.8), at(x=-.12, rz=180): tefc(.62, .2, 'lblue', 'Motor', 1.75, feet=False, box_side='front', order=3, fan=False, rotor_out=1.5)
+        with moved(0, 0, 1.75, 5, since=.5, until=.85), at(x=-.12, rz=180): tefc(.62, .2, 'lblue', 'Motor', 1.75, feet=False, box_side='front', order=3, fan=False, rotor_out=1.5)
         with part('Motor support vanes', 'Hold the motor and straighten the spinning air behind the blades.', (-.85, 0, 0), 5): [cx(x, x + .03, .225, 'galv', ri=.2, seg=44) for x in (.02, .4)]; 
         with part('Guide vanes', 'Curved plates between the motor and the casing.', (-.55, 0, 0), 5): 
             for i in range(9):
@@ -641,10 +641,10 @@ def reefer_container():
         with part('Power cable and plug', 'Eighteen metres of 440 V cable. It plugs into the socket board on deck.', (0, -4.0, -.3), 0):
             [torus((-.62, F + .12 + .03 * (k % 2), .62), 'y', .15 + .022 * (k // 2), .012, 'cyellow', 48, 8) for k in range(6)] ; cyl((-.42, F + .08, .5), (-.36, F + .08, .36), .04, 'red'); cyl((-.36, F + .08, .36), (-.345, F + .08, .32), .048, 'red')
             torus((-.42, F + .08, .5), (.4, 0, -.92), .036, .004, 'black', 20, 6); [cyl((-.345 + d, F + .08, .325), (-.34 + d, F + .08, .305), .006, 'brass', seg=8) for d in (-.02, 0, .02)]
-        with part('Evaporator coil', 'The cold side: refrigerant boils in these tubes and cools the air inside.', (0, -1.9, .9), 4):
+        with part('Evaporator coil', 'The cold side: refrigerant boils in these tubes and cools the air inside.', (0, -1.9, 1.2), 4):
             [bx(-.9 + .0075 * k, -.899 + .0075 * k, -.5, -.18, 1.55, 1.95, 'alu', 0) for k in range(240)]; [cx(-.94, .94, .008, 'copper', y=-.46 + .08 * j, z=1.59 + .08 * k, seg=8) for k in range(5) for j in range(4)]
             [torus((.94, -.46 + .08 * j, 1.63 + .16 * k), 'y', .04, .008, 'copper', 16, 8, -90, 90) for k in range(2) for j in range(4)]; [bx(x - .003, x + .003, -.51, -.17, 1.54, 1.96, 'galv', .001) for x in (-.91, .91)]
-        with part('Evaporator fans', 'Blow the cold air down into the floor channels.', order=3, inst=[(-.48, 0, 0), (.48, 0, 0)], ex=(0, -1.9, 1.7)): 
+        with part('Evaporator fans', 'Blow the cold air down into the floor channels.', order=3, inst=[(-.48, 0, 0), (.48, 0, 0)], ex=(0, -1.9, 2.0)): 
             with at(y=-.34, z=2.12): cz(-.04, .04, .05, 'black'); torus((0, 0, 0), 'z', .24, .01, 'galv', 48, 8); [cz(.04, .18, .06, 'grey')]
             for i in range(6):
                 with at(y=-.34, z=2.12, rz=60 * i): prism([(-.03, .045), (.05, .045), (.08, .22), (-.05, .22)], -.006, .002, 'alu', 'z', ch=.001)

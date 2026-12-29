@@ -454,7 +454,7 @@ def voyage_recorder():
     with part('Clamp', 'Opened by divers or by a robot, even deep under water.', (0, -.35, .05), 6):
         torus((0, 0, .13), 'z', .17, .014, 'stainless', 44, 8); bx(-.03, .03, -.23, -.17, .1, .16, 'stainless', .005)
         cx(-.05, .05, .009, 'steel', y=-.215, z=.13, seg=16); [bolt((s * .05, -.215, .13), 'x' if s > 0 else '-x', .009) for s in (-1, 1)]
-    with part('Lifting handles', 'Large enough for a robot arm.', order=3, inst=[(-.17, 0, 0), (.17, 0, 0)], exi=lambda i: ((-.15, .15)[i], 0, 0)):
+    with part('Lifting handles', 'Large enough for a robot arm.', order=3, inst=[(-.17, 0, 0), (.17, 0, 0)], exi=lambda i: ((-.24, .24)[i], 0, .42)):
         torus((0, 0, .3), 'y', .05, .009, 'stainless', 30, 8)
         [bx(-.012, .012, -.012, .012, .3 + s * .05 - .012, .3 + s * .05 + .012, 'stainless', .003) for s in (-1, 1)]
     with part('Outer shell, cut open', 'Strong steel, in bright orange so that it can be found.', (0, .6, 0), 7):

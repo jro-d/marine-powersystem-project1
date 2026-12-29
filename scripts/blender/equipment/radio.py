@@ -113,7 +113,7 @@ def mfhf_radio():
         with part('Power amplifier', 'Up to 500 watts, ten times more than a bright lamp uses.', (-.12, .02, .42), 5):
             bx(-.18, -.02, .06, .19, .015, .1, 'alu', .003); [bx(-.175 + .02 * k, -.17 + .02 * k, .05, .06, .02, .095, 'alu', 0) for k in range(8)]
             [cz(.1, .112, .008, 'alu', -.16 + .03 * k, .16, seg=16) for k in range(4)]; bx(-.09, -.04, .1, .14, .1, .114, 'black', .001)
-        with part('Tuning circuit', 'Matches the long aerial to each wavelength.', (.12, .02, .42), 5):
+        with part('Tuning circuit', 'Matches the long aerial to each wavelength.', (.12, .02, .62), 5):
             bx(.02, .18, .06, .18, .015, .02, 'epoxy', 0); [pipe(helix((x, .12, .025), 'z', .025, .012, 7, 14), .004, 'copper', 0, 6) for x in (.06, .13)]
             [cz(.02, .125, .012, 'white', x, .12, seg=20) for x in (.06, .13)]; [cz(.02, .034, .006, 'brass', x, .075, seg=12) for x in (.04, .09, .14)]
         with part('Watch receiver', 'Checks the distress frequencies in turn.', (0, .02, .3), 4): board(-.17, .17, .125, .185, .1)

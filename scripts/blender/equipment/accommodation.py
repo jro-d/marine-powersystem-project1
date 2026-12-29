@@ -73,8 +73,8 @@ def galley_range():
     with part('Oven heaters', 'Rods that glow above and below the food.', order=6, inst=[(x, 0, z) for x in (-.41, .41) for z in (.215, .61)], exi=lambda i: ((-1.1, -.7, 0), (-1.1, -.7, .15), (1.1, -.7, 0), (1.1, -.7, .15))[i]):
         pipe([(-.24, .34, 0), (-.24, -.3, 0), (-.08, -.3, 0), (-.08, .26, 0), (.08, .26, 0), (.08, -.3, 0), (.24, -.3, 0), (.24, .34, 0)], .007, 'hot', .05, 8)
         [cy(.332, .345, .0125, 'ceramic', x, 0, seg=16) for x in (-.24, .24)]; [bx(-.25, .25, y - .003, y + .003, -.0125, -.0065, 'steel', 0) for y in (-.2, .16)]
-    with part('Trays', 'Slide on the ledges, against a stop so that they cannot shoot out.', order=5, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-.45, -1.15, 0), (.45, -1.15, 0))[i]): shell(-.3, .3, -.36, .3, .43, .47, 'stainless', .006, 'u'); [ball((-.18 + .18 * i, -.2 + .2 * j, .465), .055, 'food', 14, .6) for i in range(3) for j in range(3)]
-    with part('Oven doors', 'Open downwards. The catch holds them shut in rough sea.', order=3, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-.45, -.62, -.2), (.45, -.62, -.2))[i]):
+    with part('Trays', 'Slide on the ledges, against a stop so that they cannot shoot out.', order=5, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-.1, -.82, 0), (.1, -.82, 0))[i]): shell(-.3, .3, -.36, .3, .43, .47, 'stainless', .006, 'u'); [ball((-.18 + .18 * i, -.2 + .2 * j, .465), .055, 'food', 14, .6) for i in range(3) for j in range(3)]
+    with part('Oven doors', 'Open downwards. The catch holds them shut in rough sea.', order=3, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-.25, -1.0, -.1), (.25, -1.0, -.1))[i]):
         roundbox((0, -.47, .415), (.36, .02, .255), .007, 'stainless'); prism(rrect(.6, .34, .03, 0, .38), -.4925, -.489, 'stainless', 'y', [rrect(.585, .325, .024, 0, .38)], ch=.0005); prism(rect(.64, .44, 0, .415), -.4485, -.444, 'cavity', 'y', ch=.001); pipe([(-.31, -.4445, .2), (.31, -.4445, .2), (.31, -.4445, .63), (-.31, -.4445, .63)], .005, 'rubber', .02, 8, closed=True); [cx(x - .03, x + .03, .009, 'steel', y=-.478, z=.158, seg=16) for x in (-.27, .27)]; [cy(-.497, -.49, .02, 'stainless', x, .6, seg=24) for x in (-.26, .26)]; [cy(-.535, -.49, .01, 'steel', x, .6, seg=12) for x in (-.26, .26)]; cx(-.3, .3, .012, 'steel', y=-.535, z=.6, seg=14); bx(-.04, .04, -.5, -.488, .645, .665, 'dark', .002)
     with part('Hot plates', 'Cast iron, heated by coils inside. They stay hot long after they are switched off.', order=1, inst=[(-.59 + .394 * i, 0, 0) for i in range(4)], exi=lambda i: (0, 0, .75)):
         box((0, -.0, .905), (.36, .62, .03), 'hotplate', .012); [bx(-.16, .16, -.28 + .07 * k, -.276 + .07 * k, .9195, .921, 'black', 0) for k in range(9)]
@@ -116,10 +116,10 @@ def galley_oven():
         shell(-.4, .24, -.36, .3, .76, 1.44, 'cavity', .008, 'f'); bx(-.46, .46, -.36, .38, .69, .702, 'stainless', .002)
         skirt(-.4, .24, -.36, .76, 1.44, 'cavity', .02); [box((x, .285, z), (.03, .03, .67) if z == 1.1 else (.62, .03, .03), 'cavity', .012) for x, z in ((-.385, 1.1), (.225, 1.1), (-.08, .775), (-.08, 1.425))]; cx(-.38, -.36, .028, 'lens_w', y=-.1, z=1.32, seg=24)
     with part('Fan', 'Blows the hot air round, so all the trays bake alike. It changes direction from time to time.', (0, .62, 0), 5): small_fan((-.08, .2, 1.1), 'y', .15, 8, 'stainless'); cyl((-.08, .2, 1.1), (-.08, .3, 1.1), .014, 'steel', seg=14)
-    with part('Ring heater', 'Heats the air as the fan throws it outwards.', (0, .38, 0), 4):
+    with part('Ring heater', 'Heats the air as the fan throws it outwards.', (0, -.1, 0), 4):
         [torus((-.08, .22 + .025 * k, 1.1), 'y', .2, .006, 'hot', 48, 8) for k in range(3)]; bx(-.13, -.03, .21, .3, 1.29, 1.32, 'steel', .003)
         [bx(-.08 + .2 * math.cos(q) - .004, -.08 + .2 * math.cos(q) + .004, .21, .285, 1.1 + .2 * math.sin(q) - .012, 1.1 + .2 * math.sin(q) + .012, 'steel', .001) for q in (.5, 2.6, 4.7)]
-    with part('Fan guard', 'Keeps trays and fingers away from the fan.', (0, .14, 0), 6):
+    with part('Fan guard', 'Keeps trays and fingers away from the fan.', (0, -.3, 0), 6):
         bx(-.39, .23, .14, .146, .77, 1.43, 'cavity', .001); [torus((-.08, .138, 1.1), 'y', .03 + .022 * k, .004, 'black', 36, 6) for k in range(6)]; [bx(-.34 + .52 * a, -.32 + .52 * a, .135, .147, .82, 1.38, 'black', 0) for a in (0, 1)]
         [cyl((-.08 + .02 * math.cos(q), .138, 1.1 + .02 * math.sin(q)), (-.08 + .145 * math.cos(q), .138, 1.1 + .145 * math.sin(q)), .003, 'black', seg=6) for q in [PI * k / 4 for k in range(8)]]; screws([(x, .14, z) for x in (-.36, .2) for z in (.8, 1.4)])
     with part('Fan motor', 'Outside the hot chamber.', (0, .95, 0), 6):
@@ -128,13 +128,13 @@ def galley_oven():
     with part('Trays', 'Six fit at once. Side rails stop them from sliding at sea.', order=3, inst=[(0, 0, .1 * i) for i in range(6)], exi=lambda i: (0, -1.05, .02 * i)):
         shell(-.35, .19, -.32, .1, .8, .825, 'stainless', .005, 'u'); [ball((-.27 + .125 * a, -.24 + .13 * b, .83), .042, 'food', 12, .6) for a in range(4) for b in range(3)]
         prism(rect(.56, .44, -.08, -.11), .825, .828, 'stainless', 'z', [rect(.536, .416, -.08, -.11)], ch=0)
-    with part('Tray rails', 'Hold the trays at the sides.', (-.55, -.5, 0), 5): [bx(x - .004, x + .004, -.32, .12, .79 + .1 * k, .8 + .1 * k, 'steel', 0) for x in (-.36, .2) for k in range(6)]; [cz(.77, 1.42, .006, 'steel', x, y, seg=8) for x in (-.36, .2) for y in (-.3, .1)]
+    with part('Tray rails', 'Hold the trays at the sides.', (0, -.55, 0), 5): [bx(x - .004, x + .004, -.32, .12, .79 + .1 * k, .8 + .1 * k, 'steel', 0) for x in (-.36, .2) for k in range(6)]; [cz(.77, 1.42, .006, 'steel', x, y, seg=8) for x in (-.36, .2) for y in (-.3, .1)]
     with part('Door seal', 'Heat-proof rubber.', (0, -.28, 0), 4): pipe([(-.41, -.365, .75), (.25, -.365, .75), (.25, -.365, 1.45), (-.41, -.365, 1.45)], .01, 'rubber', .05, 8, closed=True)
-    with part('Door', 'Double glass, so the outside stays cooler. The fan stops when it opens.', (-.25, -.6, 0), 2):
+    with part('Door', 'Double glass, so the outside stays cooler. The fan stops when it opens.', (-.85, -.5, 0), 2):
         for a in ((-.44, -.36, .72, 1.48), (.2, .28, .72, 1.48), (-.36, .2, .72, .8), (-.36, .2, 1.4, 1.48)): bx(a[0], a[1], -.42, -.38, a[2], a[3], 'stainless', .004)
         bx(-.36, .2, -.415, -.41, .8, 1.4, 'glass', 0); bx(-.36, .2, -.39, -.385, .8, 1.4, 'glass', 0)
         [bolt((x, -.42, z), '-y', .004) for x in (-.4, .24) for z in (.76, 1.44)]; prism(rect(.576, .616, -.08, 1.1), -.3805, -.378, 'rubber', 'y', [rect(.55, .59, -.08, 1.1)], ch=0); [cz(z, z + .05, .009, 'steel', -.447, -.4, seg=14) for z in (.76, 1.39)]
-    with part('Door handle', 'Turns before it opens, so rough sea cannot throw the door open.', (-.1, -.85, 0), 1):
+    with part('Door handle', 'Turns before it opens, so rough sea cannot throw the door open.', (-.7, -.78, 0), 1):
         cy(-.46, -.42, .014, 'steel', .24, 1.12, seg=14); bx(.226, .254, -.485, -.46, 1.0, 1.24, 'black', .008)
         cy(-.424, -.42, .03, 'steel', .24, 1.12, seg=28); [bx(.2255, .2545, -.4855, -.478, 1.03 + .02 * k, 1.034 + .02 * k, 'black', 0) for k in range(4)]
     with part('Control panel', 'Temperature, time and steam.', (.45, -.45, 0), 3):
@@ -245,11 +245,11 @@ def galley_dishwasher():
     with part('Strainer', 'Holds back scraps before they reach the pump.', (0, 0, .52), 5):
         shell(-.27, .27, -.28, .28, .7, .73, 'steel', .005, 'ud'); [bx(-.27 + .034 * k, -.255 + .034 * k, -.28, .28, .7, .704, 'steel', 0) for k in range(17)]
         [bx(-.27, .27, -.28 + .037 * k, -.277 + .037 * k, .6995, .7035, 'steel', 0) for k in range(16)]; pipe([(-.04, 0, .704), (-.04, 0, .73), (.04, 0, .73), (.04, 0, .704)], .004, 'steel', .01, 8)
-    with part('Wash pump', 'Pushes the water through the arms.', (.75, 0, -.05), 5):
+    with part('Wash pump', 'Pushes the water through the arms.', (.62, -.72, -.05), 5):
         with at(.02, .05, .3):
             lathe([(0, 0), (0, .07), (.05, .085), (.09, .05), (.09, 0)], 'stainless', (.02, 0, 0), 'x', 32); cx(-.2, .02, .062, 'blue', seg=30); [cx(-.18 + .02 * k, -.175 + .02 * k, .068, 'blue', seg=30) for k in range(9)]; cz(.05, .2, .025, 'gplastic', .07, 0, seg=18)
             bolts((.035, 0, 0), '-x', .07, 6, .004); bx(-.16, -.04, -.035, .035, .058, .1, 'blue', .005); [bx(-.18, -.02, s * .05 - .01, s * .05 + .01, -.09, -.05, 'dsteel', .003) for s in (-1, 1)]; torus((.07, 0, .18), 'z', .027, .003, 'steel', 24, 6)
-    with part('Rinse heater', 'Heats the clean water for the last rinse, hotter than the wash.', (-.75, .05, -.05), 5):
+    with part('Rinse heater', 'Heats the clean water for the last rinse, hotter than the wash.', (-.62, -.72, -.05), 5):
         cz(.18, .46, .09, 'stainless', -.2, .2, seg=32); cz(.46, .49, .05, 'brass', -.2, .2, seg=24); torus((-.2, .2, .3), 'z', .091, .004, 'steel', 32, 6)
         bolts((-.2, .2, .49), 'z', .038, 4, .005); [cz(.49, .505, .004, 'brass', -.2 + .014 * k, .2, seg=10) for k in (-1, 0, 1)]; nameplate((-.2, .11, .3), '-y', .06, .05); cx(-.32, -.28, .008, 'copper', y=.2, z=.23, seg=12)
     with part('Lower wash arm', 'Turns by the push of its own jets.', (0, 0, .72), 3):

@@ -1,13 +1,15 @@
 // Works out in which order and along which legs the parts of a model come apart, so that nothing passes through anything else.
-// node scripts/qa/equipment-moves.mjs <page> <out.json> <model>...   Reads the end places from the models; writes only the timing.
+// node scripts/qa/equipment-moves.mjs <page> [out.json] [model]...   Reads the end places from the models; writes only the timing.
+// Without out.json the result goes into src/equipment-review/moves.json, where "spread" (a smaller distance for the whole model) is kept.
+// The search starts from the moves that a model has there, so a plan can also be given by hand, for parts that have to move together.
 // The surfaces are put on a grid of cells. Two parts collide when they share more cells on the way than they share at home.
 import { chromium } from '@playwright/test'; import fs from 'node:fs';
-const [url, out, ...ids] = process.argv.slice(2);
+const [url, ...rest] = process.argv.slice(2), out = rest[0]?.endsWith('.json') ? rest.shift() : null, ids = rest.length ? rest : JSON.parse(fs.readFileSync('public/models/equipment/index.json', 'utf8')).map((c) => c.id);
 const browser = await chromium.launch({ channel: 'chrome', args: process.env.CI ? [] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await browser.newPage({ viewport: { width: 500, height: 400 } }); page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 await page.goto(`${url}?plain#${ids[0]}`); await page.waitForFunction(() => document.querySelector('canvas').dataset.ready, null, { timeout: 40000 });
-const result = {};
+const result = {}, known = JSON.parse(fs.readFileSync('src/equipment-review/moves.json', 'utf8'));
 for (const id of ids) {
-  const r = await page.evaluate(async (id) => {
+  const r = await page.evaluate(async ([id, start]) => {
     const began = performance.now(), LIMIT = 45000; if (document.querySelector('canvas').dataset.ready !== id) await review.open(id); review.step(0); const parts = review.parts(), axes = ['x', 'y', 'z'];
     const near = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]]; for (const p of parts) for (const q of p.pieces) axes.forEach((a, k) => { near[0][k] = Math.min(near[0][k], q.box.min[a]); near[1][k] = Math.max(near[1][k], q.box.max[a]); });
     const size = near[1].map((v, k) => v - near[0][k]), h = Math.max(...size) / 170, STEPS = 28, between = (a, b, t) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return (u + u * u * (3 - 2 * u)) / 2; };
@@ -26,7 +28,7 @@ for (const id of ids) {
       const pair = i * N + j; let m = memo.get(pair); if (!m) { m = new Map(); m.home = cells(A, B, 0, 0, 0); memo.set(pair, m); } const k = ((x + 1024) * 2048 + y + 1024) * 2048 + z + 1024; let v = m.get(k); if (v === undefined) { const least = Math.min(A.n, B.n); v = Math.max(0, cells(A, B, x, y, z) - 1.25 * m.home - Math.max(6, .02 * least)) / Math.sqrt(least) * 4; if (v > 0) v += 2; m.set(k, v); } return v; };
     const TS = Array.from({ length: STEPS + 1 }, (_, s) => (s / STEPS) ** 1.1);
     const path = (b, o) => TS.map((t) => { const q = b.q, wait = q.since + (q.until - q.since) * .7, lf = q.until ? between(q.since, q.until, t) : share(q.first, t); let own = q.when && !o ? between(...q.when, t) : o ? between(...o.when, t) : share(q.order, Math.max(0, t - wait) / (1 - wait)); const leg = o?.leg ? between(...o.legWhen, t) : own; return b.ex.map((v, e) => v * (o?.leg?.includes(axes[e]) ? leg : own) + b.lift[e] * lf); });
-    const choice = parts.map(() => null), paths = bodies.map((b) => path(b, null)), of = parts.map((_, pi) => bodies.map((b, i) => b.pi === pi ? i : -1).filter((i) => i >= 0));
+    const plan = start?.parts ?? {}, choice = parts.map((p) => plan[p.label] ?? null), paths = bodies.map((b) => path(b, choice[b.pi])), of = parts.map((_, pi) => bodies.map((b, i) => b.pi === pi ? i : -1).filter((i) => i >= 0));
     const pairCost = (i, j, Pi, Pj, best = 1e9) => { let c = 0; for (let s = 1; s <= STEPS; s++) { c += i < j ? clash(i, j, Pi[s], Pj[s]) : clash(j, i, Pj[s], Pi[s]); if (c > best) return c; } return c; };
     const partCost = (pi, P, best) => { let c = 0; for (let k = 0; k < of[pi].length; k++) { const i = of[pi][k]; for (let j = 0; j < N; j++) { if (j === i) continue; const own = of[pi].indexOf(j); if (own >= 0 && own < k) continue; c += pairCost(i, j, P[k], own >= 0 ? P[own] : paths[j], best - c); if (c > best) return c; } } return c; };
     const total = () => { let c = 0; const bad = []; for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const w = pairCost(i, j, paths[i], paths[j]); if (w > 0) { c += w; bad.push([Math.round(w), parts[bodies[i].pi].label, parts[bodies[j].pi].label, clash(i, j, paths[i][STEPS], paths[j][STEPS]) > 0]); } } return [c, bad.sort((a, b) => b[0] - a[0])]; };
@@ -41,8 +43,14 @@ for (const id of ids) {
       now = total()[0]; if (!better) break; }
     const [left, bad] = total(), far = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]]; bodies.forEach((b, i) => axes.forEach((_, e) => { far[0][e] = Math.min(far[0][e], b.lo[e] * h + paths[i][STEPS][e]); far[1][e] = Math.max(far[1][e], b.hi[e] * h + paths[i][STEPS][e]); }));
     return { first, left, bad: bad.slice(0, 14), grow: far[1].map((v, e) => (v - far[0][e]) / Math.max(...size)), plan: Object.fromEntries(choice.map((c, i) => [parts[i].label, c]).filter(([, c]) => c)), ms: performance.now() - began };
-  }, id);
+  }, [id, known[id]]);
   console.log(`== ${id}: ${r.first.toFixed(0)} -> ${r.left.toFixed(0)}  grows to ${r.grow.map((v) => v.toFixed(1)).join(' x ')}  ${(r.ms / 1000).toFixed(0)} s`); for (const [c, a, b, end] of r.bad) console.log(String(c).padStart(7), `${a}  x  ${b}${end ? '  (still at the end)' : ''}`);
   result[id] = { parts: r.plan };
 }
-await browser.close(); fs.writeFileSync(out, JSON.stringify(result));
+await browser.close();
+if (out) fs.writeFileSync(out, JSON.stringify(result));
+else {
+  const file = 'src/equipment-review/moves.json', all = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const [id, r] of Object.entries(result)) { const spread = all[id]?.spread; delete all[id]; if (spread || Object.keys(r.parts).length) all[id] = { ...spread && { spread }, ...r }; }
+  fs.writeFileSync(file, `{\n${Object.keys(all).sort().map((k) => ` ${JSON.stringify(k)}: ${JSON.stringify(all[k])}`).join(',\n')}\n}\n`);
+}

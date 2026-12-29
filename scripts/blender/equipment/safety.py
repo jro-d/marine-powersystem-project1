@@ -240,7 +240,7 @@ def sf6_breaker():
 def open_panel():
     P3 = (-.24, 0, .24); w, h, y0, y1 = 1.0, 2.35, -.85, .85
     with part('Frame', 'Earthed steel. It parts the panel into closed rooms.', (0, 0, 0), 9): cabinet_frame(-w / 2, w / 2, y0, y1, 0, h, (-w / 2, w / 2)); bx(-.48, .48, y0, y1, 1.62, 1.635, 'galv', .002); bx(-.48, .48, -.02, 0, .8, 1.62, 'galv', .002); bx(-.48, .48, y0, -.02, .79, .805, 'galv', .002)
-    with part('Right side panel', 'The left one is taken off, so you can see through.', (.9, 0, 0), 3):
+    with part('Right side panel', 'The left one is taken off, so you can see through.', (1.35, 0, 0), 3):
         bx(.5, .52, y0, y1, .1, h, 'lgrey', .004)
         [bx(.496, .5, y - .02, y + .02, .12, h - .02, 'galv', .001) for y in (-.4, 0, .4)]; [bolt((.52, y, z), 'x', .007) for y in (y0 + .06, y1 - .06) for z in (.2, .8, 1.5, 2.25)]
     with part('Back cover', 'Opened only when the cables are earthed.', (0, .9, 0), 3):

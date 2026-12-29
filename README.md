@@ -114,16 +114,22 @@ The models are generic, not copies of a brand. They are drawn by Python scripts 
 ```bash
 npm run build:equipment                      # all models
 npm run build:equipment -- cooling_pump      # one model
-node scripts/qa/equipment-pictures.mjs http://localhost:5173/equipment.html   # pictures for the list, with the dev server running
+node scripts/qa/equipment-moves.mjs http://localhost:5173/equipment.html      # when each part moves, so that none passes through another
+node scripts/qa/equipment-pictures.mjs http://localhost:5173/equipment.html   # pictures for the list
 ```
 
-Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view. The deck gear (anchors, windlasses, winches, fairleads, lifeboats) is in `deck.py` and only drawn on the ship. So is the furniture of the rooms, in `furniture.py`.
+The last two need the dev server running. `--view` or `--ship` after the `--` builds only the viewer models or only the light ones.
+
+Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view. The deck gear (anchors, windlasses, winches, fairleads, lifeboats) is in `deck.py` and only drawn on the ship. So is the furniture of the rooms, in `furniture.py`. `casing.py` names the outer parts that **See inside** makes see-through, and `src/equipment-review/moves.json` holds the moves that `equipment-moves.mjs` works out.
 
 The seafarer (`public/models/people/seafarer.glb`) is drawn by `scripts/blender/people/seafarer.py`. The body starts from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, body shapes and skeleton, which are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (sections C and D of its `LICENSE.md`). The program code of MakeHuman is not used. The face is an even mix of the base shapes and shows no real person. The suit, helmet, gloves, shoes and radio are made here. To rebuild it, put `base.obj`, `default.mhskel`, `default_weights.mhw` and the four `.target` files named in `body.py` in one folder, then:
 
 ```bash
 blender -b -t 6 --factory-startup -P scripts/blender/people/seafarer.py -- <that folder>
+blender -b -t 6 --factory-startup -P scripts/blender/people/figures.py -- <that folder>   # the lighter crew
 ```
+
+`crew.glb` holds the same person with fewer faces, in the poses of the crew on deck and in the scenes. The same body also shapes the arc flash suit, the firefighter's outfit and the immersion suit.
 
 ---
 

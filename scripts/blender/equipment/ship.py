@@ -3,7 +3,7 @@
 The model is drawn again with fewer sides on round parts. Faces that cannot be seen from outside, and pieces too small to
 notice from a few metres away, are left out. Parts that move stay separate: each gets a node with its axis as origin.
 """
-import bpy, bmesh, json, math, os, re
+import bpy, bmesh, json, math, os, re, struct
 from mathutils import Matrix, Vector as V
 from mathutils.bvhtree import BVHTree
 import kit
@@ -16,7 +16,7 @@ def battery_light():
 
 # move: {node: (part labels, point on the axis)}. hide: parts the ship itself already has. centre: put the model's own origin
 # on the slot instead of its middle. turn: degrees about the vertical. tris: the most triangles allowed.
-# enlarge: drawn this many times larger than life.
+# enlarge: drawn this many times larger than life. least: anything smaller than this many metres is left out.
 MODELS = {n: {} for n in kit.MODELS if n != 'oily_water_separator'}
 def tune(name, **k): MODELS[name] = k
 tune('main_engine', move={'shaft': ('Turning wheel|Torsional', (0, 0, 3.35))}, hide='Holding-down', centre=True, tris=42000)
@@ -31,12 +31,13 @@ tune('emergency_generator', move={'spin': ('Cooling fan', (1, 0, 1.05))}, tris=2
 tune('air_compressor', move={'spin': ('Flywheel', None)})
 tune('radar_scanner', move={'spin': ('Antenna bracket|Slotted|Beam|Radome|End caps', (0, 0, .6))}, hide='Mast platform', centre=True, tris=3000)
 tune('diesel_generator', tris=22000)
+tune('transformer', least=.018) # its air vents are thin
 # Too small to find on a 400 m ship at their real size. The axes are given at the enlarged size.
 for n, (_, _, group) in kit.MODELS.items():
     if group.startswith('Instruments') and n != 'signal_cabinet': tune(n, enlarge=10, tris=5000)
 for n in ('contactor', 'overload_relay'): del MODELS[n] # parts of the starters, only shown in the viewer
-for n in ('direct_starter', 'star_delta_starter', 'soft_starter', 'variable_speed_drive', 'plc_rack', 'control_valve', 'alarm_light'): tune(n, enlarge=10, tris=7000)
-for n in ('shock_body', 'arc_suit', 'rescue_point', 'permit_board', 'key_safe', 'warning_barrier', 'portable_earths', 'insulation_tester', 'thermal_camera', 'bridge_panel'): tune(n, tris=11000, detail=.6)
+for n in ('direct_starter', 'star_delta_starter', 'soft_starter', 'variable_speed_drive', 'plc_rack', 'control_valve', 'alarm_light'): tune(n, enlarge=10, tris=6000)
+for n in ('shock_body', 'arc_suit', 'rescue_point', 'permit_board', 'key_safe', 'warning_barrier', 'portable_earths', 'insulation_tester', 'thermal_camera', 'bridge_panel'): tune(n, tris=9000, detail=.6)
 tune('stator_cutaway', tris=20000); tune('sync_panel', tris=9000, move={'needle': ('Synchroscope pointer', (0, 0, 1.85))})
 tune('open_panel', tris=16000, move={'truck': ('Breaker body|Breaker poles', (0, 0, 0)), 'lock': ('Padlock', (0, 0, 0)), 'blades': ('Earth blades', (0, .3, .42))})
 tune('earth_switch', tris=9000, move={'blades': ('Blades|Shaft', (0, .085, .2))})
@@ -52,6 +53,23 @@ MODELS['steering_stand']['move'] = {'wheel': ('Steering wheel', (0, -.4, .93))}
 MODELS['control_valve']['move'] = {'pointer': ('Position pointer', (0, 0, 3.52))}
 MODELS['pressure_gauge']['move'] = {'pointer': ('Pointer', (0, 0, 1.35))}
 
+def tidy(path):
+    """Shorten the description inside a GLB, which is a third of a small file: fewer digits, and no picture positions for plain surfaces."""
+    with open(path, 'rb') as f: d = f.read()
+    n = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + n]); rest = d[20 + n:]; used = []
+    digits = lambda x: round(x, 4) if isinstance(x, float) else [digits(i) for i in x] if isinstance(x, list) else {k: digits(v) for k, v in x.items()} if isinstance(x, dict) else x
+    j['materials'] = digits(j.get('materials', []))
+    for m in j['meshes']:
+        for q in m['primitives']:
+            if not j['materials'][q['material']]['name'].startswith('decal|'): q['attributes'].pop('TEXCOORD_0', None); q['extensions']['KHR_draco_mesh_compression']['attributes'].pop('TEXCOORD_0', None)
+            q.pop('mode', None)
+            for k in q['attributes']: used.append(j['accessors'][q['attributes'][k]]); q['attributes'][k] = len(used) - 1
+            used.append(j['accessors'][q['indices']]); q['indices'] = len(used) - 1
+    for a in used:
+        if 'min' in a: a['min'] = [math.floor(v * 1e4) / 1e4 for v in a['min']]; a['max'] = [math.ceil(v * 1e4) / 1e4 for v in a['max']]
+    j['accessors'] = used; t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
+    with open(path, 'wb') as f: f.write(d[:8] + struct.pack('<I', 20 + len(t) + len(rest)) + struct.pack('<I', len(t)) + d[16:20] + t + rest)
+
 RAYS = [V((math.cos(a) * r, math.sin(a) * r, z)) for i in range(72) for z in [1 - 1.3 * (i + .5) / 72] for r in [math.sqrt(1 - z * z)] for a in [i * 2.39996]]
 
 def build(name, fn, out):
@@ -59,7 +77,7 @@ def build(name, fn, out):
     if 'extra' in o: o['extra']()
     S.detail = 1; turn = Matrix.Rotation(math.radians(o.get('turn', 0)), 3, 'Z')
     parts = [p for p in S.parts if not ('hide' in o and re.match(o['hide'], p.label))]
-    size = max(max(v[a] for p in parts for v in p.v) - min(v[a] for p in parts for v in p.v) for a in range(3)); least = max(.03, size * .008)
+    size = max(max(v[a] for p in parts for v in p.v) - min(v[a] for p in parts for v in p.v) for a in range(3)); least = o.get('least', max(.03, size * .012))
     # One entry per solid and copy: (node, vertices, faces, materials, pictures?)
     solids = []
     for p in parts:
@@ -72,7 +90,7 @@ def build(name, fn, out):
                 ids = sorted({i for f, _ in fs for i in (f[0] if pic else f)}); at = {i: j for j, i in enumerate(ids)}; vs = [turn @ (src[i] + off) for i in ids]
                 diag = (V([max(v[a] for v in vs) for a in range(3)]) - V([min(v[a] for v in vs) for a in range(3)])).length
                 flag = p.label.startswith('flag:'); node = p.label if flag else ''
-                if diag < least * (1.6 if pic else 1) and not flag: continue
+                if diag < (max(.06, size * .055) if pic else least) and not flag: continue # every picture is drawn on its own
                 mid = sum(vs, V()) / len(vs)
                 for key, (labels, axis) in o.get('move', {}).items():
                     if re.match(labels, p.label) and not (key.startswith('ram') and (mid.y < 0) != key.endswith('front')): node = key; break
@@ -127,7 +145,7 @@ def build(name, fn, out):
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3]); me = bpy.data.meshes.new(node or 'body'); bm.to_mesh(me); bm.free()
         for n in names: me.materials.append(kit.material(n))
         ob = bpy.data.objects.new(node or 'body', me); ob.location = axis; scene.collection.objects.link(ob); objs.append(ob); total += len(me.polygons)
-    raw = total; limit = o.get('tris', 13000)
+    raw = total; limit = o.get('tris', 11500)
     if total > limit:
         big = [b for b in objs if len(b.data.polygons) > 400]
         for ob in big:
@@ -139,8 +157,8 @@ def build(name, fn, out):
         ob['node'] = ob.name
     path = os.path.join(out, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_extras=True, export_animations=False, export_draco_mesh_compression_enable=True,
-                              export_draco_mesh_compression_level=7, export_draco_position_quantization=13, export_draco_normal_quantization=8, export_draco_texcoord_quantization=10)
-    r = lambda x: round(x, 3); info = {'min': [r(lo.x), r(lo.z), r(-hi.y)], 'max': [r(hi.x), r(hi.z), r(-lo.y)]}
+                              export_draco_mesh_compression_level=7, export_draco_position_quantization=12, export_draco_normal_quantization=7, export_draco_texcoord_quantization=10)
+    tidy(path); r = lambda x: round(x, 3); info = {'min': [r(lo.x), r(lo.z), r(-hi.y)], 'max': [r(hi.x), r(hi.z), r(-lo.y)]}
     if o.get('centre'): info['origin'] = True
     if 'shaft' in radius: info['radius'] = r(radius['shaft'])
     with open(os.path.join(out, name + '.json'), 'w', encoding='utf8') as f: json.dump(info, f)

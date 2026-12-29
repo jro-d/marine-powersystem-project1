@@ -25,8 +25,8 @@ def clip(P, X, n, F, arm, keep):
         for i, j in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])): q += ([i] if ok[i] else []) + ([at(i, j)] if ok[i] != ok[j] else [])
         new += [[q[0], q[m], q[m + 1]] for m in range(1, len(q) - 1)]
     return np.concatenate([P, mix(P, lo)]), np.concatenate([X, mix(X, lo)]), np.concatenate([n, mix(n, lo)]), np.concatenate([F[full], np.array(new)])
-def shape(pose, what, mat, keep=None, out=0, t=0, move=(0, 0, 0), smooth=0, zmat=None):
-    """Part of the figure. what: suit, glove, shoe or body. keep(x, y, z, arm): which points belong to it. out: how far it stands off, a number or a function of the points. t: thickness of the cloth, closed along its edges. zmat(x, y, z): another material for some faces."""
+def shape(pose, what, mat, keep=None, out=0, t=0, move=(0, 0, 0), smooth=0, zmat=None, fine=0):
+    """Part of the figure. what: suit, glove, shoe or body. keep(x, y, z, arm): which points belong to it. out: how far it stands off, a number or a function of the points. t: thickness of the cloth, closed along its edges. zmat(x, y, z): another material for some faces. fine: split every face in four this many times, for bands narrower than a face."""
     D = data(); P = D[f'{pose}_{what}'].astype(float) / 1e4; F = D[what + '_f'].astype(int)
     n = np.zeros_like(P); c = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
     for i in range(3): np.add.at(n, F[:, i], c)
@@ -37,7 +37,11 @@ def shape(pose, what, mat, keep=None, out=0, t=0, move=(0, 0, 0), smooth=0, zmat
         n = np.zeros_like(X); c = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]])
         for i in range(3): np.add.at(n, F[:, i], c)
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    if keep: arm = D.get(what + '_arm'); arm = np.zeros(len(P)) if arm is None else arm / 255; X, P, n, F = clip(X, P, n, F, arm, keep)
+    arm = D.get(what + '_arm'); arm = np.zeros(len(P)) if arm is None else arm / 255
+    for _ in range(fine):
+        q = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); q, at = np.unique(q, axis=0, return_inverse=True); a, b, c = at.reshape(3, -1) + len(P); half = lambda A: np.concatenate([A, (A[q[:, 0]] + A[q[:, 1]]) / 2]); P, X, n, arm = half(P), half(X), half(n), half(arm)
+        F = np.concatenate([np.stack(t, 1) for t in ((F[:, 0], a, c), (a, F[:, 1], b), (c, b, F[:, 2]), (a, b, c))])
+    if keep: X, P, n, F = clip(X, P, n, F, arm, keep)
     u, F = np.unique(F, return_inverse=True); F = F.reshape(-1, 3); X, n, P = X[u], n[u], P[u]
     d = out(P[:, 0], P[:, 1], P[:, 2])[:, None] if callable(out) else out; X = X + n * d + np.array(move); faces = F.tolist(); verts = X.tolist()
     if t:
