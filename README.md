@@ -58,11 +58,14 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Active Power Flow Visualization**: The **Cables** button shows live cables coloured by voltage, with pulses moving in the direction of the power. It is on in Power mode.
 
 ### 2. Equipment Viewer (140 Models)
-Select any machine and press **See inside**, or open **Machines**. The viewer (`equipment.html`) does two things:
-* **Exploded view**: drag the slider, or press Assembled / Exploded, to pull a machine apart. Models have 7 to 39 named parts, each with a short explanation.
-* **Focus view**: click a part, its number, or its name in the list. It stays solid while the rest turns translucent. Previous and Next step through the parts.
+Select any machine and press **See inside**, or open **Machines**. The viewer (`equipment.html`) shows one machine at a time:
+* **Explode**: drag the slider, or press Assemble / Expand. The parts move apart in the order in which they are really taken off.
+* **See inside**: makes the outer casing see-through without moving anything.
+* **One part at a time**: click a part, its name on the model, or its name in the list. It stays solid while the rest turns to a faint outline, and its explanation is shown. Previous and Next step through the parts.
+* **Labels**: the names of the main parts, on thin lines beside the machine. The other names appear when you point at a part. The assembled model also shows its real length, width and height, and larger machines have a seafarer 1.78 m tall beside them for scale.
+* **All machines**: the list by group, with a search.
 
-Numbers on the exploded model match the parts list. The assembled model shows its real length, width and height, with a person beside the larger machines for scale. **Labels** turns both off.
+It works with a mouse, on a phone and with the keyboard, and it does not animate when the system asks for reduced motion.
 
 ### 3. Dynamic Vector Single-Line Diagram (SLD)
 * **Overview First**: The diagram opens as nine groups with the lines between them. Click a group for its part of the drawing, or open the whole diagram.
@@ -115,6 +118,12 @@ node scripts/qa/equipment-pictures.mjs http://localhost:5173/equipment.html   # 
 ```
 
 Each model is written twice: every part to `public/models/equipment/` for the viewer, and a light version to `public/models/ship/` for the vessel view. The deck gear (anchors, windlasses, winches, fairleads, lifeboats) is in `deck.py` and only drawn on the ship. So is the furniture of the rooms, in `furniture.py`.
+
+The seafarer (`public/models/people/seafarer.glb`) is drawn by `scripts/blender/people/seafarer.py`. The body starts from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, body shapes and skeleton, which are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (sections C and D of its `LICENSE.md`). The program code of MakeHuman is not used. The face is an even mix of the base shapes and shows no real person. The suit, helmet, gloves, shoes and radio are made here. To rebuild it, put `base.obj`, `default.mhskel`, `default_weights.mhw` and the four `.target` files named in `body.py` in one folder, then:
+
+```bash
+blender -b -t 6 --factory-startup -P scripts/blender/people/seafarer.py -- <that folder>
+```
 
 ---
 

@@ -14,27 +14,52 @@ def instrument(name, title):
 
 # ---------- shapes shared by the instruments
 def thread(z0, z1, r, mat='stainless', x=0, y=0):
-    n = max(3, int((z1 - z0) / .045)); p = (z1 - z0) / n
-    lathe([(z0, 0)] + [q for i in range(n) for q in ((z0 + p * i, r * .88), (z0 + p * (i + .5), r))] + [(z1, r * .88), (z1, 0)], mat, (x, y, 0), 'z', 28, ch=0)
-def hexnut(z0, z1, r, mat='stainless', x=0, y=0): cz(z0, z1, r, mat, x, y, seg=6, ch=.02)
+    n = max(3, int((z1 - z0) / .032)); p = (z1 - z0) / n; q = [(z0, 0), (z0, r * .84), (z0 + p * .5, r * .9)]
+    for i in range(1, n): a = z0 + p * i; q += [(a, r * .9), (a + p * .34, r), (a + p * .5, r), (a + p * .84, r * .9)]
+    lathe(q + [(z1, r * .9), (z1, 0)], mat, (x, y, 0), 'z', 40, ch=0)
+
+def hexnut(z0, z1, r, mat='stainless', x=0, y=0):
+    c = min(r * .1, (z1 - z0) * .2); lathe([(z0, 0), (z0, r * .9), (z0 + c, r), (z1 - c, r), (z1, r * .9), (z1, 0)], mat, (x, y, 0), 'z', 6, ch=0)
+
 def cable(pts, r=.055, mat='cblack'): pipe(pts, r, mat, .25, 14)
 def pcb(poly, y0, y1, ax='y'): prism(poly, y0, y1, 'pcb', ax, ch=0)
 
 def head(z, ex, reading, colour='blue'):
-    """The round transmitter housing: display at the front, terminals at the back, cable out to the right."""
-    with moved(*(.1 * e for e in ex)), at(z=z):
-        with part('Front cover with window', 'Screwed on, so that water and explosive gas stay out.', (0, -3.6, 0), 0):
-            lathe([(0, .5), (0, .62), (.34, .62), (.38, .58), (.38, .44), (.3, .44), (.3, .5)], colour, (0, -.72, 0), '-y', 40, ch=.015); [cyl((.61 * math.cos(a), -.76, .61 * math.sin(a)), (.61 * math.cos(a), -1.04, .61 * math.sin(a)), .03, colour, seg=8) for a in [2 * PI * i / 16 for i in range(16)]]; cy(-1.02, -.99, .46, 'glass', seg=36)
-        with part('Cover seals', 'Rubber rings under both covers.', order=1, inst=[(0, -.7, 0), (0, .7, 0)], exi=lambda i: (0, (-3.0, 2.0)[i], 0)): torus((0, 0, 0), 'y', .54, .028, 'rubber', 40, 10)
-        with part('Display', 'Shows the measured value on the spot.', (0, -2.45, 0), 1): cy(-.66, -.54, .45, 'plastic', seg=36, ch=.02); bx(-.3, .3, -.672, -.66, -.17, .2, 'black', .005); decal((0, -.672, .015), '-y', .56, .35, 'reading:' + reading); [cy(-.68, -.66, .035, 'gplastic', x, -.3, seg=12) for x in (-.14, 0, .14)]
-        with part('Electronics board', 'Turns the reading of the sensor into a current from 4 to 20 mA.', (0, -1.85, 0), 2): pcb(circ(.44, 32), -.4, -.37); [bx(x - w, x + w, -.47, -.4, z - h, z + h, 'plastic', .008) for x, z, w, h in ((-.14, .14, .12, .12), (.18, .18, .07, .06), (.16, -.12, .1, .07), (-.2, -.2, .06, .05))]; [cy(-.5, -.4, .04, 'alu', x, -.3, seg=14) for x in (-.02, .1)]; [cy(-.37, -.2, .02, 'brass', x, -.05, seg=8) for x in (-.1, -.03, .04, .11)]
-        with part('Housing', 'Cast aluminium. A wall in the middle keeps the wiring side apart from the electronics.', (0, 0, 0), 6):
-            lathe([(-.72, .46), (-.72, .56), (.72, .56), (.72, .46), (.06, .46), (.06, 0), (-.06, 0), (-.06, .46)], colour, (0, 0, 0), 'y', 44, ch=.012); cz(-.78, -.5, .3, colour, seg=32, ch=.02); [cx(s * .5, s * .74, .2, colour, seg=28, ch=.02) for s in (-1, 1)]
-        with part('Terminal block', 'The two wires of the loop connect here. They carry the supply and the signal together.', (0, 1.35, 0), 2): cy(.1, .26, .4, 'plastic', seg=32, ch=.01); [bx(x - .07, x + .07, .26, .34, -.1, .12, 'brass', .01) or cy(.34, .37, .045, 'steel', x, .01, seg=14) for x in (-.2, 0, .2)]; decal((0, .262, .24), 'y', .4, .12, 'text:+   -')
-        with part('Rear cover', 'Opened to connect the cable.', (0, 2.6, 0), 0): lathe([(0, 0), (0, .62), (.3, .62), (.36, .56), (.36, 0)], colour, (0, .72, 0), 'y', 40, ch=.015); [cyl((.61 * math.cos(a), .76, .61 * math.sin(a)), (.61 * math.cos(a), 1.02, .61 * math.sin(a)), .03, colour, seg=8) for a in [2 * PI * i / 16 for i in range(16)]]
-        with part('Cable gland', 'Grips the cable and keeps water out.', (1.3, 0, 0), 1): gland((.74, 0, 0), 'x', .1, 'brass'); cx(.6, .74, .13, 'brass', seg=20)
-        with part('Signal cable', 'Two wires inside a screen that keeps out electrical noise.', (2.1, 0, 0), 0): cable([(.9, 0, 0), (1.35, 0, 0), (1.5, 0, -.5)])
-        with part('Blanking plug', 'Closes the spare cable entry.', (-1.1, 0, 0), 1): cyl((-.74, 0, 0), (-.82, 0, 0), .17, 'brass', seg=6); cx(-.74, -.6, .13, 'brass', seg=20)
+    """The round transmitter housing: display at the front, terminals at the back, cable out to the right. It opens along its own axis, front and back."""
+    cm = 'cast' + colour if 'cast' + colour in MATS else colour
+    def ribs(s):
+        for i in range(12):
+            a = 2 * PI * (i + .5) / 12; c, d = math.cos(a), math.sin(a); prism([(u * c - v * d, u * d + v * c) for u, v in ((.585, -.075), (.628, -.055), (.628, .055), (.585, .075))], *sorted((s * .78, s * 1.0)), cm, 'y', ch=.012)
+    with moved(*(.1 * e for e in ex), order=2), at(z=z):
+        with part('Front cover with window', 'Screwed on, so that water and explosive gas stay out.', (0, -2.15, 0), 0, case=True):
+            lathe([(.0, .5), (.0, .61), (.02, .62), (.05, .62), (.055, .6), (.29, .6), (.34, .585), (.375, .55), (.385, .5), (.38, .455), (.33, .43), (.3, .43), (.28, .46), (.2, .47), (.2, .5)], cm, (0, -.72, 0), '-y', 64, ch=0); ribs(-1); [cy(-.72 + .03 * k, -.708 + .03 * k, .495, cm, ri=.44, seg=56, ch=0) for k in range(4)]
+            cy(-1.03, -1.005, .47, 'glass', seg=56, ch=0); cy(-1.005, -.985, .47, 'rubber', ri=.43, seg=56, ch=0)
+        with part('Cover seals', 'Rubber rings under both covers.', order=1, inst=[(0, -.7, 0), (0, .7, 0)], exi=lambda i: (0, (-1.78, 1.12)[i], 0)): torus((0, 0, 0), 'y', .54, .024, 'rubber', 64, 12)
+        with part('Display', 'Shows the measured value on the spot.', (0, -1.35, 0), 1):
+            cy(-.66, -.54, .43, 'plastic', seg=56, ch=.02); prism(rrect(.66, .43, .04, 0, .03, 4), -.68, -.655, 'plastic', 'y', [rrect(.56, .33, .02, 0, .03, 3)], ch=.006); bx(-.28, .28, -.668, -.66, -.135, .195, 'black', 0); decal((0, -.669, .03), '-y', .54, .31, 'reading:' + reading)
+            [cy(-.685, -.655, .036, 'gplastic', x, -.29, seg=24, ch=.008) for x in (-.14, 0, .14)]; [bolt((.37 * math.cos(a), -.66, .37 * math.sin(a) + .0), '-y', .02) for a in (.25, PI - .25, PI + .75, -.75)]
+        with part('Electronics board', 'Turns the reading of the sensor into a current from 4 to 20 mA.', (0, -.85, 0), 2):
+            pcb(circ(.42, 48), -.4, -.375)
+            for x, zz, w, h in ((-.13, .12, .11, .11), (.17, .19, .065, .05), (.17, -.1, .09, .06), (-.2, -.17, .055, .045)):
+                bx(x - w, x + w, -.435, -.405, zz - h, zz + h, 'plastic', .006); n = max(3, int(w / .014)); [bx(x - w + (2 * w) * (k + .5) / n - .004, x - w + (2 * w) * (k + .5) / n + .004, -.415, -.4, zz + s * (h + .012) - .012, zz + s * (h + .012) + .012, 'silver', 0) for k in range(n) for s in (-1, 1)]; cy(-.4365, -.4345, .009, 'white', x - w * .75, zz + h * .7, seg=8, ch=0)
+            for x in (-.02, .09): cy(-.52, -.4, .042, 'alu', x, -.3, seg=24, ch=.008); cy(-.5205, -.519, .025, 'dsteel', x, -.3, seg=4, ch=0)
+            for k in range(9): a = 1.9 + .28 * k; bx(.34 * math.cos(a) - .018, .34 * math.cos(a) + .018, -.415, -.4, .34 * math.sin(a) - .01, .34 * math.sin(a) + .01, 'enamel' if k % 2 else 'black', 0)
+            bx(-.12, .12, -.45, -.4, .29, .345, 'gplastic', .006); [bx(-.1 + .029 * k, -.09 + .029 * k, -.47, -.44, .31, .325, 'brass', 0) for k in range(8)]; [cy(-.375, -.25, .017, 'brass', x, -.05, seg=12, ch=0) for x in (-.1, -.03, .04, .11)]; [bolt((s * .35, -.4, .03), '-y', .022) for s in (-1, 1)]
+        with part('Housing', 'Cast aluminium. A wall in the middle keeps the wiring side apart from the electronics.', (0, 0, 0), 6, case=True):
+            lathe([(-.72, .5), (-.72, .545), (-.66, .545), (-.65, .575), (-.52, .585), (-.4, .57), (.4, .57), (.52, .585), (.65, .575), (.66, .545), (.72, .545), (.72, .5), (.06, .48), (.06, 0), (-.06, 0), (-.06, .48)], cm, (0, 0, 0), 'y', 72, ch=0); lathe([(-.78, .2), (-.78, .29), (-.72, .3), (-.68, .27), (-.6, .28), (-.5, .36), (-.44, .4), (-.44, .2)], cm, (0, 0, 0), 'z', 48, ch=0)
+            for s in (-1, 1): lathe([(.42, .1), (.42, .33), (.5, .3), (.56, .25), (.62, .235), (.735, .235), (.75, .22), (.75, .1)], cm, (0, 0, 0), 'x' if s > 0 else '-x', 40, ch=0); cy(s * .68 - .02 if s < 0 else .66, s * .66 if s < 0 else .70, .5, cm, ri=.47, seg=56, ch=0)
+            prism(rrect(.36, .62, .03, 0, 0, 3), .5, .585, cm, 'z', ch=.01); nameplate((0, 0, .585), 'z', .3, .5, 'plate'); bolt((.33, .42, -.36), (.6, .3, -.6), .035); bx(-.05, .05, -.09, .09, -.78, -.7, cm, .015); cy(-.33, -.27, .03, 'steel', 0, -.7, seg=6)
+        with part('Terminal block', 'The two wires of the loop connect here. They carry the supply and the signal together.', (0, .72, 0), 2):
+            cy(.1, .22, .43, 'plastic', seg=56, ch=.012); prism(rrect(.66, .3, .04, 0, -.02, 3), .22, .29, 'plastic', 'y', ch=.01); [bx(x - .008, x + .008, .29, .34, -.15, .11, 'plastic', .003) for x in (-.31, -.105, .105, .31)]
+            for x, w in ((-.208, 'cred'), (0, None), (.208, 'cblack')):
+                bx(x - .075, x + .075, .29, .305, -.09, .07, 'brass', .004); bx(x - .06, x + .06, .305, .32, -.055, .045, 'steel', .004); lathe([(0, 0), (0, .046), (.02, .046), (.034, .03), (.034, 0)], 'steel', (x, .32, -.005), 'y', 20, ch=0); [bx(x - a, x + a, .3535, .3555, -.005 - b, -.005 + b, 'black', 0) for a, b in ((.03, .005), (.005, .03))]
+                if w: pipe([(x, .315, -.05), (x, .33, -.15), (x * 1.1 + .05, .33, -.26), (.28, .27, -.27), (.36, .2, -.2)], .02, w, .05, 10)
+            decal((0, .2205, .27), 'y', .4, .12, 'text:+   -'); [bolt((s * .33, .22, -.27 if s < 0 else .27), 'y', .024) for s in (-1, 1)]; cy(.22, .235, .03, 'brass', -.3, .25, seg=16)
+        with part('Rear cover', 'Opened to connect the cable.', (0, 1.4, 0), 0, case=True): lathe([(.0, .5), (.0, .61), (.02, .62), (.05, .62), (.055, .6), (.29, .6), (.33, .58), (.36, .53), (.36, 0), (.3, 0), (.3, .5)], cm, (0, .72, 0), 'y', 64, ch=0); ribs(1); torus((0, 1.08, 0), 'y', .4, .012, cm, 56, 8); decal((0, 1.0805, 0), 'y', .5, .26, 'wide:FIELD WIRING')
+        with part('Cable gland', 'Grips the cable and keeps water out.', (.55, 0, 0), 1):
+            cx(.6, .75, .13, 'brass', seg=28); lathe([(.75, 0), (.75, .19), (.77, .2), (.83, .2), (.85, .19), (.85, 0)], 'brass', (0, 0, 0), 'x', 6, ch=0); cx(.85, .885, .15, 'brass', seg=32); lathe([(.885, 0), (.885, .185), (.9, .195), (.97, .195), (.985, .185), (.985, 0)], 'brass', (0, 0, 0), 'x', 6, ch=0); lathe([(.985, .06), (.985, .16), (1.05, .12), (1.06, .06)], 'brass', (0, 0, 0), 'x', 32, ch=0); cx(1.05, 1.08, .085, 'rubber', ri=.05, seg=28, ch=0)
+        with part('Signal cable', 'Two wires inside a screen that keeps out electrical noise.', (.95, 0, 0), 0): cable([(.9, 0, 0), (1.35, 0, 0), (1.5, 0, -.5)]); [pipe([(.92, y, 0), (.72, y, 0)], .02, c, 0, 10) for y, c in ((-.024, 'cred'), (.024, 'cblack'))]
+        with part('Blanking plug', 'Closes the spare cable entry.', (-.45, 0, 0), 1): lathe([(.75, 0), (.75, .19), (.765, .2), (.81, .2), (.82, .19), (.82, 0)], 'brass', (0, 0, 0), '-x', 6, ch=0); cx(-.75, -.6, .13, 'brass', seg=28); cx(-.758, -.748, .205, 'copper', seg=32, ch=0)
 
 def small_head(z, ex, element):
     """Connection head of a temperature sensor, with the transmitter puck inside."""
@@ -86,14 +111,18 @@ def pressure_transducer():
 
 @instrument('pressure_transmitter', 'Pressure transmitter')
 def pressure_transmitter():
-    head(2.55, (0, 0, .6), '4.2/bar')
-    with part('Tag plate', 'Shows the number of this instrument, the same as on the control room screen.', (-.0, -1.6, 0), 1): bx(-.2, .2, -.335, -.325, 1.5, 1.7, 'stainless', 0); decal((0, -.335, 1.6), '-y', .38, .18, 'text:PT')
-    with part('Neck', 'Holds the sensor and lets the head turn.', (0, 0, .2), 5): cz(1.3, 1.8, .26, 'stainless', ri=.12, seg=32, ch=.015); cz(1.22, 1.32, .32, 'stainless', ri=.12, seg=32, ch=.01)
-    with part('Measuring cell', 'Changes its electrical value when it is pressed.', (0, 0, -.25), 5): cz(1.02, 1.2, .2, 'ceramic', seg=32, ch=.01); [cz(1.2, 1.34, .012, 'brass', x, 0, seg=8) for x in (-.06, 0, .06)]
-    with part('Diaphragm', 'Thin steel skin that bends a little under pressure.', (0, 0, -.6), 4): lathe([(.985, 0), (.965, .05), (.985, .1), (.965, .15), (.985, .22), (1.0, .22), (.98, .15), (1.0, .1), (.98, .05), (1.0, 0)], 'machined', (0, 0, 0), 'z', 36, ch=0)
-    with part('Process connection', 'Leads the pressure of the pipe to the diaphragm.', (0, 0, -1.1), 3): cz(.7, .96, .34, 'stainless', ri=.07, seg=6, ch=.02); cz(.42, .7, .14, 'stainless', ri=.05, seg=28); thread(.44, .68, .15)
-    with part('Isolating valve', 'Closed when the transmitter is taken out, so that the pipe can stay under pressure.', (0, 0, -1.7), 2): bx(-.24, .24, -.2, .2, .02, .42, 'stainless', .03); thread(-.3, .02, .14); cx(.24, .42, .08, 'stainless', z=.22, seg=20); cx(.42, .54, .035, 'steel', z=.22, seg=14); cx(.5, .56, .03, 'steel', z=.22); cy(-.26, .26, .03, 'red', .54, .22, seg=12)
-    with part('Bleed screw', 'Lets air out of the line. Air would make the reading lag.', (0, -1.0, -1.7), 1): cy(-.32, -.2, .06, 'stainless', 0, .22, seg=6); cy(-.38, -.32, .03, 'stainless', 0, .22, seg=12)
+    st = 'stainless'; head(2.55, (0, 0, 1.25), '4.2/bar')
+    with part('Tag plate', 'Shows the number of this instrument, the same as on the control room screen.', (0, -.75, 0), 1): nameplate((0, -.325, 1.6), '-y', .42, .2, 'text:PT'); [pipe([(s * .19, -.325, 1.69), (s * .2, -.2, 1.71), (s * .16, .2, 1.71), (0, .275, 1.71)], .008, st, .08, 8) for s in (-1, 1)]
+    with part('Neck', 'Holds the sensor and lets the head turn.', (0, 0, .85), 3, case=True): lathe([(.975, .245), (.975, .3), (1.0, .315), (1.16, .315), (1.18, .3), (1.2, .3), (1.22, .33), (1.25, .345), (1.31, .345), (1.34, .33), (1.36, .27), (1.4, .262), (1.72, .262), (1.77, .24), (1.77, .13), (1.34, .13), (1.34, .245)], st, (0, 0, 0), 'z', 48, ch=0); [torus((0, 0, z), 'z', .262, .009, 'dsteel', 48, 6) for z in (1.44, 1.5)]; bead_ring((0, 0, 1.365), 'z', .272, .013, st, 60); cyl((.18, -.18, 1.65), (.2, -.2, 1.65), .03, 'dsteel', seg=6)
+    with part('Measuring cell', 'Changes its electrical value when it is pressed.', (0, 0, .45), 4):
+        cz(1.02, 1.17, .2, 'ceramic', seg=48, ch=.012); cz(1.17, 1.178, .17, 'pcb', seg=40, ch=0); [bx(x - .04, x + .04, y - .03, y + .03, 1.178, 1.2, 'plastic', .004) for x, y in ((-.07, .06), (.07, -.07))]; torus((0, 0, 1.05), 'z', .197, .014, 'rubber', 48, 8)
+        for k, x in enumerate((-.06, -.02, .02, .06)): pipe([(x, -.01, 1.178), (x, -.01, 1.3), (x * .6, .02, 1.42), (x * .7, .0, 1.56)], .012, ('cred', 'cblack', 'cblue', 'cyellow')[k], .05, 8)
+    with part('Diaphragm', 'Thin steel skin that bends a little under pressure.', (0, 0, .2), 4): z = lambda r: .985 + .007 * math.cos(r / .22 * 9 * PI) * (r > .03); q = [.22 * i / 45 for i in range(46)]; lathe([(z(r), r) for r in q] + [(z(r) + .005, r) for r in q[::-1]], 'machined', (0, 0, 0), 'z', 56, ch=0); torus((0, 0, .99), 'z', .223, .008, st, 56, 8)
+    with part('Process connection', 'Leads the pressure of the pipe to the diaphragm.', (0, 0, -.1), 3): lathe([(.7, .05), (.7, .3), (.725, .34), (.92, .34), (.945, .31), (.945, .05)], st, (0, 0, 0), 'z', 6, ch=0); lathe([(.93, .05), (.93, .3), (.97, .3), (.97, .05)], st, (0, 0, 0), 'z', 48, ch=0); cz(.62, .7, .14, st, ri=.05, seg=32); thread(.45, .63, .15); decal((0, -.295, .82), '-y', .2, .08, 'text:316L')
+    with part('Isolating valve', 'Closed when the transmitter is taken out, so that the pipe can stay under pressure.', (0, 0, -.45), 2):
+        prism(rrect(.48, .4, .03, .0, .22, 4), -.2, .2, st, 'y', [circ(.02, 8, 0, .22)], ch=.018); hexnut(.38, .45, .2, st); thread(-.3, .03, .14); cz(-.302, -.29, .05, 'black', seg=16, ch=0); decal((0, -.201, .22), '-y', .22, .1, 'text:PN 400')
+        lathe([(.23, 0), (.23, .13), (.26, .14), (.33, .14), (.36, .13), (.36, 0)], st, (0, 0, .22), 'x', 6, ch=0); cx(.36, .43, .07, st, z=.22, seg=28); lathe([(.4, 0), (.4, .095), (.42, .1), (.45, .1), (.47, .09), (.47, 0)], st, (0, 0, .22), 'x', 6, ch=0); cx(.42, .56, .035, 'steel', z=.22, seg=20); cy(-.26, .26, .022, 'steel', .535, .22, seg=16); [lathe([(0, .0), (0, .03), (.02, .038), (.1, .038), (.12, .03), (.12, 0)], 'red', (.535, s * .15, .22), 'y' if s > 0 else '-y', 20, ch=0) for s in (-1, 1)]
+    with part('Bleed screw', 'Lets air out of the line. Air would make the reading lag.', (0, -.55, -.45), 1): lathe([(.17, 0), (.17, .07), (.2, .075), (.27, .075), (.29, .068), (.29, 0)], st, (-.12, 0, .22 - .1), '-y', 6, ch=0); cy(-.36, -.29, .03, st, -.12, .12, seg=20); cy(-.362, -.355, .012, 'black', -.12, .12, seg=10, ch=0)
 
 @instrument('dp_transmitter', 'Differential pressure transmitter')
 def dp_transmitter():

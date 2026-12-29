@@ -397,7 +397,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button')).toHaveCount(140, { timeout: 15_000 });
+    await expect(viewer.locator('nav button[data-id]')).toHaveCount(140, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });

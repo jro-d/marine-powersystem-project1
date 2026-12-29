@@ -1,63 +1,122 @@
 """Switchboards, converter, transformer, distribution boards, batteries and the shore connection. Fronts face -y."""
 from common import *
 
-def shell(x0, x1, y0, y1, h, posts, mat='lgrey', back=1.6, roof='lgrey', order=2, plinth=.1, up=1.0, rail=.46):
-    with part('Framework', 'Bolted steel frame. Its partitions keep a fault in one compartment from spreading to the next.', (0, 0, 0), 9): cabinet_frame(x0, x1, y0, y1, 0, h, posts, plinth=plinth)
+def shell(x0, x1, y0, y1, h, posts, mat='lgrey', back=.9, roof='lgrey', order=2, plinth=.1, up=.55, rail=.46, rex=(0, -.9, 0), ties=True):
+    with part('Framework', 'Bolted steel frame. Its partitions keep a fault in one compartment from spreading to the next.', (0, 0, 0), 9): cabinet_frame(x0, x1, y0, y1, 0, h, posts, plinth=plinth, ties=ties)
     for s, x in ((-1, x0), (1, x1)):
-        with part('Side panel, ' + ('left' if s < 0 else 'right'), 'Closes the end of the board.', (s * .9, 0, 0), order): bx(x - (.022 if s < 0 else 0), x + (0 if s < 0 else .022), y0, y1, plinth, h, mat, .004); [bolt((x + s * .022, y, z), 'x' if s > 0 else '-x', .006) for y in (y0 + .05, y1 - .05) for z in (plinth + .08, h / 2, h - .08)]
-    with part('Rear covers', 'Bolted covers over the cable side.', (0, back, 0), order):
-        for a, b in zip(posts, posts[1:]): bx(a + .004, b - .004, y1, y1 + .018, plinth + .01, h - .01, mat, .005); [bolt((x, y1 + .018, z), 'y', .006) for x in (a + .05, b - .05) for z in (.18, h * .35, h * .65, h - .1)]
-    with part('Roof plates', 'Closes the top. The cables enter through glands here.', (0, 0, up), order):
-        for a, b in zip(posts, posts[1:]): bx(a + .004, b - .004, y0, y1, h, h + .016, roof, .004); [bolt((x, y, h + .016), 'z', .006) for x in (a + .05, b - .05) for y in (y0 + .06, y1 - .06)]
-    with part('Handrail', 'Required on ships, so people can hold on when the ship rolls.', (0, -2.6, 0), 0):
-        z = h * rail; pipe([(x0 + .05, y0 - .02, z), (x0 + .05, y0 - .1, z), (x1 - .05, y0 - .1, z), (x1 - .05, y0 - .02, z)], .016, 'stainless', .05, 12); [cy(y0 - .1, y0 - .02, .011, 'stainless', x, z, seg=10) for x in posts[1:-1]]
+        with part('Side panel, ' + ('left' if s < 0 else 'right'), 'Closes the end of the board.', (s * .55, 0, 0), order, case=True):
+            with at(x=x + s * .022, rz=s * 90): panel(-(y1 - y0) / 2 - 0, (y1 - y0) / 2, plinth, h, 0, mat, .002, .02); [bolt((q * ((y1 - y0) / 2 - .05), 0, z), '-y', .006) for q in (-1, 1) for z in (plinth + .08, (plinth + h) / 2, h - .08)]
+    with part('Rear covers', 'Bolted covers over the cable side.', (0, back, 0), order, case=True):
+        for a, b in zip(posts, posts[1:]):
+            for c, d in ((plinth + .01, h * .5 - .004), (h * .5, h - .01)): panel(a + .004, b - .004, c, d, y1 + .018, mat, .002, .017, 1, slots(a + .16, b - .16, d - .2, d - .06, 2, .026, .008) if c > plinth + .1 else ()); [bolt((x, y1 + .018, z), 'y', .006) for x in (a + .035, b - .035) for z in (c + .04, (c + d) / 2, d - .04)]; bow(((a + b) / 2 - .06, y1 + .018, (c + d) / 2), ((a + b) / 2 + .06, y1 + .018, (c + d) / 2), 'y', .008, .003, 'steel') if h > 1.2 else None
+            decal(((a + b) / 2, y1 + .0185, h * .78), 'y', .1, .1, 'hv')
+    with part('Roof plates', 'Closes the top. The cables enter through glands here.', (0, 0, up), order, case=True):
+        for a, b in zip(posts, posts[1:]): bx(a + .004, b - .004, y0, y1, h + .0135, h + .016, roof, .0008); [bx(a + .004, b - .004, min(y, y + s * .002), max(y, y + s * .002), h, h + .015, roof, .0005) for y, s in ((y0, 1), (y1, -1))]; [bolt((x, y, h + .016), 'z', .006) for x in (a + .05, b - .05) for y in (y0 + .06, (y0 + y1) / 2, y1 - .06)]
+    with part('Handrail', 'Required on ships, so people can hold on when the ship rolls.', rex, 0):
+        z = h * rail; pipe([(x0 + .05, y0 - .02, z), (x0 + .05, y0 - .1, z), (x1 - .05, y0 - .1, z), (x1 - .05, y0 - .02, z)], .016, 'stainless', .05, 16); [cy(y0 - .1, y0 - .02, .01, 'stainless', x, z, seg=12) for x in posts[1:-1]]; [cy(y0 - .026, y0 - .02, .026, 'stainless', x, z, seg=20, ch=.0015) for x in [x0 + .05, *posts[1:-1], x1 - .05]]
+
+def mccb_small(x, y, z):
+    """Small rail-mounted breaker, 18 mm a pole."""
+    prism([(y, z - .042), (y, z + .042), (y - .044, z + .042), (y - .044, z + .023), (y - .06, z + .023), (y - .06, z - .023), (y - .044, z - .023), (y - .044, z - .042)], x, x + .0345, 'wplastic', 'x', ch=.0008); bx(x + .007, x + .0275, y - .074, y - .058, z - .001, z + .009, 'blue', .002); [cy(y - .0445, y - .043, .0045, 'steel', x + q, z + s * .034, seg=8, ch=0) for q in (.009, .026) for s in (-1, 1)]
+def relay_small(x, y, z):
+    """Plug-in relay with a clear cover on its base."""
+    bx(x, x + .032, y - .03, y, z - .04, z + .04, 'plastic', .002); bx(x + .003, x + .029, y - .066, y - .03, z - .018, z + .022, 'glass', .001); bx(x + .008, x + .024, y - .06, y - .032, z - .014, z + .016, 'enamel', .003)
 
 @model('hv_switchboard', '6.6 kV main switchboard', 'Switchboards and power conversion')
 def hv_switchboard():
-    W, N, y0, y1, h = .75, 4, -.8, .8, 2.3; X = [(i - 1.5) * W for i in range(N)]; posts = [-1.5 + W * i for i in range(N + 1)]; P3 = (-.21, 0, .21); ins = [(x, 0, 0) for x in X]
-    shell(-1.5, 1.5, y0, y1, h, posts, back=2.6)
+    W, N, y0, y1, h = .75, 4, -.8, .8, 2.3; X = [(i - 1.5) * W for i in range(N)]; posts = [-1.5 + W * i for i in range(N + 1)]; P3 = (-.21, 0, .21); ins = [(x, 0, 0) for x in X]; f = y0 - .022; DOOR = (2.35, -1.3, 0); K3 = ('cred', 'cyellow', 'cblue')
+    shell(-1.5, 1.5, y0, y1, h, posts, back=1.0, up=1.0, rex=(2.35, -1.75, 0), ties=False)
     with part('Internal partitions', 'Steel walls between the breaker, busbar and cable compartments.', (0, 0, 0), 9):
-        for x in X: bx(x - .34, x + .34, .02, .035, .75, 2.2, 'galv', .002); bx(x - .34, x + .34, -.75, .02, .74, .755, 'galv', .002); bx(x - .34, x + .34, -.75, .75, 1.6, 1.615, 'galv', .002)
-    with part('Control compartment doors', 'Low-voltage section with protection relays, meters and switches.', order=1, inst=ins, ex=(0, -1.9, .25)):
-        door(-W / 2, W / 2, 1.62, h - .02, y0); f = y0 - .0225
-        bx(-.12, .12, f - .018, f, 1.92, 2.13, 'plastic', .004); decal((.0, f - .018, 2.05), '-y', .2, .1, 'mimic'); [button((-.08 + .04 * k, f - .018, 1.95), '-y', .008, c) for k, c in enumerate(('green', 'red', 'lgrey', 'lgrey', 'blue'))]
-        for k in (-1, 1): bx(k * .23 - .05, k * .23 + .05, f - .012, f, 1.98, 2.1, 'plastic', .003); decal((k * .23, f - .012, 2.04), '-y', .088, .105, 'meter')
-        [lamp((-.27 + .07 * k, f, 1.84), '-y', .012, c) for k, c in enumerate(('lens_g', 'lens_r', 'lens_a', 'lens_w'))]; cy(f - .012, f, .024, 'plastic', .1, 1.84); bx(.094, .106, f - .035, f - .012, 1.815, 1.865, 'plastic', .003); cy(f - .012, f, .024, 'plastic', .19, 1.84); bx(.184, .196, f - .035, f - .012, 1.815, 1.865, 'plastic', .003)
-        decal((0, f, 2.2), '-y', .3, .05, 'text:FEEDER')
-    with part('Protection relays and terminals', 'Behind the upper door: relay cases, small breakers and terminal rows.', order=3, inst=ins, ex=(0, -1.1, .7)):
-        bx(-.3, .3, -.4, -.39, 1.66, 2.22, 'galv', .002); [bx(-.27 + .19 * k, -.11 + .19 * k, -.55, -.4, 1.95, 2.17, 'plastic', .004) for k in range(3)]; [bx(-.28 + .02 * k, -.264 + .02 * k, -.45, -.4, 1.72, 1.78, ('wplastic', 'cblue', 'cgreen')[k % 7 % 3 if k % 7 < 3 else 0], .001) for k in range(28)]; [bx(-.27 + .045 * k, -.23 + .045 * k, -.47, -.4, 1.83, 1.91, 'wplastic', .002) for k in range(8)]; [bx(-.268 + .19 * k, -.112 + .19 * k, -.552, -.55, 2.08, 2.15, 'black', 0) for k in range(3)]
-        for k in range(3): bx(-.3, .3, -.44, -.4, 1.795 + .125 * k, 1.815 + .125 * k, 'gplastic', .002)
-    with part('Breaker compartment doors', 'Strong doors, tested to hold back an internal arc. The breaker can be moved with the door closed.', order=1, inst=ins, ex=(0, -2.3, 0)):
-        door(-W / 2, W / 2, .765, 1.6, y0); f = y0 - .0225; bx(-.15, .15, f - .006, f, 1.18, 1.42, 'steel', .003); bx(-.13, .13, f - .008, f - .006, 1.2, 1.4, 'glass', 0); decal((-.0, f, 1.52), '-y', .09, .09, 'hv'); cy(f - .008, f, .022, 'steel', 0, .95); cy(f - .01, f - .008, .012, 'black', 0, .95, seg=6)
-    with part('Cable compartment doors', 'Interlocked: they open only when the earthing switch is closed.', order=1, inst=ins, ex=(0, -1.9, -.25)): door(-W / 2, W / 2, .11, .755, y0, vent=(.12, .36)); decal((0, y0 - .0225, .62), '-y', .09, .09, 'hv')
-    bz = 1.17
-    with part('Circuit breaker trucks', 'The breaker rolls out on wheels for testing and isolation.', order=3, inst=ins, ex=(0, -1.5, 0)):
-        bx(-.29, .29, -.62, -.44, .82, 1.5, 'lgrey', .008); bx(-.3, .3, -.62, -.12, .775, .81, 'galv', .004); [cx(s * .28 - .012, s * .28 + .012, .028, 'steel', y=y, z=.785, seg=16) for s in (-1, 1) for y in (-.56, -.18)]
-        f = -.622; bx(-.2, .2, f - .008, f, 1.1, 1.42, 'dark', .004); button((-.1, f - .008, 1.33), '-y', .02, 'green'); button((.02, f - .008, 1.33), '-y', .02, 'red'); bx(.09, .17, f - .012, f - .008, 1.3, 1.36, 'wplastic', .002); bx(-.14, -.06, f - .012, f - .008, 1.17, 1.21, 'yellow', .002); bx(.0, .14, f - .011, f - .008, 1.16, 1.22, 'wplastic', .001)
-        [pipe([(s * .26, f, .95), (s * .26, f - .06, .95), (s * .26, f - .06, 1.12), (s * .26, f, 1.12)], .009, 'steel', .02, 8) for s in (-1, 1)]; cy(f - .03, f, .018, 'steel', 0, .87, seg=6)
-    with part('Breaker mechanism', 'Charged springs open and close the contacts in a few hundredths of a second.', order=4, inst=ins, ex=(0, -1.05, -.9)):
-        bx(-.24, .24, -.43, -.41, .85, 1.45, 'galv', .003); [cx(x, x + .012, .07, 'steel', y=-.36, z=1.05, seg=32) for x in (-.05, .05)]; [pipe(helix((s * .17, -.36, .92), 'z', .028, .013, 22, 12), .0045, 'steel', 0, 6) for s in (-1, 1)]; cx(-.23, .23, .012, 'steel', y=-.33, z=1.22, seg=12); cx(-.1, .05, .035, 'black', y=-.36, z=1.36, seg=24); [cx(x, x + .05, .03, 'copper', y=-.36, z=.9, seg=20) for x in (-.06, .03)]
-    with part('Vacuum interrupters', 'The contacts part inside sealed bottles. In a vacuum the arc goes out at the next current zero.', order=5, inst=[(x + p, 0, 0) for x in X for p in P3], ex=(0, -.75, -1.75)):
-        cz(1.0, 1.28, .052, 'ceramic', 0, -.2, seg=32); [cz(z, z + .018, .055, 'stainless', 0, -.2, seg=32) for z in (.99, 1.13, 1.272)]; cz(.93, .99, .018, 'copper', 0, -.2); cz(1.29, 1.34, .022, 'copper', 0, -.2)
-    with part('Epoxy poles and contact arms', 'Insulated housings with the plug-in contacts at the back.', order=5, inst=[(x + p, 0, 0) for x in X for p in P3], ex=(0, -.75, 0)):
-        lathe([(.88, .06), (.88, .078), (1.4, .078), (1.4, .06)], 'epoxy', (0, -.2, 0), 'z', 36, 60, 300, ch=.004); [torus((0, -.2, z), 'z', .078, .009, 'epoxy', 32, 6, 70, 290) for z in (.98, 1.08, 1.18, 1.28)]
-        for z in (.92, 1.36): cy(-.2, .0, .022, 'copper', 0, z); cy(-.02, .06, .034, 'silver', 0, z, seg=20, ri=.02); [cy(-.02, .055, .005, 'silver', .034 * math.cos(a), z + .034 * math.sin(a), seg=6) for a in [k * PI / 6 for k in range(12)]]
-    with part('Contact spouts and shutters', 'Insulated sockets for the breaker. Metal shutters cover the live contacts when the truck is out.', order=6, inst=ins, ex=(0, .5, 0)):
+        for x in X:
+            prism(rect(.68, 1.45, x, 1.475), .022, .025, 'galv', 'y', [circ(.066, 24, x + p, z) for p in P3 for z in (.92, 1.36)], ch=0); bx(x - .34, x + .34, -.75, .022, .752, .755, 'galv', .0008); bx(x - .34, x + .34, -.75, .02, 1.612, 1.615, 'galv', .0008)
+            [bx(x + s * .34 - .001, x + s * .34 + .001, -.75, .75, .74, 1.63, 'galv', .0005) for s in (-1, 1)]; [bx(x + s * .315 - .012, x + s * .315 + .012, -.75, -.02, .755, .775, 'galv', .002) for s in (-1, 1)]; [bolt((x + s * .3, .022, z), '-y', .005) for s in (-1, 1) for z in (.8, 1.1, 1.5)]
+    with part('Control compartment doors', 'Low-voltage section with protection relays, meters and switches.', order=1, inst=ins, ex=DOOR, case=True):
+        door(-W / 2, W / 2, 1.62, h - .02, y0)
+        bx(-.095, .095, f - .02, f, 1.925, 2.125, 'gplastic', .005); bx(-.088, .088, f - .0225, f - .02, 1.932, 2.118, 'plastic', .001); decal((-.012, f - .0225, 2.065), '-y', .125, .085, 'mimic'); [button((-.066 + .026 * k, f - .0225, 1.975), '-y', .0065, c) for k, c in enumerate(('green', 'red', 'lgrey', 'lgrey', 'blue'))]; [lamp((.073, f - .0225, 2.095 - .02 * k), '-y', .003, c) for k, c in enumerate(('lens_g', 'lens_a', 'lens_a', 'lens_r'))]; bx(-.02, .02, f - .0228, f - .0222, 1.942, 1.952, 'black', 0)
+        for k in (-1, 1): bx(k * .215 - .048, k * .215 + .048, f - .012, f, 1.992, 2.088, 'plastic', .004); decal((k * .215, f - .012, 2.04), '-y', .084, .084, 'meter')
+        [lamp((-.27 + .07 * k, f, 1.84), '-y', .011, c) for k, c in enumerate(('lens_g', 'lens_r', 'lens_a', 'lens_w'))]; [decal((-.27 + .07 * k, f - .0002, 1.868), '-y', .046, .012, 'wide:' + t) for k, t in enumerate(('OPEN', 'CLOSED', 'TRIP', 'READY'))]
+        for x, t in ((.08, 'LOCAL'), (.175, 'CLOSE')): bx(x - .024, x + .024, f - .006, f, 1.816, 1.864, 'plastic', .002); cy(f - .016, f - .006, .017, 'plastic', x, 1.84, seg=24, ch=.002); prism(rrect(.01, .036, .004, x, 1.842, 3), f - .034, f - .012, 'plastic', 'y', ch=.002); bx(x - .001, x + .001, f - .0345, f - .0338, 1.848, 1.858, 'white', 0); decal((x, f - .0002, 1.876), '-y', .046, .012, 'wide:' + t)
+        nameplate((0, f, 2.2), '-y', .26, .044, 'wide:FEEDER', 'wplastic')
+        loom([(-.3, y0 - .004, 1.68), (-.3, y0 + .012, 1.75), (-.3, y0 + .012, 2.12), (.2, y0 + .012, 2.16)], 7, .0035, ('cblack', 'cred', 'cblue', 'cblack'), .1)
+    with part('Protection relays and terminals', 'Behind the upper door: relay cases, small breakers and terminal rows.', order=3, inst=ins, ex=(0, -.52, 0)):
+        bx(-.3, .3, -.3905, -.388, 1.66, 2.22, 'galv', .0008); [bolt((x, -.3905, z), '-y', .005) for x in (-.285, .285) for z in (1.68, 2.2)]
+        for k, w in enumerate((.17, .13, .13)): x = -.275 + (0, .19, .34)[k]; bx(x, x + w, -.55, -.3905, 1.965, 2.18, 'gplastic', .005); bx(x + .008, x + w - .008, -.5535, -.55, 1.975, 2.17, 'plastic', .001); decal((x + w / 2, -.5535, 2.12), '-y', w * .7, .055, ('hmi', 'reading:6.6/kV', 'reading:412/A')[k]); [button((x + w * (.2 + .2 * q), -.5535, 2.03), '-y', .005, 'lgrey') for q in range(4)]; [lamp((x + w * (.15 + .14 * q), -.5535, 1.995), '-y', .0024, 'lens_g' if q < 2 else 'lens_a') for q in range(6)]
+        terminals(-.28, -.3905, 1.74, 74, .0076, .05, .042, ('gplastic', 'gplastic', 'gplastic', 'cblue', 'gplastic', 'cgreen'))
+        for k in range(10): x = -.275 + .036 * k; mccb_small(x, -.3905, 1.865)
+        bx(-.28, .1, -.396, -.3905, 1.8475, 1.8825, 'galv', .0005); [relay_small(.125 + .04 * k, -.3905, 1.865) for k in range(4)]
+        for z in (1.8, 1.935): bx(-.29, .29, -.44, -.3905, z - .011, z + .011, 'gplastic', .002); [bx(-.285 + .0115 * k, -.28 + .0115 * k, -.4405, -.42, z - .0112, z + .0112, 'black', 0) for k in range(50)]
+        for k in range(24): x = -.27 + .0225 * k; pipe([(x, -.425, 1.763), (x, -.432, 1.775), (x, -.43, 1.79)], .0018, ('cblack', 'cred', 'cblue')[k % 3], .006, 6, 3)
+    with part('Breaker compartment doors', 'Strong doors, tested to hold back an internal arc. The breaker can be moved with the door closed.', order=1, inst=ins, ex=DOOR, case=True):
+        door(-W / 2, W / 2, .765, 1.6, y0, holes=[rrect(.26, .2, .012, 0, 1.3, 3)]); prism(rrect(.31, .25, .02, 0, 1.3, 4), f - .008, f, 'dsteel', 'y', [rrect(.25, .19, .01, 0, 1.3, 3)], ch=.002); bx(-.128, .128, f - .004, f + .006, 1.203, 1.397, 'glass', 0); [bolt((x, f - .008, z), '-y', .006) for x in (-.142, 0, .142) for z in (1.188, 1.412)]
+        decal((0, f - .0003, 1.5), '-y', .09, .09, 'hv'); lathe([(0, 0), (0, .026), (.008, .026), (.008, .016), (.004, .016), (.004, 0)], 'steel', (0, f, .95), '-y', 28, ch=.001); cy(f - .0045, f - .0035, .011, 'black', 0, .95, seg=6, ch=0); decal((0, f - .0003, .905), '-y', .12, .024, 'wide:RACKING')
+        for z in (.86, 1.5): [cy(f - .006, f, .011, 'steel', s * .335, z, seg=6, ch=.001) for s in (-1, 1)]
+    with part('Cable compartment doors', 'Interlocked: they open only when the earthing switch is closed.', order=1, inst=ins, ex=DOOR, case=True):
+        door(-W / 2, W / 2, .11, .755, y0, vent=(.12, .36)); decal((0, f - .0003, .62), '-y', .09, .09, 'hv'); bx(-.2, -.12, f - .004, f, .56, .66, 'gplastic', .002); cy(f - .009, f - .004, .012, 'steel', -.16, .6, seg=6, ch=.001); lamp((-.16, f - .004, .64), '-y', .006, 'lens_r')
+    T = -1.25
+    with part('Circuit breaker trucks', 'The breaker rolls out on wheels for testing and isolation.', order=3, inst=ins, ex=(0, T, 0)):
+        q = -.62; prism(rrect(.58, .68, .012, 0, 1.16, 3), q, q + .0025, 'lgrey', 'y', [rrect(.4, .32, .01, 0, 1.26, 3)], ch=.0008); [bx(s * .289 - .0012, s * .289 + .0012, q + .001, -.44, .82, 1.5, 'lgrey', .0005) for s in (-1, 1)]; [bx(-.288, .288, q + .001, -.44, z - .0012, z + .0012, 'lgrey', .0005) for z in (.821, 1.499)]
+        prism(rrect(.4, .32, .008, 0, 1.26, 3), q - .006, q + .001, 'plastic', 'y', ch=.002); g = q - .006
+        for x, c, t in ((-.13, 'green', 'ON'), (-.05, 'red', 'OFF')): cy(g - .004, g, .026, 'gplastic', x, 1.35, seg=28, ch=.001); cy(g - .013, g - .004, .02, c, x, 1.35, seg=28, ch=.002); decal((x, g - .0003, 1.312), '-y', .04, .013, 'wide:' + t)
+        bx(.035, .165, g - .002, g, 1.33, 1.385, 'wplastic', .001); decal((.1, g - .002, 1.3575), '-y', .12, .045, 'dark:CLOSED'); bx(.035, .165, g - .002, g, 1.265, 1.31, 'wplastic', .001); decal((.1, g - .002, 1.2875), '-y', .12, .037, 'text:SPRING OK'); bx(.05, .15, g - .003, g, 1.2, 1.232, 'black', .001); decal((.1, g - .003, 1.216), '-y', .09, .025, 'reading:01482/ ')
+        bx(-.16, -.02, g - .003, g, 1.18, 1.26, 'black', .002); bx(-.15, -.03, g - .03, g - .002, 1.19, 1.215, 'yellow', .006); nameplate((-.0, q, .905), '-y', .2, .09)
+        prism(rrect(.6, .47, .01, 0, -.375, 3), .797, .8, 'galv', 'z', ch=0); [bx(s * .3 - .0015, s * .3 + .0015, -.61, -.14, .762, .8, 'galv', .0005) for s in (-1, 1)]; bx(-.3, .3, -.612, -.609, .762, .8, 'galv', .0005)
+        for s in (-1, 1):
+            for y in (-.54, -.2): lathe([(0, .008), (0, .026), (.003, .029), (.017, .029), (.02, .026), (.02, .008)], 'steel', (s * .301, y, .787), 'x' if s > 0 else '-x', 24, ch=0); bolt((s * .322, y, .787), 'x' if s > 0 else '-x', .008)
+            bow((s * .255, q, .94), (s * .255, q, 1.12), '-y', .05, .008, 'steel')
+        cy(q - .03, q + .3, .009, 'steel', 0, .845, seg=14); cy(q - .035, q - .03, .013, 'steel', 0, .845, seg=6); lathe([(0, 0), (0, .024), (.006, .024), (.006, 0)], 'steel', (0, q, .845), '-y', 24, ch=.001)
+        cx(.2, .24, .03, 'plastic', y=q - .02, z=1.46, seg=24, ch=.003); loom([(.22, q - .02, 1.49), (.22, q - .02, 1.54), (.22, -.5, 1.55), (.22, -.42, 1.48)], 7, .004, ('cblack', 'cblue', 'cred'), .05)
+    with part('Breaker mechanism', 'Charged springs open and close the contacts in a few hundredths of a second.', order=4, inst=ins, ex=(0, T + .22, 0)):
+        [prism(rrect(.12, .6, .012, -.36, 1.15, 3), x - .0015, x + .0015, 'galv', 'x', ch=0) for x in (-.24, -.1, .1, .24)]; [cx(-.245, .245, .006, 'steel', y=y, z=z, seg=10) for y in (-.405, -.315) for z in (.87, 1.43)]
+        for x in (-.03, .04): cx(x, x + .012, .07, 'steel', y=-.36, z=1.05, seg=48, ch=.001); [cx(x - .001, x + .013, .0715 + .0025, 'steel', y=-.36, z=1.05, ri=.069, seg=48, ch=0)]; [cx(x - .001, x + .013, .011, 'black', y=-.36 + .042 * math.cos(a), z=1.05 + .042 * math.sin(a), seg=12, ch=0) for a in (0, 1.257, 2.513, 3.77, 5.03)]
+        cx(-.1, .1, .014, 'machined', y=-.36, z=1.05, seg=18)
+        for s in (-1, 1): pipe(helix((s * .17, -.36, .91), 'z', .03, .0145, 19, 14), .005, 'dsteel', 0, 8); [cz(z, z + .012, .034, 'steel', s * .17, -.36, seg=24) for z in (.89, 1.19)]; cz(.87, 1.27, .008, 'machined', s * .17, -.36, seg=12)
+        cx(-.235, .235, .012, 'steel', y=-.33, z=1.31, seg=14); [prism([(-.33 - .015, 1.31), (-.33 + .015, 1.31), (-.27, 1.25), (-.285, 1.24)], x - .005, x + .005, 'galv', 'x', ch=.001) for x in P3]
+        cx(-.09, .05, .032, 'black', y=-.36, z=1.385, seg=28, ch=.003); [cx(-.08 + .02 * k, -.076 + .02 * k, .0335, 'black', y=-.36, z=1.385, seg=28, ch=0) for k in range(6)]; [cx(x, x + .045, .026, 'enamel', y=-.36, z=.92, seg=24) or cx(x - .003, x, .031, 'cwhite', y=-.36, z=.92, seg=24, ch=0) or cx(x + .045, x + .048, .031, 'cwhite', y=-.36, z=.92, seg=24, ch=0) for x in (-.075, .025)]
+    pole = [(x + p, 0, 0) for x in X for p in P3]
+    with part('Vacuum interrupters', 'The contacts part inside sealed bottles. In a vacuum the arc goes out at the next current zero.', order=5, inst=pole, ex=(0, T + .4, 0)):
+        o = (0, -.2, 0); lathe([(1.0, 0), (1.0, .05), (1.028, .052), (1.12, .052), (1.12, .046), (1.14, .046), (1.14, .052), (1.255, .052), (1.28, .05), (1.28, 0)], 'ceramic', o, 'z', 40, ch=.002); [lathe([(z, .03), (z, .0555), (z + .014, .0555), (z + .014, .03)], 'stainless', o, 'z', 40, ch=.002) for z in (.992, 1.123, 1.274)]
+        lathe([(.93, 0), (.93, .016)] + [(.944 + .004 * i, .024 if i % 2 else .018) for i in range(12)] + [(.992, .018), (.992, 0)], 'stainless', o, 'z', 24, ch=0); cz(.9, .945, .015, 'copper', 0, -.2, seg=20); cz(1.285, 1.34, .02, 'copper', 0, -.2, seg=24); bolt((0, -.2, 1.34), 'z', .011)
+    with part('Epoxy poles and contact arms', 'Insulated housings with the plug-in contacts at the back.', order=6, inst=pole, ex=(0, T + .66, 0)):
+        lathe([(.86, .062), (.86, .08), (1.42, .08), (1.42, .062)], 'epoxy', (0, -.2, 0), 'z', 48, -40, 220, ch=.004); [lathe([(z, .078), (z, .092), (z + .008, .092), (z + .008, .078)], 'epoxy', (0, -.2, 0), 'z', 48, -40, 220, ch=.002) for z in (.97, 1.04, 1.11, 1.18, 1.25)]
+        for z in (.92, 1.36):
+            cy(-.14, .0, .021, 'copper', 0, z, seg=24); cy(-.13, -.01, .034, 'epoxy', 0, z, ri=.022, seg=28, ch=.003); bx(-.02, .02, -.215, -.13, z - .008, z + .008, 'copper', .002)
+            for k in range(14): a = 2 * PI * k / 14; u, v = math.cos(a), math.sin(a); add([V((q * u - w * v, y, z + q * v + w * u)) for y, q in ((-.022, .034), (0, .036), (.045, .031), (.062, .036)) for w in (-.0055, .0055)] + [V((q * u - w * v, y, z + q * v + w * u)) for y, q in ((-.022, .024), (0, .026), (.045, .022), (.062, .03)) for w in (-.0055, .0055)], [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(3)] + [[8 + 2 * i, 10 + 2 * i, 11 + 2 * i, 9 + 2 * i] for i in range(3)] + [[2 * i, 2 * i + 2, 10 + 2 * i, 8 + 2 * i] for i in range(3)] + [[2 * i + 1, 9 + 2 * i, 11 + 2 * i, 2 * i + 3] for i in range(3)] + [[0, 8, 9, 1], [6, 7, 15, 14]], 'silver')
+            [torus((0, y, z), 'y', q, .0022, 'stainless', 32, 6) for y, q in ((.012, .0368), (.034, .0345))]
+    with part('Contact spouts and shutters', 'Insulated sockets for the breaker. Metal shutters cover the live contacts when the truck is out.', order=7, inst=ins, ex=(0, -.3, 0)):
         for p in P3:
-            for z in (.92, 1.36): cy(.036, .16, .062, 'epoxy', p, z, ri=.045, seg=28); cy(.036, .05, .08, 'epoxy', p, z, ri=.06, seg=28); cy(.07, .2, .02, 'copper', p, z, seg=18)
-        for z in (.8, 1.24): bx(-.32, .32, .006, .012, z + .03, z + .19, 'galv', .001)
-    with part('Main busbars', 'Copper bars along the whole board. They join all generators and consumers.', (0, 1.0, 1.5), 7):
-        for k, p in enumerate(P3): z = 1.95 - .18 * k; y = .34; bx(-1.49, 1.49, y - .006, y + .006, z - .05, z + .05, 'copper', .002); bx(-1.49, 1.49, y + .012, y + .024, z - .05, z + .05, 'copper', .002); [bx(x - .3, x - .1, y - .009, y + .027, z - .054, z + .054, ('cred', 'cyellow', 'cblue')[k], .002) for x in posts[1:-1]]
-    with part('Busbar droppers', 'Link the busbars to the top breaker contacts.', order=6, inst=ins, ex=(0, 1.0, .75)):
-        for k, p in enumerate(P3): z = 1.95 - .18 * k; bx(p - .035, p + .035, .305, .317, 1.36 - .04, z + .05, 'copper', .002); bx(p - .035, p + .035, .2, .317, 1.33, 1.342, 'copper', .002); [bolt((p + s * .018, .305, z + t * .025), '-y', .008) for s in (-1, 1) for t in (-1, 1)]
-    with part('Busbar supports', 'Epoxy insulators that hold the bars against the huge forces of a short circuit.', order=8, inst=[(x + .33, 0, 0) for x in X], ex=(0, 1.6, 1.5)): [insulator((0, .5, 1.95 - .18 * k), '-y', .04, .13) for k in range(3)]; bx(-.03, .03, .5, .52, 1.5, 2.05, 'galv', .003)
-    with part('Current transformers', 'Measure the current for the protection relays.', order=6, inst=[(x + p, 0, 0) for x in X for p in P3], ex=(0, 1.0, 0)): bx(-.065, .065, .22, .42, .84, 1.02, 'epoxy', .014); bx(-.025, .025, .42, .5, .915, .925, 'copper', .001); bx(-.025, .025, .17, .22, .915, .925, 'copper', .001); decal((0, .3, 1.0205), 'z', .08, .05, 'plate'); [cz(1.02, 1.035, .006, 'brass', x, .25, seg=10) for x in (-.02, .02)]
-    with part('Earthing switches', 'Connect the cable to earth, so people can work on it safely.', order=6, inst=ins, ex=(0, 1.0, -.55)): cx(-.32, .32, .016, 'steel', y=.42, z=.62); [bx(p - .02, p + .02, .41, .43, .62, .8, 'copper', .002) for p in P3]; [insulator((p, .5, .62), 'z', .035, .18) for p in P3]; bx(-.33, -.3, .36, .48, .55, .69, 'galv', .003); bx(.3, .33, .36, .48, .55, .69, 'galv', .003)
-    with part('Voltage transformers', 'Step 6.6 kV down to 110 V for meters and relays.', order=5, inst=[(X[0], 0, 0), (X[3], 0, 0)], ex=(0, -1.1, -.9)): [bx(p - .075, p + .075, -.45, -.18, .2, .42, 'epoxy', .016) or cy(-.18, -.05, .02, 'epoxy', p, .34, seg=16) or cyl((p, -.4, .42), (p, -.4, .5), .02, 'ceramic', seg=16) for p in P3]; bx(-.31, .31, -.5, -.1, .15, .19, 'galv', .003)
-    with part('Surge arresters', 'Lead voltage spikes to earth.', order=6, inst=[(x + p + .09, 0, 0) for x in X for p in P3], ex=(0, 1.5, -1.2)): insulator((0, .3, .2), 'z', .028, .2, 'rubber', 6); cz(.4, .43, .01, 'steel', 0, .3, seg=10)
-    with part('Cables and terminations', '6.6 kV cables with stress-control sleeves at their ends.', order=7, inst=[(x + p, 0, 0) for x in X for p in P3], ex=(0, 1.7, -.9)): cz(.06, .52, .024, 'cred', 0, .5, seg=20); lathe([(.5, 0), (.5, .034), (.62, .03), (.62, 0)], 'rubber', (0, .5, 0), 'z', 20); cz(.62, .72, .022, 'rubber', 0, .5, seg=20); cz(.72, .79, .014, 'copper', 0, .5); bx(-.02, .02, .49, .51, .78, .92, 'copper', .002); bolt((0, .49, .86), '-y', .012)
-    with part('Earth bar', 'Runs along the board and joins every metal part to the hull.', (0, 1.0, -.9), 8): bx(-1.49, 1.49, .66, .67, .16, .21, 'copper', .002); [bolt((-1.4 + .2 * k, .66, .185), '-y', .009) for k in range(15)]
-    with part('Arc gas duct', 'If a fault happens, the hot gas leaves through this duct and not into the room.', (0, 0, 1.6), 1): bx(-1.5, 1.5, -.05, .55, h + .016, h + .3, 'galv', .006); [bx(x - .01, x + .01, -.06, .56, h + .016, h + .31, 'galv', .003) for x in posts]; [bx(x - .25, x + .25, -.058, -.05, h + .06, h + .26, 'galv', .004) for x in X]
+            for z in (.92, 1.36): lathe([(.008, .05), (.008, .088), (.02, .088), (.02, .064), (.15, .06), (.17, .054), (.17, .03), (.16, .03), (.15, .048)], 'epoxy', (p, 0, z), 'y', 36, ch=.002); cy(.075, .2, .02, 'copper', p, z, seg=20); [bolt((p + s * .056, .008, z + t * .056), '-y', .005) for s in (-1, 1) for t in (-1, 1)]
+        for z in (1.0, 1.44): prism(rect(.62, .1, 0, z + .05), -.004, -.002, 'galv', 'y', ch=0); [bx(s * .3 - .006, s * .3 + .006, -.006, .006, z - .04, z + .11, 'galv', .001) for s in (-1, 1)]; decal((0, -.0045, z + .05), '-y', .16, .04, 'wide:LIVE')
+    with part('Main busbars', 'Copper bars along the whole board. They join all generators and consumers.', (0, 0, .76), 4, when=(.05, .55)):
+        for k, p in enumerate(P3):
+            z = 1.95 - .18 * k; y = .34; [bx(a + .003, b - .003, y - .006, y + .006, z - .05, z + .05, 'copper', .002) for a, b in zip(posts, posts[1:])]; bx(-1.49, 1.49, y + .018, y + .03, z - .05, z + .05, 'copper', .002)
+            for x in posts[1:-1]: bx(x - .07, x + .07, y - .017, y - .0065, z - .048, z + .048, 'copper', .0015); [bolt((x + a, y - .017, z + b), '-y', .0085) for a in (-.05, -.02, .02, .05) for b in (-.024, .024)]
+            [bx(x - .13, x + .13, y - .0075, y + .0315, z - .0515, z + .0515, K3[k], .002) for x in X]
+    with part('Busbar droppers', 'Link the busbars to the top breaker contacts.', order=5, inst=ins, ex=(0, .7, 0), when=(.42, 1)):
+        for k, p in enumerate(P3): z = 1.95 - .18 * k; bx(p - .035, p + .035, .305, .317, 1.36 - .04, z + .05, 'copper', .002); bx(p - .035, p + .035, .2, .317, 1.354, 1.366, 'copper', .002); [bolt((p + s * .018, .305, z + t * .025), '-y', .0085) for s in (-1, 1) for t in (-1, 1)]; [bolt((p + s * .018, .235, 1.366), 'z', .0085) for s in (-1, 1)]; bx(p - .0365, p + .0365, .3035, .3185, 1.42, z - .07, K3[k], .001)
+    with part('Busbar supports', 'Epoxy insulators that hold the bars against the huge forces of a short circuit.', order=4, inst=[(x + .28, 0, 0) for x in X], ex=(0, .75, 0)):
+        for k in range(3): z = 1.95 - .18 * k; insulator((0, .5, z), '-y', .04, .128); bolt((0, .52, z), 'y', .009)
+        prism([(-.035, .5), (.035, .5), (.035, .55), (.032, .55), (.032, .503), (-.032, .503), (-.032, .55), (-.035, .55)], 1.5, 2.05, 'galv', 'z', ch=0)
+    with part('Current transformers', 'Measure the current for the protection relays.', order=6, inst=pole, ex=(0, .55, 0)):
+        bx(-.068, .068, .22, .42, .845, 1.02, 'epoxy', .016); [bx(-.072, .072, y - .012, y + .012, .84, .856, 'epoxy', .003) for y in (.25, .39)]; bx(-.025, .025, .42, .5, .914, .926, 'copper', .0015); bx(-.025, .025, .17, .22, .914, .926, 'copper', .0015); [bolt((0, y, .926), 'z', .008) for y in (.47, .195)]
+        nameplate((0, .34, 1.02), 'z', .1, .06); bx(-.045, .045, .232, .28, 1.018, 1.034, 'plastic', .003); [cz(1.034, 1.042, .005, 'brass', x, .256, seg=6) for x in (-.03, -.01, .01, .03)]
+    with part('Earthing switches', 'Connect the cable to earth, so people can work on it safely.', order=6, inst=ins, ex=(0, .55, -.0)):
+        cx(-.3, .3, .014, 'steel', y=.42, z=.62, seg=18)
+        for p in P3: cx(p - .03, p + .03, .022, 'galv', y=.42, z=.62, seg=20); [bx(p + d - .003, p + d + .003, .408, .432, .62, .79, 'copper', .001) for d in (-.012, .012)]; torus((p, .42, .665), 'z', .019, .0025, 'stainless', 20, 6); insulator((p, .5, .62), 'z', .035, .18); bx(p - .016, p + .016, .44, .515, .795, .805, 'copper', .0015); bolt((p, .5, .805), 'z', .008)
+        for s in (-1, 1): prism(rrect(.12, .16, .01, .42, .62, 3), s * .305 - .002, s * .305 + .002, 'galv', 'x', ch=0); bolt((s * .307, .42, .62), 'x' if s > 0 else '-x', .01)
+        pipe([(.28, .42, .598), (.28, .47, .54), (.28, .6, .5)], .008, 'copper', .04, 10)
+    with part('Voltage transformers', 'Step 6.6 kV down to 110 V for meters and relays.', order=4, inst=[(X[0], 0, 0), (X[3], 0, 0)], ex=(0, -.72, 0)):
+        for p in P3:
+            bx(p - .078, p + .078, -.45, -.18, .19, .41, 'epoxy', .02); insulator((p, -.24, .4), 'z', .034, .12, 'epoxy', 3); cz(.52, .535, .012, 'brass', p, -.24, seg=16); cyl((p, -.42, .425), (p, -.29, .425), .016, 'ceramic', seg=20); [cyl((p, y, .425), (p, y + .018, .425), .018, 'steel', seg=20) for y in (-.425, -.303)]; nameplate((p, -.45, .3), '-y', .09, .06); [bolt((p + s * .06, -.47, .19), 'z', .006) for s in (-1, 1)]
+        prism(rect(.64, .4, 0, -.3), .187, .19, 'galv', 'z', ch=0); [bx(-.32, .32, y - .0012, y + .0012, .152, .19, 'galv', .0004) for y in (-.499, -.101)]
+    with part('Surge arresters', 'Lead voltage spikes to earth.', order=6, inst=[(x + p + .08, 0, 0) for x in X for p in P3], ex=(0, .75, 0)): insulator((0, .3, .2), 'z', .028, .2, 'rubber', 7); cz(.4, .43, .008, 'steel', 0, .3, seg=12); bolt((0, .3, .415), 'z', .007); bx(-.02, .02, .275, .325, .19, .2, 'galv', .001); pipe([(0, .3, .425), (0, .36, .44), (0, .44, .44)], .004, 'cblack', .02, 8)
+    with part('Cables and terminations', '6.6 kV cables with stress-control sleeves at their ends.', order=6, inst=pole, ex=(0, .85, 0)):
+        o = (0, .5, 0); cz(.15, .5, .024, 'cred', 0, .5, seg=24); [cz(z, z + .012, .0255, 'cblack', 0, .5, seg=24, ch=.0008) for z in (.24, .34)]; lathe([(.46, .0), (.46, .027), (.48, .033), (.62, .029), (.635, .024), (.635, 0)], 'rubber', o, 'z', 28, ch=0); lathe([(.63, 0)] + [q for i in range(3) for q in ((.64 + .03 * i, .022), (.644 + .03 * i, .04), (.65 + .03 * i, .04), (.656 + .03 * i, .022))] + [(.735, .02), (.735, 0)], 'epoxy', o, 'z', 28, ch=0)
+        cz(.73, .79, .013, 'copper', 0, .5, seg=20); bx(-.018, .018, .494, .504, .785, .9, 'copper', .002); [bolt((0, .494, z), '-y', .0095) for z in (.845, .88)]; cz(.17, .2, .034, 'brass', 0, .5, seg=6); cz(.155, .17, .03, 'brass', 0, .5, seg=24); pipe([(.02, .5, .47), (.045, .53, .43), (.05, .55, .3), (.045, .54, .21)], .005, 'cgreen', .05, 8)
+    with part('Earth bar', 'Runs along the board and joins every metal part to the hull.', (0, 0, 0), 8): bx(-1.49, 1.49, .12, .13, .16, .21, 'copper', .002); [bolt((-1.4 + .2 * k, .12, .185), '-y', .0095) for k in range(15)]; [bx(x - .02, x + .02, .06, .12, .165, .205, 'copper', .001) for x in posts[1:-1]]
+    with part('Arc gas duct', 'If a fault happens, the hot gas leaves through this duct and not into the room.', (0, 0, 1.32), 1, case=True):
+        z0, z1 = h + .016, h + .3; prism([(-.05, z0), (.55, z0), (.55, z1 - .03), (.52, z1), (-.02, z1), (-.05, z1 - .03)], -1.5, 1.5, 'galv', 'x', [[(-.047, z0 + .003), (.547, z0 + .003), (.547, z1 - .031), (.519, z1 - .003), (-.019, z1 - .003), (-.047, z1 - .031)]], ch=0)
+        for x in posts: a = max(-1.5, min(1.5, x)); [bx(a + d - .0015, a + d + .0015, -.06, .56, z0, h + .31, 'galv', .0005) for d in ((-.004, .004) if abs(x) < 1.4 else (0,))]; [bolt((a + (.0055 if abs(x) < 1.4 else (.0015 if x > 0 else -.0015)), -.055, z0 + .05 + .09 * k), 'x' if x > -1.4 else '-x', .004) for k in range(3)]
+        for x in X: prism(rrect(.5, .18, .015, x, h + .16, 3), -.054, -.05, 'galv', 'y', ch=.001); [bolt((x + a, -.054, h + .16 + b), '-y', .005) for a in (-.23, 0, .23) for b in (-.075, .075)]; decal((x, -.0545, h + .16), '-y', .2, .05, 'wide:ARC GAS')
 
 def acb_parts(inst, z0, y=0, order=3, ex=-1.1):
     """Withdrawable air circuit breaker, .42 wide and .42 tall, front face at y."""
@@ -191,35 +250,100 @@ def frequency_converter():
 
 @model('transformer', 'Dry-type transformer', 'Switchboards and power conversion')
 def transformer():
-    X3 = (-.76, 0, .76); zc0, zc1 = .5, 1.62
-    with part('Base frame', 'Carries the core on rubber pads.', (0, 0, -.6), 7): [bx(-1.38, 1.38, s * .42 - .05, s * .42 + .05, .08, .2, 'dark', .006) for s in (-1, 1)]; [bx(x - .05, x + .05, -.8, .8, .02, .1, 'dark', .006) for x in (-1.3, 0, 1.3)]
-    with part('Rubber pads', 'Reduce the humming noise that reaches the deck.', order=6, inst=[(x, y, .2) for x in (-.95, 0, .95) for y in (-.42, .42)], ex=(0, 0, -.3)): anti_vib((0, 0, 0), .05, .06)
+    X3 = (-.76, 0, .76); zc0, zc1 = .5, 1.62; I = [(x, 0, 0) for x in X3]; corners = (PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4)
+    with part('Base frame', 'Carries the core on rubber pads.', (0, 0, -.35), 7):
+        for s in (-1, 1): y = s * .42; prism([(y - .05, .08), (y + .05, .08), (y + .05, .09), (y + .008, .092), (y + .008, .188), (y + .05, .19), (y + .05, .2), (y - .05, .2), (y - .05, .19), (y - .008, .188), (y - .008, .092), (y - .05, .09)], -1.38, 1.38, 'dark', 'x', ch=.0015); [bx(x - .004, x + .004, y - .046, y + .046, .09, .19, 'dark', .001) for x in (-1.3, -.95, 0, .95, 1.3)]
+        for x in (-1.3, 0, 1.3): prism([(x - .05, .02), (x + .05, .02), (x + .05, .08), (x + .042, .08), (x + .042, .028), (x - .042, .028), (x - .042, .08), (x - .05, .08)], -.8, .8, 'dark', 'y', ch=.0015); [bolt((x + d, s * .42 + e, .09), 'z', .012) for s in (-1, 1) for d in (-.026, .026) for e in (-.03, .03)]
+        [bead([(x - .05, s * .42 + e * .051, .08), (x + .05, s * .42 + e * .051, .08)], .004, 'dark') for x in (-1.3, 0, 1.3) for s in (-1, 1) for e in (-1, 1)]
+        bx(1.18, 1.26, -.48, -.47, .1, .18, 'stainless', .002); bolt((1.22, -.48, .14), '-y', .014, 'brass')
+    with part('Rubber pads', 'Reduce the humming noise that reaches the deck.', order=6, inst=[(x, y, .2) for x in (-.95, 0, .95) for y in (-.42, .42)], ex=(0, 0, -.16)): anti_vib((0, 0, 0), .05, .06)
+    # The core is a stack of sheets: each packet stands for a few dozen of them. Its section is stepped, to fill the round coil.
+    def stack(draw, w0, half):
+        n = 13
+        for i in range(n): y = -half + 2 * half * (i + .5) / n; t = half / n * .93; w = math.sqrt(max(0, 1 - (y / (half * 1.12)) ** 2)) * w0; draw(y - t, y + t, round(w / .012) * .012)
+    def yoke(z0, up): return lambda a, b, w: bx(-.76 - w, .76 + w, a, b, z0 if up else z0 + .28 - w * 1.4, z0 + w * 1.4 if up else z0 + .28, 'lam', .0015)
     with part('Core, lower yoke and legs', 'Thin sheets of silicon steel guide the magnetic field through all three windings.', (0, 0, 0), 8):
-        steps = ((.15, .20), (.21, .14), (.245, .07))
-        for w, d in steps: bx(-.76 - w * .9, .76 + w * .9, -d, d, .3, .3 + w * 1.05 + .06, 'lam', .002)
-        for x in X3: [bx(x - w * .82, x + w * .82, -d, d, .32, 1.75, 'lam', .002) for w, d in ((.12, .2), (.17, .15), (.2, .08))]
-    with part('Core, upper yoke', 'Fitted after the windings are slid over the legs.', (0, 0, 2.5), 3): [bx(-.76 - w * .9, .76 + w * .9, -d, d, 1.76, 1.82 + w * 1.05, 'lam', .002) for w, d in ((.15, .20), (.21, .14), (.245, .07))]
-    with part('Yoke clamps, lower', 'Steel beams that press the core sheets together.', (0, 0, -.0), 7): [bx(-1.05, 1.05, s * .235 - .02, s * .235 + .02, .3, .5, 'dark', .005) for s in (-1, 1)]; [bolt((x, s * .255, .4), 'y' if s > 0 else '-y', .02) for s in (-1, 1) for x in (-.95, -.38, .38, .95)]; [bx(x - .06, x + .06, -.45, .45, .26, .3, 'dark', .005) for x in (-.95, 0, .95)]
-    with part('Yoke clamps, upper', 'With lifting eyes.', (0, 0, 3.0), 2): [bx(-1.05, 1.05, s * .235 - .02, s * .235 + .02, 1.78, 1.98, 'dark', .005) for s in (-1, 1)]; [bolt((x, s * .255, 1.88), 'y' if s > 0 else '-y', .02) for s in (-1, 1) for x in (-.95, -.38, .38, .95)]; [eyebolt((x, s * .235, 1.98), .03) for s in (-1, 1) for x in (-.9, .9)]
-    I = [(x, 0, 0) for x in X3]
-    with part('Low-voltage windings', 'Copper foil. This is the 440 V side, which carries the high current.', order=5, inst=I, exi=lambda i: ((-.35, 0, .35)[i], 0, 1.35)): lathe([(zc0 + .02, .225), (zc0 + .02, .275), (zc1 - .02, .275), (zc1 - .02, .225)], 'copper', d='z', seg=56, ch=.006); [lathe([(zc0, r), (zc0, r + .004), (zc1, r + .004), (zc1, r)], 'tape', d='z', seg=56, ch=0) for r in (.222, .245, .276)]; [bx(-.05, .05, .27, .33, z, z + .01, 'copper', .001) for z in (zc1 - .05,)]
-    with part('High-voltage windings', 'The 6.6 kV side, cast in epoxy resin that keeps out moisture and does not feed a fire.', order=4, inst=I, exi=lambda i: ((-1.15, 0, 1.15)[i], -1.5, 0)):
-        lathe([(zc0, .315), (zc0, .39), (zc1, .39), (zc1, .315)], 'resin', d='z', seg=60, ch=.022); bx(-.09, .09, -.44, -.37, .72, 1.4, 'resin', .015); [cyl((0, -.44, z), (0, -.47, z), .016, 'brass', seg=14) for z in (.78, .96, 1.0, 1.04, 1.08, 1.12, 1.16, 1.34)]; bx(-.012, .012, -.478, -.47, 1.0, 1.08, 'copper', .001)
-    with part('Winding spacers', 'Rubber blocks that hold the windings centred on the core.', order=5, inst=I, exi=lambda i: ((-.35, 0, .35)[i], 0, 2.3)): [bx(.31 * math.cos(a) - .05, .31 * math.cos(a) + .05, .31 * math.sin(a) - .035, .31 * math.sin(a) + .035, zc1, zc1 + .07, 'rubber', .006) for a in (PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4)]
-    with part('Lower winding supports', 'Carry the weight of the windings.', order=6, inst=I, ex=(0, 0, .35)): [bx(.31 * math.cos(a) - .05, .31 * math.cos(a) + .05, .31 * math.sin(a) - .035, .31 * math.sin(a) + .035, zc0 - .05, zc0, 'rubber', .006) for a in (PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4)]
-    with part('Delta links', 'Bars that join the three high-voltage windings in a triangle.', (0, -2.2, .3), 3): [cyl((X3[i], -.485, 1.34), (X3[i + 1], -.485, .78), .012, 'cred', seg=12) for i in range(2)]; pipe([(X3[2], -.485, 1.34), (X3[2] + .36, -.5, 1.34), (X3[2] + .36, -.56, .62), (X3[0], -.56, .62), (X3[0], -.485, .78)], .012, 'cred', .05, 12)
-    with part('High-voltage terminals', 'Where the 6.6 kV cables are bolted on.', order=2, inst=I, ex=(0, -2.2, .9)): insulator((0, -.26, 1.98), 'z', .045, .16); cz(2.14, 2.2, .018, 'copper', 0, -.26); pipe([(0, -.26, 2.17), (0, -.5, 2.17), (0, -.5, 1.34)], .012, 'cred', .06, 10)
-    with part('Low-voltage busbars', 'Heavy copper bars to the 440 V switchboard.', (0, 1.5, .8), 3): [bx(x - .05, x + .05, .32, .335, zc1 - .1, 2.12, 'copper', .003) or [bolt((x + dx, .335, z), 'y', .012) for dx in (-.025, .025) for z in (2.02, 2.08)] for x in X3]; bx(-.95, .95, .345, .355, .42, .52, 'copper', .003)
-    with part('Temperature sensors and relay', 'Measure the winding temperature, start the fans and trip if it gets too hot.', (1.9, -.9, .4), 1): bx(1.12, 1.18, -.2, .1, 1.05, 1.4, 'plastic', .006); decal((1.18, -.05, 1.28), 'x', .2, .12, 'hmi'); [pipe([(1.12, -.05, 1.2), (1.05, -.05, 1.75), (x + .05, -.05, 1.75), (x + .05, .24, 1.64)], .005, 'cblue', .06, 6) for x in X3]
-    with part('Cooling fans', 'Blow air up between the windings at high load.', order=5, inst=[(x, y, .36) for x in X3 for y in (-.42, .42)], exi=lambda i: (0, (-1.1, 1.1)[i % 2], -.1)): cx(-.24, .24, .055, 'galv', seg=28); cx(.24, .36, .045, 'black', seg=24); bx(-.24, .24, -.02, .02, .04, .09, 'galv', .003)
+        stack(yoke(.3, False), .2, .19)
+        for x in X3: stack(lambda a, b, w: bx(x - w, x + w, a, b, .575, 1.755, 'lam', .0015), .2, .19); [lathe([(z, .2045), (z, .2075), (z + .03, .2075), (z + .03, .2045)], 'tape', (x, 0, 0), 'z', 40, ch=0) for z in (.64, 1.68)]
+    with part('Core, upper yoke', 'Fitted after the windings are slid over the legs.', (0, 0, 1.5), 3): stack(yoke(1.76, True), .2, .19)
+    def clamp(z0, z1, lift):
+        for s in (-1, 1):
+            y = s * .235; q = lambda pts: [(y + s * u, v) for u, v in pts]
+            prism(q([(-.02, z0), (.055, z0), (.055, z0 + .01), (-.01, z0 + .012), (-.01, z1 - .012), (.055, z1 - .01), (.055, z1), (-.02, z1)]), -1.05, 1.05, 'dark', 'x', ch=.0015)
+            for x in (-.95, -.38, .38, .95): zm = (z0 + z1) / 2; cy(min(y - s * .01, y + s * .012), max(y - s * .01, y + s * .012), .03, 'epoxy', x, zm, seg=18); bolt((x, y + s * .012, zm), 'y' if s > 0 else '-y', .017)
+            for x in (-.66, 0, .66): bx(x - .004, x + .004, min(y, y + s * .05), max(y, y + s * .05), z0 + .008, z1 - .008, 'dark', .001); bead([(x + .006, y - s * .008, z0 + .012), (x + .006, y - s * .008, z1 - .012)], .003, 'dark')
+            if lift: [lug((x, y + s * .02, z1), 'y', .055, .085, .014, 'dark') for x in (-.9, .9)]
+    with part('Yoke clamps, lower', 'Steel beams that press the core sheets together.', (0, 0, 0), 7):
+        clamp(.3, .5, False)
+        for x in (-.95, 0, .95): bx(x - .06, x + .06, -.45, .45, .26, .3, 'dark', .003); [bolt((x, s * .4, .3), 'z', .015) for s in (-1, 1)]
+    with part('Yoke clamps, upper', 'With lifting eyes.', (0, 0, 1.85), 2): clamp(1.78, 1.98, True)
+    with part('Low-voltage windings', 'Copper foil. This is the 440 V side, which carries the high current.', order=5, inst=I, ex=(0, 0, .38)):
+        # Foil and insulation in turn: seen at the ends as thin rings
+        n = 9; r0, r1 = .216, .278; t = (r1 - r0) / n
+        for i in range(n):
+            m = 'copper' if i % 2 == 0 else 'tape'; h = 0 if m == 'tape' else .014; lathe([(zc0 + h, r0 + t * i), (zc0 + h, r0 + t * (i + 1)), (zc1 - h, r0 + t * (i + 1)), (zc1 - h, r0 + t * i)], m, d='z', seg=64, ch=0)
+        for z in (zc0 + .02, zc1 - .065): lathe([(z, .278), (z, .2815), (z + .045, .2815), (z + .045, .278)], 'tape', d='z', seg=64, ch=.0008)
+        [bx(-.055, .055, .273, .289, zc0 - .055, zc1 + .04, 'copper', .002)]; bx(-.055, .055, .284, .29, zc1 - .09, zc1 + .055, 'copper', .0015); [bolt((x, .29, zc1 + .02), 'y', .007) for x in (-.03, .03)]
+    with part('High-voltage windings', 'The 6.6 kV side, cast in epoxy resin that keeps out moisture and does not feed a fire.', order=4, inst=I, ex=(0, 0, 1.0)):
+        lathe([(zc0, .315), (zc0, .345), (zc1, .345), (zc1, .315)], 'resin', d='z', seg=64, ch=.003); m = 8; a, b = zc0 + .055, zc1 - .055; p = (b - a) / m
+        for z in (zc0, zc1 - .06): lathe([(z, .343), (z, .373), (z + .06, .373), (z + .06, .343)], 'resin', d='z', seg=64, ch=.012)
+        for i in range(m): coil(a + p * i + p * .07, a + p * (i + 1) - p * .07, .343, .3635, 'enamel', 7, seg=64, deep=.8); [lathe([(z - p * .055, .343), (z - p * .055, .3675), (z + p * .055, .3675), (z + p * .055, .343)], 'resin', d='z', seg=64, ch=.002) for z in (a + p * i,) if i]
+        prism(rrect(.2, .74, .03, 0, 1.06, 4), -.425, -.35, 'resin', 'y', ch=.008)
+        for z in (.78, 1.34): cy(-.46, -.425, .02, 'resin', 0, z, seg=20, ch=.003); cy(-.472, -.46, .013, 'brass', 0, z, seg=16); bolt((0, -.472, z), '-y', .008, 'brass')
+        for i in range(5):
+            for x in (-.045, .045): z = .94 + .06 * i; cy(-.44, -.425, .014, 'brass', x, z, seg=14, ch=.001); bolt((x, -.44, z), '-y', .0065, 'brass')
+        prism(rrect(.11, .022, .01, 0, 1.06, 3), -.4445, -.4405, 'copper', 'y', ch=.0008); decal((.0, -.4255, 1.275), '-y', .1, .04, 'wide:1 2 3 4 5'); [torus((0, 0, z), 'z', .371, .0035, 'resin', 64, 6) for z in (zc0 + .03, zc1 - .03)]
+    with part('Winding spacers', 'Rubber blocks that hold the windings centred on the core.', order=5, inst=I, ex=(0, 0, 1.24)):
+        for a in corners:
+            with at(rz=math.degrees(a)): bx(.225, .385, -.032, .032, zc1 + .012, zc1 + .07, 'rubber', .006); bx(.28, .316, -.028, .028, zc1 - .03, zc1 + .02, 'rubber', .004); bx(.235, .375, -.026, .026, zc1 + .07, zc1 + .076, 'galv', .001)
+    with part('Lower winding supports', 'Carry the weight of the windings.', order=6, inst=I, ex=(0, 0, .12)):
+        for a in corners:
+            with at(rz=math.degrees(a)): bx(.225, .385, -.032, .032, zc0 - .05, zc0 - .002, 'rubber', .006); bx(.28, .316, -.028, .028, zc0 - .005, zc0 + .03, 'rubber', .004)
+    with part('Delta links', 'Bars that join the three high-voltage windings in a triangle.', (0, -.17, 1.0), 4):
+        for i in range(2): a, b = V((X3[i], -.492, 1.34)), V((X3[i + 1], -.492, .78)); d = (b - a).normalized(); cyl(a + d * .055, b - d * .055, .011, 'cred', seg=14); cablelug(a, d, .03, 'copper', 'y'); cablelug(b, -d, .03, 'copper', 'y')
+        pipe([(X3[2] + .05, -.492, 1.34), (X3[2] + .36, -.5, 1.34), (X3[2] + .36, -.57, .62), (X3[0] - .0, -.57, .62), (X3[0], -.51, .735)], .011, 'cred', .06, 14); cablelug((X3[2], -.492, 1.34), 'x', .03, 'copper', 'y'); [cy(-.57, -.47, .01, 'epoxy', x, .62, seg=12) or torus((x, -.57, .62), 'x', .0125, .003, 'cblack', 12, 6) for x in (-.38, .38)]
+    with part('High-voltage terminals', 'Where the 6.6 kV cables are bolted on.', order=2, inst=I, ex=(0, -.2, 1.35)):
+        cz(1.98, 1.992, .055, 'galv', 0, -.26, seg=24); insulator((0, -.26, 1.99), 'z', .045, .15); cz(2.14, 2.152, .03, 'brass', 0, -.26, seg=20); bx(-.02, .02, -.34, -.235, 2.152, 2.16, 'copper', .001); bolt((0, -.26, 2.16), 'z', .01); [bolt((x, -.318, 2.16), 'z', .006) for x in (-.0,)]
+        cablelug((0, -.32, 2.166), '-y', .028, 'copper', 'z'); pipe([(0, -.38, 2.167), (0, -.505, 2.167), (0, -.505, 1.41)], .011, 'cred', .07, 12); cablelug((0, -.505, 1.34), 'z', .028, 'copper', 'y')
+    with part('Low-voltage busbars', 'Heavy copper bars to the 440 V switchboard.', (0, .38, 0), 3):
+        for x in X3: bx(x - .05, x + .05, .32, .335, zc1 - .06, 2.12, 'copper', .002); [bolt((x + dx, .335, z), 'y', .011) for dx in (-.026, .026) for z in (2.02, 2.08, zc1 - .035, zc1 + .015)]; bx(x - .051, x + .051, .319, .336, 1.74, 1.82, ('cred', 'cyellow', 'cblue')[X3.index(x)], .001)
+        for k in range(2): bx(-.95, .95, .343 + .016 * k, .351 + .016 * k, .42, .52, 'copper', .0015)
+        [bolt((x + dx, .367, .47), 'y', .011) for x in X3 for dx in (-.03, .03)]; [insulator((x, .3, .47), 'y', .028, .043, 'epoxy', 2) for x in (-.38, .38)]
+    with part('Temperature sensors and relay', 'Measure the winding temperature, start the fans and trip if it gets too hot.', (.42, -.3, .1), 1):
+        bx(1.12, 1.18, -.2, .1, 1.05, 1.4, 'gplastic', .006); bx(1.18, 1.186, -.17, .07, 1.17, 1.37, 'plastic', .002); decal((1.186, -.05, 1.285), 'x', .19, .12, 'hmi'); [button((1.186, -.13 + .04 * k, 1.195), 'x', .007, c) for k, c in enumerate(('lgrey', 'lgrey', 'blue', 'red'))]; [gland((1.15, y, 1.05), '-z', .012, 'plastic') for y in (-.13, -.05, .03)]
+        [bolt((1.18, y, z), 'x', .004) for y in (-.185, .085) for z in (1.07, 1.385)]; loom([(1.15, -.05, 1.05), (1.15, -.05, .98), (1.09, .0, .98), (1.09, .1, 1.72), (.95, .3, 1.735), (-.6, .3, 1.735)], 3, .0042, ('cblue', 'cwhite', 'cblue'), .16)
+        [pipe([(x + .12, .3, 1.735), (x + .1, .28, 1.71), (x + .1, .275, 1.6)], .0042, 'cblue', .02, 6) for x in X3]
+    with part('Cooling fans', 'Blow air up between the windings at high load.', order=5, inst=[(x, y, .36) for x in X3 for y in (-.42, .42)], exi=lambda i: (0, (-.28, .28)[i % 2], -.12)):
+        [lathe([(x, .012), (x, .052), (x + .004, .052), (x + .004, .012)], 'galv', seg=28, ch=0) for x in (-.24, -.08, .08, .236)]
+        for i in range(24): a = 2 * PI * i / 24; u = V((0, math.cos(a), math.sin(a))); w = V((0, math.cos(a + .35), math.sin(a + .35))); add([V((x, 0, 0)) + q for x in (-.24, .24) for q in (u * .051, w * .038, w * .037, u * .049)], [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], 'galv')
+        cx(-.24, .24, .008, 'steel', seg=10); lathe([(.245, .0), (.245, .046), (.33, .046), (.345, .03), (.36, .03), (.36, 0)], 'black', seg=28, ch=.003); [cx(.262 + .014 * k, .267 + .014 * k, .0485, 'black', seg=28, ch=0) for k in range(5)]
+        prism([(-.062, -.05), (-.058, -.05), (-.058, .056), (.05, .056), (.05, .06), (-.062, .06)], -.25, .25, 'galv', 'x', ch=0); [bx(x - .003, x + .003, -.062, .055, -.05, .06, 'galv', .001) for x in (-.25, .25)]; bx(-.2, .2, -.02, .02, .058, .09, 'galv', .002)
+        loom([(.36, 0, 0), (.375, 0, 0), (.375, 0, -.06)], 3, .003, ('cblack', 'cblue', 'cred'), 0)
     # Enclosure
     for s, lab in ((-1, 'front'), (1, 'back')):
-        with part(f'Enclosure panels, {lab}', 'Ventilated housing that keeps people away from live parts.', order=0, inst=[(-.7, 0, 0), (.7, 0, 0)], ex=(0, s * 3.2, 0)):
-            y = s * .84; bx(-.69, .69, y - .01, y + .01, .12, 2.42, 'lgrey', .006)
-            with at(rz=0 if s < 0 else 180): louvre(-.5, .5, .25, .6, -.85, 'lgrey'); louvre(-.5, .5, 1.95, 2.3, -.85, 'lgrey'); decal((0, -.8505, 1.5), '-y', .22, .22, 'hv'); [bx(q - .06, q + .06, -.87, -.85, 1.2, 1.23, 'plastic', .004) for q in (-.55, .55)]
-    with part('Enclosure ends', 'Bolted side panels.', order=0, inst=[(-1.4, 0, 0), (1.4, 0, 0)], exi=lambda i: ((-1.9, 1.9)[i], 0, 0)): bx(-.01, .01, -.83, .83, .12, 2.42, 'lgrey', .006)
-    with part('Enclosure roof', 'Open at the edges to let warm air out.', (0, 0, 4.2), 0): bx(-1.43, 1.43, -.87, .87, 2.46, 2.49, 'lgrey', .008); [eyebolt((x, y, 2.49), .025) for x in (-1.2, 1.2) for y in (-.6, .6)]; bx(-1.36, 1.36, -.8, .8, 2.42, 2.46, 'galv', .004)
-    with part('Enclosure posts', 'Corner posts that carry the panels.', (0, 0, 0), 9): [bx(x - .025, x + .025, y - .025, y + .025, .1, 2.42, 'galv', .003) for x in (-1.36, 1.36) for y in (-.8, .8)]; [bx(-.025, .025, y - .02, y + .02, .1, 2.42, 'galv', .003) for y in (-.8, .8)]
+        with part(f'Enclosure panels, {lab}', 'Ventilated housing that keeps people away from live parts.', order=0, inst=[(-.7, 0, 0), (.7, 0, 0)], ex=(1.5, -1.0, 0) if s < 0 else (0, 1.0, 0), case=True):
+            with at(rz=0 if s < 0 else 180):
+                y = -.85; panel(-.69, .69, .12, 2.42, y, 'lgrey', .002, .028, holes=slots(-.5, .5, .24, .62, 4, .034, .013) + slots(-.5, .5, 1.94, 2.3, 4, .034, .013)); [bx(-.52, .52, y + .004, y + .0055, z0, z1, 'galv', 0) for z0, z1 in ((.22, .64), (1.92, 2.32))]
+                [bx(x - .02, x + .02, y + .002, y + .022, .16, 2.38, 'lgrey', .002) for x in (-.36, .36)]
+                for q in (-.58, .58): bow((q, y, 1.1), (q, y, 1.28), '-y', .017, .006, 'plastic')
+                for q in (-.655, .655):
+                    for z in (.2, .75, 1.3, 1.85, 2.34): cy(y - .004, y, .011, 'steel', q, z, seg=16, ch=.001); bx(q - .007, q + .007, y - .0046, y - .0036, z - .0012, z + .0012, 'black', 0)
+                decal((0, y - .0004, 1.52), '-y', .2, .2, 'hv'); decal((0, y - .0004, 1.37), '-y', .3, .07, 'wide:6600 V')
+                if s > 0: pass
+    with part('Enclosure ends', 'Bolted side panels.', order=0, inst=[(-1.4, 0, 0), (1.4, 0, 0)], exi=lambda i: ((-.85, .85)[i], 0, 0), case=True):
+        # The same panel fits both ends, so it is folded both ways
+        prism(rrect(1.66, 2.3, .004, 0, 1.27, 2), -.0012, .0012, 'lgrey', 'x', slots(-.6, .6, .24, .52, 4, .034, .013) + slots(-.6, .6, 2.02, 2.3, 4, .034, .013), ch=.0006)
+        for y in (-.829, .829): bx(-.01, .01, y - .001, y + .001, .125, 2.415, 'lgrey', .0005)
+        for z in (.121, 2.419): bx(-.01, .01, -.828, .828, z - .001, z + .001, 'lgrey', .0005)
+        for s in (-1, 1): [bolt((s * .0012, y, z), 'x' if s > 0 else '-x', .006) for y in (-.79, .79) for z in (.2, .75, 1.3, 1.85, 2.34)]; [bx(min(s * .001, s * .009), max(s * .001, s * .009), y - .02, y + .02, .6, 1.95, 'lgrey', .001) for y in (-.28, .28)]
+    with part('Enclosure roof', 'Open at the edges to let warm air out.', (0, 0, 2.05), 0, case=True):
+        bx(-1.43, 1.43, -.87, .87, 2.487, 2.49, 'lgrey', .001); [bx(-1.43, 1.43, s * .87 - .0015, s * .87 + .0015, 2.46, 2.489, 'lgrey', .0006) for s in (-1, 1)]; [bx(s * 1.43 - .0015, s * 1.43 + .0015, -.87, .87, 2.46, 2.489, 'lgrey', .0006) for s in (-1, 1)]
+        [bx(-1.36, 1.36, s * .8 - .02, s * .8 + .02, 2.42, 2.487, 'galv', .002) for s in (-1, 1)]; [bx(s * 1.34 - .02, s * 1.34 + .02, -.78, .78, 2.42, 2.487, 'galv', .002) for s in (-1, 1)]; [bx(x - .02, x + .02, -.78, .78, 2.47, 2.487, 'galv', .001) for x in (-.68, 0, .68)]
+        [eyebolt((x, y, 2.49), .025) for x in (-1.2, 1.2) for y in (-.6, .6)]; [bolt((x, y, 2.49), 'z', .007) for x in (-1.34, -.68, 0, .68, 1.34) for y in (-.8, .8)]
+    with part('Enclosure posts', 'Corner posts that carry the panels.', (0, 0, 0), 9):
+        for x in (-1.36, 1.36):
+            for y in (-.8, .8): u, v = (1 if x < 0 else -1), (1 if y < 0 else -1); prism([(x - u * .025, y - v * .025), (x + u * .025, y - v * .025), (x + u * .025, y - v * .022), (x - u * .022, y - v * .022), (x - u * .022, y + v * .025), (x - u * .025, y + v * .025)], .1, 2.42, 'galv', 'z', ch=0); [bx(x - .03, x + .03, y - .03, y + .03, z, z + .006, 'galv', .001) for z in (.1, 2.41)]
+        for y in (-.8, .8): prism([(-.025, y - .02), (.025, y - .02), (.025, y - .017), (.003, y - .017), (.003, y + .02), (-.003, y + .02), (-.003, y - .017), (-.025, y - .017)], .1, 2.42, 'galv', 'z', ch=0)
 
 @model('reefer_board', 'Reefer container socket board', 'Switchboards and power conversion')
 def reefer_board():

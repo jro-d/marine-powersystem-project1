@@ -1,12 +1,13 @@
 """Sub-assemblies shared by several machines: electric motors, bearings, couplings, railings, cabinets."""
 from kit import *
 
-def ring_bearing(x, r_in, r_out, w, mat='steel', roller=True, seg=36):
-    """Rolling bearing around the x axis: two races, a cage and balls."""
-    t = (r_out - r_in); cx(x, x + w, r_in + t * .28, mat, ri=r_in, seg=seg); cx(x, x + w, r_out, mat, ri=r_out - t * .28, seg=seg)
-    rm = (r_in + r_out) / 2; br = min(t * .24, w * .42); n = max(7, int(2 * PI * rm / (br * 2.7)))
-    for i in range(n): a = 2 * PI * i / n; ball((x + w / 2, rm * math.cos(a), rm * math.sin(a)), br, 'machined', 10)
-    cx(x + w * .42, x + w * .58, rm + br * .35, 'brass', ri=rm - br * .35, seg=seg)
+def ring_bearing(x, r_in, r_out, w, mat='steel', roller=True, seg=44):
+    """Rolling bearing around the x axis: two races with grooves, a riveted cage and balls."""
+    t = (r_out - r_in); rm = (r_in + r_out) / 2; br = min(t * .27, w * .42); c = t * .05; g = br * .55
+    lathe([(0, r_in), (0, r_in + t * .3), (w / 2 - g, r_in + t * .3), (w / 2, r_in + t * .3 - g * .35), (w / 2 + g, r_in + t * .3), (w, r_in + t * .3), (w, r_in)], mat, (x, 0, 0), 'x', seg, ch=c * .4); lathe([(0, r_out - t * .3), (0, r_out), (w, r_out), (w, r_out - t * .3), (w / 2 + g, r_out - t * .3), (w / 2, r_out - t * .3 + g * .35), (w / 2 - g, r_out - t * .3)], mat, (x, 0, 0), 'x', seg, ch=c * .4)
+    n = max(7, int(2 * PI * rm / (br * 2.6)))
+    for i in range(n): a = 2 * PI * i / n; ball((x + w / 2, rm * math.cos(a), rm * math.sin(a)), br, 'machined', 12); cx(x + w * .5 - br * .5, x + w * .5 + br * .5, br * .2, 'brass', y=rm * math.cos(a + PI / n), z=rm * math.sin(a + PI / n), seg=6, ch=0)
+    for s in (-1, 1): cx(x + w * .5 + s * br * .34, x + w * .5 + s * br * .46, rm + br * .5, 'brass', ri=rm - br * .5, seg=seg, ch=0)
 
 def keyway_shaft(x0, x1, r, mat='machined', key=.0):
     cx(x0, x1, r, mat, ch=r * .08)
@@ -35,66 +36,85 @@ def stator(x0, x1, ro, ri, slots=48, ins='enamel', head=.12, lam='lam'):
     return core, winding
 
 def cage_rotor(x0, x1, r, rs, bars=28):
-    L = x1 - x0
-    for i in range(3): cx(x0 + L * i / 3 + .001, x0 + L * (i + 1) / 3 - .001, r, 'lam', ri=rs, seg=56, ch=.001)
-    for i in range(bars): a = 2 * PI * i / bars; q = r * .955; cx(x0 - L * .03, x1 + L * .03, r * .035, 'copper', y=q * math.cos(a), z=q * math.sin(a), seg=8)
-    for x, s in ((x0, -1), (x1, 1)): cx(x + s * L * .02, x + s * L * .075, r * .985, 'copper', ri=r * .8, seg=56)
+    """Squirrel cage: core sheets in packets with air gaps, skewed bars that show at the surface, end rings with fan blades."""
+    L = x1 - x0; n = max(3, int(L / .07))
+    for i in range(n): cx(x0 + L * i / n + L * .003, x0 + L * (i + 1) / n - L * .003, r, 'lam', ri=rs, seg=64, ch=r * .006)
+    for i in range(bars):
+        a = 2 * PI * i / bars; q = r * .985; pts = [(x0 - L * .03 + L * 1.06 * k / 4, q * math.cos(a + .16 * k / 4), q * math.sin(a + .16 * k / 4)) for k in range(5)]; sweep(pts, circ(r * .026, 6), 'alu')
+    for x, s in ((x0, -1), (x1, 1)):
+        cx(x + s * L * .015, x + s * L * .075, r * .99, 'alu', ri=r * .76, seg=64, ch=r * .02)
+        for i in range(12):
+            with at(rx=30 * i): bx(min(x + s * L * .07, x + s * L * .13), max(x + s * L * .07, x + s * L * .13), -r * .02, r * .02, r * .8, r * .95, 'alu', r * .006)
 
 def tefc(L, R, paint='blue', name='Motor', ex=1.0, feet=True, box_side='top', shaft=None, order=1, flange_mount=False, fan=True, rotor_out=.95):
-    """Totally enclosed fan-cooled motor along x. Drive-end face at x = 0, body towards -x, axis at z = 0. Draws ten parts."""
-    e = ex * L; b0, b1 = -L * .84, -L * .06; rs = R * .2; shaft = shaft or L * .2
-    with part(f'{name} frame', 'Cast frame with cooling fins. Air from the external fan runs along the fins, so the inside stays sealed.', (0, 0, 0), 9):
-        cx(b0, b1, R * .88, 'cast' + paint if 'cast' + paint in MATS else paint, ri=R * .8, seg=56)
+    """Totally enclosed fan-cooled motor along x. Drive-end face at x = 0, body towards -x, axis at z = 0. Draws ten parts.
+    It comes apart along its own axis, as on the bench: cowl, fan and rear shield to the back; front shield, rotor and stator to the front."""
+    e = ex * L; b0, b1 = -L * .84, -L * .06; rs = R * .2; shaft = shaft or L * .2; cm = 'cast' + paint if 'cast' + paint in MATS else paint; xm = (b0 + b1) / 2; k = ex / 1.0
+    with part(f'{name} frame', 'Cast frame with cooling fins. Air from the external fan runs along the fins, so the inside stays sealed.', (0, 0, 0), 9, case=True):
+        cx(b0, b1, R * .885, cm, ri=R * .8, seg=64)
         n = 44
         for i in range(n):
             a = 360 * i / n
-            if feet and 150 < a < 210: continue
-            if box_side == 'top' and (a < 26 or a > 334): continue
-            with at(rx=-a): bx(b0 + .004, b1 - .004, -R * .012, R * .012, R * .86, R * 1.0, paint, .001)
-        for x in (b0, b1): cx(x - .012, x + .012, R * .97, paint, ri=R * .8, seg=56)
+            if feet and 146 < a < 214: continue
+            if box_side == 'top' and (a < 30 or a > 330): continue
+            if 82 < a < 98: continue # flat pad for the nameplate
+            with at(rx=-a): prism([(-R * .017, R * .86), (R * .017, R * .86), (R * .0085, R * 1.0), (-R * .0085, R * 1.0)], b0 + L * .012, b1 - L * .012, cm, 'x', ch=R * .003)
+        for x, s in ((b0, -1), (b1, 1)): lathe([(-L * .012, R * .8), (-L * .012, R * .965), (L * .004, R * .97), (L * .012, R * .95), (L * .012, R * .8)], cm, (x, 0, 0), 'x' if s > 0 else '-x', 64, ch=0); [bx(x - L * .011, x + L * .011, R * .86 * math.cos(q) - R * .05, R * .86 * math.cos(q) + R * .05, R * .86 * math.sin(q) - R * .05, R * .86 * math.sin(q) + R * .05, cm, R * .012) for q in [PI / 8 + PI / 4 * j for j in range(8)]]
         if feet:
             for x in (b0 + L * .12, b1 - L * .12):
-                for s in (-1, 1): prism([(s * R * .3, -R * .8), (s * R * .86, -R * .45), (s * R * .98, -R * 1.02), (s * R * .98, -R * 1.12), (s * R * .3, -R * 1.12)], x - L * .05, x + L * .05, paint, 'x'); bolt((x, s * R * .84, -R * 1.02), 'z', R * .07)
-        eyebolt((sum((b0, b1)) / 2 - L * .22, 0, R * .98), R * .09)
-        decal((sum((b0, b1)) / 2, -R * 1.004, R * .02), '-y', L * .16, R * .22, 'plate')
-    for lab, x, s, info, o in ((f'{name} drive-end shield', b1, 1, 'Holds the drive-end bearing and centres the rotor in the stator.', 4), (f'{name} non-drive-end shield', b0, -1, 'Holds the fan-side bearing.', 5)):
-        with part(lab, info, (s * e * (.42 if s > 0 else .3), 0, 0), o + order):
-            r = R * (1.12 if flange_mount and s > 0 else .95)
-            lathe([(0, rs * 1.3), (0, R * .8), (-.0 + L * .015, R * .8), (L * .015, r), (L * .045, r), (L * .05, R * .8), (L * .075, R * .4), (L * .1, R * .36), (L * .1, rs * 1.3)], paint, (x, 0, 0), 'x' if s > 0 else '-x', 48)
-            bolts((x + s * L * .045, 0, 0), 'x' if s > 0 else '-x', R * .88, 8, R * .045)
+                for s in (-1, 1):
+                    prism(fillet([(s * R * .28, -R * .8), (s * R * .8, -R * .42), (s * R * .9, -R * .5), (s * R * .86, -R * .98), (s * R * 1.04, -R * 1.02), (s * R * 1.04, -R * 1.12), (s * R * .42, -R * 1.12), (s * R * .28, -R * 1.0)], R * .06, 3), x - L * .045, x + L * .045, cm, 'x', ch=R * .012); bolt((x, s * R * .95, -R * 1.02), 'z', R * .06)
+        eyebolt((xm - L * .2, 0, R * .9), R * .09); bx(xm - L * .2 - R * .1, xm - L * .2 + R * .1, -R * .09, R * .09, R * .84, R * .91, cm, R * .015)
+        bx(xm - L * .1, xm + L * .1, -R * .975, -R * .85, -R * .13, R * .13, cm, R * .02); nameplate((xm, -R * .975, 0), '-y', L * .17, R * .22)
+        bx(b1 - L * .1, b1 - L * .06, R * .6, R * .7, -R * .66, -R * .56, cm, R * .01); bolt((b1 - L * .08, R * .7, -R * .61), 'y', R * .035, 'brass')
+    for lab, x, s, info, o, go in ((f'{name} drive-end shield', b1, 1, 'Holds the drive-end bearing and centres the rotor in the stator.', 1, 1.42), (f'{name} non-drive-end shield', b0, -1, 'Holds the fan-side bearing.', 2, -.3)):
+        with part(lab, info, (e * go, 0, 0), o + order, case=True):
+            r = R * (1.12 if flange_mount and s > 0 else .955); d = 'x' if s > 0 else '-x'
+            lathe([(0, rs * 1.3), (0, R * .8), (L * .012, R * .8), (L * .012, r), (L * .035, r), (L * .042, R * .84), (L * .066, R * .46), (L * .09, R * .42), (L * .09, rs * 1.9), (L * .1, rs * 1.85), (L * .1, rs * 1.3)], cm, (x, 0, 0), d, 56, ch=R * .012)
+            for i in range(8):
+                with at(rx=45 * i): add([V((x + s * L * a, w, q)) for w in (-R * .02, R * .02) for a, q in ((.03, R * .8), (.044, R * .82), (.088, R * .44), (.03, R * .4))], [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], cm)
+            bolts((x + s * L * .035, 0, 0), d, R * .895, 8, R * .036, a0=22.5, a1=382.5); bolts((x + s * L * .1, 0, 0), d, rs * 1.6, 4, R * .022, a0=45, a1=405); nipple((x + s * L * .06, 0, R * .62), 'z', R * .025)
     core, wind = stator(b0 + L * .16, b1 - L * .15, R * .79, R * .5, 36, head=L * .1)
-    with part(f'{name} stator core', 'Stack of thin insulated steel sheets. The slots carry the windings.', (0, 0, e * .62 + R * 1.6), 7 + order): core()
-    with part(f'{name} stator winding', 'Three-phase copper coils. Alternating current makes a rotating magnetic field.', (0, 0, e * .62 + R * 4.0), 6 + order): wind()
-    with part(f'{name} rotor', 'Squirrel-cage rotor: conductor bars in a laminated core, shorted by end rings.', (e * rotor_out, 0, 0), 3 + order): cage_rotor(b0 + L * .17, b1 - L * .16, R * .49, rs)
-    with part(f'{name} shaft', 'Carries the rotor and drives the machine through the key at its end.', (e * rotor_out, 0, -R * 2.2), 3 + order):
-        cx(b0 - L * .1, b0 + L * .06, rs * .8, 'machined'); cx(b0 + L * .06, b1 - L * .04, rs, 'machined'); cx(b1 - L * .04, L * .02, rs * .86, 'machined'); cx(L * .02, shaft, rs * .72, 'machined', ch=rs * .06); bx(L * .05, shaft * .92, -rs * .16, rs * .16, rs * .5, rs * .86, 'steel', .001)
-    with part(f'{name} bearings', 'Greased ball bearings, one at each end.', order=4 + order, inst=[(b1 - L * .01, 0, 0), (b0 - L * .05, 0, 0)], exi=lambda i: ((e * .62, 0, 0), (-e * .42, 0, 0))[i]): ring_bearing(0, rs * .86, rs * 1.75, L * .055)
+    with part(f'{name} stator core', 'Stack of thin insulated steel sheets. The slots carry the windings.', (e * .5, 0, 0), 5 + order): core()
+    with part(f'{name} stator winding', 'Three-phase copper coils. Alternating current makes a rotating magnetic field.', (e * .5, 0, 0), 5 + order): wind()
+    out = e * (.5 + .52 * rotor_out / .95)
+    with part(f'{name} rotor', 'Squirrel-cage rotor: conductor bars in a laminated core, shorted by end rings.', (out, 0, 0), 3 + order): cage_rotor(b0 + L * .17, b1 - L * .16, R * .49, rs)
+    with part(f'{name} shaft', 'Carries the rotor and drives the machine through the key at its end.', (out, 0, 0), 3 + order):
+        lathe([(b0 - L * .1, 0), (b0 - L * .1, rs * .62), (b0 - L * .055, rs * .62), (b0 - L * .055, rs * .84), (b0 + L * .06, rs * .84), (b0 + L * .06, rs), (b1 - L * .04, rs), (b1 - L * .04, rs * .86), (L * .02, rs * .86), (L * .02, rs * .72), (shaft, rs * .72), (shaft, 0)], 'machined', seg=36, ch=rs * .05); prism(rrect(shaft * .92 - L * .05, rs * .3, rs * .148, (shaft * .92 + L * .05) / 2, 0, 4), rs * .5, rs * .86, 'steel', 'z', ch=.0006)
+    with part(f'{name} bearings', 'Greased ball bearings, one at each end.', order=2 + order, inst=[(b1 - L * .01, 0, 0), (b0 - L * .05, 0, 0)], exi=lambda i: ((out + e * .12, 0, 0), (-e * .16, 0, 0))[i]): ring_bearing(0, rs * .86, rs * 1.75, L * .055)
     if fan:
-        with part(f'{name} cooling fan', 'Turns with the shaft and blows air over the fins.', (-e * .55, 0, 0), 2 + order):
-            x = b0 - L * .09; cx(x - L * .03, x + L * .02, rs * 1.3, 'plastic'); cx(x + L * .01, x + L * .018, R * .78, 'plastic', ri=rs)
+        with part(f'{name} cooling fan', 'Turns with the shaft and blows air over the fins.', (-e * .46, 0, 0), 1 + order):
+            x = b0 - L * .09; lathe([(-L * .035, rs * .62), (-L * .035, rs * 1.05), (-L * .02, rs * 1.3), (L * .012, rs * 1.5), (L * .018, R * .78), (L * .024, R * .78), (L * .024, rs * .62)], 'plastic', (x, 0, 0), 'x', 40, ch=.0006)
             for i in range(9):
-                with at(rx=40 * i): bx(x - L * .035, x + L * .012, -R * .012, R * .012, rs * 1.2, R * .78, 'plastic', .001)
-        with part(f'{name} fan cowl', 'Guards the fan and guides the air onto the fins.', (-e * .85, 0, 0), 1 + order):
-            lathe([(0, R * .97), (0, R * .99), (-L * .13, R * .99), (-L * .16, R * .9), (-L * .16, R * .88), (-L * .128, R * .97)], paint, (b0 + L * .02, 0, 0), 'x', 48, ch=0)
-            for k in range(1, 8): torus((b0 - L * .139, 0, 0), 'x', R * .12 * k, R * .013, paint, 40, 6)
+                with at(rx=40 * i): prism([(x + L * .02, rs * 1.2), (x + L * .02, R * .78), (x - L * .02, R * .78), (x - L * .034, R * .66), (x - L * .034, rs * 1.6), (x - L * .02, rs * 1.2)], -R * .009, R * .009, 'plastic', 'y', ch=.0006)
+        with part(f'{name} fan cowl', 'Guards the fan and guides the air onto the fins.', (-e * .66, 0, 0), 0 + order, case=True):
+            lathe([(0, R * .982), (0, R * .992), (-L * .125, R * .992), (-L * .148, R * .955), (-L * .156, R * .9), (-L * .156, R * .85), (-L * .152, R * .85), (-L * .152, R * .9), (-L * .144, R * .945), (-L * .125, R * .982)], paint, (b0 + L * .02, 0, 0), 'x', 56, ch=0); xg = b0 - L * .1335
+            for q in range(1, 9): torus((xg, 0, 0), 'x', R * .105 * q, R * .009, 'dsteel' if q % 4 else paint, 44, 6)
             for i in range(4):
-                with at(rx=45 * i): bx(b0 - L * .142, b0 - L * .136, -R * .9, R * .9, -R * .016, R * .016, paint, .001)
+                with at(rx=45 * i): bx(xg + R * .006, xg + R * .02, -R * .88, R * .88, -R * .011, R * .011, 'dsteel', 0)
+            cx(xg - R * .01, xg + R * .012, R * .1, paint, seg=20); [bolt((b0 + L * .008, R * .992 * math.cos(q), R * .992 * math.sin(q)), (0, math.cos(q), math.sin(q)), R * .026) for q in (PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4)]
     up = {'top': (0, 0, 1), 'front': (0, -1, 0)}[box_side]
-    with part(f'{name} terminal box', 'Where the power cable is connected.', (0, up[1] * R * 1.6, up[2] * R * 1.5), 1 + order):
+    with part(f'{name} terminal box', 'Where the power cable is connected.', (0, up[1] * R * .75, up[2] * R * .6), 0 + order, case=True):
         with at(x=b1 - L * .24, rx=90 if box_side == 'front' else 0):
-            bx(-L * .11, L * .11, -R * .3, R * .3, R * .84, R * 1.2, paint, .006); bx(-L * .12, L * .12, -R * .33, R * .33, R * 1.2, R * 1.26, paint, .006); boltgrid((0, 0, R * 1.26), 'z', (-R * .28, R * .28), (-L * .1, L * .1), R * .035)
-            for s in (-1, 1): gland((s * L * .05, -R * .3, R * 1.02), '-y', R * .07, 'brass', 'cblack', R * .5)
+            c = R * .02; bx(-L * .085, L * .085, -R * .25, R * .25, R * .84, R * .94, cm, c); bx(-L * .11, L * .11, -R * .3, R * .3, R * .92, R * 1.185, cm, c); bx(-L * .108, L * .108, -R * .298, R * .298, R * 1.185, R * 1.193, 'rubber', 0); bx(-L * .118, L * .118, -R * .325, R * .325, R * 1.193, R * 1.26, cm, c)
+            boltgrid((0, 0, R * 1.25), 'z', (-R * .265, R * .265), (-L * .095, L * .095), R * .032); [gland((s * L * .05, -R * .3, R * 1.05), '-y', R * .07, 'brass', 'cblack' if s < 0 else None, R * .5) for s in (-1, 1)]; cyl((L * .11, R * .1, R * 1.05), (L * .125, R * .1, R * 1.05), R * .05, 'brass', seg=6); decal((0, 0, R * 1.2605), 'z', L * .1, L * .1, 'hv', '-x')
 
-def coupling(x0, x1, r, rs, order=2, ex=(0, 0, 0), name='Flexible coupling', guard=True):
+def coupling(x0, x1, r, rs, order=2, ex=(0, 0, 0), name='Flexible coupling', guard=True, gex=None, when=None, glift=0):
     """Two hubs joined by rubber-bushed pins around the x axis, under a guard."""
-    m = (x0 + x1) / 2; g = (x1 - x0) * .03
-    with part(name, 'Two hubs joined by pins in rubber bushes. It takes up small misalignment and shock.', ex, order):
-        for s, xe in ((-1, x0), (1, x1)): lathe([(0, rs), (0, rs * 1.7), (abs(xe - m) * .55, rs * 1.75), (abs(xe - m) * .55, r), (abs(xe - m) - g, r), (abs(xe - m) - g, rs)], 'dsteel', (xe, 0, 0), 'x' if s < 0 else '-x', 40)
-        for i in range(8): a = PI * i / 4; y, z = r * .76 * math.cos(a), r * .76 * math.sin(a); cx(m - (x1 - x0) * .22, m + (x1 - x0) * .22, r * .09, 'rubber', y=y, z=z, seg=14); bolt((m + (x1 - x0) * .22, y, z), 'x', r * .07)
+    m = (x0 + x1) / 2; W = x1 - x0; g = W * .02
+    with part(name, 'Two hubs joined by pins in rubber bushes. It takes up small misalignment and shock.', ex, order, when=when):
+        for s, xe in ((-1, x0), (1, x1)): h = abs(xe - m); lathe([(0, rs), (0, rs * 1.65), (h * .5, rs * 1.7), (h * .6, rs * 1.9), (h * .6, r), (h - g, r), (h - g, rs)], 'castgrey', (xe, 0, 0), 'x' if s < 0 else '-x', 48, ch=r * .02); bolt((xe - s * h * .25, 0, rs * 1.67), 'z', rs * .16)
+        for i in range(8):
+            a = PI * i / 4; y, z = r * .76 * math.cos(a), r * .76 * math.sin(a); [cx(m + W * (.012 + .045 * k), m + W * (.012 + .045 * k) + W * .034, r * .105, 'rubber', y=y, z=z, seg=16, ch=r * .012) for k in range(4)]; cx(m - W * .23, m + W * .22, r * .045, 'steel', y=y, z=z, seg=10); bolt((m + W * .2, y, z), 'x', r * .055); bolt((m - W * .2, y, z), '-x', r * .055)
     if guard:
-        with part('Coupling guard', 'Keeps hands and rags away from the turning coupling.', (ex[0], ex[1] - r * 1.2, ex[2] + r * 3.4), 1):
-            lathe([(0, r * 1.2), (0, r * 1.25), (x1 - x0, r * 1.25), (x1 - x0, r * 1.2)], 'yellow', (x0, 0, 0), 'x', 40, -115, 115, ch=0)
-            for k in range(5): lathe([(0, r * 1.25), (0, r * 1.28), ((x1 - x0) * .05, r * 1.28), ((x1 - x0) * .05, r * 1.25)], 'yellow', (x0 + (x1 - x0) * (.1 + .185 * k), 0, 0), 'x', 40, -112, 112, ch=0)
+        with moved(0, 0, glift, until=.12 if glift else 0), part('Coupling guard', 'Keeps hands and rags away from the turning coupling.', gex or (ex[0], ex[1], ex[2] + r * 2.6), 1, case=True):
+            t = r * .02; R = r * 1.26; lathe([(0, R - t), (0, R), (W, R), (W, R - t)], 'yellow', (x0, 0, 0), 'x', 56, -125, 125, ch=0)
+            for xe in (x0, x1 - W * .05): lathe([(0, R), (0, R + r * .06), (W * .05, R + r * .06), (W * .05, R)], 'yellow', (xe, 0, 0), 'x', 56, -125, 125, ch=0)
+            if S.detail >= 1:
+                for i in range(15):
+                    a = math.radians(-105 + 15 * i); d = V((0, math.sin(a), math.cos(a)))
+                    for q in range(4): p = V((x0 + W * (.2 + .2 * q), 0, 0)) + d * R; lathe([(0, 0), (0, r * .055), (r * .004, r * .055), (r * .004, 0)], 'black', p, d, 10, ch=0)
+            for s in (-1, 1): y = s * R * math.sin(math.radians(125)); z = R * math.cos(math.radians(125)); bx(x0, x1, min(y, y + s * r * .3), max(y, y + s * r * .3), z - t, z + t, 'yellow', .0006); [bolt((x0 + W * q, y + s * r * .18, z + t), 'z', r * .05) for q in (.15, .85)]
 
 def railing(pts, h=1.05, mat='yellow', r=.02, step=1.2):
     P = [V(p) for p in pts]
@@ -119,24 +139,45 @@ def louvre(x0, x1, z0, z1, y, mat, n=None, t=.012):
     """Louvred opening in a panel that faces -y."""
     n = n or max(3, int((z1 - z0) / .028)); bx(x0, x1, y - .001, y + .003, z0, z1, 'black', 0)
     for i in range(n): z = z0 + (z1 - z0) * (i + .5) / n; prism([(y, z + (z1 - z0) / n * .4), (y - t, z - (z1 - z0) / n * .25), (y - t, z - (z1 - z0) / n * .4), (y, z - (z1 - z0) / n * .1)], x0, x1, mat, 'x', ch=0)
-def door(x0, x1, z0, z1, y, mat='lgrey', handle='r', hinges=True, vent=None):
-    """Cabinet door facing -y with folded edges, hinges and a swing handle."""
-    bx(x0 + .003, x1 - .003, y - .022, y, z0 + .003, z1 - .003, mat, .005); hx = x1 - .045 if handle == 'r' else x0 + .045; zm = (z0 + z1) / 2
-    if handle and z1 - z0 > .25: h = min(.09, (z1 - z0) * .2); bx(hx - .014, hx + .014, y - .032, y - .02, zm - h, zm + h, 'plastic', .004); bx(hx - .009, hx + .009, y - .05, y - .032, zm - h * .3, zm + h * .85, 'steel', .004); cy(y - .036, y - .03, .007, 'steel', hx, zm - h * .7, seg=12)
-    elif handle: cy(y - .034, y - .02, .013, 'steel', hx, zm, seg=16); bx(hx - .002, hx + .002, y - .036, y - .033, zm - .009, zm + .009, 'black', 0)
+def door(x0, x1, z0, z1, y, mat='lgrey', handle='r', hinges=True, vent=None, holes=()):
+    """Folded sheet door facing -y, with a rubber seal and stiffeners inside, barrel hinges and a swing handle. holes: cut-outs as outlines (x, z)."""
+    t = .022; cut = list(holes)
+    if vent: cut += slots(x0 + (x1 - x0) * .16, x1 - (x1 - x0) * .16, z0 + (z1 - z0) * vent[0], z0 + (z1 - z0) * vent[1], 3, .022, .008)
+    panel(x0 + .003, x1 - .003, z0 + .003, z1 - .003, y - t, mat, .002, t - .001, holes=cut); zm = (z0 + z1) / 2
+    if S.detail >= 1:
+        if vent: bx(x0 + (x1 - x0) * .13, x1 - (x1 - x0) * .13, y - t + .003, y - t + .004, z0 + (z1 - z0) * vent[0] - .01, z0 + (z1 - z0) * vent[1] + .01, 'dark', 0)
+        q = .014; [bx(a, b, y - .006, y + .001, c, d, 'rubber', .001) for a, b, c, d in ((x0 + q, x1 - q, z0 + q, z0 + q + .008), (x0 + q, x1 - q, z1 - q - .008, z1 - q), (x0 + q, x0 + q + .008, z0 + q, z1 - q), (x1 - q - .008, x1 - q, z0 + q, z1 - q))]
+        for x in (x0 + .05, x1 - .05): bx(x - .012, x + .012, y - t + .002, y - .004, z0 + .05, z1 - .05, 'galv', .001)
+    hx = x1 - .045 if handle == 'r' else x0 + .045
+    if handle and z1 - z0 > .25: swing(hx, y - t, zm, min(.17, (z1 - z0) * .4)); [cy(y - t - .003, y - t, .009, 'steel', hx, z, seg=14, ch=.0006) for z in (z0 + .07, z1 - .07) if z1 - z0 > .5]
+    elif handle: cy(y - t - .01, y - t, .013, 'steel', hx, zm, seg=18, ch=.001); bx(hx - .002, hx + .002, y - t - .0108, y - t - .0095, zm - .008, zm + .008, 'black', 0)
     if hinges:
-        q = x0 + .004 if handle != 'l' else x1 - .004
-        for z in ((z0 + (z1 - z0) * .15, z1 - (z1 - z0) * .15) if z1 - z0 > .25 else (zm,)): cz(z - .025, z + .025, .008, 'steel', q, y - .024, seg=10)
-    if vent: louvre(x0 + (x1 - x0) * .18, x1 - (x1 - x0) * .18, z0 + (z1 - z0) * vent[0], z0 + (z1 - z0) * vent[1], y - .022, mat)
-def cabinet_frame(x0, x1, y0, y1, z0, z1, posts, mat='galv', plinth=.1):
-    """Folded steel framework with a dark plinth."""
-    bx(x0, x1, y0 + .02, y1, z0, z0 + plinth, 'dark', .004); w = .045
-    for x in posts:
+        q, s = (x0 + .001, 1) if handle != 'l' else (x1 - .001, -1)
+        for z in ((z0 + (z1 - z0) * .15, z1 - (z1 - z0) * .15) if z1 - z0 > .25 else (zm,)): hinge((q, y - t, z), min(.06, (z1 - z0) * .3), .006, 'steel', s)
+
+def cabinet_frame(x0, x1, y0, y1, z0, z1, posts, mat='galv', plinth=.1, ties=True):
+    """Framework of folded C-sections with punched holes, corner gussets and a dark plinth."""
+    w = .045; t = .0025
+    for y, s in ((y0 + .02, 1), (y1, -1)): bx(x0, x1, min(y, y + s * .003), max(y, y + s * .003), z0, z0 + plinth, 'dark', .001); bx(x0, x1, min(y, y + s * .04), max(y, y + s * .04), z0 + plinth - .003, z0 + plinth, 'dark', .001)
+    for x, s in ((x0, 1), (x1, -1)): bx(min(x, x + s * .003), max(x, x + s * .003), y0 + .02, y1, z0, z0 + plinth, 'dark', .001)
+    if S.detail < 1:
+        for x in posts:
+            for y in (y0 + w / 2, y1 - w / 2): bx(x - w / 2, x + w / 2, y - w / 2, y + w / 2, z0 + plinth, z1, mat, .003)
+            for z in (z0 + plinth + w / 2, z1 - w / 2): bx(x - w / 2, x + w / 2, y0, y1, z - w / 2, z + w / 2, mat, .003)
         for y in (y0 + w / 2, y1 - w / 2):
-            bx(x - w / 2, x + w / 2, y - w / 2, y + w / 2, z0 + plinth, z1, mat, .003)
-        for z in (z0 + plinth + w / 2, z1 - w / 2): bx(x - w / 2, x + w / 2, y0, y1, z - w / 2, z + w / 2, mat, .003)
-    for y in (y0 + w / 2, y1 - w / 2):
-        for z in (z0 + plinth + w / 2, z1 - w / 2): bx(x0, x1, y - w / 2, y + w / 2, z - w / 2, z + w / 2, mat, .003)
+            for z in (z0 + plinth + w / 2, z1 - w / 2): bx(x0, x1, y - w / 2, y + w / 2, z - w / 2, z + w / 2, mat, .003)
+        return
+    h = w / 2; C = lambda u, v, s: [(u - h, v - s * h), (u + h, v - s * h), (u + h, v + s * h), (u + h * .5, v + s * h), (u + h * .5, v + s * (h - t)), (u + h - t, v + s * (h - t)), (u + h - t, v - s * (h - t)), (u - h + t, v - s * (h - t)), (u - h + t, v + s * (h - t)), (u - h * .5, v + s * (h - t)), (u - h * .5, v + s * h), (u - h, v + s * h)]
+    for x in posts:
+        x = min(max(x, x0 + h), x1 - h)
+        for y, s in ((y0 + h, 1), (y1 - h, -1)):
+            prism(C(x, y, s), z0 + plinth, z1, mat, 'z', ch=0); n = int((z1 - z0 - plinth) / .1); f = y - s * h
+            for i in range(1, n): z = z0 + plinth + (z1 - z0 - plinth) * i / n; cy(*sorted((f, f - s * .0004)), .006, 'black', x, z, seg=8, ch=0)
+            for z, e in ((z0 + plinth + w, 1), (z1 - w, -1)): add([(x - h, f + s * a, z + e * b) for a, b in ((h, 0), (h + .07, 0), (h, .07))] + [(x - h - t, f + s * a, z + e * b) for a, b in ((h, 0), (h + .07, 0), (h, .07))], [[0, 1, 2], [5, 4, 3], [0, 3, 4, 1], [1, 4, 5, 2], [2, 5, 3, 0]], mat)
+        for z, s in ((z0 + plinth + h, 1), (z1 - h, -1)) if ties or x in (x0 + h, x1 - h) else ((z0 + plinth + h, 1),): prism([(q, r) for q, r in C(x, z, s)], y0 + w, y1 - w, mat, 'y', ch=0)
+    for y in (y0 + h, y1 - h):
+        for z, s in ((z0 + plinth + h, 1), (z1 - h, -1)): prism([(q, r) for q, r in C(y, z, s)], x0 + w, x1 - w, mat, 'x', ch=0)
+
 def busbars(x0, x1, y, z, n=3, pitch=.12, w=.01, h=.08, axis='z', sleeves=None):
     """Three flat bars along x."""
     for i in range(n):
@@ -144,6 +185,8 @@ def busbars(x0, x1, y, z, n=3, pitch=.12, w=.01, h=.08, axis='z', sleeves=None):
         bx(x0, x1, yy - w / 2, yy + w / 2, zz - h / 2, zz + h / 2, 'copper', .002)
         if sleeves: bx(x0 + .02, x0 + .02 + sleeves, yy - w * .7, yy + w * .7, zz - h * .55, zz + h * .55, ('cred', 'cyellow', 'cblue')[i % 3], .002)
 def insulator(p, d, r, L, mat='epoxy', ribs=4):
-    prof = [(0, 0), (0, r)]
-    for i in range(ribs): a = L * (i + .5) / ribs; q = L / ribs; prof += [(a - q * .3, r * .72), (a - q * .12, r * 1.0), (a + q * .12, r * 1.0), (a + q * .3, r * .72)]
-    lathe(prof + [(L, r * .85), (L, 0)], mat, p, d, 24, ch=0)
+    """Post insulator with round sheds and metal inserts at both ends."""
+    prof = [(L * .05, 0), (L * .05, r * .8), (L * .1, r * .86)]
+    for i in range(ribs): a = L * (.1 + .8 * (i + .5) / ribs); q = L * .8 / ribs; prof += [(a - q * .32, r * .72), (a - q * .14, r * .98), (a, r), (a + q * .12, r * .95), (a + q * .3, r * .72)]
+    lathe(prof + [(L * .9, r * .82), (L * .95, r * .76), (L * .95, 0)], mat, p, d, 28, ch=0); p = V(p); d = frame(d)[0]; cyl(p, p + d * L * .06, r * .5, 'steel', seg=16, ch=0); cyl(p + d * L * .94, p + d * L, r * .5, 'steel', seg=16, ch=0)
+

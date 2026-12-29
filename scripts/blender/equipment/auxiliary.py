@@ -4,16 +4,19 @@ from common import *
 G1, G2, G3 = 'Pumps', 'Engine room auxiliaries', 'Bridge, deck and accommodation'
 
 # ---------- shapes shared by the machines
-def volute(xc, R0, r0, r1, mat, top, flange_r=None, seg=24, wall=None):
+def volute(xc, R0, r0, r1, mat, top, flange_r=None, seg=28, wall=None):
     """Snail-shaped pump casing around the x axis with its outlet pointing up on the +y side. Returns the y of the outlet."""
-    n = 44; vs = []; f = []
+    n = 64; vs = []; f = []
     for i in range(n + 1):
         t = 2 * PI * i / n; r = r0 + (r1 - r0) * i / n; q = R0 + r * .88
         for j in range(seg): a = 2 * PI * j / seg; k = q + r * math.cos(a); vs.append((xc + r * math.sin(a), k * math.cos(t), k * math.sin(t)))
     for i in range(n):
         for j in range(seg): f.append([i * seg + j, i * seg + (j + 1) % seg, (i + 1) * seg + (j + 1) % seg, (i + 1) * seg + j])
-    f += [list(range(seg)), [n * seg + j for j in range(seg)]]; add(vs, f, mat); y = R0 + r1 * .88
-    cz(-.01, top, r1, mat, xc, y, seg=seg); flange((xc, y, top), '-z', flange_r or r1 * 1.8, mat, t=.022, n=8); return y
+    f += [list(range(seg)), [n * seg + j for j in range(seg)]]; add(vs, f, mat); y = R0 + r1 * .88; F = flange_r or r1 * 1.8
+    lathe([(-.01, r1 * .8), (-.01, r1), (top * .55, r1 * .97), (top - .06, r1 * .97), (top - .022, r1 * 1.12), (top - .022, r1 * .8)], mat, (xc, y, 0), 'z', 40, ch=0); flange((xc, y, top), '-z', F, mat, t=.024, n=8, bore=r1 * .8)
+    for a in (0, 90, 180, 270):
+        with at(x=xc, y=y, rz=a): prism([(r1 * .9, top - .024), (F * .62, top - .024), (r1 * .95, top - .024 - F * .5)], -r1 * .06, r1 * .06, mat, 'y', ch=.001)
+    return y
 
 def twist(poly, x0, x1, deg, mat, n=60, ex=0, y=0, z=0):
     """Extrude an outline along x while it turns. ex: distance of the outline from the axis (for a single-screw rotor)."""
@@ -33,62 +36,97 @@ def vanes(x0, x1, ri, ro, n, mat, sweep_deg=70, t=.05):
         for k in range(11): u = k / 10; r = ri + (ro - ri) * u; a = a0 - math.radians(sweep_deg) * u; h = t * ro * (.5 + .5 * math.sin(PI * min(1, u + .25))) / r / 1.6; L.append((r * math.cos(a + h), r * math.sin(a + h))); Rr.append((r * math.cos(a - h), r * math.sin(a - h)))
         prism(L + Rr[::-1], x0, x1, mat, 'x', ch=0)
 
-def impeller(x0, w, R, eye, rs, mat='bronze', order=3, ex=(0, 0, 0), double=False, name='Impeller'):
+def impeller(x0, w, R, eye, rs, mat='bronze', order=3, ex=(0, 0, 0), double=False, name='Impeller', when=None):
     """Closed impeller; its eye faces +x."""
-    with part(name, 'Its curved vanes throw the liquid outwards and give it speed. The casing turns that speed into pressure.', ex, order):
+    with part(name, 'Its curved vanes throw the liquid outwards and give it speed. The casing turns that speed into pressure.', ex, order, when=when):
         t = w * .1
-        if double: lathe([(w * .5 - t * .5, rs), (w * .5 - t * .5, R), (w * .5 + t * .5, R), (w * .5 + t * .5, rs)], mat, (x0, 0, 0), 'x', 48, ch=.001); cx(x0, x0 + w, rs * 1.6, mat, ri=rs); vanes(x0 + w * .2, x0 + w * .8, eye * .6, R, 6, mat)
-        else: lathe([(0, rs), (0, R), (t, R), (w * .55, rs * 1.8), (w, rs * 1.6), (w, rs)], mat, (x0, 0, 0), 'x', 48, ch=.001); vanes(x0 + t * .5, x0 + w * .72, eye * .55, R, 6, mat)
+        if double: lathe([(w * .5 - t * .5, rs), (w * .5 - t * .5, R), (w * .5 + t * .5, R), (w * .5 + t * .5, rs)], mat, (x0, 0, 0), 'x', 64, ch=.001); cx(x0, x0 + w, rs * 1.6, mat, ri=rs); vanes(x0 + w * .2, x0 + w * .8, eye * .6, R, 6, mat)
+        else: lathe([(0, rs), (0, R), (t, R), (w * .3, rs * 2.3), (w * .6, rs * 1.8), (w, rs * 1.6), (w, rs)], mat, (x0, 0, 0), 'x', 64, ch=.001); vanes(x0 + t * .5, x0 + w * .72, eye * .55, R, 6, mat)
         for s in ((-1, 1) if double else (1,)):
             o = x0 + w * .5 if double else x0; d = 'x' if s > 0 else '-x'; W = w * .5 if double else w
-            lathe([(W * .6, R), (W * .6 + t, R), (W * .85, eye * 1.25), (W * 1.25, eye * 1.12), (W * 1.25, eye), (W * .8, eye * 1.08)], mat, (o, 0, 0), d, 48, ch=0)
-    with part(name + ' wear rings', 'Bronze rings that take the wear between impeller and casing. They are cheap to replace.', (ex[0] + w * 2.2, ex[1], ex[2] + R * .0), order):
-        for s in ((-1, 1) if double else (1,)): o = x0 + w * .5; cx(o + s * w * (.62 if double else .55), o + s * w * (.62 if double else .55) + s * .018, eye * 1.28, 'bronze', ri=eye * 1.14, seg=48)
+            lathe([(W * .6, R), (W * .6 + t, R), (W * .68 + t, R * .82), (W * .85 + t * .3, eye * 1.35), (W * .95, eye * 1.14), (W * 1.25, eye * 1.12), (W * 1.25, eye), (W * .9, eye * 1.01), (W * .8, eye * 1.12), (W * .7, R * .78)], mat, (o, 0, 0), d, 64, ch=0)
+            torus((o + s * W * .97, 0, 0), 'x', eye * 1.13, eye * .012, mat, 48, 6)
+        if not double: [cx(x0 - w * .004, x0 + w * .02, R * .035, 'dsteel', y=R * .45 * math.cos(a), z=R * .45 * math.sin(a), seg=12) for a in [2 * PI * k / 6 for k in range(6)]]
+    with part(name + ' wear rings', 'Bronze rings that take the wear between impeller and casing. They are cheap to replace.', (ex[0] + w * .75, ex[1], ex[2]), order, when=when):
+        for s in ((-1, 1) if double else (1,)): o = x0 + w * .5; q = o + s * w * (.62 if double else .55); cx(q, q + s * .022, eye * 1.28, 'bronze', ri=eye * 1.14, seg=56, ch=.0015); [cx(q + s * .008, q + s * .013, eye * 1.283, 'dsteel', ri=eye * 1.27, seg=56, ch=0)]
 
 def skid(x0, x1, w, h, mat='dgreen', beams=4, drip=True, ex=-.85, holes=.02):
-    with part('Base frame', 'Welded steel frame that keeps the motor and the machine in line. A lip catches drips.', (0, 0, ex), 8):
-        for s in (-1, 1): prism([(s * (w - .06), 0), (s * w, 0), (s * w, h), (s * (w - .06), h), (s * (w - .06), h - .014), (s * (w - .012), h - .014), (s * (w - .012), .014), (s * (w - .06), .014)], x0, x1, mat, 'x', ch=.001)
-        for i in range(beams): x = x0 + .03 + (x1 - x0 - .06) * i / (beams - 1); bx(x - .03, x + .03, -w + .01, w - .01, .01, h - .012, mat, .003)
+    with part('Base frame', 'Welded steel frame that keeps the motor and the machine in line. A lip catches drips.', (0, 0, max(ex, -h * 1.4)), 8):
+        t = max(.006, h * .06); f = min(.07, w * .2)
+        for s in (-1, 1): prism([(s * (w - f), 0), (s * w, 0), (s * w, h), (s * (w - f), h), (s * (w - f), h - t), (s * (w - t), h - t), (s * (w - t), t), (s * (w - f), t)], x0, x1, mat, 'x', ch=t * .25)
+        for i in range(beams):
+            x = x0 + f * .5 + (x1 - x0 - f) * i / (beams - 1); u = f * .5; prism([(x - u, .002), (x + u, .002), (x + u, h - .001), (x - u, h - .001), (x - u, h - t), (x + u - t, h - t), (x + u - t, t), (x - u, t)], -w + t, w - t, mat, 'y', ch=t * .2)
+            [bead([(x + u + .001, s * (w - t - .001), .01), (x + u + .001, s * (w - t - .001), h - .01)], t * .35, mat) for s in (-1, 1)]
         bx(x0, x1, -w, w, h, h + .01, mat, .002)
-        if drip: pipe([(x0 + .01, -w + .01, h + .02), (x1 - .01, -w + .01, h + .02), (x1 - .01, w - .01, h + .02), (x0 + .01, w - .01, h + .02)], .009, mat, 0, 8, closed=True)
-        [bolt((x, y, h + .01), 'z', holes) for x in (x0 + .07, (x0 + x1) / 2, x1 - .07) for y in (-w + .035, w - .035)]
+        if drip:
+            for s in (-1, 1): bx(x0, x1, s * w - (t * .5 if s > 0 else 0), s * w + (0 if s > 0 else t * .5), h + .008, h + .034, mat, t * .2)
+            for x, s in ((x0, 1), (x1, -1)): bx(min(x, x + s * t * .5), max(x, x + s * t * .5), -w, w, h + .008, h + .034, mat, t * .2)
+            bead([(x0 + t, -w + t, h + .011), (x1 - t, -w + t, h + .011), (x1 - t, w - t, h + .011), (x0 + t, w - t, h + .011)], t * .3, mat, True); plug((x1 - f, -w + t, h * .22), '-y', h * .06, 'steel') if t > .1 else None
+        for x in (x0 + .07, (x0 + x1) / 2, x1 - .07):
+            for y in (-w + .035, w - .035): cz(h + .01, h + .014, holes * 1.5, 'steel', x, y, seg=18); bolt((x, y, h + .014), 'z', holes * .8)
+        for x in (x0 + (x1 - x0) * .2, x1 - (x1 - x0) * .2):
+            for s in (-1, 1): cy(min(s * w, s * (w + .001)), max(s * w, s * (w + .001)), h * .2, 'black', x, h * .5, seg=24, ch=0); torus((x, s * (w + .001), h * .5), 'y', h * .2, h * .035, mat, 28, 6)
 
-def seal(x, r, order=4, ex=(0, 0, 0)):
-    with part('Mechanical seal', 'Two very flat faces, one turning and one still, stop liquid from leaking along the shaft.', ex, order):
-        cx(x, x + .018, r * 1.75, 'ceramic', ri=r); cx(x + .018, x + .032, r * 1.65, 'castdark', ri=r); cx(x + .032, x + .044, r * 1.8, 'stainless', ri=r); pipe(helix((x + .044, 0, 0), 'x', r * 1.4, .011, 3.5, 18), .0032, 'stainless', 0, 8); cx(x + .082, x + .094, r * 1.8, 'stainless', ri=r); torus((x + .012, 0, 0), 'x', r * 1.8, .004, 'rubber', 36, 8)
+def seal(x, r, order=4, ex=(0, 0, 0), when=None):
+    with part('Mechanical seal', 'Two very flat faces, one turning and one still, stop liquid from leaking along the shaft.', ex, order, when=when):
+        cx(x, x + .018, r * 1.75, 'ceramic', ri=r, seg=44, ch=.0015); cx(x + .018, x + .032, r * 1.6, 'castdark', ri=r, seg=44, ch=.0015); lathe([(.03, r), (.03, r * 1.82), (.05, r * 1.82), (.05, r * 1.7), (.044, r * 1.7), (.044, r)], 'stainless', (x, 0, 0), 'x', 44, ch=.001)
+        for k in range(8): a = 2 * PI * k / 8; pipe(helix((x + .046, r * 1.42 * math.cos(a), r * 1.42 * math.sin(a)), 'x', r * .16, .0058, 6, 10), .0011, 'stainless', 0, 6)
+        lathe([(.08, r), (.08, r * 1.82), (.1, r * 1.82), (.1, r)], 'stainless', (x, 0, 0), 'x', 44, ch=.0015); [bolt((x + .09, r * 1.8 * math.cos(a), r * 1.8 * math.sin(a)), (0, math.cos(a), math.sin(a)), r * .09) for a in (0, 2.09, 4.19)]; torus((x + .009, 0, 0), 'x', r * 1.78, .004, 'rubber', 44, 8); torus((x + .072, 0, 0), 'x', r * 1.1, .004, 'rubber', 36, 8)
 
-def bearing_bracket(x0, x1, r, rs, za, paint, ex, order=5):
-    with part('Bearing housing', 'Holds the two bearings in an oil bath. The sight glass shows the oil level.', ex, order):
-        L = x1 - x0; lathe([(0, rs * 1.3), (0, r * .9), (L * .06, r), (L * .2, r), (L * .25, r * .84), (L * .74, r * .84), (L * .8, r), (L * .94, r), (L, r * .9), (L, rs * 1.3)], 'cast' + paint, (x0, 0, 0), 'x', 40)
-        for a in range(8):
-            with at(rx=45 * a): bx(x0 + L * .25, x0 + L * .74, -.005, .005, r * .8, r * .97, 'cast' + paint, .001)
-        bx(x0 + L * .15, x0 + L * .4, -r * .9, r * .9, -za, -za + .02, 'cast' + paint, .004); bx(x0 + L * .2, x0 + L * .35, -r * .35, r * .35, -za + .015, -r * .7, 'cast' + paint, .006); [bolt((x0 + L * .275, s * r * .72, -za + .02), 'z', .014) for s in (-1, 1)]
-        cy(-r * .98, -r * .8, r * .2, 'brass', x0 + L * .5, -r * .3, seg=20); cy(-r * .99, -r * .975, r * .14, 'lens_a', x0 + L * .5, -r * .3, seg=20); cz(r * .75, r * 1.25, r * .14, 'brass', x0 + L * .5, 0, seg=6); [bolts((x, 0, 0), d, r * .75, 6, .007) for x, d in ((x0, '-x'), (x1, 'x'))]
-    with part('Bearings', 'Carry the shaft and the thrust of the impeller.', order=order - 1, inst=[(x0 + (x1 - x0) * .08, 0, 0), (x0 + (x1 - x0) * .8, 0, 0)], ex=(ex[0], ex[1], ex[2] + r * 2.6)): ring_bearing(0, rs, r * .78, (x1 - x0) * .11)
+def bearing_bracket(x0, x1, r, rs, za, paint, ex, order=5, when=None):
+    with part('Bearing housing', 'Holds the two bearings in an oil bath. The sight glass shows the oil level.', ex, order, case=True, when=when):
+        L = x1 - x0; c = 'cast' + paint; lathe([(0, r * .69), (0, r * .9), (L * .06, r), (L * .2, r), (L * .25, r * .84), (L * .74, r * .84), (L * .8, r), (L * .94, r), (L, r * .9), (L, r * .69)], c, (x0, 0, 0), 'x', 48, ch=r * .03)
+        for a in range(10):
+            if a == 5: continue
+            with at(rx=36 * a): prism([(x0 + L * .25, r * .8), (x0 + L * .74, r * .8), (x0 + L * .74, r * .97), (x0 + L * .25, r * .97)], -.004, .004, c, 'y', ch=.001)
+        bx(x0 + L * .15, x0 + L * .4, -r * .9, r * .9, -za, -za + .02, c, .005); prism([(-r * .3, -za + .015), (r * .3, -za + .015), (r * .42, -r * .6), (-r * .42, -r * .6)], x0 + L * .24, x0 + L * .31, c, 'x', ch=.004); prism([(x0 + L * .18, -za + .015), (x0 + L * .37, -za + .015), (x0 + L * .42, -r * .6), (x0 + L * .15, -r * .6)], -.008, .008, c, 'y', ch=.002); [bolt((x0 + L * .275, s * r * .72, -za + .02), 'z', .014) for s in (-1, 1)]
+        lathe([(0, 0), (0, r * .24), (r * .1, r * .24), (r * .1, r * .19), (r * .07, r * .19), (r * .07, 0)], 'brass', (x0 + L * .5, -r * .84, -r * .3), '-y', 24, ch=r * .01); cy(-r * .93, -r * .9, r * .19, 'lens_a', x0 + L * .5, -r * .3, seg=24, ch=0)
+        lathe([(0, 0), (0, r * .12), (r * .2, r * .12), (r * .2, r * .2), (r * .42, r * .2), (r * .5, r * .12), (r * .5, 0)], 'brass', (x0 + L * .5, 0, r * .8), 'z', 20, ch=r * .01); plug((x0 + L * .5, r * .3, -r * .8), '-z', r * .1); nameplate((x0 + L * .5, -r * .93, r * .12), '-y', L * .24, r * .3)
+    with part('Bearings', 'Carry the shaft and the thrust of the impeller.', order=order - 1, inst=[(x0 + (x1 - x0) * .08, 0, 0), (x0 + (x1 - x0) * .8, 0, 0)], exi=lambda i: (ex[0] + (-.1, .16)[i], ex[1], ex[2]), when=when): ring_bearing(0, rs, r * .68, (x1 - x0) * .11)
+    with part('Bearing covers', 'Close the housing at both ends. A rubber lip keeps the oil in and water out.', order=order - 1, inst=[(x0, 0, 0), (x1, 0, 0)], exi=lambda i: (ex[0] + (-.13, .24)[i], ex[1], ex[2]), when=when, case=True):
+        # one shape for both ends, so it is the same seen from either side
+        lathe([(-.014, rs * 1.2), (-.014, rs * 1.9), (-.008, r * .74), (.008, r * .74), (.014, rs * 1.9), (.014, rs * 1.2)], 'cast' + paint, seg=44, ch=.0015); [bolts((s * .008, 0, 0), 'x' if s > 0 else '-x', r * .64, 6, .006) for s in (-1, 1)]; [cx(*sorted((s * .013, s * .018)), rs * 1.5, 'rubber', ri=rs, seg=28, ch=0) for s in (-1, 1)]
 
 def gauges(items, ex=(0, 0, .5)):
     with part('Pressure gauges', 'Show the suction and discharge pressure.', ex, 0):
-        for x, y, z0, z1 in items: cz(z0, z1 - .055, .007, 'stainless', x, y, seg=10); cz(z0 + (z1 - z0) * .3, z0 + (z1 - z0) * .3 + .03, .013, 'brass', x, y, seg=6); gauge((x, y - .012, z1), '-y', .055); cz(z1 - .068, z1 - .048, .012, 'brass', x, y, seg=6)
+        for x, y, z0, z1 in items:
+            zv = z0 + (z1 - z0) * .4; cz(z0, z1 - .055, .006, 'stainless', x, y, seg=12); cz(z0, z0 + .014, .013, 'stainless', x, y, seg=6)
+            cz(zv - .02, zv + .022, .012, 'brass', x, y, seg=16); [cz(zv + s * .024 - .006, zv + s * .024 + .006, .013, 'brass', x, y, seg=6) for s in (-1, 1)]; cy(y - .034, y, .006, 'brass', x, zv, seg=12); bx(x - .026, x + .026, y - .04, y - .034, zv - .006, zv + .006, 'red', .0015)
+            gauge((x, y - .012, z1), '-y', .055); cz(z1 - .068, z1 - .048, .012, 'brass', x, y, seg=6)
 
 # ---------- pumps
 @model('cooling_pump', 'Sea water cooling pump', G1)
 def cooling_pump():
-    za = .54; skid(-1.3, 1.0, .4, .16, 'dgreen')
+    za = .54; W = (.24, 1); skid(-1.3, 1.0, .4, .16, 'dgreen')
     with at(z=za):
-        with moved(-1.1, 0, 0), at(x=-.12): tefc(1.12, .33, 'green', 'Motor', .85, order=1)
-        coupling(-.08, .13, .12, .036, 2, (0, -1.0, .0)); f = 'castgreen'
-        with part('Pump shaft', 'Stainless steel, because sea water is corrosive.', (.55, 0, -.85), 5): cx(.0, .5, .034, 'machined'); cx(.5, .92, .03, 'stainless'); bx(.02, .12, -.006, .006, .028, .042, 'steel', .001); cx(.92, .955, .04, 'bronze', seg=6)
-        bearing_bracket(.16, .5, .13, .034, za - .17, 'green', (.55, 0, 0)); seal(.6, .03, 4, (.95, 0, .35))
-        with part('Casing back cover', 'Closes the casing behind the impeller and holds the seal.', (.95, 0, 0), 5): lathe([(0, .036), (0, .1), (.13, .13), (.13, .3), (.155, .3), (.155, .036)], f, (.52, 0, 0), 'x', 48); bolts((.65, 0, 0), '-x', .275, 12, .012); [bx(.5, .66, s * .1 - .012, s * .1 + .012, -.1, .1, f, .004) for s in (-1, 1)]
-        impeller(.69, .15, .23, .11, .03, 'bronze', 3, (1.35, 0, 0))
-        with part('Impeller nut', 'Locks the impeller on the shaft.', (2.05, 0, 0), 3): lathe([(0, 0), (0, .034), (.03, .034), (.06, .012), (.065, 0)], 'bronze', (.9, 0, 0), 'x', 6, ch=.001)
-        with part('Volute casing', 'Snail-shaped casing. It widens towards the outlet, so the water slows down and its pressure rises.', (2.25, 0, 0), 2):
-            y = volute(.77, .235, .035, .105, f, .62, .2); lathe([(-.09, .24), (-.09, .3), (-.06, .3), (-.06, .262), (.05, .25), (.1, .16), (.13, .125), (.21, .125), (.21, .11), (.1, .11), (.03, .235)], f, (.77, 0, 0), 'x', 48); flange((.98, 0, 0), 'x', .21, f, .024, 8, .11); [bx(.7, .84, s * .2 - .05, s * .2 + .05, -za + .17, -za + .19, f, .004) or bx(.74, .8, s * .2 - .012, s * .2 + .012, -za + .18, -.2, f, .004) for s in (-1, 1)]; bolt((.77, 0, -.33), '-z', .02)
-        with part('Suction pipe and strainer cone', 'The cone catches shells and debris before they reach the impeller.', (3.0, 0, 0), 1): flange((1.03, 0, 0), '-x', .21, 'castdgreen', .024, 8, .11); cx(1.02, 1.3, .125, 'castdgreen', ri=.11); flange((1.3, 0, 0), 'x', .21, 'castdgreen', .024, 8, .11); lathe([(0, .108), (0, .11), (-.24, .03), (-.24, .025)], 'stainless', (1.29, 0, 0), 'x', 32, ch=0)
-        with part('Discharge valve', 'Butterfly valve. It is closed before the pump starts, to keep the starting current low.', (2.25, 0, .75), 0):
-            with at(x=.77, y=y, z=.66): cz(-.03, .05, .17, 'castblue', seg=40, ri=.1); cz(.0, .02, .1, 'bronze', seg=40); cy(-.3, .3, .014, 'stainless', 0, .01); bx(-.05, .05, -.36, -.26, -.05, .07, 'castblue', .01); handwheel((0, -.44, .01), '-y', .11, 'red'); cy(-.44, -.36, .01, 'steel', 0, .01, seg=10)
-        gauges([(.77, y - .1, .3, .55), (1.12, 0, .12, .42)], (2.6, -.6, .4))
-        with part('Vent and drain cocks', 'Let air out before starting and drain the casing for repair.', (2.25, -.7, -.3), 1): cz(.33, .4, .01, 'brass', .77, 0, seg=10); ball((.77, 0, .4), .02, 'brass', 16); bx(.77, .85, -.006, .006, .41, .422, 'red', .002)
+        with moved(-.2, 0, 1.4, until=.4), at(x=-.12): tefc(1.12, .33, 'green', 'Motor', .92, order=1)
+        coupling(-.08, .13, .12, .036, 2, (-1.33, 0, 0), gex=(-.45, -.62, 0), glift=.5, when=(.2, .95)); f = 'castgreen'
+        with part('Pump shaft', 'Stainless steel, because sea water is corrosive.', (-.83, 0, 0), 5, when=W): lathe([(0, 0), (0, .03), (.12, .03), (.12, .034), (.5, .034), (.5, .03), (.92, .03), (.92, .02), (.955, .02), (.955, 0)], 'stainless', seg=36, ch=.0015); prism(rrect(.1, .012, .006, .07, 0, 4), .026, .038, 'steel', 'z', ch=.0006); prism(rrect(.1, .01, .005, .77, 0, 4), .026, .034, 'steel', 'z', ch=.0006); [cx(x, x + .003, .0345, 'dsteel', seg=36, ch=0) for x in (.21, .43)]
+        bearing_bracket(.16, .5, .13, .034, za - .17, 'green', (-1.12, 0, 0), 4, W); seal(.6, .03, 5, (-.68, 0, 0), W)
+        with part('Casing back cover', 'Closes the casing behind the impeller and holds the seal.', (-.56, 0, 0), 5, case=True, when=W):
+            lathe([(0, .036), (0, .1), (.02, .115), (.125, .13), (.13, .3), (.155, .3), (.155, .24), (.165, .24), (.165, .06), (.14, .036)], f, (.52, 0, 0), 'x', 56, ch=.004); bolts((.65, 0, 0), '-x', .275, 12, .012)
+            for a in range(4):
+                with at(rx=45 + 90 * a): prism([(.53, .1), (.65, .12), (.65, .25), (.63, .25), (.53, .13)], -.007, .007, f, 'y', ch=.002)
+            torus((.677, 0, 0), 'x', .243, .004, 'rubber', 56, 8); plug((.6, 0, -.125), '-z', .008)
+        impeller(.69, .15, .23, .11, .03, 'bronze', 5, (-.3, 0, 0), when=W)
+        with part('Impeller nut', 'Locks the impeller on the shaft.', (-.12, 0, 0), 5, when=W): lathe([(0, 0), (0, .034), (.024, .034), (.03, .03), (.045, .026), (.06, .012), (.065, 0)], 'bronze', (.9, 0, 0), 'x', 6, ch=.001); cx(.892, .9, .038, 'stainless', seg=28)
+        with part('Volute casing', 'Snail-shaped casing. It widens towards the outlet, so the water slows down and its pressure rises.', (0, 0, 0), 9, case=True):
+            y = volute(.77, .235, .035, .105, f, .62, .2); lathe([(-.09, .24), (-.09, .3), (-.06, .3), (-.06, .262), (.05, .25), (.1, .16), (.13, .125), (.21, .125), (.21, .11), (.1, .11), (.03, .235)], f, (.77, 0, 0), 'x', 56, ch=.004); flange((.98, 0, 0), 'x', .21, f, .024, 8, .11); bolts((.71, 0, 0), 'x', .283, 12, .009)
+            for s in (-1, 1): bx(.7, .84, s * .2 - .055, s * .2 + .055, -za + .17, -za + .192, f, .005); prism([(s * .2 - .05, -za + .185), (s * .2 + .05, -za + .185), (s * .2 + .03, -.2), (s * .2 - .03, -.2)], .755, .785, f, 'x', ch=.004); prism([(.715, -za + .185), (.825, -za + .185), (.79, -.2), (.75, -.2)], s * .2 - .009, s * .2 + .009, f, 'y', ch=.003); bolt((.72, s * .225, -za + .192), 'z', .012); bolt((.82, s * .225, -za + .192), 'z', .012)
+            plug((.77, 0, -.325), '-z', .016); nameplate((.77 + .0, -.322, .0), '-y', .11, .06); decal((.77, y - .1055, .42), '-y', .05, .1, 'arrow')
+        with part('Suction pipe and strainer cone', 'The cone catches shells and debris before they reach the impeller.', (.42, 0, 0), 1):
+            m = 'castdgreen'; flange((1.034, 0, 0), '-x', .21, m, .024, 8, .11, bolted=False); gasket((1.006, 0, 0), 'x', .165, .11, .004); cx(1.03, 1.3, .125, m, ri=.11, seg=48); flange((1.3, 0, 0), '-x', .21, m, .024, 8, .11, neck=.125, bolted=False); bolts((1.276, 0, 0), '-x', .172, 8, .0146); bolts((1.3036, 0, 0), 'x', .172, 8, .0146); lathe([(0, .108), (0, .111), (-.24, .03), (-.24, .027)], 'stainless', (1.29, 0, 0), 'x', 32, ch=0); cx(1.3, 1.3036, .2, 'stainless', ri=.108, seg=48, ch=0)
+            if S.detail >= 1:
+                for k in range(8):
+                    for j in range(14): u = (k + .5) / 8; R = .1115 - .081 * u; a = 2 * PI * (j + .5 * (k % 2)) / 14; d = V((-.32, math.cos(a), math.sin(a))); lathe([(0, 0), (0, .0052), (.0006, .0052), (.0006, 0)], 'black', V((1.29 - .24 * u, R * math.cos(a), R * math.sin(a))), d, 8, ch=0)
+        with part('Discharge valve', 'Butterfly valve. It is closed before the pump starts, to keep the starting current low.', (0, 0, .2), 0):
+            with at(x=.77, y=y, z=.66):
+                gasket((0, 0, -.036), 'z', .17, .1, .005); cz(-.03, .05, .13, 'castblue', seg=48, ri=.1, ch=.006); [cz(-.012, .032, .024, 'castblue', .165 * math.cos(a), .165 * math.sin(a), seg=20, ri=.012, ch=.002) for a in (PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4)]; [bx(-.018, .018, s * .13 - .02, s * .13 + .03 * s + .02, -.008, .028, 'castblue', .006) for s in (-1, 1)]
+                cz(-.03, .051, .104, 'rubber', ri=.098, seg=48, ch=.001); cz(.0, .018, .0975, 'bronze', seg=48, ch=.004); cy(-.095, .095, .017, 'bronze', 0, .01, seg=20); cy(-.3, .14, .014, 'stainless', 0, .01); lathe([(.1, 0), (.1, .034), (.12, .034), (.13, .026), (.28, .024), (.3, .018), (.3, 0)], 'castblue', (0, 0, .01), 'y', 24, ch=.002)
+                cy(-.27, -.12, .026, 'castblue', 0, .01, seg=24, ch=.002); bx(-.06, .06, -.365, -.265, -.055, .075, 'castblue', .012); cy(-.375, -.365, .045, 'castblue', 0, .01, seg=28); disc((0, -.3755, .01), '-y', .036, 'level'); [bolt((x, -.365, z), '-y', .006) for x in (-.047, .047) for z in (-.042, .062)]
+                cx(.06, .12, .01, 'steel', y=-.33, z=-.02, seg=12); handwheel((0, -.452, .01), '-y', .11, 'red'); cy(-.452, -.375, .01, 'steel', 0, .01, seg=12)
+        gauges([(.77, y - .1, .3, .55), (1.12, 0, .12, .42)], (.0, -.3, .12))
+        with part('Vent and drain cocks', 'Let air out before starting and drain the casing for repair.', (0, -.22, .12), 1): cz(.33, .4, .009, 'brass', .77, 0, seg=12); cz(.355, .368, .014, 'brass', .77, 0, seg=6); ball((.77, 0, .4), .018, 'brass', 20); cy(0, .034, .008, 'brass', .77, .4, seg=12); cz(.4, .424, .005, 'steel', .77, 0, seg=8); bx(.765, .84, -.007, .007, .42, .424, 'red', .001)
 
 @model('fire_pump', 'Fire pump', G1)
 def fire_pump():

@@ -2,12 +2,12 @@
 // detail (paint texture, casting grain, brushed metal, weave...) is projected from three sides, so the models need no UVs.
 import * as THREE from 'three';
 
-type Kind = 'paint' | 'cast' | 'brushed' | 'galv' | 'lam' | 'winding' | 'fabric' | 'checker' | 'plain' | 'glass' | 'lamp' | 'decal';
+type Kind = 'paint' | 'cast' | 'brushed' | 'galv' | 'lam' | 'winding' | 'fabric' | 'checker' | 'plain' | 'glass' | 'lamp' | 'decal' | 'skin' | 'cloth';
 /** tile: size of one texture repeat in metres; bump: how deep it looks; tone: how much it changes colour and gloss. */
 const DETAIL: Partial<Record<Kind, { tile: number; bump: number; tone: number }>> = {
-  paint: { tile: .16, bump: .035, tone: .02 }, cast: { tile: .09, bump: .42, tone: .16 }, brushed: { tile: .14, bump: .05, tone: .1 },
-  galv: { tile: .16, bump: .02, tone: .14 }, lam: { tile: .05, bump: .5, tone: .4 }, winding: { tile: .05, bump: .22, tone: .22 },
-  fabric: { tile: .035, bump: .6, tone: .24 }, checker: { tile: .12, bump: .9, tone: .12 }, plain: { tile: .1, bump: .03, tone: .05 }
+  paint: { tile: .16, bump: .02, tone: .006 }, cast: { tile: .07, bump: .2, tone: .07 }, brushed: { tile: .14, bump: .05, tone: .1 },
+  galv: { tile: .16, bump: .02, tone: .07 }, lam: { tile: .05, bump: .16, tone: .16 }, winding: { tile: .05, bump: .05, tone: .08 },
+  fabric: { tile: .035, bump: .6, tone: .24 }, checker: { tile: .12, bump: .9, tone: .12 }, plain: { tile: .1, bump: .02, tone: .03 }, skin: { tile: .03, bump: .05, tone: .06 }, cloth: { tile: .012, bump: .22, tone: .12 }
 };
 const SIZE = 256;
 
@@ -35,6 +35,7 @@ const HEIGHT: Record<string, (u: number, v: number) => [height: number, tone: nu
     for (const [cx, cy, s] of [[.25, .25, 1], [.75, .75, 1], [.75, .25, -1], [.25, .75, -1]]) { const x = u - cx, y = v - cy, p = (x + s * y) * .707, q = (x - s * y) * .707; h = Math.max(h, 1 - ((p / .17) ** 2 + (q / .045) ** 2)); }
     return [THREE.MathUtils.smoothstep(h, 0, .45), .4 + .4 * Math.min(1, Math.max(0, h * 2)) + noise(u, v, 20, 20, 2) * .2];
   },
+  skin: (u, v) => [noise(u, v, 60, 60, 1), noise(u, v, 5, 5, 2)], cloth: (u, v) => { const a = Math.sin((u + v) * Math.PI * 24); return [a * .5 + .5, a * .2 + .4 + noise(u, v, 30, 30, 1) * .2]; },
   plain: (u, v) => [noise(u, v, 50, 50, 1), noise(u, v, 6, 6, 2)],
   grime: (u, v) => { const n = noise(u, v, 3, 3, 11) * .5 + noise(u, v, 7, 7, 12) * .3 + noise(u, v, 17, 17, 13) * .2; return [n, n]; }
 };
@@ -49,7 +50,7 @@ function detailMap(kind: string) {
   t = new THREE.DataTexture(data, SIZE, SIZE); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   maps.set(kind, t); return t;
 }
-function addDetail(m: THREE.MeshStandardMaterial, kind: Kind) {
+export function addDetail(m: THREE.MeshStandardMaterial, kind: Kind) {
   const d = DETAIL[kind]!;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uDetail: { value: detailMap(kind) }, uGrime: { value: detailMap('grime') }, uTile: { value: 1 / d.tile }, uBump: { value: d.bump }, uTone: { value: d.tone } });
@@ -64,8 +65,8 @@ function addDetail(m: THREE.MeshStandardMaterial, kind: Kind) {
           dSlope = w.x * vec3(0., sa.y, sa.x) + w.y * vec3(sb.x, 0., sb.y) + w.z * vec3(sc.x, sc.y, 0.);
           dTone = dot(w, vec3(a.b, b.b, c.b)) - .5; vec3 g = vOP * .55;
           dGrime = dot(w, vec3(texture2D(uGrime, g.zy).b, texture2D(uGrime, g.xz).b, texture2D(uGrime, g.xy).b)) - .5;
-          diffuseColor.rgb *= 1. + dTone * uTone * 1.6 + dGrime * .09; }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + dTone * uTone + dGrime * .14, .05, 1.);')
+          diffuseColor.rgb *= 1. + dTone * uTone * 1.6 + dGrime * .02; }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + dTone * uTone + dGrime * .06, .05, 1.);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal - normalMatrix * dSlope * uBump * 2.5);');
   };
   m.customProgramCacheKey = () => 'triplanar';
@@ -73,7 +74,7 @@ function addDetail(m: THREE.MeshStandardMaterial, kind: Kind) {
 
 // ---------- pictures: dials, screens, plates
 function picture(kind: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas'), wide = !/^(gauge|dial|meter|hv|level|rudder|radar|hart|synchro|compass)$/.test(kind); c.width = 512; c.height = kind.startsWith('wide:') ? 110 : wide ? 320 : 512;
+  const c = document.createElement('canvas'), wide = !/^(gauge|dial|meter|hv|level|rudder|radar|hart|synchro|compass|arrow)$/.test(kind); c.width = 512; c.height = kind.startsWith('wide:') ? 110 : wide ? 320 : 512;
   const g = c.getContext('2d')!, W = c.width, H = c.height, fill = (col: string, x = 0, y = 0, w = W, h = H) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
   const text = (t: string, x: number, y: number, px: number, col: string, align: CanvasTextAlign = 'center') => { g.fillStyle = col; g.font = `600 ${px}px "IBM Plex Sans", Arial, sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
   const line = (col: string, w: number, ...p: number[]) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
@@ -91,6 +92,7 @@ function picture(kind: string): THREE.CanvasTexture {
     const n = a0 + sp * .62; line('#111', 8, ox, oy, ox + 340 * Math.cos(n), oy + 340 * Math.sin(n)); fill('#222', 380, 380, 122, 122); text('kA', 250, 400, 70, '#222');
   } else if (kind === 'level') { fill('#c9a24a'); fill('#efe9da', 0, 0, W, 200); line('#b02018', 12, 60, 256, 452, 256); arc('#333', 26, 243); }
   else if (kind === 'rudder') { fill('#f5f5f0'); arc('#222', 6, 235); arc('#c2352b', 18, 205, Math.PI / 2, Math.PI / 2 + 1.22); arc('#2f8f4e', 18, 205, Math.PI / 2 - 1.22, Math.PI / 2); text('RUDDER', 256, 130, 52, '#222'); line('#111', 12, 256, 215, 256, 420); for (let i = -7; i <= 7; i++) { const a = Math.PI / 2 + i * 10 * Math.PI / 180; line('#222', 7, 256 + 225 * Math.cos(a), 256 + 225 * Math.sin(a), 256 + 185 * Math.cos(a), 256 + 185 * Math.sin(a)); } }
+  else if (kind === 'arrow') { fill('#eef1f0'); g.fillStyle = '#2f6f8f'; g.beginPath(); for (const [x, y] of [[256, 30], [430, 250], [320, 250], [320, 480], [192, 480], [192, 250], [82, 250]]) g.lineTo(x, y); g.fill(); }
   else if (kind === 'hv') { fill('#f4c51f'); g.fillStyle = '#111'; g.beginPath(); g.moveTo(256, 40); g.lineTo(490, 455); g.lineTo(22, 455); g.fill(); g.fillStyle = '#f4c51f'; g.beginPath(); g.moveTo(256, 100); g.lineTo(438, 425); g.lineTo(74, 425); g.fill(); g.fillStyle = '#111'; g.beginPath(); for (const [x, y] of [[285, 160], [205, 300], [250, 300], [225, 408], [310, 262], [262, 262]]) g.lineTo(x, y); g.fill(); }
   else if (kind === 'plate') { fill('#c4c8c9'); line('#33393c', 6, 14, 14, 498, 14, 498, 306, 14, 306, 14, 11); fill('#2a3338', 26, 26, 460, 52); for (let i = 0; i < 6; i++) { line('#59636a', 3, 26, 108 + i * 36, 486, 108 + i * 36); fill('#3a444a', 34, 90 + i * 36, 90 + (i * 37) % 60, 9); fill('#3a444a', 270, 90 + i * 36, 70 + (i * 53) % 90, 9); } line('#59636a', 3, 256, 78, 256, 294); }
   else if (kind === 'hmi' || kind === 'mimic') {
@@ -121,7 +123,7 @@ function picture(kind: string): THREE.CanvasTexture {
 const cache = new Map<string, THREE.Material>();
 /** The finished material for one loaded from a GLB file. */
 export function surface(source: THREE.MeshStandardMaterial): THREE.Material {
-  const name = source.name, hit = cache.get(name); if (hit) return hit;
+  const name = source.name, key = `${name} ${source.color?.getHexString()}`, hit = cache.get(key); if (hit) return hit;
   let m: THREE.MeshStandardMaterial;
   if (name.startsWith('decal|')) {
     const kind = name.slice(6), lit = /^(hmi|mimic|radar|ecdis|scope|reading:.+|hart|tags)$/.test(kind), map = picture(kind);
@@ -134,12 +136,17 @@ export function surface(source: THREE.MeshStandardMaterial): THREE.Material {
     else if (kind === 'lamp') { m.emissive = source.color.clone(); m.emissiveIntensity = .55; }
     else addDetail(m, kind);
   }
-  m.name = name; cache.set(name, m); return m;
+  m.name = name; cache.set(key, m); return m;
 }
 
-/** What the other parts look like while one is in focus: clear in the middle, a soft outline at the edges. */
-export const ghost = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color(0xc4e2f2) } },
+/** What the other parts look like while one is picked: clear in the middle, a soft outline at the edges. */
+const outline = (alpha: string) => ({ transparent: true, depthWrite: false,
   vertexShader: 'varying vec3 n, v; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }',
-  fragmentShader: 'uniform vec3 color; varying vec3 n, v; void main(){ float e = 1. - abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(color, .022 + .2 * e * e * e); }'
-});
+  fragmentShader: `uniform vec3 color; varying vec3 n, v; void main(){ float e = 1. - abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(color, ${alpha}); }` });
+export const ghost = new THREE.ShaderMaterial({ ...outline('.035 + .2 * e * e * e'), uniforms: { color: { value: new THREE.Color(0x4c6b7e) } } });
+const veils = new Map<string, THREE.ShaderMaterial>();
+/** The casing while one looks inside: a thin film of its own colour, denser at the edges. */
+export function veil(of: THREE.Material) {
+  const key = `${of.name} ${(of as THREE.MeshStandardMaterial).color?.getHexString()}`; let m = veils.get(key); if (m) return m; const c = ((of as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x9fb0ba)).clone().lerp(new THREE.Color(0x4f6a7a), .45);
+  m = new THREE.ShaderMaterial({ ...outline(of.name.startsWith('decal') ? '.0' : '.05 + .32 * e * e'), uniforms: { color: { value: c } } }); veils.set(key, m); return m;
+}

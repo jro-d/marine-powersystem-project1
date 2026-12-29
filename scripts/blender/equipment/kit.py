@@ -13,28 +13,29 @@ from mathutils.geometry import tessellate_polygon
 PI = math.pi
 # name: (colour, metalness, roughness, kind of surface detail)
 MATS = {
-    'green': ('3f7560', .1, .42, 'paint'), 'dgreen': ('2f5145', .1, .45, 'paint'), 'grey': ('8d979c', .1, .45, 'paint'),
-    'lgrey': ('c9cdca', .05, .42, 'paint'), 'cream': ('d9d6c4', .05, .42, 'paint'), 'white': ('eceeec', .05, .4, 'paint'),
-    'blue': ('2c5f8c', .1, .42, 'paint'), 'lblue': ('6f98ad', .1, .45, 'paint'), 'red': ('b3261e', .05, .42, 'paint'),
-    'orange': ('d9691e', .05, .45, 'paint'), 'yellow': ('e2ac1c', .05, .45, 'paint'), 'dark': ('33393d', .15, .5, 'paint'),
-    'black': ('17191b', .1, .5, 'paint'), 'seagreen': ('6d9486', .1, .45, 'paint'), 'primer': ('7d3328', .05, .7, 'paint'),
-    'cast': ('6b6f71', .55, .62, 'cast'), 'castdark': ('45494c', .5, .66, 'cast'), 'castgreen': ('3d705b', .15, .55, 'cast'),
-    'castblue': ('3a6a90', .15, .55, 'cast'), 'castgrey': ('90989b', .2, .55, 'cast'), 'castseagreen': ('6d9486', .15, .55, 'cast'),
-    'castred': ('a52a20', .1, .55, 'cast'), 'castdgreen': ('345a4b', .15, .55, 'cast'),
-    'steel': ('a9aeb1', .9, .36, 'brushed'), 'dsteel': ('5d6266', .85, .45, 'brushed'), 'machined': ('c9cdcf', .95, .22, 'brushed'),
-    'stainless': ('bcc1c3', .95, .28, 'brushed'), 'galv': ('a5abad', .75, .5, 'galv'), 'alu': ('c3c7c9', .85, .4, 'brushed'),
-    'brass': ('c79c4a', .9, .32, 'brushed'), 'bronze': ('b98547', .9, .34, 'cast'), 'propbronze': ('c9983f', .95, .24, 'brushed'),
-    'copper': ('bd6d43', .95, .3, 'brushed'), 'babbitt': ('a3a4a0', .8, .42, 'brushed'), 'silver': ('dfe2e2', .95, .25, 'brushed'),
-    'lam': ('6d7275', .7, .5, 'lam'), 'enamel': ('7c3a1c', .25, .4, 'winding'), 'tape': ('b9a56c', .02, .75, 'fabric'),
-    'resin': ('a2503a', .02, .5, 'paint'), 'epoxy': ('8a2f23', .03, .38, 'paint'), 'porcelain': ('6a3524', .02, .16, 'plain'),
-    'ceramic': ('e9e6dc', .02, .22, 'plain'), 'insul': ('b9bdbd', .35, .62, 'fabric'), 'lagging': ('d6d3c8', .02, .85, 'fabric'),
-    'rubber': ('1d1e1f', .0, .85, 'cast'), 'plastic': ('24282b', .0, .45, 'plain'), 'gplastic': ('b7bcbd', .0, .45, 'plain'),
-    'wplastic': ('e9eae7', .0, .4, 'plain'), 'pcb': ('1e5c3c', .1, .45, 'plain'), 'gasket': ('3c5a55', .0, .8, 'fabric'),
-    'checker': ('7b8184', .75, .48, 'checker'), 'glass': ('b9d3da', .0, .06, 'glass'), 'lens_g': ('38c172', .0, .2, 'lamp'),
-    'lens_r': ('e23b2e', .0, .2, 'lamp'), 'lens_a': ('f0a328', .0, .2, 'lamp'), 'lens_b': ('3f8fe0', .0, .2, 'lamp'), 'lens_w': ('f4f3ea', .0, .2, 'lamp'),
-    'cred': ('a82a22', .0, .55, 'plain'), 'cblack': ('202224', .0, .55, 'plain'), 'cyellow': ('d9b526', .0, .55, 'plain'),
-    'cblue': ('2b5fa6', .0, .55, 'plain'), 'corange': ('df6d1d', .0, .55, 'plain'), 'cgreen': ('3f8f46', .0, .55, 'plain'),
-    'wood': ('7c5a3a', .0, .6, 'plain'), 'foam': ('e6d9a8', .0, .9, 'cast'), 'hot': ('70503f', .6, .6, 'cast'),
+    'green': ('8a9f96', .05, .5, 'paint'), 'dgreen': ('66796f', .05, .52, 'paint'), 'grey': ('97a2a7', .05, .5, 'paint'),
+    'lgrey': ('d3d8d8', .02, .5, 'paint'), 'cream': ('dedaca', .02, .5, 'paint'), 'white': ('eef0ef', .02, .46, 'paint'),
+    'blue': ('6485a0', .05, .5, 'paint'), 'lblue': ('9bb3c0', .05, .5, 'paint'), 'red': ('ad463b', .02, .48, 'paint'),
+    'orange': ('d98048', .02, .5, 'paint'), 'yellow': ('dfb751', .02, .5, 'paint'), 'dark': ('6f7b83', .1, .54, 'paint'),
+    'black': ('31383d', .05, .55, 'paint'), 'seagreen': ('9ab3aa', .05, .5, 'paint'), 'primer': ('8a4a3d', .02, .7, 'paint'),
+    'cast': ('7b8285', .45, .62, 'cast'), 'castdark': ('535b60', .4, .64, 'cast'), 'castgreen': ('86998f', .06, .58, 'cast'),
+    'castblue': ('65859d', .06, .58, 'cast'), 'castgrey': ('a2aaad', .12, .58, 'cast'), 'castseagreen': ('9ab3aa', .06, .58, 'cast'),
+    'castred': ('a54c41', .05, .58, 'cast'), 'castdgreen': ('62766d', .06, .58, 'cast'),
+    'steel': ('b4babd', .9, .36, 'brushed'), 'dsteel': ('6d757a', .85, .44, 'brushed'), 'machined': ('d0d4d6', .95, .24, 'brushed'),
+    'stainless': ('c4c9cb', .95, .3, 'brushed'), 'galv': ('b3babc', .6, .52, 'galv'), 'alu': ('ccd0d2', .85, .42, 'brushed'),
+    'brass': ('d0b684', .9, .34, 'brushed'), 'bronze': ('c4a37a', .9, .36, 'cast'), 'propbronze': ('cdb074', .95, .26, 'brushed'),
+    'copper': ('cc967a', .92, .34, 'brushed'), 'babbitt': ('adaeaa', .8, .42, 'brushed'), 'silver': ('e2e5e5', .95, .26, 'brushed'),
+    'lam': ('78828a', .55, .5, 'lam'), 'enamel': ('bd8a66', .5, .38, 'winding'), 'tape': ('cbb98a', .02, .78, 'fabric'),
+    'resin': ('b8826f', .02, .48, 'plain'), 'epoxy': ('97594c', .02, .4, 'plain'), 'porcelain': ('7a4f3f', .02, .18, 'plain'),
+    'ceramic': ('eeebe2', .02, .24, 'plain'), 'insul': ('c1c6c6', .25, .64, 'fabric'), 'lagging': ('dcd9cf', .02, .86, 'fabric'),
+    'rubber': ('34383b', .0, .88, 'cast'), 'plastic': ('3a4146', .0, .5, 'plain'), 'gplastic': ('bdc3c4', .0, .5, 'plain'),
+    'wplastic': ('ebecea', .0, .45, 'plain'), 'pcb': ('2f6b4d', .1, .48, 'plain'), 'gasket': ('4f6b66', .0, .82, 'fabric'),
+    'checker': ('899195', .7, .5, 'checker'), 'glass': ('c3dae0', .0, .06, 'glass'), 'lens_g': ('45bd78', .0, .2, 'lamp'),
+    'lens_r': ('dd4436', .0, .2, 'lamp'), 'lens_a': ('eda636', .0, .2, 'lamp'), 'lens_b': ('4a90d8', .0, .2, 'lamp'), 'lens_w': ('f4f3ea', .0, .2, 'lamp'),
+    'cred': ('a85247', .0, .58, 'plain'), 'cblack': ('363b3f', .0, .58, 'plain'), 'cyellow': ('d8bc58', .0, .58, 'plain'),
+    'cblue': ('4e76a8', .0, .58, 'plain'), 'corange': ('d98048', .0, .58, 'plain'), 'cgreen': ('579557', .0, .58, 'plain'),
+    'cwhite': ('e6e7e4', .0, .58, 'plain'), 'wood': ('8a6a4a', .0, .62, 'plain'), 'foam': ('e6dcb4', .0, .9, 'cast'), 'hot': ('7d6152', .5, .6, 'cast'),
+    'skin': ('b9805f', .0, .62, 'skin'), 'cloth': ('34506b', .0, .92, 'cloth'), 'reflect': ('e3e6e4', .1, .4, 'plain'), 'hair': ('2a211c', .0, .8, 'plain'),
 }
 
 class Part:
@@ -43,7 +44,7 @@ S = type('S', (), {})()
 S.detail = 1   # below 1 draws a coarse version for the ship: fewer sides on round parts, no chamfers, no washers
 
 def begin():
-    S.parts = []; S.M = Matrix(); S.cur = None; S.shift = V((0, 0, 0)); S.spread = 1
+    S.parts = []; S.M = Matrix(); S.cur = None; S.shift = V((0, 0, 0)); S.first = 0; S.until = 0; S.spread = 1
 
 @contextmanager
 def at(x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
@@ -53,20 +54,21 @@ def at(x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
     finally: S.M = old
 
 @contextmanager
-def moved(x=0, y=0, z=0):
-    """Everything inside also travels by this much when the model is pulled apart."""
-    old = S.shift; S.shift = old + V((x, y, z))
+def moved(x=0, y=0, z=0, order=0, until=0):
+    """Everything inside is first taken away as a whole by this much (at its own turn, `order`), and then comes apart.
+    until: the share of the way (0 to 1) at which it has been taken away; only near that point do its own parts start to move."""
+    old = S.shift, S.first, S.until; S.shift = old[0] + V((x, y, z)); S.first = order; S.until = until
     try: yield
-    finally: S.shift = old
+    finally: S.shift, S.first, S.until = old
 
 @contextmanager
-def part(label, info='', ex=(0, 0, 0), order=1, inst=None, exi=None):
-    """Start a part. ex: how far it moves when exploded. order: 0 moves first. inst: offsets of the copies; exi(i): their own explode vectors."""
+def part(label, info='', ex=(0, 0, 0), order=1, inst=None, exi=None, case=False, when=None):
+    """Start a part. case: it belongs to the outer casing, which `See inside` makes see-through. ex: how far it moves when exploded. order: 0 moves first. when: (from, to) in place of an order, for a part that has to wait until another is out of its way. inst: offsets of the copies; exi(i): their own explode vectors."""
     R = S.M.to_3x3()
-    p = Part(label=label, info=info, order=order)
+    p = Part(label=label, info=info, order=order, case=case)
     inst = inst or [(0, 0, 0)]
     p.inst = [R @ V(i) for i in inst]
-    p.ex = [(R @ V(exi(i) if exi else ex) + S.shift) * S.spread for i in range(len(inst))]
+    p.ex = [R @ V(exi(i) if exi else ex) * S.spread for i in range(len(inst))]; p.lift = S.shift * S.spread; p.first = S.first; p.until = S.until; p.when = when
     prev, S.cur = S.cur, p
     try: yield p
     finally: S.cur = prev
@@ -78,6 +80,8 @@ def add(verts, faces, mat):
     assert mat in MATS, mat
 
 # ---------- polygons
+ROUND = .0045  # edges with a radius from here on (metres) are really round; smaller ones are a single chamfer
+def unit(): return S.M.median_scale
 def coarse(n): return n if S.detail >= 1 or n <= 6 else max(6, 2 * round(n * S.detail / 2))
 def chamfer(pts, c, closed=True, minturn=.45, keep=None):
     """Cut the corners of a polygon."""
@@ -90,7 +94,8 @@ def chamfer(pts, c, closed=True, minturn=.45, keep=None):
         turn = PI - d1.angle(d2)
         if turn < minturn: out.append(p); continue
         k = min(c, d1.length * .4, d2.length * .4)
-        out += [tuple(q + d1.normalized() * k), tuple(q + d2.normalized() * k)]
+        u, w = q + d1.normalized() * k, q + d2.normalized() * k
+        out += [tuple(u), tuple((u + w) / 4 + q / 2), tuple(w)] if k * unit() >= ROUND and turn > 1 else [tuple(u), tuple(w)]
     return out
 def fillet(pts, r, n=5, closed=True):
     n = n if S.detail >= 1 else max(2, n // 2)
@@ -112,7 +117,8 @@ def box(c, size, mat, ch=None):
     """Box centred on c with chamfered edges."""
     if S.detail < 1:
         x, y, z = [s / 2 for s in size]; add([(c[0] + a * x, c[1] + b * y, c[2] + d * z) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)], [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]], mat); return
-    x, y, z = [s / 2 for s in size]; k = min(.004 if ch is None else ch, x * .5, y * .5, z * .5)
+    x, y, z = [s / 2 for s in size]; k = min(min(.012 / unit(), max(.003, min(x, y, z) * .09)) if ch is None else ch, x * .5, y * .5, z * .5)
+    if k * unit() >= ROUND: roundbox(c, (x, y, z), k, mat); return
     vs = []; ix = {}
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -131,6 +137,22 @@ def box(c, size, mat, ch=None):
     for sx in (-1, 1):
         for sy in (-1, 1):
             for sz in (-1, 1): f.append([ix[sx, sy, sz, 0], ix[sx, sy, sz, 1], ix[sx, sy, sz, 2]])
+    add(vs, f, mat)
+def roundbox(c, half, k, mat):
+    """Box with round edges and ball corners: two steps along every edge."""
+    co = [(-h, -h + k, h - k, h) for h in half]; ix = {}; vs = []; f = []
+    def at_(i, j, l):
+        if (i, j, l) not in ix:
+            o = V([(-1, 0, 0, 1)[q] for q in (i, j, l)]); n = o.normalized() * k; ix[i, j, l] = len(vs)
+            vs.append(tuple(c[a] + (co[a][1] if q < 2 else co[a][2]) + n[a] for a, q in enumerate((i, j, l))))
+        return ix[i, j, l]
+    for a in range(3):
+        for e in (0, 3):
+            for u in range(3):
+                for v in range(3):
+                    q = []
+                    for du, dv in ((0, 0), (1, 0), (1, 1), (0, 1)): t = [0, 0, 0]; t[a] = e; t[(a + 1) % 3] = u + du; t[(a + 2) % 3] = v + dv; q.append(at_(*t))
+                    f.append(q)
     add(vs, f, mat)
 def bx(x0, x1, y0, y1, z0, z1, mat, ch=None): box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)), mat, ch)
 
@@ -184,7 +206,8 @@ def prism(poly, a, b, mat, ax='y', holes=(), ch=.003):
             p, q, r = V(l[i - 1]), V(l[i]), V(l[(i + 1) % n]); e1, e2 = (q - p).normalized(), (r - q).normalized()
             nn = V((-e1.y - e2.y, e1.x + e2.x)); k = nn.length
             ins.append(tuple(q + nn / k * c * min(2, 2 / k)) if k > 1e-4 else tuple(q))
-        s = len(vs); rows = [(ins, a), (l, a + c), (l, b - c), (ins, b)] if c > 1e-5 else [(l, a), (l, b)]
+        s = len(vs); mid = [tuple(V(p) * .71 + V(q) * .29) for p, q in zip(l, ins)]
+        rows = [(ins, a), (mid, a + c * .29), (l, a + c), (l, b - c), (mid, b - c * .29), (ins, b)] if c * unit() >= ROUND else [(ins, a), (l, a + c), (l, b - c), (ins, b)] if c > 1e-5 else [(l, a), (l, b)]
         for pts, t in rows: vs += [put(p, t) for p in pts]
         for j in range(len(rows) - 1):
             for i in range(n): f.append([s + j * n + i, s + j * n + (i + 1) % n, s + (j + 1) * n + (i + 1) % n, s + (j + 1) * n + i])
@@ -235,16 +258,35 @@ def boltgrid(o, d, us, vs, s, mat='steel'):
     dd, a, b = frame(d); o = V(o)
     for u in us:
         for v in vs: bolt(o + b * u + a * v, dd, s, mat)
-def flange(p, d, r, mat, t=None, n=8, bore=0, bolted=True):
+def flange(p, d, r, mat, t=None, n=8, bore=0, bolted=True, neck=0):
+    """Pipe flange with a raised hub towards the pipe, a gasket on its face and studs with nuts on both sides.
+    p is on the joint face; d points away from it, along the pipe. neck: radius of the pipe it is welded to."""
     p = V(p); d = frame(d)[0]; t = t or r * .16
-    cyl(p, p + d * t, r, mat, ri=bore, seg=36)
+    cyl(p, p + d * t, r, mat, ri=bore, seg=40)
+    if S.detail >= 1 and neck: lathe([(t * .9, neck), (t * .9, min(r * .74, neck * 1.32)), (t * 1.9, neck * 1.05), (t * 1.9, neck)], mat, p, d, 32, ch=0); bead_ring(p + d * t * 1.95, d, neck * 1.02, max(.0012, neck * .035), mat)
     b = min(r * .1, .01 + r * .022)
     if bolted: bolts(p + d * t, d, r * .82, n, b); bolts(p, -d, r * .82, n, b)
+def gasket(p, d, r, bore, t=.003, mat='gasket'):
+    p = V(p); d = frame(d)[0]; cyl(p, p + d * t, r, mat, ri=bore, seg=40, ch=0)
+def bead(pts, r, mat, closed=False):
+    """Weld seam: a flat bead with the ripples of the welder's hand. Left out of the ship versions."""
+    if S.detail < 1: return
+    P = [V(p) for p in pts]; q = []
+    for a, b in zip(P, P[1:] + ([P[0]] if closed else [])): n = max(1, min(60, int((b - a).length / (r * 1.7)))); q += [a.lerp(b, i / n) for i in range(n)]
+    if not closed: q.append(P[-1])
+    k = 5; vs = []; f = []; n = len(q); nrm = None
+    for i, p in enumerate(q):
+        t = ((q[(i + 1) % n] if closed or i < n - 1 else p) - (q[i - 1] if closed or i else p)).normalized(); nrm = frame(t)[1] if nrm is None else (nrm - t * nrm.dot(t)).normalized(); b = t.cross(nrm); w = r * (1 if i % 2 else .78)
+        vs += [p + nrm * w * math.cos(2 * PI * j / k) + b * w * math.sin(2 * PI * j / k) for j in range(k)]
+    for i in range(n if closed else n - 1): f += [[i * k + a, i * k + (a + 1) % k, (i + 1) % n * k + (a + 1) % k, (i + 1) % n * k + a] for a in range(k)]
+    add(vs, f, mat)
+def bead_ring(o, d, R, r, mat, n=48):
+    d, a, b = frame(d); o = V(o); bead([o + a * R * math.cos(2 * PI * i / n) + b * R * math.sin(2 * PI * i / n) for i in range(n)], r, mat, True)
 def pipe_run(pts, r, mat, bend=None, fl=True, n=8, seg=18):
     """Pipe with a flange at each end."""
     pipe(pts, r, mat, bend, seg)
     if fl:
-        a, b = V(pts[0]), V(pts[1]); flange(a, b - a, r * 1.75, mat, n=n); a, b = V(pts[-1]), V(pts[-2]); flange(a, b - a, r * 1.75, mat, n=n)
+        a, b = V(pts[0]), V(pts[1]); flange(a, b - a, r * 1.75, mat, n=n, neck=r); a, b = V(pts[-1]), V(pts[-2]); flange(a, b - a, r * 1.75, mat, n=n, neck=r)
 def gland(p, d, r, mat='brass', cable=None, L=.12):
     p = V(p); d = frame(d)[0]
     lathe([(0, 0), (0, r * 1.7), (r * .9, r * 1.7), (r * .9, 0)], mat, p, d, 6, ch=r * .08); cyl(p + d * r * .9, p + d * r * 2.2, r * 1.35, mat, r2=r * 1.15, seg=16)
@@ -269,6 +311,82 @@ def valve(p, d, up, r, body='castgrey', wheel='red', L=None):
     cyl(p + up * r * 2.8, p + up * r * 6, r * .28, 'steel', seg=10); side = d
     for s in (-1, 1): cyl(p + up * r * 2.8 + side * s * r * .8, p + up * r * 5 + side * s * r * .45, r * .2, body, seg=8)
     cyl(p + up * r * 4.8, p + up * r * 5.3, r * .8, body, seg=16); handwheel(p + up * r * 6, up, r * 2, wheel)
+
+# ---------- fittings, sheet metal and wiring
+def panel(x0, x1, z0, z1, y, mat, t=.002, lip=.022, face=-1, holes=(), ch=.0015):
+    """Folded sheet panel in the x-z plane. Its outer face lies at y and looks to -y (face=-1) or +y; the edges are folded back."""
+    a, b = (y, y + t) if face < 0 else (y - t, y); s = -face
+    if S.detail < 1: bx(x0, x1, min(y, y + s * lip * .5), max(y, y + s * lip * .5), z0, z1, mat); return
+    prism(rrect(x1 - x0, z1 - z0, .004, (x0 + x1) / 2, (z0 + z1) / 2, 2), a, b, mat, 'y', holes, ch=ch); q = sorted((y + s * t * .5, y + s * lip))
+    for x, e in ((x0, 1), (x1, -1)): bx(min(x, x + e * t), max(x, x + e * t), *q, z0 + .003, z1 - .003, mat, .0005)
+    for z, e in ((z0, 1), (z1, -1)): bx(x0 + .003, x1 - .003, *q, min(z, z + e * t), max(z, z + e * t), mat, .0005)
+def slots(x0, x1, z0, z1, cols, pitch=.03, h=.009):
+    """Rows of long punched openings for a panel: outlines to give as holes."""
+    w = (x1 - x0) / cols; n = max(1, int((z1 - z0) / pitch)); return [rrect(w * .86, h, h * .49, x0 + w * (c + .5), z0 + (z1 - z0) * (i + .5) / n, 2) for c in range(cols) for i in range(n)]
+def nameplate(c, d, w, h, kind='plate', mat='stainless'):
+    """Metal plate held by four rivets, with a picture on it."""
+    c = V(c); dd, a, b = frame(d); r = a.cross(dd); t = max(.0012, min(w, h) * .012); M = [c + r * (u * w / 2) + a * (v * h / 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    if S.detail >= 1:
+        add([m + dd * k for k in (0, t) for m in M], [[4, 5, 6, 7]] + [[i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i] for i in range(4)], mat)
+        for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)): q = min(w, h) * .045; e = c + r * u * (w / 2 - q * 1.6) + a * v * (h / 2 - q * 1.6) + dd * t; lathe([(0, 0), (0, q), (q * .5, q * .7), (q * .7, 0)], mat, e, dd, 8, ch=0)
+        decal(c + dd * t, d, w * .86, h * .8, kind)
+    else: decal(c, d, w, h, kind)
+def hinge(p, h=.05, r=.006, mat='steel', side=1):
+    """Barrel hinge along z with its leaf towards +x (side=1) or -x, on a face that looks to -y."""
+    x, y, z = p
+    for i in range(3 if S.detail >= 1 else 1): k = 3 if S.detail >= 1 else 1; cz(z - h / 2 + h * i / k + .0006, z - h / 2 + h * (i + 1) / k - .0006, r, mat, x, y - r * .7, seg=10, ch=.0006)
+    if S.detail >= 1: bx(min(x, x + side * r * 4), max(x, x + side * r * 4), y - .0025, y, z - h / 2, z + h / 2, mat, .0006); [bolt((x + side * r * 2.7, y - .0025, z + s * h * .3), '-y', r * .4, mat) for s in (-1, 1)]
+def bow(a, b, d, out, r=.006, mat='steel'):
+    """Bow handle from a to b that stands off by `out` along d, on two rosettes."""
+    a, b = V(a), V(b); d = frame(d)[0]; pipe([a, a + d * out, b + d * out, b], r, mat, out * .6, 10, 4)
+    if S.detail >= 1: [cyl(q, q + d * r * .7, r * 1.9, mat, seg=14, ch=.0005) for q in (a, b)]
+def swing(x, y, z, h=.16, mat='plastic'):
+    """Swing handle with a key cylinder on a cabinet door that looks to -y."""
+    prism(rrect(.03, h, .014, x, z, 4), y - .011, y, mat, 'y', ch=.002); prism(rrect(.019, h * .72, .009, x, z + h * .08, 4), y - .026, y - .011, 'steel', 'y', ch=.003); cy(y - .014, y - .011, .0075, 'steel', x, z - h * .38, seg=14, ch=.0008)
+    if S.detail >= 1: bx(x - .0009, x + .0009, y - .0146, y - .0138, z - h * .38 - .004, z - h * .38 + .004, 'black', 0)
+def lug(p, d, w, h, t, mat):
+    """Lifting lug: plate with a hole, standing on p along +z; d is the way the plate looks ('x' or 'y')."""
+    x, y, z = p; o = circ(w * .5, 14, 0, h - w * .5, 0, 180); q = [(-w * .7, 0), (w * .7, 0)] + o
+    with at(x, y, z): prism(q, -t / 2, t / 2, mat, d, [circ(w * .24, 16, 0, h - w * .5)], ch=t * .15)
+    bead([(x + (w * .7 * s if d == 'y' else e * t * .5), y + (e * t * .5 if d == 'y' else w * .7 * s), z + .001) for s, e in ((-1, -1), (1, -1), (1, 1), (-1, 1))], t * .28, mat, True)
+def plug(p, d, r, mat='brass'):
+    """Drain or filler plug on a copper washer."""
+    p = V(p); d = frame(d)[0]; cyl(p, p + d * r * .18, r * 1.45, 'copper', seg=20, ch=0); cyl(p + d * r * .18, p + d * r * .5, r * 1.35, mat, seg=20, ch=r * .06); lathe([(0, 0), (0, r * .85), (r * .7, r * .85), (r * .85, r * .68), (r * .85, 0)], mat, p + d * r * .5, d, 6, ch=0)
+def nipple(p, d, r=.006):
+    p = V(p); d = frame(d)[0]; lathe([(0, 0), (0, r), (r, r), (r, r * .6), (r * 2.2, r * .5), (r * 2.6, r * .75), (r * 3.2, r * .4), (r * 3.3, 0)], 'brass', p, d, 8, ch=0)
+def coil(z0, z1, ri, ro, mat, turns, o=(0, 0, 0), d='z', seg=56, deep=.5):
+    """Winding with visible turns of wire: a sleeve whose outside follows round conductors laid side by side."""
+    p = (z1 - z0) / turns; r = p * .5
+    if S.detail < 1: lathe([(z0, ri), (z0, ro), (z1, ro), (z1, ri)], mat, o, d, seg, ch=0); return
+    prof = [(z0, ri), (z0, ro - r * deep)]
+    for i in range(turns): c = z0 + p * (i + .5); prof += [(c - r * .72, ro - r * .3), (c, ro), (c + r * .72, ro - r * .3), (c + r, ro - r * deep * 1.6)]
+    lathe(prof + [(z1, ri)], mat, o, d, seg, ch=0)
+def loom(pts, n, r, cols=('cred', 'cblack', 'cblue', 'cgreen', 'cyellow', 'cwhite'), tie=.09, bend=None, pack=1.02):
+    """Bundle of n wires (radius r) that run side by side, held by cable ties."""
+    p = fillet(pts, bend or r * 8, 4, False) if len(pts) > 2 else [tuple(q) for q in pts]; P = [V(p[0])]
+    for a in p[1:]:
+        if (V(a) - P[-1]).length > r * .3: P.append(V(a))
+    if S.detail < 1: sweep(P, circ(r * math.sqrt(n) * 1.05, 6), cols[0]); return
+    spots = [(0, 0)]; ring = 1
+    while len(spots) < n:
+        spots += [(2 * r * pack * ring * math.cos(PI * i / 3 / ring), 2 * r * pack * ring * math.sin(PI * i / 3 / ring)) for i in range(6 * ring)]; ring += 1
+    for k, (u, v) in enumerate(spots[:n]): sweep(P, [(u + r * math.cos(2 * PI * j / 6), v + r * math.sin(2 * PI * j / 6)) for j in range(6)], cols[k % len(cols)])
+    R = max(math.hypot(u, v) for u, v in spots[:n]) + r; run = 0; nxt = tie * .5
+    for a, b in zip(P, P[1:]):
+        L = (b - a).length
+        while tie and nxt <= run + L: t = (b - a).normalized(); q = a.lerp(b, (nxt - run) / L); torus(q, t, R + r * .15, r * .45, 'cblack', 12, 4); nxt += tie
+        run += L
+def terminals(x0, y, z, n, w=.0062, h=.045, deep=.04, cols=('gplastic',), rail=True, face='-y'):
+    """Row of rail-mounted terminals along x, looking to -y: a wire and a screw at the top and bottom of each."""
+    if rail: bx(x0 - .012, x0 + n * w + .012, y, y + .0012, z - .0175, z + .0175, 'galv', 0); [bx(x0 - .012, x0 + n * w + .012, y - .007, y, z + s * .0175 - .0006, z + s * .0175 + .0006, 'galv', 0) for s in (-1, 1)]
+    if S.detail < 1: bx(x0, x0 + n * w, y - deep, y - .004, z - h / 2, z + h / 2, cols[0], 0); return
+    for i in range(n):
+        x = x0 + i * w; prism([(y - .004, z - h / 2), (y - .004, z + h / 2), (y - deep * .55, z + h / 2), (y - deep, z + h * .3), (y - deep, z - h * .3), (y - deep * .55, z - h / 2)], x + w * .04, x + w * .96, cols[i % len(cols)], 'x', ch=0)
+        for s in (-1, 1): cyl((x + w / 2, y - deep * .78 - .001, z + s * h * .4), (x + w / 2, y - deep * .78 - .0035, z + s * h * .42), w * .3, 'steel', seg=6, ch=0)
+def cablelug(p, d, w, mat='copper', up='z'):
+    """Crimped cable lug: palm with a bolt at p, barrel along d."""
+    p = V(p); d = frame(d)[0]; cyl(p + d * w * .9, p + d * w * 2.4, w * .42, mat, seg=14, ch=.0005); u = frame(up)[0]; b = d.cross(u); vs = [p + d * (a * w) + b * (c * w * .5) + u * (e * w * .08) for a in (-.6, .95) for c in (-1, 1) for e in (-1, 1)]
+    add(vs, [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]], mat)
 
 # ---------- pictures: drawn by the page
 def decal(c, d, w, h, kind, up=None):
@@ -314,15 +432,19 @@ def finish(name, title, group, out):
         for j, o in enumerate(obs):
             if j: scene.collection.objects.link(o)
             o.parent = root; o.location = p.inst[j]; e = p.ex[j]; o['part'] = i; o['ex'] = [round(e.x, 4), round(e.z, 4), round(-e.y, 4)]; o['order'] = float(p.order)
+            if p.lift.length > 1e-5: o['lift'] = [round(p.lift.x, 4), round(p.lift.z, 4), round(-p.lift.y, 4)]; o['first'] = float(p.first)
+            if p.until: o['until'] = float(p.until)
+            if p.when: o['when'] = [float(q) for q in p.when]
             if not j: o['label'] = p.label; o['info'] = p.info
-            for v in list(p.v)[::7] + list(p.dv): lo = V(map(min, lo, v + p.inst[j])); hi = V(map(max, hi, v + p.inst[j]))
+            if not j and p.case: o['case'] = 1
+            for v in list(p.v) + list(p.dv): lo = V(map(min, lo, v + p.inst[j])); hi = V(map(max, hi, v + p.inst[j]))
     path = os.path.join(out, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_extras=True, export_apply=False, export_animations=False, export_draco_mesh_compression_enable=True,
                               export_draco_mesh_compression_level=7, export_draco_position_quantization=14, export_draco_normal_quantization=10, export_draco_texcoord_quantization=12)
     s = hi - lo
     print(f'MODEL {name}: {len(S.parts)} parts, {sum(len(p.inst) for p in S.parts)} pieces, {tris // 1000}k tris, {s.x:.2f} x {s.z:.2f} x {s.y:.2f} m, {os.path.getsize(path) // 1024} kB')
     with open(os.path.join(out, name + '.json'), 'w', encoding='utf8') as f:
-        json.dump({'id': name, 'title': title, 'group': group, 'parts': len(S.parts), 'pieces': sum(len(p.inst) for p in S.parts), 'tris': tris, 'size': [round(s.x, 2), round(s.z, 2), round(s.y, 2)]}, f)
+        json.dump({'id': name, 'title': title, 'group': group, 'parts': len(S.parts), 'pieces': sum(len(p.inst) for p in S.parts), 'tris': tris, 'size': [round(s.x, 2), round(s.z, 2), round(s.y, 2)], 'exact': [round(s.x, 4), round(s.z, 4), round(s.y, 4)]}, f)
 
 MODELS = {}
 def model(name, title, group):
