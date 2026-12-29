@@ -620,8 +620,9 @@ def reefer_container():
         F = -.96; w = 1.13
         with part('Unit frame', 'Aluminium frame that closes the front end of the container.', (0, -1.2, 0), 7): bx(-w, w, -.08, 0, .18, H - .1, 'white', .008); [bx(s * w - .03, s * w + .03, F + .06, -.08, .18, H - .1, 'white', .006) for s in (-1, 1)]; bx(-w, w, F + .06, -.08, 1.42, 1.48, 'white', .006); bx(-w, w, F + .06, -.08, .18, .24, 'white', .006); bx(-w, w, F + .06, F + .1, H - .16, H - .1, 'white', .004)
         with part('Compressor', 'Scroll compressor. It pumps the refrigerant round the circuit.', (0, -3.1, -.0), 4):
-            with at(x=-.62, y=-.6, z=.24): lathe([(.02, 0), (.03, .1), (.07, .125), (.46, .125), (.52, .09), (.54, 0)], 'black', d='z', seg=40); cz(0, .025, .15, 'black', seg=4); [cyl((.1, 0, z), (.22, 0, z), .02, 'copper') for z in (.2, .43)]; bx(-.07, .07, -.18, -.11, .2, .36, 'plastic', .006)
-            [torus((0, 0, z), 'z', .125, .003, 'black', 40, 6) for z in (.075, .455)]; [bolt((-.06 + .12 * i, -.181, .22 + .12 * j), '-y', .004) for i in (0, 1) for j in (0, 1)]; [cx(.1, .14, .028, 'brass', y=0, z=z, seg=6) for z in (.2, .43)]; [cz(.0, .035, .02, 'rubber', .11 * a, .11 * b, seg=16) for a in (-1, 1) for b in (-1, 1)]; decal((-.07, -.105, .4), (-.55, -.83, 0), .07, .05, 'plate')
+            with at(x=-.62, y=-.6, z=.24):
+                lathe([(.02, 0), (.03, .1), (.07, .125), (.46, .125), (.52, .09), (.54, 0)], 'black', d='z', seg=40); cz(0, .025, .15, 'black', seg=4); [cyl((.1, 0, z), (.22, 0, z), .02, 'copper') for z in (.2, .43)]; bx(-.07, .07, -.18, -.11, .2, .36, 'plastic', .006)
+                [torus((0, 0, z), 'z', .125, .003, 'black', 40, 6) for z in (.075, .455)]; [bolt((-.06 + .12 * i, -.181, .22 + .12 * j), '-y', .004) for i in (0, 1) for j in (0, 1)]; [cx(.1, .14, .028, 'brass', y=0, z=z, seg=6) for z in (.2, .43)]; [cz(.0, .035, .02, 'rubber', .11 * a, .11 * b, seg=16) for a in (-1, 1) for b in (-1, 1)]; decal((-.07, -.105, .4), (-.55, -.83, 0), .07, .05, 'plate')
         with part('Condenser coil', 'Finned copper tubes give the heat from the cargo to the outside air.', (0, -1.9, -.0), 4):
             [bx(-.3 + .0065 * k, -.299 + .0065 * k, -.42, -.3, .3, 1.36, 'alu', 0) for k in range(185)]; [cx(-.33, .93, .008, 'copper', y=y, z=.34 + .066 * k, seg=8) for k in range(16) for y in (-.39, -.33)]; [bx(x - .004, x + .004, -.43, -.29, .28, 1.38, 'galv', .001) for x in (-.31, .91)]
             [torus((.93, y, .373 + .132 * k), 'y', .033, .008, 'copper', 16, 8, -90, 90) for k in range(8) for y in (-.39, -.33)]; bx(-.31, .91, -.43, -.29, 1.375, 1.38, 'galv', .001); bx(-.31, .91, -.43, -.29, .28, .285, 'galv', .001)
@@ -688,20 +689,25 @@ def navigation_console():
     sl = math.degrees(math.atan2(.16, .48))
     def desk(x): return at(x=x, y=-.26, z=.918, rx=sl)
     with part('Trackball keyboards', 'Used to work the radar and chart computers.', order=1, inst=[(X[i], 0, 0) for i in (0, 1, 3, 4)], ex=(0, -.75, .85)):
-        with desk(0): bx(-.2, .2, -.09, .09, .0, .018, 'plastic', .005); [bx(-.18 + .026 * k, -.158 + .026 * k, -.07 + .03 * j, -.046 + .03 * j, .018, .024, 'gplastic', .002) for k in range(9) for j in range(4)]; ball((.12, -.01, .02), .026, 'red', 24); [bx(.08 + .03 * k, .105 + .03 * k, -.075, -.05, .018, .024, 'gplastic', .002) for k in range(3)]
-        torus((.12, -.01, .018), 'z', .028, .003, 'gplastic', 28, 6); bx(-.18, -.05, .055, .08, .018, .0195, 'black', 0); [bx(-.12, -.0, -.088, -.076, .018, .024, 'gplastic', .002)]
+        with desk(0):
+            bx(-.2, .2, -.09, .09, .0, .018, 'plastic', .005); [bx(-.18 + .026 * k, -.158 + .026 * k, -.07 + .03 * j, -.046 + .03 * j, .018, .024, 'gplastic', .002) for k in range(9) for j in range(4)]; ball((.12, -.01, .02), .026, 'red', 24); [bx(.08 + .03 * k, .105 + .03 * k, -.075, -.05, .018, .024, 'gplastic', .002) for k in range(3)]
+            torus((.12, -.01, .018), 'z', .028, .003, 'gplastic', 28, 6); bx(-.18, -.05, .055, .08, .018, .0195, 'black', 0); [bx(-.12, -.0, -.088, -.076, .018, .024, 'gplastic', .002)]
     with part('Steering wheel', 'Small, because the rudder is moved by hydraulics. The autopilot steers most of the time.', (0, -1.1, .55), 1):
-        with at(x=X[2] - .14, y=-.3, z=.99, rx=30): torus((0, 0, 0), 'y', .13, .014, 'black', 44, 10); cy(-.02, .06, .035, 'black'); [cyl((0, 0, 0), (.125 * math.cos(a), 0, .125 * math.sin(a)), .01, 'black', seg=10) for a in (PI / 2, PI * 7 / 6, PI * 11 / 6)]; cy(.05, .13, .025, 'steel')
-        torus((0, 0, 0), 'y', .13, .0155, 'rubber', 44, 10, 60, 120); torus((0, 0, 0), 'y', .13, .0155, 'rubber', 44, 10, 240, 300); cy(-.024, -.02, .022, 'steel', seg=24); torus((0, .1, 0), 'y', .03, .006, 'rubber', 24, 6)
+        with at(x=X[2] - .14, y=-.3, z=.99, rx=30):
+            torus((0, 0, 0), 'y', .13, .014, 'black', 44, 10); cy(-.02, .06, .035, 'black'); [cyl((0, 0, 0), (.125 * math.cos(a), 0, .125 * math.sin(a)), .01, 'black', seg=10) for a in (PI / 2, PI * 7 / 6, PI * 11 / 6)]; cy(.05, .13, .025, 'steel')
+            torus((0, 0, 0), 'y', .13, .0155, 'rubber', 44, 10, 60, 120); torus((0, 0, 0), 'y', .13, .0155, 'rubber', 44, 10, 240, 300); cy(-.024, -.02, .022, 'steel', seg=24); torus((0, .1, 0), 'y', .03, .006, 'rubber', 24, 6)
     with part('Engine telegraph', 'Two levers, one for each engine and propeller.', (0, -.9, .85), 1):
-        with desk(X[2] + .2): bx(-.1, .1, -.12, .12, 0, .05, 'plastic', .01); [bx(s * .045 - .008, s * .045 + .008, -.09, .09, .05, .052, 'black', 0) or cyl((s * .045, .02, .04), (s * .045, .05, .16), .009, 'stainless', seg=12) or cx(s * .045 - .03, s * .045 + .03, .018, 'red' if s < 0 else 'cgreen', y=.052, z=.168) for s in (-1, 1)]; [bx(-.002, .002, -.08 + .02 * k, -.078 + .02 * k, .05, .0525, 'wplastic', 0) for k in range(9)]
-        decal((0, -.105, .0505), 'z', .16, .02, 'wide:PORT  STBD'); [bolt((x, y, .05), 'z', .003) for x in (-.09, .09) for y in (-.11, .11)]; [cx(s * .045 - .031, s * .045 + .031, .006, 'steel', y=.052, z=.168, seg=10) for s in (-1, 1)]
+        with desk(X[2] + .2):
+            bx(-.1, .1, -.12, .12, 0, .05, 'plastic', .01); [bx(s * .045 - .008, s * .045 + .008, -.09, .09, .05, .052, 'black', 0) or cyl((s * .045, .02, .04), (s * .045, .05, .16), .009, 'stainless', seg=12) or cx(s * .045 - .03, s * .045 + .03, .018, 'red' if s < 0 else 'cgreen', y=.052, z=.168) for s in (-1, 1)]; [bx(-.002, .002, -.08 + .02 * k, -.078 + .02 * k, .05, .0525, 'wplastic', 0) for k in range(9)]
+            decal((0, -.105, .0505), 'z', .16, .02, 'wide:PORT  STBD'); [bolt((x, y, .05), 'z', .003) for x in (-.09, .09) for y in (-.11, .11)]; [cx(s * .045 - .031, s * .045 + .031, .006, 'steel', y=.052, z=.168, seg=10) for s in (-1, 1)]
     with part('Bow thruster control', 'Pushes the bow to the left or right in port.', (.3, -.75, 1.05), 1):
-        with desk(X[2] + .36): bx(-.045, .045, -.09, .09, 0, .025, 'plastic', .006); cyl((0, 0, .02), (0, 0, .07), .008, 'stainless', seg=12); ball((0, 0, .08), .02, 'black', 16); [lamp((s * .025, .065, .025), 'z', .007, c) for s, c in ((-1, 'lens_g'), (1, 'lens_r'))]
-        torus((0, 0, .025), 'z', .016, .004, 'rubber', 22, 6); decal((0, -.06, .0255), 'z', .07, .02, 'wide:BOW THRUSTER')
+        with desk(X[2] + .36):
+            bx(-.045, .045, -.09, .09, 0, .025, 'plastic', .006); cyl((0, 0, .02), (0, 0, .07), .008, 'stainless', seg=12); ball((0, 0, .08), .02, 'black', 16); [lamp((s * .025, .065, .025), 'z', .007, c) for s, c in ((-1, 'lens_g'), (1, 'lens_r'))]
+            torus((0, 0, .025), 'z', .016, .004, 'rubber', 22, 6); decal((0, -.06, .0255), 'z', .07, .02, 'wide:BOW THRUSTER')
     with part('VHF radios', 'For talking to other ships and the port.', order=1, inst=[(X[0] + .29, 0, 0), (X[4] + .29, 0, 0)], ex=(.0, -.6, 1.05)):
-        with desk(0): bx(-.05, .05, -.1, .1, 0, .03, 'plastic', .006); prism(rrect(.045, .19, .018), .03, .055, 'black', 'z', ch=.006); decal((0, .0, .0552), 'z', .03, .05, 'hmi'); pipe(helix((-.03, -.1, .015), '-y', .009, .006, 14, 10), .002, 'cblack', 0, 6)
-        [bx(-.012 + .01 * k, -.006 + .01 * k, -.045 - .012 * j, -.037 - .012 * j, .055, .0565, 'gplastic', 0) for k in range(3) for j in range(3)]; cy(-.106, -.094, .006, 'steel', .035, .02, seg=16)
+        with desk(0):
+            bx(-.05, .05, -.1, .1, 0, .03, 'plastic', .006); prism(rrect(.045, .19, .018), .03, .055, 'black', 'z', ch=.006); decal((0, .0, .0552), 'z', .03, .05, 'hmi'); pipe(helix((-.03, -.1, .015), '-y', .009, .006, 14, 10), .002, 'cblack', 0, 6)
+            [bx(-.012 + .01 * k, -.006 + .01 * k, -.045 - .012 * j, -.037 - .012 * j, .055, .0565, 'gplastic', 0) for k in range(3) for j in range(3)]; cy(-.106, -.094, .006, 'steel', .035, .02, seg=16)
     with part('Alarm panel', 'General alarm, fire alarm and watch alarm.', (0, .35, 1.75), 1):
         bx(-.6, .6, .3, .36, 1.62, 1.76, 'lgrey', .006) ; [button((-.52 + .08 * k, .3, 1.69), '-y', .014, ('red', 'yellow', 'green', 'blue', 'lgrey')[k % 5]) for k in range(14)]; [bx(x - .01, x + .01, .33, .35, 1.13, 1.63, 'galv', .002) for x in (-.55, .55)]
         [decal((-.52 + .08 * k, .2995, 1.655), '-y', .055, .012, 'text:' + t) for k, t in enumerate(('FIRE', 'HIGH TEMP', 'POWER', 'TEST', 'MUTE', 'BILGE', 'STEERING', 'GYRO', 'GPS', 'WATCH', 'DOOR', 'RADIO', 'LIGHTS', 'RESET'))]; [bolt((x, .3, z), '-y', .004) for x in (-.585, .585) for z in (1.635, 1.745)]

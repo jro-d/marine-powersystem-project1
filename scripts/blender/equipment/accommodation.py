@@ -392,17 +392,17 @@ def passenger_lift():
         [bolt((x + .055 * math.cos(q), .055 * math.sin(q), .05), 'z', .008) for x in (-.3, .3) for q in (.8, 2.4, 3.9, 5.5)]
     with part('Guide rails', 'Keep the car straight when the ship rolls.', order=9, inst=[(-.75, 0, 0), (.75, 0, 0)], exi=lambda i: ((-.45, 0, 0), (.45, 0, 0))[i]):
         prism([(-.045, -.006), (.045, -.006), (.045, .006), (.006, .006), (.006, .05), (-.006, .05), (-.006, .006), (-.045, .006)], 0, 4.4, 'machined', 'z', ch=.001)
-        [bx(-.055, .055, -.014, -.006, z - .12, z + .12, 'machined', .001) for z in (1.4, 2.9)]; [bolt((s * .032, .006, z + d), 'y', .008) for s in (-1, 1) for z in (1.4, 2.9) for d in (-.08, -.03, .03, .08)]; [bx(-.045, .045, -.022, -.014, z - .06, z + .06, 'galv', .002) for z in (.5, 2.1, 3.8)]
+        [bx(-.045, .045, -.014, -.006, z - .12, z + .12, 'machined', .001) for z in (1.4, 2.9)]; [bolt((s * .032, .006, z + d), 'y', .008) for s in (-1, 1) for z in (1.4, 2.9) for d in (-.08, -.03, .03, .08)]; [bx(-.045, .045, -.022, -.014, z - .06, z + .06, 'galv', .002) for z in (.5, 2.1, 3.8)]
     with part('Car floor', 'Steel with a hard-wearing cover.', (0, 0, -.35), 6):
         bx(-B, B, -D0, D0, .35, .43, 'dsteel', .004); bx(-B + .02, B - .02, -D0 + .02, D0 - .02, .43, .436, 'lblue', 0)
         bx(-B + .01, B - .01, -D0 - .03, -D0, .425, .437, 'alu', .002); [bx(-B + .02, B - .02, -D0 - .026 + .008 * k, -D0 - .023 + .008 * k, .437, .4375, 'black', 0) for k in range(3)]; [bx(-B + .05, B - .05, y - .03, y + .03, .31, .35, 'dsteel', .004) for y in (-.4, .4)]
     with part('Car walls', 'Steel, with a hand rail.', (0, .85, 0), 5):
         bx(-B, -B + .02, -D0, D0, .436, 2.55, 'cream', .003); bx(B - .02, B, -D0, D0, .436, 2.55, 'cream', .003); bx(-B, B, D0 - .02, D0, .436, 2.55, 'cream', .003); pipe([(-.5, D0 - .02, 1.35), (-.5, D0 - .08, 1.35), (.5, D0 - .08, 1.35), (.5, D0 - .02, 1.35)], .016, 'steel', .03, 12); bx(-.4, .4, D0 - .024, D0 - .02, 1.5, 2.25, 'silver', 0)
         [bx(s * (B - .02) - .0012, s * (B - .02) + .0012, -D0 + .02, D0 - .02, z, z + .006, 'steel', 0) for s in (-1, 1) for z in (1.0, 1.9)]; [bx(-B + .02, B - .02, D0 - .022, D0 - .0195, z, z + .1, 'stainless', .001) for z in (.44,)]; [bx(s * (B - .021) - .0012, s * (B - .021) + .0012, -D0 + .02, D0 - .02, .44, .54, 'stainless', 0) for s in (-1, 1)]; [cy(D0 - .032, D0 - .02, .028, 'steel', x, 1.35, seg=24) for x in (-.5, .5)]; prism(rrect(.83, .78, .006, 0, 1.875), D0 - .027, D0 - .02, 'stainless', 'y', [rrect(.8, .75, .004, 0, 1.875)], ch=.001)
-    with part('Car roof', 'With the light.', (0, 0, .5), 4):
+    with part('Car roof', 'With the light.', (0, 0, .8), 4):
         prism(rect(B * 2, D0 * 2), 2.55, 2.6, 'lgrey', 'z', [rect(.5, .5, .25, .2)]); bx(-.45, -.05, -.4, .4, 2.535, 2.55, 'lens_w', .003)
         [bx(s * .3 - .02, s * .3 + .02, -D0 + .03, -.1, 2.6, 2.63, 'lgrey', .003) for s in (-1,)]; prism(rrect(.42, .82, .01, -.25, 0), 2.53, 2.55, 'steel', 'z', [rrect(.4, .8, .008, -.25, 0)], ch=.001); [pipe([(-.55, s * .5, 2.6), (-.55, s * .5, 2.75), (-.55, s * .12, 2.75), (-.55, s * .12, 2.6)], .012, 'yellow', .03, 10) for s in (-1, 1)]
-    with part('Escape hatch', 'The way out through the roof if the lift stops between two decks.', (.1, .1, 1.0), 3):
+    with part('Escape hatch', 'The way out through the roof if the lift stops between two decks.', (.5, -.6, 1.05), 3):
         bx(-.02, .52, -.07, .47, 2.6, 2.625, 'yellow', .005); bx(.2, .3, .38, .41, 2.625, 2.65, 'steel', .004); [cx(.0 + .4 * k, .1 + .4 * k, .01, 'steel', y=-.07, z=2.62, seg=10) for k in (0, 1)]
         bow((.12, -.02, 2.625), (.38, -.02, 2.625), 'z', .03, .006); decal((.25, .2, 2.6255), 'z', .22, .1, 'text:ESCAPE HATCH')
     with part('Car doors', 'Two sliding halves. A light beam opens them again if somebody is in the way.', order=3, inst=[(-.21, 0, 0), (.21, 0, 0)], exi=lambda i: ((-.5, -.75, 0), (.5, -.75, 0))[i]):

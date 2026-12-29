@@ -259,7 +259,7 @@ def fire_door():
     W, H = .45, 2.0
     with part('Wall', 'A piece of the steel wall. Rock wool on it slows the heat.', (0, .65, 0), 9):
         prism(rect(1.9, 2.4, 0, 1.2), .02, .03, 'primer', 'y', [rect(.98, 2.06, 0, 1.03)]); prism(rect(1.86, 2.36, 0, 1.2), .035, .09, 'foam', 'y', [rect(1.06, 2.1, 0, 1.05)])
-        [bolt((x, .02, z), '-y', .008) for x in (-.88, .88) for z in (.15, .7, 1.25, 1.8, 2.3)]; [cy(.088, .094, .02, 'steel', x, z, seg=16) for x in (-.75, .75) for z in (.3, .9, 1.5, 2.1)]; [bx(s * .94 - .008, s * .94 + .008, .03, .09, .0, 2.4, 'primer', .001) for s in (-1, 1)]
+        [bolt((x, .02, z), '-y', .008) for x in (-.88, .88) for z in (.15, .7, 1.25, 1.8, 2.3)]; [cy(.085, .0905, .02, 'steel', x, z, seg=16) for x in (-.75, .75) for z in (.3, .9, 1.5, 2.1)]; [bx(s * .94 - .008, s * .94 + .008, .03, .09, .0, 2.4, 'primer', .001) for s in (-1, 1)]
     with part('Frame', 'Steel, welded into the wall.', (0, .25, 0), 8):
         [bx(s * .52 - .045, s * .52 + .045, -.04, .06, 0, 2.09, 'lgrey', .005) for s in (-1, 1)]; bx(-.565, .565, -.04, .06, 2.02, 2.11, 'lgrey', .005); bx(-.5, .5, -.04, .06, 0, .02, 'steel', .003)
         [bx(s * .476 - .003, s * .476 + .003, -.012, .03, .02, 2.06, 'lgrey', .001) for s in (-1, 1)]; [bolt((s * .54, -.04, z), '-y', .007) for s in (-1, 1) for z in (.12, .72, 1.4, 1.95)]
@@ -391,24 +391,24 @@ def firefighter_outfit():
         lathe([(0, 0), (0, .298), (.008, .3), (.022, .298), (.03, .28), (.03, 0)], 'dark', (0, 0, 0), 'z', 64, ch=0); [bolt((.055 * math.cos(q), .055 * math.sin(q), .03), 'z', .007) for q in (.8, 2.4, 3.9, 5.5)]; cz(.03, .06, .04, 'steel', seg=24); cz(.06, 1.45, .019, 'steel', 0, N[1], seg=20)
         lathe([(-.105, 0), (-.1, .035), (-.06, .066), (0, .078), (.05, .072), (.09, .045), (.105, 0)], 'wood', (0, HY, 1.69), 'z', 36, ch=0, scale=(1, 1.2)); cz(1.42, 1.62, .045, 'wood', 0, N[1], seg=24); prism([(-.17, 1.37), (-.15, 1.4), (0, 1.46), (.15, 1.4), (.17, 1.37), (.0, 1.4)], N[1] - .02, N[1] + .02, 'wood', 'y')
     with part('Trousers', 'Layers that keep heat and steam away from the skin.', (0, 0, -.12), 7):
-        shape('fire', 'suit', 'turnout', lambda x, y, z, a: (z < 1.02) & (z > .27) & (a < .5), lambda x, y, z: .002 + .009 * np.clip((z - .33) / .1, 0, 1), .005, smooth=1)
-        shape('fire', 'suit', 'lime', lambda x, y, z, a: (z < .47) & (z > .4) & (a < .5), .0125, .003, smooth=1); shape('fire', 'suit', 'reflex', lambda x, y, z, a: (z < .448) & (z > .422) & (a < .5), .014, .003, smooth=1)
+        shape('fire', 'suit', 'turnout', lambda x, y, z, a: (z < 1.02) & (z > .27) & (a < .5), lambda x, y, z: .002 + .009 * np.clip((z - .33) / .1, 0, 1), .005, smooth=5)
+        shape('fire', 'suit', 'lime', lambda x, y, z, a: (z < .47) & (z > .4) & (a < .5), .0125, .003, smooth=5); shape('fire', 'suit', 'reflex', lambda x, y, z, a: (z < .448) & (z > .422) & (a < .5), .014, .003, smooth=5)
     FY = lambda z: min(surface('fire', x, z) for x in (-.03, 0, .03)) - .018
     with part('Jacket', 'The outside is water-resistant.', (0, 0, .28), 6):
-        shape('fire', 'suit', 'turnout', lambda x, y, z, a: (z > .86) | (a > .5), lambda x, y, z: .014 + .008 * np.clip((1.02 - z) / .12, 0, 1), .006, smooth=1)
+        shape('fire', 'suit', 'turnout', lambda x, y, z, a: (z > .86) | (a > .5), lambda x, y, z: .014 + .008 * np.clip((1.02 - z) / .12, 0, 1), .006, smooth=5)
         lathe([(0, .088), (-.01, .098), (.03, .092), (.085, .086), (.085, .079), (.02, .082)], 'turnout', (0, N[1] - .004, 1.47), 'z', 44, ch=0, scale=(1, 1.02))
         sweep([(0, FY(z) - .003, z) for z in (.9, .98, 1.06, 1.14, 1.22, 1.3, 1.38)], rect(.05, .007), 'turnout', up=(1, 0, 0)); [(box((0, FY(z) - .008, z), (.036, .006, .016), 'steel', .002), box((0, FY(z) - .012, z), (.014, .004, .01), 'dsteel', .001)) for z in (.94, 1.08, 1.22, 1.35)]
         [box((s * .115, surface('fire', s * .115, .97) - .026, .97), (.1, .014, .1), 'turnout', .005) for s in (-1, 1)]; [box((s * .115, surface('fire', s * .115, .97) - .034, 1.01), (.106, .006, .035), 'turnout', .002) for s in (-1, 1)]
     with part('Reflecting bands', 'Shine back in the light of a lamp.', (0, -.35, .28), 5):
-        for a, b in ((1.13, 1.19), (.885, .925)): shape('fire', 'suit', 'lime', lambda x, y, z, q: (z > a) & (z < b) & (q < .5), lambda x, y, z: .0155 + .008 * np.clip((1.02 - z) / .12, 0, 1), .002, smooth=1); shape('fire', 'suit', 'reflex', lambda x, y, z, q: (z > a + (b - a) * .3) & (z < b - (b - a) * .3) & (q < .5), lambda x, y, z: .017 + .008 * np.clip((1.02 - z) / .12, 0, 1), .002, smooth=1)
-        shape('fire', 'suit', 'lime', lambda x, y, z, q: (z > 1.03) & (z < 1.08) & (q > .5), .0155, .002, smooth=1); shape('fire', 'suit', 'reflex', lambda x, y, z, q: (z > 1.045) & (z < 1.065) & (q > .5), .017, .002, smooth=1)
+        for a, b in ((1.13, 1.19), (.885, .925)): shape('fire', 'suit', 'lime', lambda x, y, z, q: (z > a) & (z < b) & (q < .5), lambda x, y, z: .0155 + .008 * np.clip((1.02 - z) / .12, 0, 1), .002, smooth=5); shape('fire', 'suit', 'reflex', lambda x, y, z, q: (z > a + (b - a) * .3) & (z < b - (b - a) * .3) & (q < .5), lambda x, y, z: .017 + .008 * np.clip((1.02 - z) / .12, 0, 1), .002, smooth=5)
+        shape('fire', 'suit', 'lime', lambda x, y, z, q: (z > 1.03) & (z < 1.08) & (q > .5), .0155, .002, smooth=5); shape('fire', 'suit', 'reflex', lambda x, y, z, q: (z > 1.045) & (z < 1.065) & (q > .5), .017, .002, smooth=5)
     with part('Helmet', 'Hard shell with a neck cloth.', (0, 0, .72), 3):
         lathe([(-.02, .134), (-.02, .165), (-.012, .168), (.004, .144), (.05, .137), (.09, .115), (.125, .07), (.145, .0), (.139, 0), (.118, .066), (.085, .109), (.05, .13), (.004, .136)], 'yellow', (0, HY, 1.74), 'z', 56, ch=0, scale=(.92, 1.08)); sweep([(0, HY + 1.08 * .148 * math.cos(q) * .97, 1.745 + .143 * math.sin(q)) for q in [PI * (.08 + .84 * k / 16) for k in range(17)]], rect(.022, .01), 'yellow', up=(1, 0, 0))
         [cx(*sorted((s * .124, s * .14)), .018, 'dark', y=HY - .01, z=1.76, seg=24) for s in (-1, 1)]; lathe([(0, .128), (0, .133), (.16, .137), (.16, .132)], 'turnout', (0, HY + .004, 1.565), 'z', 34, 15, 165, ch=0); decal((0, HY - .1535, 1.79), (0, -1, .25), .07, .05, 'text:FIRE')
     with part('Visor', 'Gold-coloured, to throw the heat back.', (0, -.42, .72), 2): lathe([(0, .143), (0, .146), (.06, .15), (.15, .151), (.15, .148), (.06, .147)], 'visor', (0, HY - .004, 1.585), 'z', 44, 212, 328, ch=0, scale=(.94, 1.06)); lathe([(0, .146), (0, .152), (.012, .153), (.012, .147)], 'dark', (0, HY - .004, 1.727), 'z', 44, 212, 328, ch=0, scale=(.94, 1.06))
     with part('Gloves', 'Protect against heat and cuts.', order=4, ex=(0, -.4, -.12)): glove_pair('fire', 'foam', .006, .09, .056)
     with part('Boots', 'Rubber that does not conduct electricity.', order=5, ex=(0, -.35, -.25)): boots('fire', 'rubber', 'cyellow', .34, r=.068)
-    with part('Breathing apparatus', 'Air for the work inside the smoke. It has a model of its own.', (0, .55, .1), 5):
+    with part('Breathing apparatus', 'Air for the work inside the smoke. It has a model of its own.', (0, .8, .1), 5):
         bottle(0, .25, .95, .075, .49, 'yellow', False); [torus((0, .25, z), 'z', .076, .0025, 'black', 40, 6) for z in (1.0, 1.3)]; prism([(-.1, .95), (.1, .95), (.12, 1.05), (.07, 1.2), (.09, 1.42), (.05, 1.5), (-.05, 1.5), (-.09, 1.42), (-.07, 1.2), (-.12, 1.05)], .15, .17, 'plastic', 'y'); cz(.9, .96, .017, 'brass', 0, .25, seg=18); cx(-.05, .0, .02, 'rubber', y=.25, z=.915, seg=24); torus((0, .25, 1.25), 'z', .08, .006, 'strap', 40, 6)
         for s in (-1, 1): F = lambda z: surface('fire', s * .1, z) - .028; sweep(fillet([(s * .1, .155, 1.43), (s * .11, .06, 1.475), (s * .11, -.06, 1.475), (s * .105, F(1.36), 1.4), (s * .1, F(1.25), 1.25), (s * .11, F(1.08), 1.08), (s * .21, -.05, 1.0), (s * .19, .1, .99), (s * .08, .155, 1.0)], .05, 4, False), rect(.042, .009), 'strap', up=(1, 0, 0)); bx(s * .1 - .026, s * .1 + .026, F(1.2) - .012, F(1.2) - .001, 1.19, 1.205, 'steel', .002)
     LY = surface('fire', .13, 1.2) - .04
@@ -616,8 +616,8 @@ def lifejacket():
 def immersion_suit():
     J = joints('wet'); N = J['neck']; HY = N[1] - .03; FY = lambda x, z, d=.021: surface('wet', x, z) - d
     with part('Suit', 'One piece of thick foam rubber. It keeps the body warm and dry in cold water.', (0, 0, 0), 8):
-        shape('wet', 'suit', 'suit', lambda x, y, z, a: (z > .16) | (a > .5), .018, .007, smooth=2); lathe([(0, .09), (-.012, .108), (.03, .1), (.07, .096), (.07, .086), (.02, .086)], 'suit', (0, N[1] - .004, 1.465), 'z', 44, ch=0)
-        shape('wet', 'suit', 'boatdark', lambda x, y, z, a: (z > .47) & (z < .58) & (a < .5) & (y < -.03), .0205, .002, smooth=2)
+        shape('wet', 'suit', 'suit', lambda x, y, z, a: (z > .16) | (a > .5), .018, .007, smooth=6); lathe([(0, .09), (-.012, .108), (.03, .1), (.07, .096), (.07, .086), (.02, .086)], 'suit', (0, N[1] - .004, 1.465), 'z', 44, ch=0)
+        shape('wet', 'suit', 'boatdark', lambda x, y, z, a: (z > .47) & (z < .58) & (a < .5) & (y < -.03), .0205, .002, smooth=6)
     with part('Hood', 'Leaves only the face open.', (0, 0, .5), 5):
         P = [(-.005, .105), (.03, .118), (.1, .124), (.16, .122), (.22, .1), (.262, .05), (.272, 0), (.264, 0), (.254, .046), (.214, .092), (.158, .112), (.1, .114), (.03, .108)]; C = (0, HY, 1.525)
         lathe(P, 'suit', C, 'z', 52, -43, 223, ch=0, scale=(.93, 1.12)); lathe([(.168, .121), (.22, .1), (.262, .05), (.272, 0), (.264, 0), (.254, .046), (.214, .092), (.168, .111)], 'suit', C, 'z', 26, 223, 317, ch=0, scale=(.93, 1.12)); lathe(P[:2] + [(.036, .1185), (.036, .1085), (.03, .108)], 'suit', C, 'z', 26, 223, 317, ch=0, scale=(.93, 1.12))
@@ -628,9 +628,9 @@ def immersion_suit():
     with part('Gloves', 'Part of the suit, or tucked into the sleeves.', order=4, ex=(0, -.4, -.12)): glove_pair('wet', 'black', .009, .1, .062)
     with part('Boots', 'With a rough sole.', order=4, ex=(0, -.25, -.3)):
         boots('wet', 'black', 'rubber', .23, out=.01, r=.078)
-    with part('Leg straps', 'Squeeze the air out of the legs.', order=5, ex=(0, -.35, 0)): shape('wet', 'suit', 'strap', lambda x, y, z, a: (z > .36) & (z < .39) & (a < .5), .0215, .003, smooth=2); [box((s * .13, FY(s * .13, .375, .028), .375), (.036, .008, .042), 'black', .003) for s in (-1, 1)]
+    with part('Leg straps', 'Squeeze the air out of the legs.', order=5, ex=(0, -.35, 0)): shape('wet', 'suit', 'strap', lambda x, y, z, a: (z > .36) & (z < .39) & (a < .5), .0215, .003, smooth=6); [box((s * .13, FY(s * .13, .375, .028), .375), (.036, .008, .042), 'black', .003) for s in (-1, 1)]
     with part('Reflecting tape', 'On the arms, the chest and the back.', (0, -.65, .1), 2):
-        shape('wet', 'suit', 'reflex', lambda x, y, z, a: (z > 1.27) & (z < 1.32) & (a < .5) & (abs(x) > .04) & (abs(x) < .15), .0205, .002, smooth=2); shape('wet', 'suit', 'reflex', lambda x, y, z, a: (z > 1.13) & (z < 1.18) & (a > .5), .0205, .002, smooth=2)
+        shape('wet', 'suit', 'reflex', lambda x, y, z, a: (z > 1.27) & (z < 1.32) & (a < .5) & (abs(x) > .04) & (abs(x) < .15), .0205, .002, smooth=6); shape('wet', 'suit', 'reflex', lambda x, y, z, a: (z > 1.13) & (z < 1.18) & (a > .5), .0205, .002, smooth=6)
     LY = FY(-.13, 1.37)
     with part('Light', 'Starts in the water.', (-.35, -.6, .2), 1): bx(-.148, -.112, LY - .024, LY + .002, 1.34, 1.4, 'cyellow', .005); torus((-.13, LY - .011, 1.402), 'z', .012, .002, 'cyellow', 20, 6); lathe([(0, 0), (0, .011), (.03, .011), (.04, .007), (.043, 0)], 'lens_w', (-.13, LY - .011, 1.402), 'z', 22, ch=0); bx(-.138, -.122, LY - .0255, LY - .0235, 1.355, 1.37, 'cred', .0005)
     with part('Whistle', 'On a short cord.', (.35, -.6, .15), 1): W = FY(.13, 1.36); bx(.1, .145, W - .016, W - .003, 1.35, 1.368, 'cyellow', .004); cy(W - .019, W, .012, 'cyellow', .145, 1.36, seg=22); cy(W - .0195, W + .0005, .004, 'black', .145, 1.36, seg=12); pipe([(.1, W - .008, 1.36), (.08, W - .006, 1.38), (.1, W + .002, 1.42)], .0018, 'hose', .02, 6)

@@ -63,6 +63,16 @@ def shrink(o, faces, weld=0):
 def copy(o, name): q = o.copy(); q.data = o.data.copy(); q.name = name; bpy.context.scene.collection.objects.link(q); return q
 def only(o, keep):
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f)], context='FACES'); bm.to_mesh(o.data); bm.free(); return o
+def softer(o, n, k=.5):
+    """Round off the small creases, which a light figure is too coarse to show well."""
+    X = coords(o); e = np.empty(len(o.data.edges) * 2, int); o.data.edges.foreach_get('vertices', e); e = e.reshape(-1, 2); deg = np.maximum(np.bincount(e.ravel(), minlength=len(X)), 1)[:, None]
+    for _ in range(n): q = np.zeros_like(X); np.add.at(q, e[:, 0], X[e[:, 1]]); np.add.at(q, e[:, 1], X[e[:, 0]]); X = X * (1 - k) + q / deg * k
+    o.data.vertices.foreach_set('co', X.ravel()); o.data.update(); return o
+def soft_light(o, n=2):
+    """Let neighbouring points share their normals, so that light runs smoothly over the large faces."""
+    m = o.data; N = np.empty(len(m.vertices) * 3); m.vertices.foreach_get('normal', N); N = N.reshape(-1, 3); e = np.empty(len(m.edges) * 2, int); m.edges.foreach_get('vertices', e); e = e.reshape(-1, 2)
+    for _ in range(n): q = N.copy(); np.add.at(q, e[:, 0], N[e[:, 1]]); np.add.at(q, e[:, 1], N[e[:, 0]]); N = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
+    m.polygons.foreach_set('use_smooth', [True] * len(m.polygons)); m.normals_split_custom_set_from_vertices(N.tolist())
 def out_by(o, d): nr = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('normal', nr); o.data.vertices.foreach_set('co', (coords(o) + nr.reshape(-1, 3) * d).ravel()); o.data.update(); return o
 def tris(o): o.data.calc_loop_triangles(); t = np.empty(len(o.data.loop_triangles) * 3, int); o.data.loop_triangles.foreach_get('vertices', t); return t.reshape(-1, 3)
 def rep(P, W, G0, G1): A = np.stack([G1[n] @ np.linalg.inv(G0[n]) for n in SUIT['B'].names]); H = np.concatenate([P, np.ones((len(P), 1))], 1); return np.einsum('ij,jkl,il->ik', W, A, H)[:, :3]
@@ -77,8 +87,8 @@ if __name__ == '__main__':
     # ---- the light crew: suit, bands, head, helmet, gloves, shoes
     light = []; W = {}; cl = rule(cloth)
     def take(o, mat, f=None): f = f or rule(o); W[o.name] = cl(coords(o), o) if f is cl else f(coords(o)); o.data.materials.clear(); o.data.materials.append(material(mat)); o.data.polygons.foreach_set('material_index', [0] * len(o.data.polygons)); light.append(o); return o
-    s = copy(cloth, 'l suit'); take(shrink(s, 3600), 'suit', cl)
-    b = only(copy(cloth, 'l bands'), lambda f: f.material_index == 1); take(shrink(out_by(b, .0035), 900), 'reflect', cl)
+    s = softer(copy(cloth, 'l suit'), 6); take(shrink(s, 3600), 'suit', cl)
+    b = only(softer(copy(cloth, 'l bands'), 6), lambda f: f.material_index == 1); take(shrink(out_by(b, .0035), 900), 'reflect', cl)
     for n, c in (('collar', 260), ('cuff', 120)): [take(shrink(copy(o, f'l {n} {i}'), c), 'suit', cl) for i, o in enumerate(every(n))]
     fl = [o for o in out if name(o) in ('chest flap', 'leg flap', 'chest pocket', 'leg pocket')]; [take(shrink(copy(o, f'l flap {i}'), 36), 'suit', cl) for i, o in enumerate(fl)]
     h = one('head'); hc = np.empty(len(h.data.vertices) * 4); h.data.color_attributes['Color'].data.foreach_get('color', hc); dark = hc.reshape(-1, 4)[:, :3].sum(1) < .25; body = rule(h)
@@ -94,7 +104,7 @@ if __name__ == '__main__':
     ring = [(.215 * math.sin(2 * PI * q / 28), (fr + back) / 2 - (back - fr + .1) / 2 * math.cos(2 * PI * q / 28) - .012, low + 1.12) for q in range(28)]; take(tube('l belt', ring, .02, 'airstrap', 6, .25, True, (1, 0, 0)), 'jacketstrap', chest)
     def lathe(n, prof, c, mat): vs = [(c[0] + r * math.cos(2 * PI * j / 18), c[1] + r * math.sin(2 * PI * j / 18), c[2] + q) for q, r in prof for j in range(18)]; return obj(n, vs, [[i * 18 + j, i * 18 + (j + 1) % 18, (i + 1) * 18 + (j + 1) % 18, (i + 1) * 18 + j] for i in range(len(prof) - 1) for j in range(18)], mat)
     take(lathe('l bottle', [(0, 0), (.0, .03), (.03, .07), (.44, .07), (.49, .045), (.51, .02), (.53, .02), (.53, 0)], (0, back + .1, low + .98), 'air'), 'air', chest); take(box('l plate', (0, back + .018, low + 1.24), (.22, .025, .5), 'strap', .01), 'airstrap', chest)
-    st = only(copy(cloth, 'l straps'), lambda f: abs(abs(f.calc_center_median().x) - .1) < .024 and low + 1.12 < f.calc_center_median().z); take(shrink(out_by(st, .012), 300), 'airstrap', cl)
+    st = only(softer(copy(cloth, 'l straps'), 6), lambda f: abs(abs(f.calc_center_median().x) - .1) < .024 and low + 1.12 < f.calc_center_median().z); take(shrink(out_by(st, .012), 300), 'airstrap', cl)
     hc = coords(face); fr = hc[hc[:, 1].argmin()]; mk = only(copy(h, 'l mask'), lambda f: f.calc_center_median().y < fr[1] + .062 and fr[2] - .062 < f.calc_center_median().z < fr[2] + .062); mk.modifiers.new('s', 'SMOOTH').iterations = 25; apply(mk); take(shrink(out_by(mk, .017), 260), 'mask', rule(h)); take(lathe('l valve', [(-.03, 0), (-.03, .024), (.03, .024), (.03, 0)], (0, fr[1] - .03, fr[2] - .045), 'mask'), 'mask', rule(one('eye')))
     P0 = {o.name: coords(o) for o in light}; done = []; hand = lambda s, G: (G[f'finger3-1.{s}'] @ np.append(B.tail(f'finger3-1.{s}'), 1))[:3]
     right = 'L' if B.head('wrist.L')[0] < 0 else 'R'; order = ('R', 'L') if right == 'L' else ('L', 'R')
@@ -117,6 +127,7 @@ if __name__ == '__main__':
         for m, l in group.items():
             with bpy.context.temp_override(active_object=l[0], selected_editable_objects=l, selected_objects=l, object=l[0]): bpy.ops.object.join()
             l[0].name = f'{p}-{m}'; done.append(l[0])
+            if m in ('suit', 'skin', 'glove', 'reflect'): soft_light(l[0])
         print('CREW', p, sum(len(tris(l[0])) for m, l in group.items() if m not in ('jacket', 'jacketband', 'jacketstrap', 'air', 'airstrap', 'mask')), 'triangles')
     for o in bpy.context.scene.objects: o.select_set(o in done)
     path = os.path.abspath('public/models/people/crew.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_animations=False, export_texcoords=False, export_attributes=False, export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7, export_draco_position_quantization=12, export_draco_normal_quantization=8); print('CREW', os.path.getsize(path) // 1024, 'kB')

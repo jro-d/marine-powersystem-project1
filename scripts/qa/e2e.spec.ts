@@ -355,6 +355,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       const crew = box('Seafarers');
       return { water: find('Water').material.uniforms.time.value, flag: find('Flags').material.uniforms.time.value, rudder: find('Rudder').rotation.y, inside, crew: [crew.min.x, crew.max.x], kn: (window as any).app.simEngine.shipSpeedKn, sailed: v.water.sailed, now: performance.now() / 1000, island: v.openSea.islands[0].position.x, boats: v.openSea.fleet.boats.length, near: ['Harbour', 'PilotBoat'].some((n) => Boolean(find(n))) };
     });
+    await page.waitForFunction(() => (window as any).app.vessel.scene.getObjectByName('Seafarers').visible, null, { timeout: 25_000 });
     const before = await read(); await expect.poll(async () => (await read()).water, { timeout: 30_000 }).toBeGreaterThan(before.water + 0.1); const after = await read();
     expect(after.flag).toBeGreaterThan(before.flag); expect(after.rudder).not.toBe(before.rudder);
     expect(after.inside).toBe(0); // no water inside the hull
