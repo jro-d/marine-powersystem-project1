@@ -261,7 +261,7 @@ marine-powersystem-project1/
 │   │   ├── radio.ts              # Radio sets, telephones and alarms, and what is being sent
 │   │   ├── rooms.ts              # Every room: where it is, what stands in it and which machines are there
 │   │   ├── safety.ts             # Fire safety and lifesaving equipment, its places on board and its rules
-│   │   ├── drill.ts              # What the two emergency scenes show
+│   │   ├── drill.ts              # What the three emergency scenes show
 │   │   ├── port-work.ts          # Cranes, trucks and containers at work in port, in numbers only
 │   │   ├── rules.ts              # The rule behind each machine
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays

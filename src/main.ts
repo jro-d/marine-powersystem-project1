@@ -481,7 +481,7 @@ function layoutStage(){
   document.querySelector('#workspace')!.classList.toggle('no-mode',!mode);
   show('#viewTitle',!mode);show('#modeTabs',!!mode);show('#modeStart',!mode&&ship&&!player.scene);show('#toggleLeftPanel',!!mode);
   show('#vesselHost',ship);show('#schematicHost',!ship);show('#viewTools',ship);show('#schematicTools',!ship);
-  show('#vesselFlowBar',ship&&!!mode&&showCables&&!showHv&&!showBridge&&!showRooms);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene);show('#hvCard',ship&&showHv&&!player.scene);show('#bridgeCard',ship&&showBridge&&!player.scene);show('#roomsCard',ship&&!!showRooms&&!player.scene);show('#holdCard',ship&&!!showHold); // a scene has its caption there
+  show('#vesselFlowBar',ship&&!!mode&&showCables&&!showHv&&!showBridge&&!showRooms);show('#tankCard',ship&&showTanks);show('#instrumentCard',ship&&showInstruments&&!player.scene);show('#hvCard',ship&&showHv&&!player.scene);show('#bridgeCard',ship&&showBridge&&!player.scene);show('#roomsCard',ship&&!!showRooms&&!player.scene);show('#holdCard',ship&&!!showHold&&!player.scene); // a scene has its caption there
   show('#focusEquipment',!!selected);
   show('#diagramBar',!ship);show('#schematicLegendCard',!ship&&!overview);show('#diagramGroup',!!openGroup&&!wholeDiagram);
   if(openGroup)document.querySelector('#diagramGroup')!.textContent=groupById[openGroup].name;
@@ -570,6 +570,7 @@ const player=new ScenePlayer(step=>{
   if(step.signal===''&&showHv)setHvShown(false);if(step.signal===''&&showBridge)setBridgeShown(false);
   if(step.level!==undefined){const level=step.level==='out'?null:step.level;if(!step.level){if(showRooms)setRoomsShown('');if(showHold)setHold(0);}else if(!showRooms||roomLevel!==level)setRoomsShown('safety',level as OpenLevel|null).then(current=>{if(current)lookNow();});}
   if(step.signal!==undefined&&step.signal!==selected){if(safetyById[step.signal])select(step.signal);else if(bridgeById[step.signal]){showArea(areaOf(bridgeById[step.signal]!));if(!showBridge)setBridgeShown(true).then(()=>{lookNow();});}else if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{lookNow();});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{lookNow();});select(step.signal);}
+  if(step.cargo!==undefined){if(step.cargo!==showHold)setHold(step.cargo);if(!step.cargo&&solidHull)setSolid(false);}
   if(step.watch)vessel.watchWork(step.watch);
   else if(step.look){if(berth==='port'){xrayFollows=step.look.some(x=>portById[x]);showXray();}vessel.flyTo(step.look);}
   else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
@@ -2053,7 +2054,7 @@ setInterval(()=>{
   });
   tanks.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
   instruments.step(0.1,state,live);control.step(0.1,state,live,msg=>{setMessage(msg);refresh();});
-  bridge.step(0.1,simEngine.shipSpeedKn,live.has('steer1')||live.has('eSteer'),berth==='port');if(!vessel.walking)for(const d of WATERTIGHT)moveDoor(d,0.1);
+  bridge.step(0.1,simEngine.shipSpeedKn,live.has('steer1')||live.has('eSteer'),berth==='port');if(!vessel.walking&&!drill.doors)for(const d of WATERTIGHT)moveDoor(d,0.1);
   updateTanks();updateInstruments();updateHv();updateBridge();
   drainVisualEvents();
   const ratios = simEngine.getFeederLoadRatios();

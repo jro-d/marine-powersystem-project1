@@ -26,6 +26,8 @@ interface Step {
   watch?: WorkView;
   /** An instrument, a stop on its cable, or a high-voltage exhibit that is opened. Empty closes it. */
   signal?: string;
+  /** The cargo hold that is opened. 0 closes it. */
+  cargo?: number;
   /** The deck that is lifted open. 'out': the ship as it is, from outside. Empty closes it. */
   level?: OpenLevel | 'out' | '';
 }
@@ -253,6 +255,16 @@ export const SCENES: Scene[] = [
     { text: 'Two steel wires lower the boat to the water. A brake keeps the speed safe.', run: () => { drill.boat('down'); }, look: ['drill-side'], hold: 10, until: () => drill.down === 1 },
     { text: 'The hooks open, and the boat drives away from the ship. Its engine makes at least 6 knots, and it has fuel for 24 hours.', run: () => { drill.boat('away'); }, look: ['drill-water'], hold: 11 },
     { text: 'All boats must be in the water within 10 minutes of the captain’s order. That is why crews practise this every month.', look: ['drill-side'], hold: 8 }
+  ] },
+  { id: 'flooding', name: 'Water in a cargo hold', about: 'A hole in the side, watertight doors that close, and a ship that stays afloat.', mode: 'bridge', steps: [
+    { text: 'Thick steel walls, called bulkheads, divide the ship into closed parts from side to side. Doors let the crew through.', run: () => { drill.reset(true); radio.stage(); drill.openDoors(); }, signal: '', level: '', show: 'ship' },
+    { text: 'Below the water, something hard tears a hole in the side of the ship. The sea pours into cargo hold 3.', run: () => { drill.leak = true; drill.floodTo = .3; }, cargo: 3, look: ['drill-hold'], hold: 9 },
+    { text: 'The officer on watch closes all 14 watertight doors at once, from one panel on the bridge.', run: () => { drill.closeDoors(); }, signal: 'b-doors', level: '', look: ['b-doors'], hold: 7, until: () => drill.doorsShut },
+    { text: 'The general alarm calls the crew: seven short blasts and one long. Nobody may stay near the hold.', run: () => { radio.stage({ alarm: true }); }, signal: 'b-alarm', look: ['b-alarm'], hold: 7 },
+    { text: 'The captain stops the ship. A moving ship would push more water through the hole.', run: () => { radio.stage(); sim.propulsionThrottle = 0; drill.floodTo = 1; }, signal: '', cargo: 3, look: ['drill-hold'], hold: 8 },
+    { text: 'The water rises, here much faster than in real life. It stops when it stands as high as the sea outside.', until: () => drill.flood === 1, look: ['drill-hold'] },
+    { text: 'The bulkheads hold the water back. The engine room and the spaces on both sides of this hold stay dry.', level: '', cargo: 0, look: ['drill-parts'], hold: 9 },
+    { text: 'The ship lies about half a metre deeper, but it floats. Without bulkheads, the water would spread from end to end and sink it.', show: 'ship', hold: 9 }
   ] }
 ];
 export const sceneById = Object.fromEntries(SCENES.map((s) => [s.id, s]));

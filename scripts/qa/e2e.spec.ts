@@ -808,7 +808,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#toggleSafety').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
   });
 
-  for (const [id, steps] of [['engineFire', 15], ['abandonShip', 10]] as const) test(`the ${id} scene plays on the ship, stops and plays again`, async ({ page }) => {
+  for (const [id, steps] of [['engineFire', 15], ['abandonShip', 10], ['flooding', 8]] as const) test(`the ${id} scene plays on the ship, stops and plays again`, async ({ page }) => {
     test.setTimeout(150_000); const errors = watch(page), drill = () => page.evaluate(() => { const { drill, vessel, player } = (window as any).app; return { fire: drill.fire, gas: drill.gas, shut: drill.shut, down: drill.down, jackets: drill.jackets, on: drill.on, drawn: vessel.drillShown && vessel.drills?.group.visible, done: player.done }; });
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
     await page.locator('#openScenes').click(); await page.locator(`#scenesMenu [data-scene="${id}"]`).click(); await expect(page.locator('#sceneStep')).toHaveText(`1 of ${steps}`); await expect.poll(async () => (await drill()).drawn, { timeout: 20_000 }).toBe(true);
@@ -816,9 +816,27 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // Captions are read faster here, but each one still waits for what it describes
     await page.evaluate(() => { const { player } = (window as any).app; (window as any).hurry = setInterval(() => { player.hold = Math.min(player.hold, 1); }, 50); });
     await expect(page.locator('#sceneStep')).toHaveText('Finished', { timeout: 100_000 }); const end = await drill();
-    expect(end).toMatchObject(id === 'engineFire' ? { fire: 0, gas: 1, shut: 1, done: true } : { down: 1, jackets: true, done: true });
+    expect(end).toMatchObject(id === 'engineFire' ? { fire: 0, gas: 1, shut: 1, done: true } : id === 'abandonShip' ? { down: 1, jackets: true, done: true } : { done: true });
     await page.locator('#scenePause').click(); await expect(page.locator('#sceneStep')).toHaveText(`1 of ${steps}`); expect(await drill()).toMatchObject({ gas: 0, down: 0, done: false });
     await page.locator('#sceneEnd').click(); await expect(page.locator('#sceneBar')).toBeHidden(); expect(await drill()).toMatchObject({ on: false, drawn: false }); expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.roomsShown, v.bridgeShown, v.hull.getObjectByName('Lifeboats').visible]; })).toEqual([false, false, true]);
+    expect(errors).toEqual([]);
+  });
+
+  test('water in a hold stays between its bulkheads and below the sea, and the watertight doors close first', async ({ page }) => {
+    test.setTimeout(120_000); const errors = watch(page); await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
+    await page.evaluate(() => { const { startScene, player } = (window as any).app; startScene('flooding'); player.hold = 1; });
+    await page.waitForFunction(() => (window as any).app.vessel.drills?.boatsReady); expect(await page.evaluate(() => (window as any).app.drill.doorsShut)).toBe(false);
+    // What is drawn, measured in metres from the stern and the keel
+    const water = () => page.evaluate(() => {
+      const { vessel, drill, player } = (window as any).app, bottom: number[] = [], top: number[] = [], x: number[] = [], v = vessel.drills.flooded; vessel.scene.updateMatrixWorld(true);
+      if (v.visible) for (const { mesh } of vessel.drills.layers) if (mesh.visible) { const g = mesh.geometry; g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(mesh.matrixWorld); x.push(b.min.x * 4 + 200, b.max.x * 4 + 200); bottom.push(b.min.y * 4 + 15.5); top.push(b.max.y * 4 + 15.5); }
+      return { step: player.index, flood: drill.flood, shut: drill.doorsShut, hold: !!vessel.hold, x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...bottom), y1: Math.max(...top) };
+    });
+    await page.evaluate(() => { const { player } = (window as any).app; setInterval(() => { player.hold = Math.min(player.hold, 1.5); }, 50); });
+    await expect.poll(async () => (await water()).flood, { timeout: 20_000, intervals: [100] }).toBeGreaterThan(0.02); const first = await water(); expect(first.hold).toBe(true); expect(first.y1).toBeLessThan(8);
+    await expect.poll(async () => { const w = await water(); if (w.step > 2) expect(w.shut).toBe(true); return w.flood; }, { timeout: 80_000 }).toBe(1);
+    const full = await water(); expect(full.x0).toBeGreaterThan(244.1); expect(full.x1).toBeLessThan(262); expect(full.y0).toBeGreaterThan(2); expect(full.y1).toBeCloseTo(15.5, 1); expect(full.y1).toBeGreaterThan(first.y1 + 5);
+    await page.evaluate(() => (window as any).app.endScene()); expect(await page.evaluate(() => { const { drill, vessel } = (window as any).app; return [drill.flood, drill.leak, drill.doorsShut, !!vessel.hold, vessel.drills.group.visible]; })).toEqual([0, false, true, false, false]);
     expect(errors).toEqual([]);
   });
 
@@ -826,7 +844,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(23);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(24);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 12');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
@@ -839,7 +857,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       return { done: player.done, last: player.index === steps - 1, seconds, boards: live.has('busA') && live.has('busB') && live.has('lvBusA') && live.has('lvBusB'), closed: { ...st.closed }, codes: [...codes], engines: st.running.mainEngine && st.running.mainEngine2, reefers: live.has('reeferUnitA') };
     }, id);
     const opened: Record<string, string> = { standbyPump: 'lubePump1Feed', shortCircuit: 'propFeed', overload: 'hvacFeed', reversePower: 'gb1', fieldLoss: 'gb1', transformer: 'txAFeed' };
-    const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON', anchoring: 'SG-SPEED', abandonShip: 'SG-SPEED', engineFire: 'BLACKOUT' };
+    const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON', anchoring: 'SG-SPEED', abandonShip: 'SG-SPEED', flooding: 'SG-SPEED', engineFire: 'BLACKOUT' };
     for (const id of ids) {
       const r = await play(id);
       expect(r, id).toMatchObject({ done: true, last: true, boards: id !== 'engineFire', engines: !['shorePower', 'engineFire', 'container'].includes(id), reefers: id !== 'engineFire' }); // the fuel is shut off in the fire expect(r.seconds, id).toBeLessThan(120);
