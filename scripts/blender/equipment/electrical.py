@@ -192,7 +192,7 @@ def lv_switchboard():
     with part('Vertical busbars', 'Feed the row of outgoing breakers.', order=6, inst=F, ex=(0, 1.25, 0)): [bx(p - .02, p + .02, -.34, -.33, .22, 2.0, 'copper', .002) for p in (.1, .17, .24)]; [bx(p - .02, p + .02, -.34, .1 + .12 * k, 1.99, 2.0, 'copper', .002) for k, p in enumerate((.1, .17, .24))]
     with part('Busbar supports', 'Comb-shaped insulators that keep the bars apart.', order=8, inst=[(x, 0, 0) for x in (-1.42, -.8, -.1, .7, 1.42)], ex=(0, 1.6, 1.5)): bx(-.015, .015, .05, .42, 1.93, 1.975, 'epoxy', .004); bx(-.015, .015, .05, .42, 2.105, 2.15, 'epoxy', .004)
     with part('Current transformers', 'Rings around the bars that measure the current.', order=5, inst=[(x + p, 0, 0) for x in (-1.15, -.45) for p in (-.13, 0, .13)], ex=(0, 1.1, -.35)): [bx(-.06, .06, .235, .285, .78, .86, 'plastic', .006), bx(-.06, .06, .305, .355, .78, .86, 'plastic', .006), decal((0, .355, .82), 'y', .07, .05, 'plate')]
-    with part('Cable terminals and glands', 'Outgoing cables leave through sealed glands.', order=5, inst=F, ex=(0, 1.5, -.3)):
+    with part('Cable terminals and glands', 'Outgoing cables leave through sealed glands.', order=5, inst=F, ex=(0, 1.5, 0)):
         bx(-.36, .36, .4, .41, .15, 2.1, 'galv', .003)
         for k in range(8): z = .3 + .22 * k; [bx(-.3 + .05 * j, -.262 + .05 * j, .41, .45, z, z + .06, 'wplastic', .002) for j in range(4)]; cy(.44, .5, .012, 'cblack', -.225, z + .03, seg=10); cyl((-.0 + .04 * k, .47, .02), (-.0 + .04 * k, .47, z + .03), .012, 'cblack', seg=10); cyl((-.225, .47, z + .03), (.04 * k, .47, z + .03), .012, 'cblack', seg=10)
     with part('Earth bar', 'Joins all metal parts to the hull.', (0, .9, -.7), 8): bx(-1.48, 1.48, .5, .51, .14, .19, 'copper', .002); [bolt((-1.4 + .2 * k, .5, .165), '-y', .009) for k in range(15)]
@@ -332,7 +332,7 @@ def transformer():
     with part('Winding spacers', 'Rubber blocks that hold the windings centred on the core.', order=5, inst=I, ex=(0, 0, 1.24)):
         for a in corners:
             with at(rz=math.degrees(a)): bx(.225, .385, -.032, .032, zc1 + .012, zc1 + .07, 'rubber', .006); bx(.28, .316, -.028, .028, zc1 - .03, zc1 + .02, 'rubber', .004); bx(.235, .375, -.026, .026, zc1 + .07, zc1 + .076, 'galv', .001)
-    with part('Lower winding supports', 'Carry the weight of the windings.', order=6, inst=I, ex=(0, 0, .12)):
+    with part('Lower winding supports', 'Carry the weight of the windings.', order=6, inst=I, ex=(0, 0, 0)):
         for a in corners:
             with at(rz=math.degrees(a)): bx(.225, .385, -.032, .032, zc0 - .05, zc0 - .002, 'rubber', .006); bx(.28, .316, -.028, .028, zc0 - .005, zc0 + .03, 'rubber', .004)
     with part('Delta links', 'Bars that join the three high-voltage windings in a triangle.', (0, -.17, 1.0), 4):

@@ -107,7 +107,7 @@ def main_engine():
                     for v in (-1.0, -.5, 0, .5, 1.0): bolt((u, s * .05, v), 'y' if s > 0 else '-y', .03)
                 cyl((0, s * .09, .35), (0, s * .13, .35), .27, 'castgrey', seg=36); [cyl((0, s * (.13 + .022 * k), .35), (0, s * (.142 + .022 * k), .35), .235, 'castdark', seg=36, ch=0) for k in range(3)]; lathe([(0, 0), (0, .27), (.03, .27), (.055, .2), (.06, 0)], 'red', (0, s * .196, .35), 'y' if s > 0 else '-y', 36, ch=.004); bolts((0, s * .25, .35), 'y' if s > 0 else '-y', .12, 4, .014)
                 for u in (-.15, .15): pipe([(u, s * .09, -.5), (u, s * .17, -.5), (u, s * .17, -.75), (u, s * .09, -.75)], .014, 'steel', .02, 8)
-    with part('Stay bolts', 'Long bolts that clamp cylinder frame, frame box and bedplate together against the firing force.', (0, 0, 12.6), 6):
+    with part('Stay bolts', 'Long bolts that clamp cylinder frame, frame box and bedplate together against the firing force.', (0, 0, 20.7), 6):
         for i in range(N + 1):
             for s in (-1, 1): cz(1.6, 9.35, .065, 'steel', x0 + i * P, s * 1.12, seg=14); cz(9.35, 9.55, .13, 'dsteel', x0 + i * P, s * 1.12, seg=6); cz(9.55, 9.7, .07, 'steel', x0 + i * P, s * 1.12, seg=12)
     with part('Cylinder frame', 'Holds the cylinder liners. The space around them is filled with scavenge air.', (0, 0, 9.6), 6):
@@ -333,27 +333,27 @@ def bow_thruster():
             with at(y=-.92, ry=-90 * i + 90, rz=0):
                 cz(.24, .33, .17, 'bronze', seg=32)
                 with at(rz=90): blade(1.36, .3, 4, .06, .85, 'propbronze', 14, 14, .5)
-    with part('Input shaft', 'Vertical shaft from the motor down to the gears.', (0, 0, .9), 3): cz(.36, 1.95, .075, 'machined', seg=32); cz(1.7, 1.95, .1, 'machined', seg=32)
-    with part('Mounting stool', 'Supports the motor above the tunnel, clear of the water.', (2.3, 0, 1.0), 4):
+    with part('Input shaft', 'Vertical shaft from the motor down to the gears.', (0, 0, 1.27), 3): cz(.36, 1.95, .075, 'machined', seg=32); cz(1.7, 1.95, .1, 'machined', seg=32)
+    with part('Mounting stool', 'Supports the motor above the tunnel, clear of the water.', (2.3, 0, 1.37), 4):
         cz(R + .08, R + .14, .62, 'dgreen', ri=.2, seg=48); cz(R + .95, R + 1.02, .62, 'dgreen', ri=.3, seg=48); bolts((0, 0, R + .14), 'z', .54, 12, .022)
         for i in range(4):
             with at(rz=90 * i + 45): prism([(.32, R + .14), (.58, R + .14), (.5, R + .95), (.38, R + .95)], -.06, .06, 'dgreen', 'y', ch=.01)
         for i in range(4):
             with at(rz=90 * i + 45): [bead([(.33, q * .062, R + .145), (.57, q * .062, R + .145)], .006, 'dgreen') for q in (-1, 1)]; bead([(.39, .062, R + .94), (.49, .062, R + .94)], .006, 'dgreen')
         bolts((0, 0, R + .95), '-z', .56, 12, .018); nameplate((0, -.621, R + .985), '-y', .2, .05)
-    with part('Flexible coupling', 'Rubber element between motor and gear shaft.', (0, 0, 1.15), 3): cz(R + .5, R + .62, .2, 'dsteel'); cz(R + .62, R + .72, .23, 'rubber'); cz(R + .72, R + .84, .2, 'dsteel'); bolts((0, 0, R + .84), 'z', .16, 8, .015)
+    with part('Flexible coupling', 'Rubber element between motor and gear shaft.', (0, 0, 1.52), 3): cz(R + .5, R + .62, .2, 'dsteel'); cz(R + .62, R + .72, .23, 'rubber'); cz(R + .72, R + .84, .2, 'dsteel'); bolts((0, 0, R + .84), 'z', .16, 8, .015)
     with part('Pitch control oil unit', 'Pump and valves that set the blade angle.', (-2.4, 0, 1.2), 1):
         with at(x=-1.25, z=R + .1): bx(-.3, -.24, -.4, .4, -.62, 0, 'dgreen'); bx(.24, .3, -.4, .4, -.98 + .5, 0, 'dgreen'); bx(-.35, .35, -.45, .45, 0, .5, 'lgrey', .012); cz(.5, .85, .14, 'blue', 0, .2); cz(.85, .92, .15, 'blue', 0, .2); bx(-.15, .15, -.35, -.1, .5, .65, 'dsteel', .008); [cz(.65, .76, .03, 'black', -.08 + .08 * k, -.22, seg=12) for k in range(3)]; gauge((.36, -.2, .3), 'x', .05); pipe([(.35, .1, .15), (.7, .1, .15), (.7, .1, .05)], .02, 'steel', .05); disc((-.1, -.4505, .25), '-y', .04, 'level')
         with at(x=-1.25, z=R + .1): bx(-.36, .36, -.46, .46, .5, .52, 'lgrey', .006); boltgrid((0, 0, .52), 'z', (-.42, .42), (-.3, .3), .012); jbox((-.1, .335, .7), .13, .12, .06, 'blue', 'y', 1); lathe([(0, 0), (0, .05), (.03, .05), (.05, .035), (.06, 0)], 'black', (.24, .3, .52), 'z', 20); plug((.25, -.45, .06), '-y', .018); nameplate((.18, -.4505, .32), '-y', .14, .09)
     with at(z=R + 1.02):
         # Vertical motor: drawn along x, stood on its drive end
-        with moved(0, 0, 3.5), at(ry=90): tefc(1.55, .56, 'lblue', 'Motor', 1.0, feet=False, box_side='front', shaft=.3, order=0, flange_mount=True)
+        with moved(0, 0, 3.87), at(ry=90): tefc(1.55, .56, 'lblue', 'Motor', 1.0, feet=False, box_side='front', shaft=.3, order=0, flange_mount=True)
 
 @model('steering_gear', 'Steering gear', 'Propulsion')
 def steering_gear():
     zt = 1.12
     with part('Foundation', 'Welded to the steering gear flat. It takes the full rudder force.', (0, 0, -.8), 7):
-        bx(-1.5, 1.5, -1.05, 1.05, 0, .06, 'dark', .008); bx(-2.12, 2.12, 1.12, 1.88, 0, .06, 'dark', .008)
+        prism(rect(3, 2.1), 0, .06, 'dark', 'z', [circ(.36, 40)], ch=.008); bx(-2.12, 2.12, 1.12, 1.88, 0, .06, 'dark', .008)
         for x in (-1.25, 1.25): bx(x - .22, x + .22, -1.0, 1.0, .06, .72, 'dgreen', .015); [bolt((x + (.32 if x < 0 else -.32), y, .06), 'z', .025) for y in (-.9, -.3, .3, .9)]
         prism(rect(1.5, 1.5), .06, .5, 'dgreen', 'z', [circ(.36, 40)], ch=.02)
         for x in (-1.25, 1.25):

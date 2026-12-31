@@ -183,31 +183,31 @@ def co2_bank():
     with part('Clamps', 'Bolted across the front.', (0, -1.15, 0), 5):
         [bx(-1.14, 1.14, -.345, -.32, z - .025, z + .025, 'grey', .004) for z in (.5, 1.1)]; [cyl((x, -.36, z), (x, .32, z), .008, 'steel', seg=10) for x in (-1.08, -.36 + .36 * .5 + .18, 1.08) for z in (.5, 1.1)]
         [bolt((x, -.3535, z), '-y', .008) for x in (-1.08, 0, 1.08) for z in (.5, 1.1)]; [bx(XS[i] - .05, XS[i] + .05, -.321, -.313, z - .02, z + .02, 'rubber', .001) for i in range(6) for z in (.5, 1.1)]
-    with part('Cylinder valves', 'All open together when the gas is released.', order=4, inst=P, exi=lambda i: (0, -.55 if i < 6 else 0, .28)):
+    with part('Cylinder valves', 'All open together when the gas is released.', order=4, inst=P, exi=lambda i: (0, -.55 if i < 6 else 0, .42)):
         cz(1.575, 1.66, .026, 'brass', seg=18); cy(-.055, .0, .014, 'brass', 0, 1.63, seg=14); cz(1.66, 1.71, .032, 'red', seg=20); cx(.0, .05, .009, 'brass', y=0, z=1.69, seg=12)
         cz(1.575, 1.6, .031, 'brass', seg=6); cy(-.07, -.05, .017, 'brass', 0, 1.63, seg=6); [cz(1.665 + .01 * k, 1.67 + .01 * k, .0335, 'red', seg=24) for k in range(4)]; cx(.045, .058, .012, 'brass', y=0, z=1.69, seg=6); cy(.02, .034, .01, 'brass', 0, 1.6, seg=6)
-    with part('Pilot line', 'A little gas from the release cabinet opens the valves.', (0, 0, .72), 3):
+    with part('Pilot line', 'A little gas from the release cabinet opens the valves.', (0, 0, 0.86), 3):
         [pipe([(XS[0], y, 1.73), (XS[-1], y, 1.73)], .006, 'copper', 0, 8) for y in (-.18, .18)]; [cz(1.705, 1.735, .006, 'copper', x, y, seg=8) for x in XS for y in (-.18, .18)]; pipe([(XS[-1], -.18, 1.73), (1.08, -.18, 1.73), (1.08, .18, 1.73), (XS[-1], .18, 1.73)], .006, 'copper', .03, 8); pipe([(1.08, 0, 1.73), (1.25, 0, 1.73), (1.25, 0, 1.95)], .006, 'copper', .03, 8)
         [cz(1.722, 1.74, .011, 'brass', x, y, seg=6) for x in XS for y in (-.18, .18)]
-    with part('Hoses', 'Bend a little, so that cylinders can be changed.', order=4, inst=P, exi=lambda i: (0, .1 if i > 5 else -.2, .45)):
+    with part('Hoses', 'Bend a little, so that cylinders can be changed.', order=4, inst=P, exi=lambda i: (0, .1 if i > 5 else -.2, .59)):
         pipe([(.03, 0, 1.63), (.09, 0, 1.68), (.09, 0, 1.9), (.0, 0, 1.98)], .011, 'rubber', .05, 10)
         [cyl(a, b, .016, 'brass', seg=6) for a, b in (((.03, 0, 1.63), (.05, 0, 1.647)), ((.0, 0, 1.962), (.0, 0, 1.98)))]; [torus((.09, 0, z), 'z', .0112, .0012, 'rubber', 14, 5) for z in [1.72 + .02 * k for k in range(9)]]
-    with part('Non-return valves', 'Stop the gas from flowing back into an empty place in the rack.', order=3, inst=P, exi=lambda i: (0, 0, .75)):
+    with part('Non-return valves', 'Stop the gas from flowing back into an empty place in the rack.', order=3, inst=P, exi=lambda i: (0, 0, .89)):
         cz(1.96, 2.03, .018, 'brass', seg=6)
         cz(1.985, 2.005, .0215, 'brass', seg=6)
-    with part('Collecting pipe', 'Brings the gas of all the cylinders together.', (0, 0, 1.0), 2):
+    with part('Collecting pipe', 'Brings the gas of all the cylinders together.', (0, 0, 1.14), 2):
         [cx(-1.02, 1.1, .038, 'galv', y=y, z=2.065, seg=24) for y in (-.18, .18)]; pipe([(1.1, -.18, 2.065), (1.2, -.18, 2.065), (1.2, .18, 2.065), (1.1, .18, 2.065)], .038, 'galv', .06, 20)
         [(cx(x - .03, x + .03, .044, 'galv', y=y, z=2.065, seg=28), cz(2.03, 2.05, .024, 'galv', x, y, seg=20)) for x in XS for y in (-.18, .18)]; [cx(x, x + .06, .044, 'galv', y=y, z=2.065, seg=28) for x in (1.05,) for y in (-.18, .18)]; [clip((x, y, 2.065), 'x', .038, .06) for x in (-.72, .72) for y in (.18,)]
-    with part('Main valve', 'Stays shut in normal service. It opens before the cylinders do.', (.35, 0, 1.0), 1):
+    with part('Main valve', 'Stays shut in normal service. It opens before the cylinders do.', (0.35, 0, 1.14), 1):
         cx(1.2, 1.32, .038, 'galv', y=0, z=2.065, seg=24); flange((1.32, 0, 2.065), 'x', .085, 'steel', .02, 8); ball((1.43, 0, 2.065), .09, 'castred', 28); flange((1.54, 0, 2.065), '-x', .085, 'steel', .02, 8); cz(2.14, 2.24, .02, 'steel', 1.43, 0, seg=16); bx(1.28, 1.45, -.02, .02, 2.235, 2.26, 'red', .005); cy(-.2, -.06, .04, 'dark', 1.43, 2.19, seg=22)
         bolts((1.36, 0, 2.065), 'x', .075, 6, .009); cz(2.13, 2.155, .05, 'castred', 1.43, 0, seg=28); bolts((1.43, 0, 2.155), 'z', .04, 4, .007); cz(2.23, 2.265, .026, 'castred', 1.43, 0, seg=6); decal((1.43, -.201, 2.19), '-y', .04, .04, 'plate')
-    with part('Pipe to the engine room', 'Ends in open nozzles all over the engine room.', (.9, 0, 1.0), 2):
+    with part('Pipe to the engine room', 'Ends in open nozzles all over the engine room.', (0.9, 0, 1.14), 2):
         cx(1.54, 1.95, .05, 'red', y=0, z=2.065, seg=24); pipe([(1.95, 0, 2.065), (2.095, 0, 2.065), (2.095, 0, 1.5)], .05, 'red', .1, 20)
         cx(1.6, 1.606, .0505, 'white', y=0, z=2.065, seg=30); decal((1.75, -.051, 2.065), '-y', .2, .05, 'text:CO2'); torus((2.095, 0, 1.51), 'z', .043, .005, 'red', 30, 6)
-    with part('Safety valve', 'Lets gas out to the open air if the collecting pipe gets too full.', (-.3, 0, 1.1), 1):
+    with part('Safety valve', 'Lets gas out to the open air if the collecting pipe gets too full.', (-0.3, 0, 1.24), 1):
         cx(-1.12, -1.02, .02, 'brass', y=.18, z=2.065, seg=16); cz(2.05, 2.17, .025, 'brass', -1.13, .18, seg=16)
         cz(2.17, 2.185, .018, 'brass', -1.13, .18, seg=6); [cz(z, z + .006, .029, 'brass', -1.13, .18, seg=24) for z in (2.08, 2.1)]
-    with part('Pressure gauge', 'Shows whether there is gas in the pipe.', (-.3, -.3, 1.1), 0): cz(2.1, 2.16, .01, 'brass', -.9, -.18, seg=12); gauge((-.9, -.18, 2.21), '-y', .05)
+    with part('Pressure gauge', 'Shows whether there is gas in the pipe.', (-0.3, -0.3, 1.24), 0): cz(2.1, 2.16, .01, 'brass', -.9, -.18, seg=12); gauge((-.9, -.18, 2.21), '-y', .05)
     with part('Warning plate', 'Air the room before you go in. The gas cannot be seen or smelled.', (0, -1.4, .2), 0):
         decal((0, -.346, .8), '-y', .62, .2, 'text:CO2 CYLINDERS/DANGER TO LIFE'); bx(-.32, .32, -.345, -.335, .69, .91, 'steel', .003); [cz(.48, .72, .01, 'steel', x, -.34, seg=8) for x in (-.25, .25)]
         [bolt((x, -.345, z), '-y', .005) for x in (-.3, .3) for z in (.71, .89)]

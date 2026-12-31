@@ -49,8 +49,9 @@ def cage_rotor(x0, x1, r, rs, bars=28):
 def tefc(L, R, paint='blue', name='Motor', ex=1.0, feet=True, box_side='top', shaft=None, order=1, flange_mount=False, fan=True, rotor_out=.95):
     """Totally enclosed fan-cooled motor along x. Drive-end face at x = 0, body towards -x, axis at z = 0. Draws ten parts.
     It comes apart along its own axis, as on the bench: cowl, fan and rear shield to the back; front shield, rotor and stator to the front."""
-    e = ex * L; b0, b1 = -L * .84, -L * .06; rs = R * .2; shaft = shaft or L * .2; cm = 'cast' + paint if 'cast' + paint in MATS else paint; xm = (b0 + b1) / 2; k = ex / 1.0
-    with part(f'{name} frame', 'Cast frame with cooling fins. Air from the external fan runs along the fins, so the inside stays sealed.', (0, 0, 0), 9, case=True):
+    e = ex * L; b0, b1 = -L * .84, -L * .06; rs = R * .2; shaft = shaft or L * .2; cm = 'cast' + paint if 'cast' + paint in MATS else paint; xm = (b0 + b1) / 2
+    back = -max(0, .78 * L - e * .5); out = e * (.5 + .52 * rotor_out / .95); off = shaft + .13 * L; front = max(1.42 * e, out + off + .06 * L) # far enough that core, rotor and bearings end clear of each other
+    with part(f'{name} frame', 'Cast frame with cooling fins. Air from the external fan runs along the fins, so the inside stays sealed.', (back, 0, 0), 9, case=True):
         cx(b0, b1, R * .885, cm, ri=R * .8, seg=64)
         n = 44
         for i in range(n):
@@ -67,8 +68,8 @@ def tefc(L, R, paint='blue', name='Motor', ex=1.0, feet=True, box_side='top', sh
         eyebolt((xm - L * .2, 0, R * .9), R * .09); bx(xm - L * .2 - R * .1, xm - L * .2 + R * .1, -R * .09, R * .09, R * .84, R * .91, cm, R * .015)
         bx(xm - L * .1, xm + L * .1, -R * .975, -R * .85, -R * .13, R * .13, cm, R * .02); nameplate((xm, -R * .975, 0), '-y', L * .17, R * .22)
         bx(b1 - L * .1, b1 - L * .06, R * .6, R * .7, -R * .66, -R * .56, cm, R * .01); bolt((b1 - L * .08, R * .7, -R * .61), 'y', R * .035, 'brass')
-    for lab, x, s, info, o, go in ((f'{name} drive-end shield', b1, 1, 'Holds the drive-end bearing and centres the rotor in the stator.', 1, 1.42), (f'{name} non-drive-end shield', b0, -1, 'Holds the fan-side bearing.', 2, -.3)):
-        with part(lab, info, (e * go, 0, 0), o + order, case=True):
+    for lab, x, s, info, o, go in ((f'{name} drive-end shield', b1, 1, 'Holds the drive-end bearing and centres the rotor in the stator.', 1, front), (f'{name} non-drive-end shield', b0, -1, 'Holds the fan-side bearing.', 2, back - .3 * e)):
+        with part(lab, info, (go, 0, 0), o + order, case=True):
             r = R * (1.12 if flange_mount and s > 0 else .955); d = 'x' if s > 0 else '-x'
             lathe([(0, rs * 1.3), (0, R * .8), (L * .012, R * .8), (L * .012, r), (L * .035, r), (L * .042, R * .84), (L * .066, R * .46), (L * .09, R * .42), (L * .09, rs * 1.9), (L * .1, rs * 1.85), (L * .1, rs * 1.3)], cm, (x, 0, 0), d, 56, ch=R * .012)
             for i in range(8):
@@ -77,24 +78,23 @@ def tefc(L, R, paint='blue', name='Motor', ex=1.0, feet=True, box_side='top', sh
     core, wind = stator(b0 + L * .16, b1 - L * .15, R * .79, R * .5, 36, head=L * .1)
     with part(f'{name} stator core', 'Stack of thin insulated steel sheets. The slots carry the windings.', (e * .5, 0, 0), 5 + order): core()
     with part(f'{name} stator winding', 'Three-phase copper coils. Alternating current makes a rotating magnetic field.', (e * .5, 0, 0), 5 + order): wind()
-    out = e * (.5 + .52 * rotor_out / .95)
     with part(f'{name} rotor', 'Squirrel-cage rotor: conductor bars in a laminated core, shorted by end rings.', (out, 0, 0), 3 + order): cage_rotor(b0 + L * .17, b1 - L * .16, R * .49, rs)
     with part(f'{name} shaft', 'Carries the rotor and drives the machine through the key at its end.', (out, 0, 0), 3 + order):
         lathe([(b0 - L * .1, 0), (b0 - L * .1, rs * .62), (b0 - L * .055, rs * .62), (b0 - L * .055, rs * .84), (b0 + L * .06, rs * .84), (b0 + L * .06, rs), (b1 - L * .04, rs), (b1 - L * .04, rs * .86), (L * .02, rs * .86), (L * .02, rs * .72), (shaft, rs * .72), (shaft, 0)], 'machined', seg=36, ch=rs * .05); prism(rrect(shaft * .92 - L * .05, rs * .3, rs * .148, (shaft * .92 + L * .05) / 2, 0, 4), rs * .5, rs * .86, 'steel', 'z', ch=.0006)
-    with part(f'{name} bearings', 'Greased ball bearings, one at each end.', order=2 + order, inst=[(b1 - L * .01, 0, 0), (b0 - L * .05, 0, 0)], exi=lambda i: ((out + e * .12, 0, 0), (-e * .16, 0, 0))[i]): ring_bearing(0, rs * .86, rs * 1.75, L * .055)
+    with part(f'{name} bearings', 'Greased ball bearings, one at each end.', order=2 + order, inst=[(b1 - L * .01, 0, 0), (b0 - L * .05, 0, 0)], exi=lambda i: ((out + off, 0, 0), (back - e * .16, 0, 0))[i]): ring_bearing(0, rs * .86, rs * 1.75, L * .055)
     if fan:
-        with part(f'{name} cooling fan', 'Turns with the shaft and blows air over the fins.', (-e * .46, 0, 0), 1 + order):
+        with part(f'{name} cooling fan', 'Turns with the shaft and blows air over the fins.', (back - e * .46, 0, 0), 1 + order):
             x = b0 - L * .09; lathe([(-L * .035, rs * .62), (-L * .035, rs * 1.05), (-L * .02, rs * 1.3), (L * .012, rs * 1.5), (L * .018, R * .78), (L * .024, R * .78), (L * .024, rs * .62)], 'plastic', (x, 0, 0), 'x', 40, ch=.0006)
             for i in range(9):
                 with at(rx=40 * i): prism([(x + L * .02, rs * 1.2), (x + L * .02, R * .78), (x - L * .02, R * .78), (x - L * .034, R * .66), (x - L * .034, rs * 1.6), (x - L * .02, rs * 1.2)], -R * .009, R * .009, 'plastic', 'y', ch=.0006)
-        with part(f'{name} fan cowl', 'Guards the fan and guides the air onto the fins.', (-e * .66, 0, 0), 0 + order, case=True):
+        with part(f'{name} fan cowl', 'Guards the fan and guides the air onto the fins.', (back - e * .66, 0, 0), 0 + order, case=True):
             lathe([(0, R * .982), (0, R * .992), (-L * .125, R * .992), (-L * .148, R * .955), (-L * .156, R * .9), (-L * .156, R * .85), (-L * .152, R * .85), (-L * .152, R * .9), (-L * .144, R * .945), (-L * .125, R * .982)], paint, (b0 + L * .02, 0, 0), 'x', 56, ch=0); xg = b0 - L * .1335
             for q in range(1, 9): torus((xg, 0, 0), 'x', R * .105 * q, R * .009, 'dsteel' if q % 4 else paint, 44, 6)
             for i in range(4):
                 with at(rx=45 * i): bx(xg + R * .006, xg + R * .02, -R * .88, R * .88, -R * .011, R * .011, 'dsteel', 0)
             cx(xg - R * .01, xg + R * .012, R * .1, paint, seg=20); [bolt((b0 + L * .008, R * .992 * math.cos(q), R * .992 * math.sin(q)), (0, math.cos(q), math.sin(q)), R * .026) for q in (PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4)]
     up = {'top': (0, 0, 1), 'front': (0, -1, 0)}[box_side]
-    with part(f'{name} terminal box', 'Where the power cable is connected.', (0, up[1] * R * .75, up[2] * R * .6), 0 + order, case=True):
+    with part(f'{name} terminal box', 'Where the power cable is connected.', (back, up[1] * R * .75, up[2] * R * .6), 0 + order, case=True):
         with at(x=b1 - L * .24, rx=90 if box_side == 'front' else 0):
             c = R * .02; bx(-L * .085, L * .085, -R * .25, R * .25, R * .84, R * .94, cm, c); bx(-L * .11, L * .11, -R * .3, R * .3, R * .92, R * 1.185, cm, c); bx(-L * .108, L * .108, -R * .298, R * .298, R * 1.185, R * 1.193, 'rubber', 0); bx(-L * .118, L * .118, -R * .325, R * .325, R * 1.193, R * 1.26, cm, c)
             boltgrid((0, 0, R * 1.25), 'z', (-R * .265, R * .265), (-L * .095, L * .095), R * .032); [gland((s * L * .05, -R * .3, R * 1.05), '-y', R * .07, 'brass', 'cblack' if s < 0 else None, R * .5) for s in (-1, 1)]; cyl((L * .11, R * .1, R * 1.05), (L * .125, R * .1, R * 1.05), R * .05, 'brass', seg=6); decal((0, 0, R * 1.2605), 'z', L * .1, L * .1, 'hv', '-x')

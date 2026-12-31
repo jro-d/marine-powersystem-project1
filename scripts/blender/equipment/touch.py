@@ -1,7 +1,9 @@
 """Which parts of a model pass through each other on their way apart? The exact test beside scripts/qa/equipment-moves.mjs, which plans the moves:
 blender -b --factory-startup -P scripts/blender/equipment/touch.py -- names...   Run it from the project folder. No names: all models.
 At 100 steps it finds where the surfaces of every two parts cross. A place where they touched at home, on the one or on the other part, is a tight fit that
-slides off, such as a bolt in its hole. All other places are new. A pair is listed when its new crossings are wider than 2% of the model."""
+slides off, such as a bolt in its hole. All other places are new. A pair is listed when its new crossings are wider than 2% of the model.
+Fully apart nothing is let off: two parts that have moved away from each other must not touch at all, however little. Parts that stay together, such as a winding
+in its core, are left out. If any still touch, the script ends with an error."""
 import glob, importlib, json, os, sys
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
 import kit
@@ -50,7 +52,7 @@ def test(name):
         own = between(*when, t) if when else share(p.order, max(0, t - wait) / (1 - wait)); first = between(*o['legWhen'], t) if leg else 0; r = V((0, 0, 0))
         for a, k in AXES: r[k] = e[k] * (first if a in leg else own)
         return r + p.lift * spread * (between(p.since, p.until, t) if p.until else share(p.first, t))
-    lo, hi = ([V([m(q[a] for q in b[2]) for a in range(3)]) for b in bodies] for m in (min, max)); size = max(max(h[a] for h in hi) - min(l[a] for l in lo) for a in range(3)); trees = [BVHTree.FromPolygons(b[2], b[3]) for b in bodies]; found = []; near = size * .01
+    lo, hi = ([V([m(q[a] for q in b[2]) for a in range(3)]) for b in bodies] for m in (min, max)); size = max(max(h[a] for h in hi) - min(l[a] for l in lo) for a in range(3)); trees = [BVHTree.FromPolygons(b[2], b[3]) for b in bodies]; found = []; stuck = []; near = size * .01
     for i, A in enumerate(bodies):
         for j in range(i + 1, len(bodies)):
             B = bodies[j]; steps = []; wide = 0; most = 0; home = None; fit = 0
@@ -65,8 +67,12 @@ def test(name):
                 if not new: continue
                 w = max(max(q[a] for q in new) - min(q[a] for q in new) for a in range(3)) / size
                 if w > .02: steps.append(s); wide = max(wide, w); most = max(most, len(new))
+            d = at(A, 1) - at(B, 1)
+            if d.length >= size * .003 and (pairs := BVHTree.FromPolygons([q + d for q in A[2]], A[3]).overlap(trees[j])) and crossing([q + d for q in A[2]], A[3], B[2], B[3], pairs, near, 3000): stuck.append((A[0].label, B[0].label))
             if len(steps) > 1: found.append((wide * len(steps), wide, most, fit, steps[0] / STEPS, steps[-1] / STEPS, A[0].label, B[0].label))
-    print(f'TOUCH {name}: {len(found)} pairs of {len(bodies)} bodies')
+    print(f'TOUCH {name}: {len(found)} pairs of {len(bodies)} bodies, {len(stuck)} still touch fully apart')
     for _, w, n, h, a, b, x, y in sorted(found, reverse=True): print(f'   {x} x {y}: {w:.0%} wide, {n} places (at home {h}), from {a:.0%} to {b:.0%} of the way')
+    for x, y in stuck: print(f'   FULLY APART {x} x {y}: still touch')
+    return len(stuck)
 
-for n in sys.argv[sys.argv.index('--') + 1:] or kit.MODELS: test(n)
+if sum([test(n) for n in sys.argv[sys.argv.index('--') + 1:] or list(kit.MODELS)]): sys.exit(1)

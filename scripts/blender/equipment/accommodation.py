@@ -73,8 +73,8 @@ def galley_range():
     with part('Oven heaters', 'Rods that glow above and below the food.', order=6, inst=[(x, 0, z) for x in (-.41, .41) for z in (.215, .61)], exi=lambda i: ((-1.1, -.85, 0), (-1.1, -.85, 0), (1.1, -.85, 0), (1.1, -.85, 0))[i]):
         pipe([(-.24, .34, 0), (-.24, -.3, 0), (-.08, -.3, 0), (-.08, .26, 0), (.08, .26, 0), (.08, -.3, 0), (.24, -.3, 0), (.24, .34, 0)], .007, 'hot', .05, 8)
         [cy(.332, .345, .0125, 'ceramic', x, 0, seg=16) for x in (-.24, .24)]; [bx(-.25, .25, y - .003, y + .003, -.0125, -.0065, 'steel', 0) for y in (-.2, .16)]
-    with part('Trays', 'Slide on the ledges, against a stop so that they cannot shoot out.', order=5, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-1.1, -1.05, 0), (1.1, -1.05, 0))[i]): shell(-.3, .3, -.36, .3, .43, .47, 'stainless', .006, 'u'); [ball((-.18 + .18 * i, -.2 + .2 * j, .465), .055, 'food', 14, .6) for i in range(3) for j in range(3)]
-    with part('Oven doors', 'Open downwards. The catch holds them shut in rough sea.', order=3, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-.25, -1.0, -.1), (.25, -1.0, -.1))[i]):
+    with part('Trays', 'Slide on the ledges, against a stop so that they cannot shoot out.', order=5, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-1.1, -1.64, 0), (1.1, -1.64, 0))[i]): shell(-.3, .3, -.36, .3, .43, .47, 'stainless', .006, 'u'); [ball((-.18 + .18 * i, -.2 + .2 * j, .465), .055, 'food', 14, .6) for i in range(3) for j in range(3)]
+    with part('Oven doors', 'Open downwards. The catch holds them shut in rough sea.', order=3, inst=[(-.41, 0, 0), (.41, 0, 0)], exi=lambda i: ((-.25, -1.0, -.42), (.25, -1.0, -.42))[i]):
         roundbox((0, -.47, .415), (.36, .02, .255), .007, 'stainless'); prism(rrect(.6, .34, .03, 0, .38), -.4925, -.489, 'stainless', 'y', [rrect(.585, .325, .024, 0, .38)], ch=.0005); prism(rect(.64, .44, 0, .415), -.4485, -.444, 'cavity', 'y', ch=.001); pipe([(-.31, -.4445, .2), (.31, -.4445, .2), (.31, -.4445, .63), (-.31, -.4445, .63)], .005, 'rubber', .02, 8, closed=True); [cx(x - .03, x + .03, .009, 'steel', y=-.478, z=.158, seg=16) for x in (-.27, .27)]; [cy(-.497, -.49, .02, 'stainless', x, .6, seg=24) for x in (-.26, .26)]; [cy(-.535, -.49, .01, 'steel', x, .6, seg=12) for x in (-.26, .26)]; cx(-.3, .3, .012, 'steel', y=-.535, z=.6, seg=14); bx(-.04, .04, -.5, -.488, .645, .665, 'dark', .002)
     with part('Hot plates', 'Cast iron, heated by coils inside. They stay hot long after they are switched off.', order=1, inst=[(-.59 + .394 * i, 0, 0) for i in range(4)], exi=lambda i: (0, 0, .75)):
         box((0, -.0, .905), (.36, .62, .03), 'hotplate', .012); [bx(-.16, .16, -.28 + .07 * k, -.276 + .07 * k, .9195, .921, 'black', 0) for k in range(9)]
@@ -186,7 +186,7 @@ def galley_refrigerator():
         small_fan((-.11, .16, 1.9), 'y', .09, 5); cy(.18, .25, .03, 'dark', -.11, 1.9, seg=20)
         torus((-.11, .16, 1.9), 'y', .095, .003, 'steel', 40, 6); [torus((-.11, .14, 1.9), 'y', .03 + .022 * k, .0014, 'steel', 32, 5) for k in range(3)]; [cyl((-.11 + .03 * math.cos(q), .22, 1.9 + .03 * math.sin(q)), (-.11 + .1 * math.cos(q), .22, 1.9 + .1 * math.sin(q)), .003, 'steel', seg=6) for q in (.8, 2.4, 3.9, 5.5)]
     with part('Pipes', 'Carry the cooling gas between the parts.', (0, 0, 0.5), 6): pipe([(.36, .1, 1.95), (.3, .15, 1.97), (.12, .05, 1.97)], .006, 'copper', .03, 8); pipe([(-.33, .05, 1.83), (-.45, .1, 1.83), (-.45, .2, 1.83), (-.45, .28, 1.6)], .005, 'copper', .03, 8); pipe([(.48, .1, 1.83), (.5, .28, 1.83), (.4, .3, 1.6)], .008, 'copper', .04, 8)
-    with part('Evaporator', 'The cold part. The liquid boils here and takes the heat out of the food.', (0, -.62, 0), 6):
+    with part('Evaporator', 'The cold part. The liquid boils here and takes the heat out of the food.', (0, 0, 0), 6):
         coil_block(-.55, .55, .2, .32, 1.52, 1.66, 34, 3); bx(-.58, .58, .17, .34, 1.48, 1.495, 'alu', .003)
         small_fan((0, .16, 1.59), 'y', .055, 5); torus((0, .16, 1.59), 'y', .06, .004, 'wplastic', 32, 6); pipe([(-.5, .3, 1.487), (-.5, .3, 1.47)], .008, 'gplastic', 0, 10)
 
@@ -239,7 +239,7 @@ def galley_dishwasher():
     with part('Wash tank', 'The same warm water washes many baskets.', (0, 0, .2), 7):
         shell(-.3, .3, -.31, .31, .5, .76, 'cavity', .008, 'u'); bx(-.3, .3, -.31, .31, .66, .664, 'glass', 0)
         cz(.664, .72, .012, 'steel', .22, .24, seg=16); [torus((.22, .24, z), 'z', .012, .002, 'steel', 18, 5) for z in (.67, .72)]
-    with part('Tank heater', 'Keeps the washing water hot.', (0, -.05, .38), 6):
+    with part('Tank heater', 'Keeps the washing water hot.', (0, -0.05, 0.5), 6):
         pipe([(-.2, .3, .54), (-.2, -.2, .54), (.2, -.2, .54), (.2, .3, .54)], .008, 'hot', .06, 10)
         [cy(.292, .312, .017, 'brass', x, .54, seg=6) for x in (-.2, .2)]
     with part('Strainer', 'Holds back scraps before they reach the pump.', (0, 0, .52), 5):
@@ -267,7 +267,7 @@ def galley_dishwasher():
     with part('Hood', 'Lifts up to open the machine. The wash stops when it is lifted.', (0, 0, 1.3), 2):
         shell(-.33, .33, -.34, .34, .78, 1.28, 'stainless', .008, 'd')
         skirt(-.332, .332, -.34, .78, 1.28, 'stainless', .012); [bx(-.25 + .5 * a - .001, -.25 + .5 * a + .001, -.3415, -.34, .8, 1.26, 'stainless', 0) for a in (0, 1)]
-    with part('Hood handle', 'Balanced by springs, so it lifts easily.', (0, -.35, 1.3), 1):
+    with part('Hood handle', 'Balanced by springs, so it lifts easily.', (0, 0, 1.3), 2):
         pipe([(-.36, .1, .95), (-.36, -.42, .95), (.36, -.42, .95), (.36, .1, .95)], .012, 'steel', .05, 12); [cx(s * .345 - .02, s * .345 + .02, .02, 'dark', y=.1, z=.95, seg=16) for s in (-1, 1)]
         cx(-.2, .2, .0155, 'black', y=-.42, z=.95, seg=20)
     with part('Spring posts', 'Carry the hood.', (0, .6, .1), 6):
@@ -331,7 +331,7 @@ def washing_machine():
     with part('Water valves', 'Hot and cold.', (-.3, .75, .35), 6):
         [cy(.36, .45, .016, 'brass', x, 1.1, seg=14) for x in (-.28, -.18)]; [bx(x - .02, x + .02, .3, .36, 1.08, 1.14, c, .004) for x, c in ((-.28, 'cred'), (-.18, 'cblue'))]
         [cyl((x, y, 1.1), (x, y + .014, 1.1), .021, 'brass', seg=6) for x in (-.28, -.18) for y in (.366, .43)]; [cz(1.14, 1.165, .013, 'black', x, .33, seg=20) for x in (-.28, -.18)]
-    with part('Drain valve', 'Opens to let the dirty water run away.', (-.25, .5, -.2), 7):
+    with part('Drain valve', 'Opens to let the dirty water run away.', (-0.52, 0.5, -0.2), 7):
         pipe([(0, .1, .37), (0, .1, .22), (-.15, .3, .16), (-.15, .5, .16)], .03, 'gplastic', .06, 14); bx(-.05, .05, .05, .15, .25, .33, 'dark', .005)
         torus((0, .1, .35), 'z', .031, .003, 'steel', 26, 6); [torus((-.15, .31 + .025 * k, .16), 'y', .0305, .003, 'gplastic', 24, 6) for k in range(6)]
 
@@ -366,7 +366,7 @@ def tumble_dryer():
     with part('Motor', 'Turns the drum and the fan together.', (.55, .1, -.05), 5):
         cy(-.1, .1, .07, 'dark', .16, .18, seg=32); cy(-.24, -.1, .012, 'steel', .16, .18, seg=12); cy(-.24, -.21, .025, 'alu', .16, .18, seg=20)
         [lathe([(0, .066), (0, .0745), (.004, .0745), (.004, .066)], 'dark', (.16, -.085 + .018 * k, .18), 'y', 36, ch=0) for k in range(9)]; nameplate((.16, 0, .2545), 'z', .07, .035); [bx(.16 + s * .06 - .012, .16 + s * .06 + .012, -.08, .08, .06, .13, 'dsteel', .003) for s in (-1, 1)]; [cy(y, y + .004, .0285, 'alu', .16, .18, seg=28) for y in (-.243, -.211)]
-    with part('Belt', 'Runs round the whole drum.', (0, -.7, 0), 5):
+    with part('Belt', 'Runs round the whole drum.', (0, -0.55, 0), 5):
         a = math.atan2(.18 - .74, .16); L = math.hypot(.16, .56); b = math.acos((.332 - .027) / L); pts = []
         for i in range(29): t = a + b + (2 * PI - 2 * b) * i / 28; pts.append((.333 * math.cos(t), -.225, .74 + .333 * math.sin(t)))
         for i in range(9): t = a - b + 2 * b * i / 8; pts.append((.16 + .027 * math.cos(t), -.225, .18 + .027 * math.sin(t)))
@@ -498,7 +498,7 @@ def air_handling_unit():
         for i in range(24): a = 2 * PI * i / 24; [sweep([(o[0] + r * math.cos(a), -.2, o[2] + r * math.sin(a)), (o[0] + r * math.cos(a), .285, o[2] + r * math.sin(a))], rect(.05, .003), 'galv', up=(math.cos(a + .6), 0, math.sin(a + .6))) for r in (.3,)]
         cy(-.42, .5, .022, 'machined', o[0], o[2], seg=18)
         [cyl((o[0], .044, o[2]), (o[0] + .27 * math.cos(q), .044, o[2] + .27 * math.sin(q)), .008, 'galv', seg=10) for q in [PI * k / 3 for k in range(6)]]; [box((o[0], y, o[2]), (.12, .035, .1), 'castgreen', .01) for y in (-.36, .44)]
-    with part('Belt drive', 'Two pulleys set the speed of the fan.', (0, -1.35, .1), 3):
+    with part('Belt drive', 'Two pulleys set the speed of the fan.', (0, -1.82, 0.1), 3):
         cy(-.46, -.4, .13, 'castdark', 1.45, .78, seg=36); cy(-.46, -.4, .07, 'castdark', .72, .45, seg=30); a = math.atan2(.33, .73); [cyl((1.45 - .13 * s * math.sin(a + s * .075), -.43 + d, .78 + .13 * s * math.cos(a + s * .075)), (.72 - .07 * s * math.sin(a + s * .075), -.43 + d, .45 + .07 * s * math.cos(a + s * .075)), .008, 'rubber', seg=8) for s in (-1, 1) for d in (-.013, .013)]
         [lathe([(0, r - .012), (0, r), (.006, r), (.012, r - .012)], 'castdark', (x, y, z), 'y', 44, ch=0) for x, z, r in ((1.45, .78, .137), (.72, .45, .077)) for y in (-.46, -.436, -.412)]; [cy(-.4605, -.4, r, 'black', x + d * math.cos(q), z + d * math.sin(q), seg=16, ch=0) for x, z, d, r in ((1.45, .78, .08, .02),) for q in [2 * PI * k / 5 for k in range(5)]]
     with part('Fan motor', 'Driven at different speeds to save power.', (0, 1.35, 0), 5):

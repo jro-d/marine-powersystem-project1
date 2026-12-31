@@ -18,8 +18,8 @@ def thread(z0, z1, r, mat='stainless', x=0, y=0):
     for i in range(1, n): a = z0 + p * i; q += [(a, r * .9), (a + p * .34, r), (a + p * .5, r), (a + p * .84, r * .9)]
     lathe(q + [(z1, r * .9), (z1, 0)], mat, (x, y, 0), 'z', 40, ch=0)
 
-def hexnut(z0, z1, r, mat='stainless', x=0, y=0):
-    c = min(r * .1, (z1 - z0) * .2); lathe([(z0, 0), (z0, r * .9), (z0 + c, r), (z1 - c, r), (z1, r * .9), (z1, 0)], mat, (x, y, 0), 'z', 6, ch=0)
+def hexnut(z0, z1, r, mat='stainless', x=0, y=0, ri=0):
+    c = min(r * .1, (z1 - z0) * .2); lathe([(z0, ri), (z0, r * .9), (z0 + c, r), (z1 - c, r), (z1, r * .9), (z1, ri)], mat, (x, y, 0), 'z', 6, ch=0)
 
 def cable(pts, r=.055, mat='cblack'): pipe(pts, r, mat, .25, 14)
 def pcb(poly, y0, y1, ax='y'): prism(poly, y0, y1, 'pcb', ax, ch=0)
@@ -175,7 +175,7 @@ def dp_transmitter():
         with part(f'{lab} pipe', 'Small pipe from the measuring point.', (s * 1.75, 0, -1.5), 1):
             pipe([(s * .43, 0, .25), (s * .43, 0, -.15), (s * .9, 0, -.5), (s * .9, 0, -.9)], .06, 'stainless', .12, 14); cz(.12, .26, .11, 'stainless', s * .43, seg=6)
             cz(-.02, .12, .085, 'stainless', s * .43, seg=6); lathe([(0, .055), (0, .062), (.02, .07), (.13, .07), (.15, .062), (.15, .055)], 'stainless', (s * .9, 0, -.86), 'z', 6, ch=0)
-    with part('Clamping bolts', 'Hold both flanges against the cell.', order=1, inst=[(0, y, z) for y in (-.45, .45) for z in (.88, 1.82)], exi=lambda i: (2.9, 0, 0)): cx(-.72, .74, .045, 'steel', seg=14); cx(.62, .72, .09, 'steel', seg=6)
+    with part('Clamping bolts', 'Hold both flanges against the cell.', order=1, inst=[(0, y, z) for y in (-.45, .45) for z in (.88, 1.82)], exi=lambda i: (3.4, 0, 0)): cx(-.72, .74, .045, 'steel', seg=14); cx(.62, .72, .09, 'steel', seg=6)
     with part('Clamping nuts', 'On the other end of the bolts.', order=1, inst=[(0, y, z) for y in (-.45, .45) for z in (.88, 1.82)], ex=(-2.3, 0, 0)): cx(-.7, -.6, .09, 'steel', seg=6, ri=.046)
     with part('Three-valve block', 'Closes each side. The middle valve joins both sides to check the zero point.', (0, -.2, -1.0), 2):
         bx(-.62, .62, -.24, .24, .28, .66, 'stainless', .03)
@@ -189,7 +189,7 @@ def dp_transmitter():
 def rtd_sensor():
     small_head(3.5, (0, 0, 1.3), 'sensor')
     with part('Extension', 'Keeps the head away from the hot pipe.', (0, 0, 0), 3):
-        cz(2.42, 3.2, .13, 'stainless', ri=.08, seg=28); hexnut(2.5, 2.7, .2); hexnut(2.95, 3.12, .2)
+        cz(2.42, 3.2, .13, 'stainless', ri=.08, seg=28); hexnut(2.5, 2.7, .2, ri=.1); hexnut(2.95, 3.12, .2, ri=.1)
         [torus((0, 0, z), 'z', .13, .009, 'stainless', 28, 6) for z in (2.75, 2.8, 2.85, 2.9)]; decal((0, -.1745, 2.6), '-y', .15, .07, 'text:1/2')
     with part('Spring', 'Presses the tip against the bottom of the pocket, so that heat passes quickly.', (0, 0, 0.17), 4): pipe(helix((0, 0, 3.28), 'z', .11, .045, 5, 14), .012, 'steel', 0, 8)
     with part('Measuring insert', 'Thin steel tube around the wires. It can be changed while the engine runs.', (0, 0, 0.17), 5):
@@ -203,7 +203,7 @@ def rtd_sensor():
         H = [math.radians(60 * k) for k in range(1, 6)]; A = [math.radians(60 + 270 * k / 30) for k in range(31)]; prism([(.3 * math.cos(q), .3 * math.sin(q)) for q in H] + [(.27 * math.cos(A[-1]), .27 * math.sin(A[-1]))] + [(.08 * math.cos(q), .08 * math.sin(q)) for q in A[::-1]], 2.1, 2.42, 'stainless', 'z', ch=.01); lathe([(1.7, .08), (1.7, .19), (2.1, .22), (2.1, .08)], 'stainless', (0, 0, 0), 'z', 32, 60, 330, ch=0); [torus((0, 0, 1.75 + .045 * k), 'z', .196 + .004 * k, .014, 'stainless', 28, 6, 60, 330) for k in range(8)]
         nameplate((0, -.2615, 2.26), '-y', .24, .12)
     with part('Pipe stub', 'Welded to the pipe. Drawn cut open.', (0, 0, -0.42), 5):
-        lathe([(1.5, .24), (1.5, .42), (2.05, .36), (2.05, .24)], 'castgrey', (0, 0, 0), 'z', 40, 60, 330, ch=.01); lathe([(-.9, 1.33), (-.9, 1.45), (.9, 1.45), (.9, 1.33)], 'castgrey', (0, 0, .12), 'x', 72, -50, 50, ch=0)
+        lathe([(1.5, .24), (1.5, .42), (2.05, .36), (2.05, .24)], 'castgrey', (0, 0, 0), 'z', 40, 60, 330, ch=.01); [lathe([(x0, 1.33), (x0, 1.45), (x1, 1.45), (x1, 1.33)], 'castgrey', (0, 0, .12), 'x', n, a0, a1, ch=0) for x0, x1, a0, a1, n in ((-.9, -.25, -50, 50, 72), (.25, .9, -50, 50, 72), (-.25, .25, -50, -10.5, 72), (-.25, .25, 10.5, 50, 72))]
         [bead([(.43 * math.cos(q), .43 * math.sin(q), 1.51 - .06 * math.cos(q * 0 + 0)) for q in [math.radians(62 + 266 * k / 40) for k in range(41)]], .022, 'dsteel')]
 
 @instrument('thermocouple', 'Thermocouple')
@@ -486,8 +486,8 @@ def signal_cabinet():
     with part('Terminals', 'Where the long cables from the junction boxes end.', order=4, inst=[(-.38 + .013 * k, 0, .55) for k in range(58)], ex=(0, -.75, -.25)):
         bx(-.0058, .0058, .12, .186, -.035, .035, 'gplastic', 0)
         [cy(.118, .12, .0032, 'steel', 0, z, seg=8) for z in (-.024, .024)]; bx(-.0045, .0045, .1185, .12, -.006, .006, 'white', 0)
-    with part('Wiring ducts', 'Slotted channels that keep the wires tidy.', order=5, inst=[(0, 0, z) for z in (.72, 1.08, 1.43, 1.78)], ex=(0, -.42, 0)): bx(-.42, .42, .12, .196, -.022, .022, 'gplastic', .002); [bx(-.41 + .03 * k, -.402 + .03 * k, .119, .15, -.023, .023, 'dark', 0) for k in range(28)]
+    with part('Wiring ducts', 'Slotted channels that keep the wires tidy.', order=5, inst=[(0, 0, z) for z in (.72, 1.08, 1.43, 1.78)], ex=(0, -.42, 0)): bx(-.395, .42, .12, .196, -.022, .022, 'gplastic', .002); [bx(-.41 + .03 * k, -.402 + .03 * k, .119, .15, -.023, .023, 'dark', 0) for k in range(1, 28)]
     with part('Earth bar', 'All cable screens are earthed here, at one end only.', (0, -.5, -.6), 5): bx(-.4, .4, .14, .15, .32, .345, 'copper', .001); [cy(.12, .14, .006, 'brass', -.38 + .04 * k, .332, seg=8) for k in range(20)]
-    with part('Signal cables', 'Grey cables carry normal loops. Blue ones come from the fuel tanks.', (0, 0, -.8), 6):
+    with part('Signal cables', 'Grey cables carry normal loops. Blue ones come from the fuel tanks.', (0, 0, -0.8), 6):
         [cz(-.12, .5, .013, 'cblue' if k < 3 else 'cblack', -.36 + .08 * k, .1, seg=12) for k in range(10)]
-        [bx(-.42, .42, .085, .115, z, z + .02, 'galv', .002) for z in (.24,)]; [gland((-.36 + .08 * k, .1, .13), 'z', .016, 'brass') for k in range(10)]; loom([(-.448, .1, .5), (-.448, .1, 1.1), (-.448, .1, 1.75)], 9, .0045, ('cblue', 'cwhite', 'cblack', 'cred'))
+        [bx(-.42, .42, .085, .115, z, z + .02, 'galv', .002) for z in (.24,)]; [gland((-.36 + .08 * k, .1, .13), 'z', .016, 'brass') for k in range(10)]; loom([(-.427, .095, .5), (-.427, .095, 1.1), (-.427, .095, 1.75)], 9, .0045, ('cblue', 'cwhite', 'cblack', 'cred'))

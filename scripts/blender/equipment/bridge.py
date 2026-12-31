@@ -107,7 +107,7 @@ def engine_telegraph():
     with part('Buzzer', 'Sounds until the engine room answers the order.', (-.5, 0, .1), 4):
         cy(-.05, 0, .05, 'plastic', -.14, .3); cy(-.056, -.05, .035, 'black', -.14, .3)
         torus((-.14, -.05, .3), 'y', .042, .003, 'black', 32, 6); [bx(-.172, -.108, -.0575, -.0555, .278 + .01 * k, .283 + .01 * k, 'gplastic', 0) for k in range(5)]
-    with part('Cables', 'To the engine room, along two ways.', (0, .1, -.5), 6): [cable([(x, .1, .4), (x, .12, .2), (x, .1, -.15)], .013, c) for x, c in ((-.08, 'cblack'), (.08, 'cblue'))]
+    with part('Cables', 'To the engine room, along two ways.', (0, 0.1, -0.68), 6): [cable([(x, .1, .4), (x, .1, .2), (x, .1, -.15)], .013, c) for x, c in ((-.08, 'cblack'), (.08, 'cblue'))]
 
 @model('chart_table', 'Chart table', GROUP)
 def chart_table():
@@ -405,7 +405,7 @@ def echo_sounder():
         torus((0, 0, .336), 'z', .1, .003, 'primer', 44, 6); [bow((x, -.03, .335), (x, .03, .335), 'z', .02, .005, 'steel') for x in (-.12, .12)]
     with part('Cover seal', 'Rubber.', (0, 0, 0.88), 4): cz(.316, .32, .185, 'rubber', ri=.13, seg=48)
     with part('Cable gland', 'Watertight.', (0, 0, 1.13), 2): gland((0, 0, .335), 'z', .018, 'brass')
-    with part('Cable', 'To the bridge, about 70 metres higher.', (0, 0, 1.33), 1): cable([(0, 0, .16), (0, 0, .4), (.03, 0, .5), (.03, 0, .7)], .011, 'cblack'); [bx(.012, .048, -.014, .014, z, z + .006, 'black', .002) for z in (.56, .64)]
+    with part('Cable', 'To the bridge, about 70 metres higher.', (0, 0, 1.42), 1): cable([(0, 0, .16), (0, 0, .4), (.03, 0, .5), (.03, 0, .7)], .011, 'cblack'); [bx(.012, .048, -.014, .014, z, z + .006, 'black', .002) for z in (.56, .64)]
     with part('Junction box', 'Joins the cable of the transducer to the ship cable.', (0.45, 0, 1), 2):
         bx(-.04, .1, -.04, .04, .7, .82, 'gplastic', .006); [bolt((x, -.04, z), '-y', .005) for x in (-.025, .085) for z in (.715, .805)]
         prism(rrect(.13, .11, .008, .03, .76), -.045, -.04, 'gplastic', 'y', ch=.002); nameplate((.03, -.045, .775), '-y', .07, .03); gland((.03, 0, .7), '-z', .012, 'brass', 'cblack', .005); gland((.1, 0, .76), 'x', .01, 'brass', 'cblack', .012)
