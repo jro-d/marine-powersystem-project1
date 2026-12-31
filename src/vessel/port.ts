@@ -7,7 +7,9 @@ import { TIER_STYLE } from './cables';
 import { GENERAL_ARRANGEMENT as GA } from './vessel-layout';
 import { DEPTH as D, DRAUGHT as T, mx, my, ux, uy } from './twin-island/frame';
 import { hull, toScene } from './twin-island/ship';
-import { CRANES as ALL_CRANES, craneBars } from './quay-crane';
+import type { PortWork } from '../core/port-work';
+import { opened } from './long-beach';
+import { BOOM, CRANES as ALL_CRANES, craneBars } from './quay-crane';
 import { QUAY_EDGE as E } from './surroundings';
 
 type P3 = [number, number, number];
@@ -45,7 +47,7 @@ class Kit {
   /** The solid parts go into `into`, the see-through ones into `clear`. */
   build(into: THREE.Group, clear: THREE.Group) {
     const add = (o: THREE.Object3D, order: number, to = clear) => { o.renderOrder = order; o.frustumCulled = false; o.raycast = () => {}; to.add(o); };
-    add(new THREE.Mesh(mergeGeometries(this.solids)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })), 0, into);
+    if (this.solids.length) add(new THREE.Mesh(mergeGeometries(this.solids)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })), 0, into);
     if (!this.faces.length) return;
     add(new THREE.Mesh(mergeGeometries(this.faces)!, seeThrough(`float rim = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(vC, vD * (1. + 1.3 * rim) * smoothstep(210., 110., far(vP)));`)), -88);
     add(new THREE.LineSegments(mergeGeometries(this.lines)!, seeThrough(`gl_FragColor = vec4(vC, vD * smoothstep(210., 90., far(vP)));`)), -86);
@@ -76,7 +78,7 @@ export class PortView {
 
   constructor() {
     const g = this.group, kit = new Kit(); g.name = 'XrayPort';
-    this.ground(kit); this.quayWall(kit); this.substation(kit); this.drains(kit); this.cranes(kit); this.moorings(kit);
+    this.ground(kit); this.quayWall(kit); this.substation(kit); this.drains(kit); this.moorings(kit);
 
     // The supply, from the city to the socket at the quay edge
     const y = Q + 4.6, trench = Q - 1.5, socket: P3 = [X, Q - 0.5, E - 4];
@@ -93,7 +95,7 @@ export class PortView {
     kit.glass(box(X, Q - 1, socket[2], 4.4, 2, 3), INK, 0.2, 1); kit.solid(box(X, Q - 0.7, socket[2], 3, 0.9, 1.6), 0x46525c); kit.solid(new THREE.BoxGeometry(4.4, 0.12, 2.6).translate(0, 0, -1.3).rotateX(1.15).translate(X, Q, socket[2] - 1.5), 0xe0b23c);
     for (const k of [-0.55, 0.55]) kit.solid(rod([X + k, Q - 0.4, socket[2]], [X + k, Q + 0.5, socket[2]], 0.3, 12), 0xc8362c);
 
-    kit.build(g, this.clear); this.daylight(); g.add(this.clear, this.day, this.hanging);
+    kit.build(g, this.clear); this.daylight(); g.add(this.clear, this.day, this.hanging); this.clear.add(this.outlines);
     this.pulses = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 1, 1, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95 }), 90); this.pulses.frustumCulled = false; this.pulses.renderOrder = 5; this.pulses.raycast = () => {}; g.add(this.pulses);
 
     const item = (id: PortId, a: P3, b: P3) => this.boxes.set(id, new THREE.Box3().setFromPoints([a, b].map(([x, h, z]) => new THREE.Vector3(ux(x), uy(h), z / 4))));
@@ -156,13 +158,36 @@ export class PortView {
     for (let x = -60; x <= 450; x += 30) { kit.solid(rod([x, y, z], [x, Q - 1, z - 12], 0.24, 10), WATER); kit.solid(rod([x, Q - 1, z - 12], [x, Q, z - 12], 0.24, 10), WATER); kit.solid(box(x, Q + 0.04, z - 12, 1.8, 0.08, 1), 0x3f4c55); }
     for (let x = -45; x <= 440; x += 60) kit.glass(rod([x, y, z], [x, Q, z], 1.5, 18), WATER, 0.16, 0.7, 40);
   }
-  /** The two cranes at the berth, as outlines. */
-  private cranes(kit: Kit) {
-    const mid = (RAILS[0] + RAILS[1]) / 2;
-    for (const { x, down } of ALL_CRANES.slice(0, 2)) {
-      for (const [a, b, t] of craneBars(down)) kit.glass(bar([x + a[0], Q + a[1], mid + a[2]], [x + b[0], Q + b[1], mid + b[2]], t), 0x7fb8e6, 0.16, 0.55, 40);
-      for (const k of [-9, 9]) for (const d of [-15, 15]) kit.solid(box(x + k, Q + 0.95, mid + d, 6, 1.5, 1.6), 0x3a444b);
-      kit.glass(box(x, Q + 51, mid - 21, 8, 6, 14), 0x7fb8e6, 0.18, 0.8);
+  /** The machines at work, as outlines that move with them. */
+  private outlines = new THREE.Group();
+  private bodies: Record<'crane' | 'trolley' | 'spreader' | 'rope' | 'yard' | 'yardTrolley' | 'tractor' | 'trailer', THREE.Group> | null = null;
+  private drawn: THREE.Group[] = [];
+  private shapes() {
+    const make = (fn: (kit: Kit) => void) => { const kit = new Kit(), g = new THREE.Group(); fn(kit); kit.build(g, g); return g; }, BLUE = 0x7fb8e6;
+    // Drawn round the middle of the berth, so that they do not fade there, and put in place afterwards
+    const at = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => box(190 + x, y, E + z, sx, sy, sz), beam = (kit: Kit, a: P3, b: P3, t: number) => kit.glass(bar([190 + a[0], a[1], E + a[2]], [190 + b[0], b[1], E + b[2]], t), BLUE, 0.16, 0.55, 40);
+    return {
+      crane: make((kit) => { for (const [a, b, t] of craneBars(true)) beam(kit, a, b, t); for (const k of [-9, 9]) for (const d of [-15, 15]) kit.solid(at(k, 0.95, d, 6, 1.5, 1.6), 0x3a444b); kit.glass(at(0, BOOM + 4.6, -26, 8.6, 6.4, 15), BLUE, 0.18, 0.8); }),
+      trolley: make((kit) => { kit.glass(at(0, -1.2, 0, 5.4, 0.8, 6), BLUE, 0.3, 0.9); kit.glass(at(2.2, -3.6, 4.9, 2.2, 2.4, 2.7), BLUE, 0.3, 0.9); }),
+      spreader: make((kit) => { kit.glass(at(0, 0.4, 0, 12.2, 0.5, 2.4), 0xf0c04c, 0.35, 1); kit.glass(at(0, 1.2, 0, 3.4, 0.7, 1.1), 0xf0c04c, 0.35, 1); }),
+      rope: make((kit) => { for (const x of [-1.45, 1.45]) for (const z of [-0.42, 0.42]) kit.line([[190 + x, 0, E + z], [190 + x, -1, E + z]], BLUE, 0.9); }),
+      yard: make((kit) => { for (const k of [-1, 1]) { for (const s of [-1, 1]) beam(kit, [k * 3.6, 1, s * 12.4], [k * 3, 21, s * 12.4], 0.95); beam(kit, [k * 3, 21.4, -13], [k * 3, 21.4, 13], 1.2); beam(kit, [-4.7, 1.6, k * 12.4], [4.7, 1.6, k * 12.4], 1); } }),
+      yardTrolley: make((kit) => { kit.glass(at(0, 1, 0, 7, 1.6, 3.6), BLUE, 0.3, 0.9); kit.glass(at(1.3, -2.5, -3.1, 1.9, 2, 1.9), BLUE, 0.3, 0.9); }),
+      tractor: make((kit) => { kit.glass(at(0.9, 2.5, -0.35, 1.8, 1.4, 1.6), BLUE, 0.35, 1); kit.glass(at(0.3, 1.2, 0, 4.8, 1.2, 2.3), BLUE, 0.3, 0.9); }),
+      trailer: make((kit) => { kit.glass(at(0, 1.1, 0, 12.3, 0.5, 2.4), BLUE, 0.3, 0.9); for (const x of [-5.2, -4]) kit.glass(at(x, 0.5, 0, 0.9, 1, 2.4), BLUE, 0.3, 0.6); })
+    };
+  }
+  /** Move the outlines to where the machines are now. Only those inside the opened ground are drawn: further off, the machines themselves can be seen. */
+  follow(works: PortWork[]) {
+    if (!this.xray) return; const kinds = this.bodies ??= this.shapes(); let n = 0;
+    const place = (kind: keyof typeof kinds, x: number, h: number, z: number, turn = 0, tall = 1) => {
+      let g = this.drawn[n]; if (g?.name !== kind) { g?.removeFromParent(); g = this.drawn[n] = kinds[kind].clone(); g.name = kind; g.matrixAutoUpdate = false; this.outlines.add(g); } n++;
+      g.visible = opened(x, Math.min(z, E - 10)) > -9; g.matrix.makeTranslation(x, Q + h, z).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeScale(1, tall, 1)).multiply(new THREE.Matrix4().makeTranslation(-190, 0, -E)); g.matrixWorldNeedsUpdate = true;
+    };
+    for (const { quay, yard, trucks, site } of works) {
+      place('crane', quay.roll.at, 0, site.quay.mid); place('yard', yard.roll.at, 0, site.block.mid);
+      for (const [l, trolley, top, below] of [[quay, 'trolley', BOOM, 1.1], [yard, 'yardTrolley', 22.35, -0.8]] as const) { place(trolley, l.roll.at, top, l.trolley.at); place('spreader', l.roll.at, l.hoist.at, l.trolley.at); place('rope', l.roll.at, top - below, l.trolley.at, 0, top - below - l.hoist.at - 1.65); }
+      for (const t of trucks) { const a = t.trailer, b = t.tractor; place('trailer', a.x, 0, a.z, a.turn); place('tractor', b.x, 0, b.z, b.turn); }
     }
   }
   /** Lines from the ship's bow, sides and stern to the bollards, each with a little slack. */

@@ -7,6 +7,7 @@ import { hvShow } from './hv';
 import { bridge, turnTo } from './bridge';
 import { radio } from './radio';
 import { CREW, drill } from './drill';
+import { portShow, type WorkView } from './port-work';
 import type { OpenLevel } from './rooms';
 
 interface Step {
@@ -21,12 +22,14 @@ interface Step {
   show?: GroupId | 'ship';
   /** Machines, or things on the quay, that the camera shows instead. */
   look?: string[];
+  /** The container on its way through the port, which the camera follows. */
+  watch?: WorkView;
   /** An instrument, a stop on its cable, or a high-voltage exhibit that is opened. Empty closes it. */
   signal?: string;
   /** The deck that is lifted open. 'out': the ship as it is, from outside. Empty closes it. */
   level?: OpenLevel | 'out' | '';
 }
-export interface Scene { id: string; name: string; about: string; mode: ModeId; berth?: 'port'; steps: Step[] }
+export interface Scene { id: string; name: string; about: string; /** Null: the whole ship from outside. */ mode: ModeId | null; berth?: 'port'; steps: Step[] }
 
 const stage = (n: number) => () => sim.waterfall.currentStageIndex >= n || sim.waterfall.completed;
 const kw = (v: number) => Math.round(v).toLocaleString('en-US');
@@ -41,6 +44,18 @@ export const SCENES: Scene[] = [
     { text: 'The ship matches its voltage and frequency to the shore, and then its shore breaker closes.', run: (s) => { sim.requestHandover('shore', s); }, until: (s) => !!s.closed.shoreBreaker, look: ['shore', 'busA'] },
     { text: () => `The diesel generators have stopped. The shore now supplies ${kw(sim.buses.busA.kw + sim.buses.busB.kw)} kW to the main boards.`, show: 'boards' },
     { text: 'No engine is running, so there is no smoke or noise in the port. Sailors call this cold ironing.', show: 'ship' }
+  ] },
+  { id: 'container', name: 'Unloading a container', about: 'Follow one container from the ship to its stack in the yard.', mode: null, berth: 'port', steps: [
+    { text: 'Three cranes unload the ship. Each has its own trucks, its own road and its own stack in the yard.', run: () => { portShow.reset(); }, show: 'ship' },
+    { text: 'The driver sits in the cabin under the boom, about 50 metres up, and looks straight down through a glass floor.', run: () => { portShow.wanted = true; }, until: () => !!portShow.load, watch: 'crane' },
+    { text: 'The yellow frame is the spreader. It grips the container by its four top corners and lifts it off.', until: () => portShow.load!.holder !== 'ship' && portShow.load!.h > portShow.load!.ship.h + 2, watch: 'container' },
+    { text: 'The trolley carries it over the side at up to 4 metres a second, and the ropes let it down to the quay.', until: () => portShow.load!.z < -30 && portShow.load!.h < 9, watch: 'down' },
+    { text: 'It stops just above the ground. Two dock workers take out the twist locks that held it to the container below.', until: () => portShow.load!.holder === 'truck' || portShow.load!.z < -51, watch: 'locks' },
+    { text: 'A truck is waiting in its lane. The crane sets the container down on the trailer.', until: () => portShow.load!.holder === 'truck' && (portShow.truck?.drive.v ?? 0) > 2, watch: 'truck' },
+    { text: 'The truck drives to the yard, here four times faster than real. The trucks behind it keep their distance.', run: () => { portShow.rate = 4; }, until: () => portShow.load!.holder !== 'truck' || portShow.truck?.stands === 'yard', watch: 'truck' },
+    { text: 'A yard crane on rubber wheels lifts the container off and sets it on the stack, here twice as fast as real.', run: () => { portShow.rate = 2; }, until: () => portShow.load!.holder === 'yard', watch: 'yard' },
+    { text: 'The empty truck drives back and joins the line at the ship. One crane moves about 30 containers an hour.', run: () => { portShow.rate = 2; }, hold: 14, watch: 'back' },
+    { text: 'When the bays are empty, the work turns round, and the same containers are loaded again.', run: () => { portShow.rate = 1; }, show: 'ship' }
   ] },
   { id: 'blackout', name: 'Blackout and recovery', about: 'Every generator stops. Watch the ship bring its power back in stages.', mode: 'power', steps: [
     { text: 'The ship is at sea. Two shaft generators and one diesel generator share the load.', show: 'ship' },

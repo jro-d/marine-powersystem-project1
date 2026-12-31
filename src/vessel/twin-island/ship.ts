@@ -202,7 +202,7 @@ function cargo(s: Ship) {
         const y = STACK_Y + (k + 0.5) * (BOX_H + 0.02);
         // Containers just ahead of the house go away with its decks, so that they do not hide the rooms (see Ship.deck)
         if (b === 14) s.deck = Math.min(8, Math.max(1, Math.ceil((y + BOX_H / 2 - 0.5 - my(GA.house.firstDeck)) / (GA.house.deckHeight * M)))); else if (b > 14 && b < 18) s.deck = 1;
-        s.box('box', x, y, z, BOX_L, BOX_H, BOX_W, { color: k < cold ? (r + k) % 5 ? 0xf0f1ee : 0xdfe3e2 : color });
+        if (k < cold) s.box('box', x, y, z, BOX_L, BOX_H, BOX_W, { color: (r + k) % 5 ? 0xf0f1ee : 0xdfe3e2 }); else s.stow({ x, y, z, bay: b, row: r, tier: k, color }, BOX_L, BOX_H, BOX_W);
         // Refrigerated: machinery at the aft end, plugged into the lashing bridge behind it.
         if (k < cold) { s.box('reeferEnd', x - BOX_L / 2 - 0.03, y, z, 0.08, BOX_H - 0.06, BOX_W - 0.06); s.tube('dark', [x - BOX_L / 2 - 0.08, y - 0.7, z + 0.7], [x - BAY / 2 + 0.45, y - 0.1, z + (r % 2 ? 1 : -1) * 0.4], 0.03); }
         s.deck = 0;

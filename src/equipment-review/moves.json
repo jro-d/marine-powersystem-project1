@@ -87,6 +87,7 @@
  "pressure_transmitter": {"parts":{"Terminal block":{"when":[0.04,0.39]}}},
  "propeller": {"parts":{"Propeller shaft":{"when":[0.25,0.6]},"Rope guard":{"when":[0.55,0.85]},"Aft stern tube seal":{"when":[0.42,0.75]},"Stern tube":{"when":[0.25,0.6]},"Aft stern tube bearing":{"leg":"y","legWhen":[0.25,0.6],"when":[0.3,0.8]},"Forward stern tube bearing":{"leg":"y","legWhen":[0.25,0.6],"when":[0.3,0.8]},"Forward stern tube seal":{"when":[0.25,0.6]},"Intermediate shaft":{"when":[0.201,0.901]}}},
  "purifier": {"parts":{"Base frame":{"when":[0,0.3]},"Belt drive":{"when":[0.03,0.18],"by":[-0.32,0,0.641]},"Vertical spindle":{"when":[0.2,0.5]},"Spindle bearings":{"leg":"y","legWhen":[0.3,0.55],"when":[0.55,0.85],"by":[0,-0.32,0]},"Motor drive-end shield":{"when":[0,0.65]},"Motor stand":{"when":[0,0.65],"by":[-0.32,0,0]},"Pipes and valves":{"when":[0,0.3]}}},
+ "quay_crane": {"parts":{"Backstays":{"leg":"y","legWhen":[0,0.4],"when":[0.4,1]}}},
  "radar_level": {"parts":{"Neck":{"when":[0.2,0.5]},"Microwave unit":{"when":[0.5,0.8],"by":[0,0.038,0]},"Flange bolts":{"when":[0.1,0.4]},"Sealing window":{"when":[0.4,0.7]},"Horn antenna":{"when":[0,0.3]},"Tank nozzle":{"leg":"x","legWhen":[0.2,0.35],"when":[0.25,0.55],"by":[-0.038,0,0]}}},
  "radar_scanner": {"parts":{"Transceiver":{"leg":"y","legWhen":[0.2,0.6],"when":[0.6,0.9]},"Control board":{"leg":"x","legWhen":[0.2,0.35],"when":[0.35,0.65]},"Drive motor":{"leg":"y","legWhen":[0.2,0.45],"when":[0.45,0.75]},"Slotted waveguide":{"when":[0.056,0.581]},"Beam-forming horn":{"when":[0.056,0.756]}}},
  "radar_transponder": {"parts":{"Grip rings":{"when":[0.3,0.65]},"Radar window":{"when":[0,0.3]},"Aerial":{"when":[0.1,0.4]},"Receiver":{"leg":"y","legWhen":[0.4,0.6],"when":[0.6,0.85]},"Transmitter":{"leg":"y","legWhen":[0.4,0.6],"when":[0.6,0.85]},"Battery":{"when":[0.25,0.6]},"Switch ring":{"when":[0.12,0.42]},"Bottom cap":{"when":[0,0.3]}}},
@@ -118,6 +119,7 @@
  "sync_panel": {"parts":{"Handrail":{"when":[0,0.3]}}},
  "talkback_station": {"parts":{"Deck bracket":{"when":[0.2,0.5]},"Case":{"when":[0.2,0.5]},"Amplifier":{"when":[0.5,0.8]}}},
  "telephone_exchange": {"parts":{"Cabinet":{"when":[0.37,0.595]},"Card frame":{"when":[0.6,0.9]},"Processor cards":{"leg":"z","legWhen":[0,0.15],"when":[0.15,0.45]},"Line cards":{"leg":"z","legWhen":[0,0.15],"when":[0.15,0.45]},"Loudspeaker card":{"leg":"z","legWhen":[0.1,0.25],"when":[0.25,0.55]},"Satellite card":{"leg":"z","legWhen":[0,0.15],"when":[0.15,0.45]},"Power supply":{"when":[0.6,0.9]}}},
+ "terminal_truck": {"parts":{"Bonnet":{"leg":"y","legWhen":[0,0.35],"when":[0.35,1]},"Cab":{"leg":"y","legWhen":[0,0.35],"when":[0.35,1]}}},
  "thermal_camera": {"parts":{"Lens ring":{"when":[0.026,0.376]},"Lens":{"when":[0.243,0.768]},"Heat sensor":{"leg":"z","legWhen":[0.4,0.55],"when":[0.55,0.85],"by":[0,0,0.709]},"Electronics":{"leg":"z","legWhen":[0,0.15],"when":[0.15,0.45],"by":[0,0,-0.283]}}},
  "thermocouple": {"parts":{"Extension":{"when":[0.1,0.55]},"Ceramic beads":{"leg":"x","legWhen":[0,0.2],"when":[0.2,0.6],"by":[0.044,0,0]},"Positive wire":{"when":[0.6,0.9],"by":[-0.16,0,0]},"Negative wire":{"when":[0.6,0.9],"by":[-0.2,0,0]}}},
  "transformer": {"parts":{"Yoke clamps, upper":{"when":[0.2,0.65]},"High-voltage windings":{"when":[0.3,0.75]},"Delta links":{"when":[0.25,0.6]},"High-voltage terminals":{"leg":"z","legWhen":[0,0.15],"when":[0.1,0.45]},"Low-voltage busbars":{"when":[0.2,0.65]},"Temperature sensors and relay":{"leg":"xy","legWhen":[0.2,0.6],"when":[0.6,0.9],"by":[0,1.145,0]},"Cooling fans":{"leg":"z","legWhen":[0.2,0.35],"when":[0.35,0.65]}}},
@@ -128,5 +130,6 @@
  "voyage_recorder": {"parts":{"Deck bracket":{"when":[0.57,0.833]},"Clamp":{"when":[0.45,0.75]},"Lifting handles":{"when":[0.03,0.18]},"Shell cover":{"when":[0,0.3]},"Heat insulation":{"leg":"y","legWhen":[0.55,0.75],"when":[0.75,1]},"Inner case":{"leg":"y","legWhen":[0.2,0.42],"when":[0.42,0.7]},"Memory":{"when":[0.1,0.4]},"Locating beacon":{"leg":"z","legWhen":[0,0.2],"when":[0.2,0.6]},"Beacon holder":{"when":[0.05,0.35]},"Label":{"when":[0.05,0.35]},"Data cable":{"when":[0.1,0.3]}}},
  "washing_machine": {"parts":{"Side and top panels":{"when":[0.1,0.4]},"Front panel":{"when":[0.1,0.4]},"Drum":{"when":[0.5,0.8]},"Springs and dampers":{"when":[0.263,0.963]},"Soap drawer":{"leg":"z","legWhen":[0,0.15],"when":[0.15,0.45]}}},
  "watch_alarm": {"parts":{"Case":{"when":[0.23,0.717]},"Reserve battery":{"when":[0.4,0.7]}}},
- "wind_sensor": {"parts":{"Hub":{"leg":"x","legWhen":[0,0.25],"when":[0.25,0.55]}}}
+ "wind_sensor": {"parts":{"Hub":{"leg":"x","legWhen":[0,0.25],"when":[0.25,0.55]}}},
+ "yard_crane": {"parts":{"Power unit housing":{"leg":"y","legWhen":[0,0.35],"when":[0.35,1]}}}
 }

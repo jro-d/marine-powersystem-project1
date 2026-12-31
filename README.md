@@ -19,7 +19,7 @@ An interactive, browser-based 3D digital twin and marine electrical power simula
 The **Marine Power System Simulator** is a full-featured educational platform engineered for marine engineers, Electro-Technical Officers (ETOs), naval architects, and maritime simulator instructors. It bridges the gap between abstract 2D single-line diagrams and physical shipboard equipment layouts by combining:
 
 1. **Interactive 3D Vessel Machinery Spaces**: A spatial 3D model of the container vessel's hull, compartments, foundation chocks, equipment placement, and real-time animated electric power flow tracing.
-2. **Equipment Viewer with 140 Detailed Models**: Pull any major machine or instrument on board apart into its named parts, or focus on one part with the rest translucent.
+2. **Equipment Viewer with 143 Detailed Models**: Pull any major machine or instrument on board, or a crane of the port, apart into its named parts, or focus on one part with the rest translucent.
 3. **Synchronized Dynamic Single-Line Diagram (SLD)**: A zoomable, pan-enabled vector schematic displaying real-time busbar energization, circuit breaker contact positions, load currents, voltage drops, and bus frequency.
 4. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of load sharing, automatic synchronizing, ANSI 32/40/50/51/67N/87T protection, High-Resistance Earthing (NER 381 Ω) and a five-stage blackout recovery.
 
@@ -33,8 +33,9 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 ### Modes, Groups & Scenes
 * **Three modes**: the simulator opens on the whole ship. **Power**, **Automation** and **Bridge and safety** each show their own machines and a short control panel. Machines and cables load the first time a mode needs them.
 * **Nine groups**: all 68 machines belong to one of nine groups, in the panel, on the ship and in the diagram. A group shows one line of status, and opens to its controls.
-* **At sea or in port**: a switch at the top puts the ship alongside in the port of Long Beach, California, with its port side to a container terminal. The ground is made of real aerial photos; the cranes, trucks, containers and larger buildings are simple 3D copies. **X-ray**, or following the shore supply from the port substation to Bus A, dims the port and opens the quay. The port loads the first time it is needed.
-* **Scenes**: twenty-two events, from a short circuit to a fire in the engine room, play by themselves with a caption for each step.
+* **At sea or in port**: a switch at the top puts the ship alongside in the port of Long Beach, California, with its port side to a container terminal. The ground is made of real aerial photos; the buildings and the cranes that stand still are simple 3D copies. **X-ray**, or following the shore supply from the port substation to Bus A, dims the port and opens the quay. The port loads the first time it is needed.
+* **A working port**: three quay cranes, nine trucks and three yard cranes unload the ship and later load it again. Every container keeps its colour from the ship to its stack. Dock workers take out the twist locks, trucks wait in line, and the cranes roll from bay to bay. All speeds are those of real machines, about 30 containers an hour for each crane; **4× faster** speeds them up. The power system does not follow the cranes.
+* **Scenes**: twenty-three events, from a short circuit to a fire in the engine room or a container on its way to the yard, play by themselves with a caption for each step.
 
 ### 1. Spatial 3D Vessel View
 * **Translucent Machinery Hull & Engineered Grid Datum**: A translucent hull with dual-sided depth sorting reveals internal machinery compartments, tanktop chocks, and watertight bulkheads without geometry clipping. The **Solid** button in the vessel toolbar switches to the painted, textured hull.
@@ -57,7 +58,7 @@ The **Marine Power System Simulator** is a full-featured educational platform en
 * **Lightweight Rendering**: The ship carries light versions of the equipment models: only what can be seen from outside, merged into one mesh per machine and shared between identical units. The equipment viewer loads the full part-by-part models.
 * **Active Power Flow Visualization**: The **Cables** button shows live cables coloured by voltage, with pulses moving in the direction of the power. It is on in Power mode.
 
-### 2. Equipment Viewer (140 Models)
+### 2. Equipment Viewer (143 Models)
 Select any machine and press **See inside**, or open **Machines**. The viewer (`equipment.html`) shows one machine at a time:
 * **Explode**: drag the slider, or press Assemble / Expand. The parts move apart in the order in which they are really taken off.
 * **See inside**: makes the outer casing see-through without moving anything.
@@ -91,7 +92,7 @@ It works with a mouse, on a phone and with the keyboard, and it does not animate
 
 ---
 
-## 📦 Equipment Models (140)
+## 📦 Equipment Models (143)
 
 | Group | Models |
 | :--- | :--- |
@@ -108,6 +109,7 @@ It works with a mouse, on a phone and with the keyboard, and it does not animate
 | Bridge, deck and accommodation | Navigation console, radar scanner, refrigerated container, LED light fitting |
 | Accommodation and galley | Galley range, fan oven, galley refrigerator, cold store cooling unit, dishwasher, washing machine, tumble dryer, lift, air handling unit |
 | Fire safety and lifesaving | Smoke, heat and flame detectors, manual call point, fire alarm panel, CO₂ cylinder bank, CO₂ release cabinet, fire door, fire extinguisher, fire hydrant with hose, breathing apparatus, firefighter's outfit, escape breathing set, escape route light, lifeboat with launching gear, liferaft, lifejacket, immersion suit, lifebuoy |
+| Port and cranes | Quay crane, yard crane, terminal truck with trailer |
 
 The models are generic, not copies of a brand. They are drawn by Python scripts in `scripts/blender/equipment/`. To rebuild them:
 
@@ -260,6 +262,7 @@ marine-powersystem-project1/
 │   │   ├── rooms.ts              # Every room: where it is, what stands in it and which machines are there
 │   │   ├── safety.ts             # Fire safety and lifesaving equipment, its places on board and its rules
 │   │   ├── drill.ts              # What the two emergency scenes show
+│   │   ├── port-work.ts          # Cranes, trucks and containers at work in port, in numbers only
 │   │   ├── rules.ts              # The rule behind each machine
 │   │   ├── network.ts            # Network graph, PMS logic & protective relays
 │   │   └── sim-engine.ts         # Electrical solver, load specs & telemetry
@@ -268,7 +271,8 @@ marine-powersystem-project1/
 │   │   ├── scene.ts              # Three.js scene, lighting, camera controls
 │   │   ├── long-beach.ts         # The port by daylight: aerial map, buildings, yard and cranes, loaded in port
 │   │   ├── port.ts               # The shore supply and the X-ray look under the quay, loaded in port
-│   │   ├── quay-crane.ts         # The quay crane that both of them draw
+│   │   ├── quay-crane.ts         # The frame of the quay crane that both of them draw
+│   │   ├── port-machines.ts      # Shapes of the cranes, trucks and trailers at work
 │   │   ├── instruments.ts        # Instruments and signal cables on the ship, loaded when shown
 │   │   ├── hv.ts                 # High-voltage exhibits on the ship, loaded when shown
 │   │   ├── bridge.ts             # Bridge devices on the ship, loaded when shown
