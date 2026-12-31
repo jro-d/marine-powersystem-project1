@@ -268,8 +268,9 @@ def flange(p, d, r, mat, t=None, n=8, bore=0, bolted=True, neck=0):
     p = V(p); d = frame(d)[0]; t = t or r * .16
     cyl(p, p + d * t, r, mat, ri=bore, seg=40)
     if S.detail >= 1 and neck: lathe([(t * .9, neck), (t * .9, min(r * .74, neck * 1.32)), (t * 1.9, neck * 1.05), (t * 1.9, neck)], mat, p, d, 32, ch=0); bead_ring(p + d * t * 1.95, d, neck * 1.02, max(.0012, neck * .035), mat)
-    b = min(r * .1, .01 + r * .022)
-    if bolted: bolts(p + d * t, d, r * .82, n, b); bolts(p, -d, r * .82, n, b)
+    b = min(r * .1, .01 + r * .022); c = r * .82
+    if c - b * 1.6 < bore: c = (r + bore) / 2; b = min(b, (r - bore) * .26) # a narrow rim: the bolts stay on it, out of the bore
+    if bolted: bolts(p + d * t, d, c, n, b); bolts(p, -d, c, n, b)
 def gasket(p, d, r, bore, t=.003, mat='gasket'):
     p = V(p); d = frame(d)[0]; cyl(p, p + d * t, r, mat, ri=bore, seg=40, ch=0)
 def bead(pts, r, mat, closed=False):

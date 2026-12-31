@@ -51,11 +51,12 @@ def case(w, h, d, name, lamps=('lens_g', 'lens_r')):
         with part('Door', 'Can only be opened when the breaker is off. It is shown open here.', (0, -1.8, 0), 1):
             prism(rrect(w, h - .04, .08, w / 2, h / 2), -.12, -.09, 'lgrey', 'y', ch=.012); prism(rrect(w, h - .04, .08, w / 2, h / 2), -.1, 0, 'lgrey', 'y', [rrect(w - .05, h - .09, .06, w / 2, h / 2)], ch=0); nameplate((w / 2, -.1205, h - .5), '-y', w * .66, .4, 'text:' + name, 'wplastic'); decal((w * .5, -.1215, h * .27 + .72), '-y', .42, .42, 'hv'); [decal((w / 2 + a, -.1212, h * .5 - .3), '-y', .5, .13, 'wide:' + t) for a, t in ((-.5, 'START'), (.5, 'STOP'))]
             [cz(q - .2, q + .2, .06, 'steel', w, -.06, seg=16) or cz(q + .2, q + .23, .075, 'steel', w, -.06, seg=16) or bx(w - .24, w - .04, -.02, .01, q - .14, q + .14, 'galv', .004) for q in (h * .18, h * .82)]; [cy(-.16, -.12, .1, 'steel', .22, q, seg=20) or bx(.205, .235, -.165, -.16, q - .06, q + .06, 'black', 0) or bx(.14, .3, 0, .05, q - .05, q + .22, 'galv', .008) for q in (h * .18, h * .82)]; bx(w * .62, w * .92, .0, .02, h * .12, h * .2, 'wplastic', .01)
-        with part('Door seal', 'Rubber strip against water and dust.', (0, .9, 0), 2): prism(rrect(w - .2, h - .25, .06, w / 2, h / 2), 0, .05, 'rubber', 'y', [rrect(w - .32, h - .37, .04, w / 2, h / 2)], ch=.008)
+        with part('Door seal', 'Rubber strip against water and dust.', (0, -.9, 0), 2): prism(rrect(w - .2, h - .25, .06, w / 2, h / 2), 0, .05, 'rubber', 'y', [rrect(w - .32, h - .37, .04, w / 2, h / 2)], ch=.008)
         with part('Buttons and lamps', 'Start and stop by hand, and show what the motor is doing.', (0, -3.0, 0), 0):
             [lamp((w / 2 - .5 + k, -.12, h * .68), '-y', .14, c) for k, c in enumerate(lamps)]; button((w / 2 - .5, -.12, h * .5), '-y', .15, 'green'); button((w / 2 + .5, -.12, h * .5), '-y', .15, 'red')
+        with part('Contact blocks', 'Clipped to the back of the buttons. They switch the circuit when a button is pressed.', (0, -.6, 0), 1):
             for k, a in enumerate((-.5, .5)):
-                for b in (.5, .68): cy(-.02, .06, .17, 'black', w / 2 + a, h * b, seg=8); bx(w / 2 + a - .15, w / 2 + a + .15, .06, .5, h * b - .18, h * b + .18, 'gplastic', .02); [cy(.5, .53, .04, 'brass', w / 2 + a + q, h * b + .09, seg=12) for q in (-.08, .08)]; pipe([(w / 2 + a + .08, .53, h * b + .09), (w / 2 + a + .1, .62, h * b), (w - .7, .5, h * b - .25), (w - .3, .3, h * .42)], .03, ('cred', 'cblue')[k], .15, 8)
+                for b in (.5, .68): cy(.001, .06, .17, 'black', w / 2 + a, h * b, seg=8); bx(w / 2 + a - .15, w / 2 + a + .15, .06, .5, h * b - .18, h * b + .18, 'gplastic', .02); [cy(.5, .53, .04, 'brass', w / 2 + a + q, h * b + .09, seg=12) for q in (-.08, .08)]; pipe([(w / 2 + a + .08, .53, h * b + .09), (w / 2 + a + .1, .62, h * b), (w - .7, .5, h * b - .25), (w - .3, .3, h * .42)], .03, ('cred', 'cblue')[k], .15, 8)
         with part('Main switch', 'Cuts the supply, and can be locked in the off position during repairs.', (0, -3.6, -.6), 0): prism(rrect(.8, .8, .08, w / 2, h * .27), -.15, -.12, 'yellow', 'y', ch=.01); cy(-.24, -.15, .3, 'yellow', w / 2, h * .27, seg=36); cy(-.32, -.24, .2, 'red', w / 2, h * .27, seg=32); prism(rrect(.15, .58, .06, w / 2, h * .27), -.5, -.3, 'red', 'y', ch=.025); [decal((w / 2 + q, -.1505, h * .27 + r), '-y', .14, .1, 'text:' + t) for q, r, t in ((0, .345, 'I'), (.345, 0, 'O'))]
     with part('Terminals', 'The wires from the PLC and the motor end here.', (0, -1.2, -.6), 3):
         n = int((w - 1.1) / .22); X = [x0 + .595 + .22 * k for k in range(n)]; bx(x0 + .42, x0 + .5 + .22 * n + .1, y1 - .26, y1 - .2, .6, .8, 'galv', .004); [bx(x - .095, x + .095, y1 - .6, y1 - .24, .45, .95, 'cgreen' if k == 0 else 'gplastic' if k % 3 else 'cblue', .014) or [screwhead(x, y1 - .6, z, .05, 'steel') for z in (.56, .84)] for k, x in enumerate(X)]; bx(x0 + .5, x0 + .5 + .22 * n, y1 - .612, y1 - .6, .67, .73, 'white', 0); ferrules(X[1:], y1 - .5, .42, ('cblack', 'cblack', 'cblue'), -1, .24)
@@ -108,8 +109,8 @@ def soft_starter():
     with part('Cooling fan', 'Blows air through the heat sink.', (0, -.9, -1.1), 4):
         bx(-1.3, .1, .3, .95, 1.6, 1.88, 'plastic', .03); torus((-.6, .62, 1.59), 'z', .26, .03, 'steel', 28, 8)
         [cyl((-.6, .62, 1.595), (-.6 + .25 * math.cos(q), .62 + .25 * math.sin(q), 1.595), .014, 'steel', seg=6) for q in (0, PI / 2, PI, 3 * PI / 2)]; torus((-.6, .62, 1.59), 'z', .14, .014, 'steel', 24, 6); cz(1.6, 1.62, .27, 'black', -.6, .62, seg=30)
-    with part('Bypass contactor', 'Takes over when the motor is up to speed, so that the thyristors can cool down.', (.8, -2.0, 0), 3): contactor_body(1.55, 3.3, 1.0)
-    with part('Overload relay', 'Stops the motor if it draws too much current for too long.', (.8, -1.5, -.4), 3): relay_body(1.55, 2.1, 1.0)
+    with part('Bypass contactor', 'Takes over when the motor is up to speed, so that the thyristors can cool down.', (.2, -2.0, 0), 3): contactor_body(1.55, 3.3, 1.0)
+    with part('Overload relay', 'Stops the motor if it draws too much current for too long.', (.2, -1.5, -.4), 3): relay_body(1.55, 2.1, 1.0)
     with part('Current sensors', 'Measure the current, so that the start stays below its limit.', order=4, inst=[(-1.25, 0, 1.3), (-.6, 0, 1.3), (.05, 0, 1.3)], ex=(0, -1.4, -.5)): torus((0, .5, 0), 'z', .2, .07, 'epoxy', 28, 10)
 
 @small('variable_speed_drive', 'Variable speed drive')
@@ -166,7 +167,7 @@ def contactor():
     with part('Moving iron', 'Pulled in by the coil. It takes the contacts with it.', (0, .15, 0), 4):
         bx(-.45, .45, -.38, -.22, -.16, .16, 'lam', .01); [bx(x - .08, x + .08, -.22, -.12, -.16, .16, 'lam', .005) for x in (-.37, 0, .37)]
         [bx(-.451, .451, -.3805, -.2195, z - .003, z + .003, 'black', 0) for z in [-.14 + .035 * k for k in range(9)]]; [cz(-.166, .166, .025, 'steel', x, -.3, seg=12) for x in (-.37, 0, .37)]
-    with part('Return spring', 'Opens the contacts as soon as the coil loses power, so a blackout stops the motor.', (0, .55, 0), 3): pipe(helix((0, -.12, 0), 'y', .22, .05, 5, 14), .014, 'steel', 0, 6)
+    with part('Return spring', 'Opens the contacts as soon as the coil loses power, so a blackout stops the motor.', (0, .55, 0), 3): pipe(helix((0, -.11, 0), 'y', .22, .02, 3, 14), .008, 'steel', 0, 6)
     with part('Coil', 'A small current here switches a large one. The PLC controls this coil.', (0, .95, 0), 4):
         prism(rrect(.56, .56, .06), .0, .44, 'enamel', 'y', [rrect(.22, .36, .02)], ch=.02); [prism(rrect(.64, .64, .05), a, a + .04, 'wplastic', 'y', [rrect(.22, .36, .02)], ch=0) for a in (-.04, .44)]; [bx(s * .2 - .04, s * .2 + .04, .2, .3, .3, .5, 'brass', .005) for s in (-1, 1)]
         [prism(rrect(.565 + .012 * (k % 2), .565 + .012 * (k % 2), .06), .02 + .035 * k, .05 + .035 * k, 'enamel', 'y', [rrect(.4, .4, .02)], ch=0) for k in range(12)]; [screwhead(s * .2, .2, .46, .035, 'steel') for s in (-1, 1)]; decal((0, .2, .3295), 'z', .3, .14, 'text:230 V')
@@ -188,7 +189,7 @@ def overload_relay():
     with part('Reset button', 'Pressed by hand after the relay has cooled down.', (0, -3.3, .3), 1): cy(-.8, -.55, .1, 'cblue', .15, .42, seg=22)
     with part('Test button', 'Trips the relay on purpose.', (0, -3.3, .3), 1): cy(-.78, -.55, .08, 'red', .48, .42, seg=20)
     with part('Heaters', 'The current of the motor flows through these windings and warms the strips.', order=2, inst=[(x, 0, 0) for x in X], ex=(0, -1.9, 0)): pipe(helix((0, -.2, -.35), 'z', .1, .075, 7, 14), .018, 'copper', 0, 6)
-    with part('Bimetal strips', 'Two metals joined together. They bend as they warm up, because one grows more than the other.', order=3, inst=[(x, 0, 0) for x in X], ex=(0, -1.35, 0)):
+    with part('Bimetal strips', 'Two metals joined together. They bend as they warm up, because one grows more than the other.', order=3, inst=[(x, 0, 0) for x in X], ex=(0, -1.9, 1.0)):
         bx(-.05, .05, -.215, -.2, -.42, .32, 'brass', 0); bx(-.05, .05, -.2, -.185, -.42, .32, 'steel', 0)
         [cy(-.23, -.17, .025, 'steel', 0, z, seg=12) for z in (-.38,)]
     with part('Push bar', 'All three strips push it. If one phase is missing, it moves sooner.', (0, -1.0, .75), 3): bx(-.62, .62, -.28, -.12, .33, .39, 'wplastic', .01); [bx(x - .02, x + .02, -.28, -.12, .24, .33, 'wplastic', 0) for x in (-.5, -.08, .34)]
@@ -198,7 +199,7 @@ def overload_relay():
         bx(.2, .66, .05, .3, .15, .55, 'gplastic', .02); [bx(.26 + .2 * k, .36 + .2 * k, .0, .05, .2, .5, 'silver', .005) for k in (0, 1)]
         [screwhead(.31 + .2 * k, .0, .47, .03, 'brass') for k in (0, 1)]
     with part('Plug-in pins', 'Fit straight into the contactor above.', order=2, inst=[(x, 0, 0) for x in X], ex=(0, 0, 1.5)): bx(-.05, .05, -.1, -.04, .5, 1.15, 'copper', .01)
-    with part('Motor terminals', 'The cables to the motor start here.', order=2, inst=[(x, 0, 0) for x in X], ex=(0, 0, -1.3)):
+    with part('Motor terminals', 'The cables to the motor start here.', order=2, inst=[(x, 0, 0) for x in X], ex=(0, -1.6, 0)):
         bx(-.12, .12, -.3, .1, -.72, -.45, 'brass', .02); cy(-.38, -.3, .07, 'steel', 0, -.58, seg=16)
         bx(-.05, .05, -.395, -.38, -.588, -.572, 'black', 0); bx(-.008, .008, -.395, -.38, -.63, -.53, 'black', 0); cz(-.725, -.715, .075, 'black', 0, -.12, seg=18)
     with part('Housing', 'Insulating case with a wall between the phases.', (0, 1.1, 0), 5): bx(-.75, .75, .32, .4, -.75, .75, 'gplastic', .02); [bx(x - .025, x + .025, -.62, .32, -.75, .75, 'gplastic', .005) for x in (-.725, .725)]; [bx(-.75, .75, -.62, .32, z - .025, z + .025, 'gplastic', .005) for z in (-.725, .725)]; [bx(x - .015, x + .015, -.3, .32, -.7, .1, 'gplastic', 0) for x in (-.21, .21)]
@@ -238,7 +239,7 @@ def network_cabinet():
     U = [('Patch panel', 'Every network cable of the engine room ends here.', 1.78, .08, 'plastic', .1, 0), ('Network switch A', 'Passes messages between the PLC, the screens and the bridge.', 1.62, .09, 'dark', .3, 1), ('Network switch B', 'A second path. The ship keeps its screens if one switch fails.', 1.48, .09, 'dark', .3, 1), ('Firewall', 'Keeps the machines apart from the internet of the crew.', 1.32, .09, 'cblue', .3, 1), ('Alarm server', 'Collects all values, compares them with their limits and keeps the list of alarms.', 1.06, .2, 'dark', .5, 2), ('Standby alarm server', 'Takes over by itself.', .8, .2, 'dark', .5, 2), ('Battery supply', 'Keeps the screens on for half an hour in a blackout.', .4, .34, 'plastic', .55, 3)]
     for i, (n, info, z, h, c, d, k) in enumerate(U):
         with part(n, info, (0, -.8 - .16 * (i % 4), (z - 1.05) * .5), 3):
-            bx(-.28, .28, -.31, -.31 + d, z - h / 2, z + h / 2, c, .004); [bx(s * .295 - .02, s * .295 + .02, -.314, -.31, z - h / 2, z + h / 2, c, .001) or [bolt((s * .3, -.314, z + q * (h / 2 - .02)), '-y', .006) for q in ((0,) if h < .15 else (-1, 1))] for s in (-1, 1)]; decal((.215 if k < 2 else 0, -.3105, z + (0 if k < 2 else -h / 2 + .022)), '-y', .1, .016, 'wide:' + n.upper()); [bx(-.26 + .04 * j, -.24 + .04 * j, -.29, -.33 + d, z + h / 2, z + h / 2 + .0006, 'black', 0) for j in range(14)]
+            bx(-.275, .275, -.31, -.31 + d, z - h / 2, z + h / 2, c, .004); [bx(s * .295 - .02, s * .295 + .02, -.314, -.31, z - h / 2, z + h / 2, c, .001) or [bolt((s * .3, -.314, z + q * (h / 2 - .02)), '-y', .006) for q in ((0,) if h < .15 else (-1, 1))] for s in (-1, 1)]; decal((.215 if k < 2 else 0, -.3105, z + (0 if k < 2 else -h / 2 + .022)), '-y', .1, .016, 'wide:' + n.upper()); [bx(-.26 + .04 * j, -.24 + .04 * j, -.29, -.33 + d, z + h / 2, z + h / 2 + .0006, 'black', 0) for j in range(14)]
             if k < 2: [bx(-.25 + .035 * j, -.225 + .035 * j, -.314, -.31, z - .018, z + .012, 'black', 0) for j in range(12)]
             if k == 1: [lamp((-.237 + .035 * j, -.31, z + .028), '-y', .0045, 'lens_g') for j in range(12)]
             if k == 2: [bx(-.25 + .12 * j, -.15 + .12 * j, -.32, -.31, z - .07, z + .05, 'gplastic', .003) for j in range(4)]; lamp((.25, -.31, z + .05), '-y', .008, 'lens_g')

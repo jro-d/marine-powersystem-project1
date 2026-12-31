@@ -382,7 +382,7 @@ def bottom_plate(r, info='The bottom of the ship. Shown as a small piece.'):
 @model('echo_sounder', 'Echo sounder', GROUP)
 def echo_sounder():
     bottom_plate(.12)
-    with part('Welded tank', 'Part of the hull, and as strong.', (0, .5, .1), 5):
+    with part('Welded tank', 'Part of the hull, and as strong.', (0, 0, 0.62), 5):
         lathe([(.025, .12), (.025, .15), (.3, .15), (.3, .19), (.32, .19), (.32, .12)], 'primer', d='z', seg=48, a0=0, a1=240)
         torus((0, 0, .027), 'z', .152, .005, 'primer', 48, 6, 0, 240); torus((0, 0, .299), 'z', .152, .004, 'primer', 48, 6, 0, 240)
     with part('Transducer face', 'Sends the sound down, and hears it come back.', (0, 0, -.62), 1):
@@ -396,17 +396,17 @@ def echo_sounder():
         cz(.05, .053, .08, 'silver', seg=44)
         cz(.053, .057, .004, 'brass', .05, 0, seg=12)
     with part('Backing', 'Stops the crystal from ringing on after the pulse.', (.5, 0, .1), 4): cz(.055, .1, .09, 'foam', seg=44)
-    with part('Body', 'Bronze does not rust in sea water.', (-.5, 0, .1), 4):
+    with part('Body', 'Bronze does not rust in sea water.', (-0.5, 0, 0.25), 4):
         lathe([(.012, .092), (.012, .104), (.16, .104), (.16, 0), (.146, 0), (.146, .092)], 'bronze', d='z', seg=44, a0=0, a1=250)
         [lathe([(z, .104), (z, .1065), (z + .006, .1065), (z + .006, .104)], 'bronze', d='z', seg=44, a0=0, a1=250, ch=0) for z in (.018, .148)]; bolts((0, 0, .16), 'z', .085, 6, .006)
-    with part('Seal rings', 'Keep the sea out.', order=4, inst=[(0, 0, .03), (0, 0, .06)], exi=lambda i: (-.5, .0, -.2 - .1 * i)): torus((0, 0, .06), 'z', .108, .005, 'rubber', 44, 8)
-    with part('Cover', 'Bolted down, so that a leak stays in the tank.', (0, 0, .35), 3):
+    with part('Seal rings', 'Keep the sea out.', order=4, inst=[(0, 0, .03), (0, 0, .06)], exi=lambda i: (-.5, .0, 0 + .06 * i)): torus((0, 0, .06), 'z', .108, .005, 'rubber', 44, 8)
+    with part('Cover', 'Bolted down, so that a leak stays in the tank.', (0, 0, 0.98), 3):
         cz(.32, .335, .19, 'primer', seg=48); bolts((0, 0, .335), 'z', .17, 10, .01)
         torus((0, 0, .336), 'z', .1, .003, 'primer', 44, 6); [bow((x, -.03, .335), (x, .03, .335), 'z', .02, .005, 'steel') for x in (-.12, .12)]
-    with part('Cover seal', 'Rubber.', (0, 0, .24), 4): cz(.316, .32, .185, 'rubber', ri=.13, seg=48)
-    with part('Cable gland', 'Watertight.', (0, 0, .52), 2): gland((0, 0, .335), 'z', .018, 'brass')
-    with part('Cable', 'To the bridge, about 70 metres higher.', (0, 0, .75), 1): cable([(0, 0, .16), (0, 0, .4), (.03, 0, .5), (.03, 0, .7)], .011, 'cblack'); [bx(.012, .048, -.014, .014, z, z + .006, 'black', .002) for z in (.56, .64)]
-    with part('Junction box', 'Joins the cable of the transducer to the ship cable.', (.45, .1, .4), 2):
+    with part('Cover seal', 'Rubber.', (0, 0, 0.88), 4): cz(.316, .32, .185, 'rubber', ri=.13, seg=48)
+    with part('Cable gland', 'Watertight.', (0, 0, 1.13), 2): gland((0, 0, .335), 'z', .018, 'brass')
+    with part('Cable', 'To the bridge, about 70 metres higher.', (0, 0, 1.33), 1): cable([(0, 0, .16), (0, 0, .4), (.03, 0, .5), (.03, 0, .7)], .011, 'cblack'); [bx(.012, .048, -.014, .014, z, z + .006, 'black', .002) for z in (.56, .64)]
+    with part('Junction box', 'Joins the cable of the transducer to the ship cable.', (0.45, 0, 1), 2):
         bx(-.04, .1, -.04, .04, .7, .82, 'gplastic', .006); [bolt((x, -.04, z), '-y', .005) for x in (-.025, .085) for z in (.715, .805)]
         prism(rrect(.13, .11, .008, .03, .76), -.045, -.04, 'gplastic', 'y', ch=.002); nameplate((.03, -.045, .775), '-y', .07, .03); gland((.03, 0, .7), '-z', .012, 'brass', 'cblack', .005); gland((.1, 0, .76), 'x', .01, 'brass', 'cblack', .012)
 
@@ -448,24 +448,24 @@ def speed_log():
 
 @model('voyage_recorder', 'Voyage recorder capsule', GROUP)
 def voyage_recorder():
-    with part('Deck bracket', 'Holds the capsule on the top deck, in the open.', (0, 0, -.2), 9):
+    with part('Deck bracket', 'Holds the capsule on the top deck, in the open.', (0, 0, -0.34), 9):
         bx(-.3, .3, -.25, .25, 0, .03, 'stainless', .005); [bolt((x, y, .03), 'z', .014) for x in (-.25, .25) for y in (-.2, .2)]; cz(.03, .1, .14, 'stainless')
         [prism([(.13, .03), (.22, .03), (.13, .09)], -.004, .004, 'stainless', 'x', ch=0)]; torus((0, 0, .032), 'z', .142, .005, 'stainless', 44, 6)
-    with part('Clamp', 'Opened by divers or by a robot, even deep under water.', (0, -.35, .05), 6):
-        torus((0, 0, .13), 'z', .17, .014, 'stainless', 44, 8); bx(-.03, .03, -.23, -.17, .1, .16, 'stainless', .005)
+    with part('Clamp', 'Opened by divers or by a robot, even deep under water.', (0, 0, -0.16), 6):
+        torus((0, 0, .13), 'z', .181, .014, 'stainless', 44, 8); bx(-.03, .03, -.23, -.17, .1, .16, 'stainless', .005)
         cx(-.05, .05, .009, 'steel', y=-.215, z=.13, seg=16); [bolt((s * .05, -.215, .13), 'x' if s > 0 else '-x', .009) for s in (-1, 1)]
-    with part('Lifting handles', 'Large enough for a robot arm.', order=3, inst=[(-.17, 0, 0), (.17, 0, 0)], exi=lambda i: ((-.24, .24)[i], 0, .42)):
+    with part('Lifting handles', 'Large enough for a robot arm.', order=3, inst=[(-.17, 0, 0), (.17, 0, 0)], exi=lambda i: ((-.2, .2)[i], 0, 0)):
         torus((0, 0, .3), 'y', .05, .009, 'stainless', 30, 8)
         [bx(-.012, .012, -.012, .012, .3 + s * .05 - .012, .3 + s * .05 + .012, 'stainless', .003) for s in (-1, 1)]
-    with part('Outer shell, cut open', 'Strong steel, in bright orange so that it can be found.', (0, .6, 0), 7):
+    with part('Outer shell, cut open', 'Strong steel, in bright orange so that it can be found.', (0, 0, 0), 7):
         lathe([(.1, 0), (.1, .165), (.42, .165), (.42, .15), (.115, .15), (.115, 0)], 'orange', d='z', seg=48, a0=0, a1=235)
         [lathe([(z, .165), (z, .1665), (z + .012, .1665), (z + .012, .165)], 'orange', d='z', seg=48, a0=0, a1=235, ch=0) for z in (.104, .405)]
     with part('Shell cover', 'Screwed on tightly.', (0, 0, .62), 1):
         lathe([(.42, 0), (.42, .17), (.44, .17), (.5, .1), (.515, 0)], 'orange', d='z', seg=48)
         torus((0, 0, .421), 'z', .165, .004, 'rubber', 48, 6); [bolt((.13 * math.cos(q), .13 * math.sin(q), .467), (math.cos(q) * .6, math.sin(q) * .6, .8), .009) for q in [PI * k / 4 for k in range(8)]]; cz(.505, .518, .025, 'steel', seg=6)
-    with part('Reflecting bands', 'Shine back in the light of a lamp.', order=2, inst=[(0, 0, .0), (0, 0, .17)], exi=lambda i: (0, -.4, .15 + .1 * i)): lathe([(.17, .1655), (.17, .167), (.2, .167), (.2, .1655)], 'silver', d='z', seg=48, a0=0, a1=235, ch=0)
-    with part('Heat insulation', 'Keeps the memory cool in a fire of 1100 °C.', (-.55, 0, .1), 4): lathe([(.13, 0), (.13, .145), (.4, .145), (.4, .09), (.165, .09), (.165, 0)], 'lagging', d='z', seg=44, a0=0, a1=235, ch=.002)
-    with part('Inner case', 'Of titanium. It withstands the pressure 6000 metres down.', (.55, 0, .1), 4):
+    with part('Reflecting bands', 'Shine back in the light of a lamp.', order=7, inst=[(0, 0, .0), (0, 0, .17)], ex=(0, 0, 0)): lathe([(.17, .1655), (.17, .167), (.2, .167), (.2, .1655)], 'silver', d='z', seg=48, a0=0, a1=235, ch=0)
+    with part('Heat insulation', 'Keeps the memory cool in a fire of 1100 °C.', (-.55, 0, .34), 4): lathe([(.13, 0), (.13, .145), (.4, .145), (.4, .09), (.165, .09), (.165, 0)], 'lagging', d='z', seg=44, a0=0, a1=235, ch=.002)
+    with part('Inner case', 'Of titanium. It withstands the pressure 6000 metres down.', (.55, 0, .34), 4):
         lathe([(.17, 0), (.17, .085), (.36, .085), (.36, 0), (.35, 0), (.35, .075), (.18, .075), (.18, 0)], 'dsteel', d='z', seg=40, a0=0, a1=235, ch=.001)
         [lathe([(z, .085), (z, .0875), (z + .008, .0875), (z + .008, .085)], 'steel', d='z', seg=40, a0=0, a1=235, ch=0) for z in (.2, .32)]
     with part('Memory', 'Holds at least the last 48 hours: voices, radar pictures, positions and orders.', (0, -.62, .1), 3):
@@ -480,7 +480,7 @@ def voyage_recorder():
     with part('Label', 'Says that it must not be opened, but reported.', (-.3, -.45, .1), 2):
         bx(-.09, .09, -.168, -.163, .22, .3, 'white', .001); decal((0, -.168, .26), '-y', .17, .07, 'text:VOYAGE DATA RECORDER/DO NOT OPEN/REPORT TO AUTHORITIES')
         [bolt((x, -.168, z), '-y', .0035) for x in (-.084, .084) for z in (.226, .294)]
-    with part('Data cable', 'From the recorder cabinet inside. It breaks off when the capsule is pulled free.', (0, .3, -.35), 5): cable([(0, 0, .16), (0, .05, .07), (0, .12, .02), (0, .2, -.1)], .012, 'cblack')
+    with part('Data cable', 'From the recorder cabinet inside. It breaks off when the capsule is pulled free.', (0, 0.3, -0.5), 5): cable([(0, 0, .16), (0, .05, .07), (0, .12, .02), (0, .2, -.1)], .012, 'cblack')
 
 @model('watch_alarm', 'Watch alarm', GROUP)
 def watch_alarm():
@@ -599,14 +599,14 @@ def ship_horn():
         lathe([(-.55, .24), (-.45, .165), (-.3, .1), (-.12, .062), (0, .05), (0, .04), (-.12, .052), (-.3, .09), (-.45, .155), (-.55, .23)], 'red', (0, 0, .36), 'y', 48, ch=0)
         torus((0, -.549, .36), 'y', .236, .0065, 'red', 60, 8); [torus((0, y, .36), 'y', r, .003, 'red', 48, 6) for y, r in ((-.3, .1), (-.12, .062))]
     with part('Bell flange', 'Joins the bell to the sound chamber.', (0, -.25, 0), 3): cy(-.01, .015, .105, 'castred', 0, .36, ri=.04, seg=36); [bolt((.085 * math.cos(a), -.01, .36 + .085 * math.sin(a)), '-y', .008) for a in [PI * k / 3 for k in range(6)]]
-    with part('Diaphragm', 'A thin steel plate. Compressed air makes it swing 75 times a second or more.', (0, 0, .42), 3):
+    with part('Diaphragm', 'A thin steel plate. Compressed air makes it swing 75 times a second or more.', (0, -0.08, 0), 3):
         cy(.02, .024, .12, 'stainless', 0, .36, seg=44)
         [torus((0, .0195, .36), 'y', r, .0014, 'stainless', 44, 5) for r in (.04, .06, .08)]
-    with part('Diaphragm rings', 'Clamp the plate at its edge.', order=4, inst=[(0, 0, 0), (0, .014, 0)], exi=lambda i: ((-.4, .4)[i], 0, .1)): cy(.015, .02, .13, 'brass', 0, .36, ri=.1, seg=44)
+    with part('Diaphragm rings', 'Clamp the plate at its edge.', order=4, inst=[(0, 0, 0), (0, .014, 0)], exi=lambda i: (0, (-.16, 0)[i], 0)): cy(.015, .02, .13, 'brass', 0, .36, ri=.1, seg=44)
     with part('Sound chamber', 'The air rushes in here.', (0, .12, .0), 5):
         lathe([(.035, .0), (.035, .09), (.045, .13), (.12, .13), (.16, .08), (.17, 0)], 'castred', (0, 0, .36), 'y', 44)
         [box((.128 * math.cos(q), .08, .36 + .128 * math.sin(q)), (.012, .07, .012), 'castred', .003) for q in [PI * k / 6 + .26 for k in range(12)]]; nameplate((.0, .171, .36), 'y', .06, .035)
-    with part('Chamber bolts', 'Six of them hold the diaphragm tight.', order=1, inst=[(.115 * math.cos(PI * k / 3), 0, .115 * math.sin(PI * k / 3)) for k in range(6)], ex=(0, .5, .25)): cy(.0, .15, .006, 'steel', 0, .36, seg=10); bolt((0, .15, .36), 'y', .009)
+    with part('Chamber bolts', 'Six of them hold the diaphragm tight.', order=1, inst=[(.115 * math.cos(PI * k / 3), 0, .115 * math.sin(PI * k / 3)) for k in range(6)], ex=(0, 0.5, 0)): cy(.0, .15, .006, 'steel', 0, .36, seg=10); bolt((0, .15, .36), 'y', .009)
     with part('Electric valve', 'Opened by the button on the bridge, or by the timer in fog.', (.45, .05, .15), 3):
         bx(.13, .22, .05, .13, .32, .4, 'brass', .006); cz(.4, .5, .034, 'black', .175, .09)
         cz(.4, .408, .038, 'steel', .175, .09, seg=6); cz(.5, .508, .01, 'steel', .175, .09, seg=6); bx(.195, .235, .072, .108, .43, .475, 'dark', .004); gland((.215, .09, .43), '-z', .007, 'brass', 'cblack', .01); nameplate((.175, .056, .45), '-y', .035, .03)

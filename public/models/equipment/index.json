@@ -3,9 +3,9 @@
   "id": "main_engine",
   "title": "Two-stroke main engine",
   "group": "Propulsion",
-  "parts": 39,
-  "pieces": 144,
-  "tris": 570066,
+  "parts": 41,
+  "pieces": 154,
+  "tris": 572914,
   "size": [
    14.08,
    13.5,
@@ -21,9 +21,9 @@
   "id": "shaft_generator",
   "title": "Shaft generator / motor",
   "group": "Propulsion",
-  "parts": 14,
-  "pieces": 17,
-  "tris": 114510,
+  "parts": 16,
+  "pieces": 19,
+  "tris": 114526,
   "size": [
    4.54,
    4.04,
@@ -41,7 +41,7 @@
   "group": "Propulsion",
   "parts": 19,
   "pieces": 19,
-  "tris": 50502,
+  "tris": 49606,
   "size": [
    15.62,
    9.34,
@@ -76,7 +76,7 @@
   "title": "Steering gear",
   "group": "Propulsion",
   "parts": 31,
-  "pieces": 43,
+  "pieces": 45,
   "tris": 139190,
   "size": [
    4.24,
@@ -93,9 +93,9 @@
   "id": "diesel_generator",
   "title": "Diesel generator set",
   "group": "Generation and storage",
-  "parts": 36,
-  "pieces": 102,
-  "tris": 527460,
+  "parts": 37,
+  "pieces": 103,
+  "tris": 528300,
   "size": [
    8.9,
    3.41,
@@ -111,8 +111,8 @@
   "id": "emergency_generator",
   "title": "Emergency generator",
   "group": "Generation and storage",
-  "parts": 37,
-  "pieces": 74,
+  "parts": 38,
+  "pieces": 75,
   "tris": 116342,
   "size": [
    3.97,
@@ -131,7 +131,7 @@
   "group": "Switchboards and power conversion",
   "parts": 26,
   "pieces": 112,
-  "tris": 603304,
+  "tris": 597544,
   "size": [
    3.06,
    2.61,
@@ -364,7 +364,7 @@
   "title": "Fire pump",
   "group": "Pumps",
   "parts": 26,
-  "pieces": 28,
+  "pieces": 29,
   "tris": 141958,
   "size": [
    2.28,
@@ -381,9 +381,9 @@
   "id": "ballast_pump",
   "title": "Ballast pump",
   "group": "Pumps",
-  "parts": 23,
-  "pieces": 24,
-  "tris": 120328,
+  "parts": 24,
+  "pieces": 25,
+  "tris": 120632,
   "size": [
    1.88,
    2.6,
@@ -401,7 +401,7 @@
   "group": "Pumps",
   "parts": 23,
   "pieces": 27,
-  "tris": 98398,
+  "tris": 99134,
   "size": [
    1.72,
    0.7,
@@ -525,9 +525,9 @@
   "id": "chiller",
   "title": "Air-conditioning chiller",
   "group": "Engine room auxiliaries",
-  "parts": 30,
-  "pieces": 35,
-  "tris": 183928,
+  "parts": 31,
+  "pieces": 36,
+  "tris": 183784,
   "size": [
    3.8,
    2.02,
@@ -543,16 +543,16 @@
   "id": "engine_room_fan",
   "title": "Engine room supply fan",
   "group": "Engine room auxiliaries",
-  "parts": 23,
-  "pieces": 27,
+  "parts": 24,
+  "pieces": 28,
   "tris": 123894,
   "size": [
-   2.13,
+   2.12,
    1.72,
    1.63
   ],
   "exact": [
-   2.1271,
+   2.1235,
    1.72,
    1.635
   ]
@@ -653,7 +653,7 @@
   "group": "Instruments and signals",
   "parts": 17,
   "pieces": 18,
-  "tris": 50298,
+  "tris": 51274,
   "size": [
    0.24,
    0.35,
@@ -669,9 +669,9 @@
   "id": "dp_transmitter",
   "title": "Differential pressure transmitter",
   "group": "Instruments and signals",
-  "parts": 25,
-  "pieces": 31,
-  "tris": 45284,
+  "parts": 26,
+  "pieces": 35,
+  "tris": 45476,
   "size": [
    0.25,
    0.45,
@@ -705,9 +705,9 @@
   "id": "thermocouple",
   "title": "Thermocouple",
   "group": "Instruments and signals",
-  "parts": 16,
-  "pieces": 24,
-  "tris": 20014,
+  "parts": 17,
+  "pieces": 28,
+  "tris": 20206,
   "size": [
    0.2,
    0.44,
@@ -725,7 +725,7 @@
   "group": "Instruments and signals",
   "parts": 18,
   "pieces": 26,
-  "tris": 43312,
+  "tris": 42928,
   "size": [
    0.25,
    0.38,
@@ -885,8 +885,8 @@
   "id": "direct_starter",
   "title": "Direct-on-line starter",
   "group": "Control and starters",
-  "parts": 19,
-  "pieces": 19,
+  "parts": 20,
+  "pieces": 20,
   "tris": 31056,
   "size": [
    0.56,
@@ -903,8 +903,8 @@
   "id": "star_delta_starter",
   "title": "Star-delta starter",
   "group": "Control and starters",
-  "parts": 22,
-  "pieces": 22,
+  "parts": 23,
+  "pieces": 23,
   "tris": 43446,
   "size": [
    0.84,
@@ -921,8 +921,8 @@
   "id": "soft_starter",
   "title": "Soft starter",
   "group": "Control and starters",
-  "parts": 22,
-  "pieces": 26,
+  "parts": 23,
+  "pieces": 27,
   "tris": 42026,
   "size": [
    0.7,
@@ -959,7 +959,7 @@
   "group": "Control and starters",
   "parts": 14,
   "pieces": 30,
-  "tris": 15548,
+  "tris": 15212,
   "size": [
    0.16,
    0.19,
@@ -1193,7 +1193,7 @@
   "group": "High voltage and safety",
   "parts": 15,
   "pieces": 18,
-  "tris": 29632,
+  "tris": 29600,
   "size": [
    0.68,
    1.48,
@@ -1787,7 +1787,7 @@
   "group": "Radio and communication",
   "parts": 15,
   "pieces": 15,
-  "tris": 12840,
+  "tris": 12928,
   "size": [
    0.29,
    0.5,
@@ -1805,7 +1805,7 @@
   "group": "Radio and communication",
   "parts": 13,
   "pieces": 13,
-  "tris": 14334,
+  "tris": 14774,
   "size": [
    0.24,
    0.42,
@@ -2325,8 +2325,8 @@
   "id": "fire_extinguisher",
   "title": "Fire extinguisher",
   "group": "Fire safety and lifesaving",
-  "parts": 10,
-  "pieces": 10,
+  "parts": 11,
+  "pieces": 11,
   "tris": 11960,
   "size": [
    0.24,
@@ -2336,7 +2336,7 @@
   "exact": [
    0.2359,
    0.6535,
-   0.1805
+   0.1804
   ]
  },
  {
@@ -2388,7 +2388,7 @@
    0.64
   ],
   "exact": [
-   0.8278,
+   0.831,
    1.897,
    0.6352
   ]
@@ -2439,12 +2439,12 @@
   "size": [
    10.16,
    5.13,
-   4.44
+   4.46
   ],
   "exact": [
    10.163,
    5.13,
-   4.4362
+   4.459
   ]
  },
  {
@@ -2453,7 +2453,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 10,
   "pieces": 11,
-  "tris": 19538,
+  "tris": 19490,
   "size": [
    1.39,
    0.92,

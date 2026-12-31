@@ -48,11 +48,11 @@ const shift = (q: Piece, way: number) => {
   moved.copy(q.travel); if (q.leg) moved.sub(q.leg).multiplyScalar(own).addScaledVector(q.leg, between(...q.legWhen, t)); else moved.multiplyScalar(own);
   return moved.addScaledVector(q.lift, q.until ? between(q.since, q.until, t) : share(q.first, t));
 };
-/** Timing from moves.json (scripts/qa/equipment-moves.mjs works it out): when a part sets off, and for a part that has to be drawn out before it can turn away, the leg it goes first. */
+/** Timing from moves.json (scripts/qa/equipment-moves.mjs works it out): when a part sets off, and for a part that has to be drawn out before it can turn away, the leg it goes first. by: added to the way it goes, so that it stays clear of its neighbours. */
 const follow = (p: Part, q: Piece, id: string) => {
-  const m = (moves as Record<string, { spread?: number; parts?: Record<string, { when: number[]; leg?: string; legWhen?: number[] }> }>)[id]; if (!m) return;
+  const m = (moves as Record<string, { spread?: number; parts?: Record<string, { when?: number[]; leg?: string; legWhen?: number[]; by?: number[] }> }>)[id]; if (!m) return;
   if (m.spread) { q.travel.multiplyScalar(m.spread); q.lift.multiplyScalar(m.spread); }
-  const own = m.parts?.[p.label]; if (!own) return; q.when = own.when as [number, number];
+  const own = m.parts?.[p.label]; if (!own) return; if (own.when) q.when = own.when as [number, number]; if (own.by) q.travel.add(new THREE.Vector3(...(own.by as [number, number, number])));
   if (own.leg) { q.leg = new THREE.Vector3(...(['x', 'y', 'z'] as const).map((a) => own.leg!.includes(a) ? q.travel[a] : 0) as [number, number, number]); q.legWhen = own.legWhen as [number, number]; }
 };
 const boxAt = (q: Piece, t: number) => q.box.clone().translate(shift(q, t));

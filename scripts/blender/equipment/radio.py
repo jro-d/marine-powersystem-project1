@@ -1,6 +1,7 @@
 """Radio to the outside world, and telephones, loudspeakers and alarms inside the ship. Front is -y, metres."""
 import math
 from common import *
+from kit import moved
 from bridge import cable, frame_box, board
 
 GROUP = 'Radio and communication'
@@ -221,25 +222,26 @@ def emergency_beacon():
         [cx(.108 + .008 * k, .112 + .008 * k, .0365, 'gplastic', y=0, z=.25, seg=32) for k in range(4)]; [bolt((.156, .02 * math.cos(q), .25 + .02 * math.sin(q)), 'x', .003) for q in (.5, 2.6, 4.7)]
     with part('Release bolt', 'A small knife cuts this plastic bolt.', (.4, .1, .12), 4): cx(.0, .1, .006, 'white', y=.05, z=.25)
     with part('Spring', 'Pushes the cover away.', (0, .05, .5), 4): pipe(helix((0, .05, .4), 'z', .018, .01, 5, 14), .0025, 'steel', 0, 6)
-    with part('Float body', 'Lighter than water, and stands upright in it.', (0, -.25, 0), 5):
-        lathe([(.05, .03), (.055, .05), (.2, .052), (.24, .068), (.29, .068), (.3, .05), (.3, 0), (.05, 0)], 'yellow', (0, 0, 0), 'z', 44)
-        torus((0, 0, .245), 'z', .068, .003, 'yellow', 48, 6); [torus((0, 0, z), 'z', .0522, .0016, 'yellow', 44, 5) for z in (.075, .185)]; decal((0, -.0535, .1), '-y', .05, .02, 'text:406 MHz')
-    with part('Reflecting tape', 'Shines in the light of a searchlight.', (0, -.4, -.1), 4): cz(.12, .15, .0535, 'lgrey', 0, 0, ri=.052, seg=44)
-    with part('Water contacts', 'Sea water between them switches the beacon on.', (0, -.35, -.3), 4): [cz(.035, .056, .006, 'brass', x, 0) for x in (-.025, .025)]
-    with part('Battery', 'Lasts for at least 48 hours of sending.', (-.3, -.25, -.08), 3):
-        [cz(.07, .15, .016, 'blue', x, y) for x, y in ((-.02, -.012), (.02, -.012), (0, .02))]
-        [cz(.15, .153, .006, 'brass', x, y, seg=14) for x, y in ((-.02, -.012), (.02, -.012), (0, .02))]; [cz(.12, .124, .0163, 'white', x, y, seg=24) for x, y in ((-.02, -.012), (.02, -.012), (0, .02))]
-    with part('Transmitter board', 'Sends to satellites on 406 MHz, and a weak homing signal for the rescuers.', (.3, -.25, .0), 3):
-        bx(-.03, .03, -.002, .002, .16, .27, 'pcb', 0); [bx(-.022 + .02 * i, -.008 + .02 * i, -.01, -.002, .18 + .03 * j, .2 + .03 * j, 'plastic', .001) for i in range(2) for j in range(3)]
-        [bx(-.0225 + .02 * i, -.0075 + .02 * i, -.0035, -.002, .178 + .03 * j, .202 + .03 * j, 'silver', 0) for i in range(2) for j in range(3)]; cy(-.009, -.002, .006, 'alu', .02, .255, seg=16)
-    with part('Flashing light', 'Seen from the air at night.', (0, -.25, .28), 2):
-        cz(.3, .315, .03, 'plastic'); ball((0, 0, .32), .022, 'glass', 24)
-        lathe([(.3, .031), (.306, .034), (.312, .031), (.312, .024), (.3, .024)], 'dark', d='z', seg=36, ch=0); cz(.312, .33, .004, 'white', seg=10)
-    with part('Aerial', 'Bends in the box, and springs up outside.', (.02, -.25, .42), 2): cz(.3, .43, .005, 'black', .038, 0, r2=.003)
-    with part('Switch', 'Also starts it by hand, after breaking a seal.', (0, -.5, .1), 1):
-        bx(-.015, .015, -.075, -.062, .25, .28, 'red', .003)
-        [bx(-.013, .013, -.0765, -.0745, .254 + .006 * k, .257 + .006 * k, 'cred', 0) for k in range(4)]; bx(-.021, .021, -.068, -.062, .243, .287, 'black', .002)
-    with part('Line', 'Ties the beacon to the liferaft.', (-.2, -.4, -.15), 3): torus((0, 0, .1), 'z', .058, .004, 'orange', 40, 8); torus((0, 0, .108), 'z', .058, .004, 'orange', 40, 8)
+    with moved(0, -.3, 0, since=.08, until=.42):
+        with part('Float body', 'Lighter than water, and stands upright in it.', (0, 0, 0), 5):
+            lathe([(.055, .046), (.055, .05), (.2, .052), (.24, .068), (.29, .068), (.3, .05), (.3, 0), (.296, 0), (.296, .046)], 'yellow', (0, 0, 0), 'z', 44)
+            torus((0, 0, .245), 'z', .068, .003, 'yellow', 48, 6); [torus((0, 0, z), 'z', .0522, .0016, 'yellow', 44, 5) for z in (.185,)]; decal((0, -.0535, .168), '-y', .05, .02, 'text:406 MHz')
+        with part('Reflecting tape', 'Shines in the light of a searchlight.', (0, 0, 0), 5): cz(.12, .15, .0535, 'lgrey', 0, 0, ri=.0526, seg=44)
+        with part('Water contacts', 'Sea water between them switches the beacon on.', (0, 0, -.34), 2): lathe([(.05, 0), (.05, .03), (.0545, .05), (.0545, 0)], 'yellow', d='z', seg=44); [cz(.035, .056, .006, 'brass', x, 0) for x in (-.025, .025)]
+        with part('Battery', 'Lasts for at least 48 hours of sending.', (-.3, 0, -.2), 3):
+            [cz(.07, .15, .016, 'blue', x, y) for x, y in ((-.02, -.012), (.02, -.012), (0, .02))]
+            [cz(.15, .153, .006, 'brass', x, y, seg=14) for x, y in ((-.02, -.012), (.02, -.012), (0, .02))]; [cz(.12, .124, .0163, 'white', x, y, seg=24) for x, y in ((-.02, -.012), (.02, -.012), (0, .02))]
+        with part('Transmitter board', 'Sends to satellites on 406 MHz, and a weak homing signal for the rescuers.', (.3, 0, -.26), 3):
+            bx(-.03, .03, -.002, .002, .16, .27, 'pcb', 0); [bx(-.022 + .02 * i, -.008 + .02 * i, -.01, -.002, .18 + .03 * j, .2 + .03 * j, 'plastic', .001) for i in range(2) for j in range(3)]
+            [bx(-.0225 + .02 * i, -.0075 + .02 * i, -.0035, -.002, .178 + .03 * j, .202 + .03 * j, 'silver', 0) for i in range(2) for j in range(3)]; cy(-.009, -.002, .006, 'alu', .02, .255, seg=16)
+        with part('Flashing light', 'Seen from the air at night.', (0, 0, .28), 2):
+            cz(.3, .315, .03, 'plastic'); ball((0, 0, .32), .022, 'glass', 24)
+            lathe([(.3, .031), (.306, .034), (.312, .031), (.312, .024), (.3, .024)], 'dark', d='z', seg=36, ch=0); cz(.312, .33, .004, 'white', seg=10)
+        with part('Aerial', 'Bends in the box, and springs up outside.', (.02, 0, .42), 2): cz(.3, .43, .005, 'black', .038, 0, r2=.003)
+        with part('Switch', 'Also starts it by hand, after breaking a seal.', (0, -.2, .1), 1):
+            bx(-.015, .015, -.075, -.062, .25, .28, 'red', .003)
+            [bx(-.013, .013, -.0765, -.0745, .254 + .006 * k, .257 + .006 * k, 'cred', 0) for k in range(4)]; bx(-.021, .021, -.068, -.062, .243, .287, 'black', .002)
+        with part('Line', 'Ties the beacon to the liferaft.', (0, 0, -.55), 3): torus((0, 0, .1), 'z', .058, .004, 'orange', 40, 8); torus((0, 0, .108), 'z', .058, .004, 'orange', 40, 8)
 
 @model('radar_transponder', 'Radar transponder (SART)', GROUP)
 def radar_transponder():
@@ -247,16 +249,16 @@ def radar_transponder():
         bx(-.07, .07, .075, .083, .02, .32, 'white', .004); [bx(-.06, .06, .05, .075, z, z + .012, 'white', .002) for z in (.08, .24)]
         [bolt((x, .075, z), '-y', .006) for x in (-.05, .05) for z in (.05, .29)]; [torus((0, 0, z + .006), 'z', .047, .005, 'white', 32, 6, -10, 190) for z in (.08, .24)]
     with part('Body', 'Floats, and is orange so that it can be found.', (0, .02, 0), 6):
-        lathe([(.04, 0), (.04, .042), (.2, .042), (.22, .05), (.235, .05), (.235, 0)], 'orange', (0, 0, 0), 'z', 44)
+        lathe([(.04, .0385), (.04, .042), (.2, .042), (.22, .05), (.235, .05), (.235, .0385)], 'orange', (0, 0, 0), 'z', 44)
         [torus((0, 0, z), 'z', .0425, .0015, 'orange', 44, 5) for z in (.05, .175, .205)]; decal((0, -.0432, .19), '-y', .04, .016, 'text:SART')
     with part('Grip rings', 'For wet hands and gloves.', (0, 0, -.12), 5): [torus((0, 0, .07 + .022 * k), 'z', .042, .004, 'black', 40, 8) for k in range(4)]
-    with part('Radar window', 'Radar waves pass through it.', (0, -.05, .45), 1): lathe([(.24, 0), (.24, .045), (.36, .034), (.375, 0), (.37, 0), (.355, .03), (.245, .041)], 'white', (0, 0, 0), 'z', 44)
-    with part('Aerial', 'Sends in every direction along the water.', (0, -.05, .24), 3): cz(.245, .345, .013, 'copper'); [cz(.255 + .02 * k, .26 + .02 * k, .02, 'brass') for k in range(5)]
+    with part('Radar window', 'Radar waves pass through it.', (0, 0, .45), 1): lathe([(.24, .041), (.24, .045), (.36, .034), (.375, 0), (.37, 0), (.355, .03), (.245, .041)], 'white', (0, 0, 0), 'z', 44)
+    with part('Aerial', 'Sends in every direction along the water.', (0, 0, .24), 3): cz(.245, .345, .013, 'copper'); [cz(.255 + .02 * k, .26 + .02 * k, .02, 'brass') for k in range(5)]
     with part('Receiver', 'Wakes up when the radar of a ship touches it.', (.22, -.1, .1), 4): bx(.004, .03, -.014, .014, .17, .225, 'galv', .002)
     with part('Transmitter', 'Answers with 12 quick pulses, which give 12 dots on the radar.', (-.22, -.1, .1), 4):
         bx(-.03, -.004, -.014, .014, .17, .225, 'pcb', .002)
         [bx(-.027, -.007, -.016, -.014, .175 + .012 * k, .183 + .012 * k, 'black', 0) for k in range(4)]
-    with part('Battery', 'Waits for 4 days, then answers for 8 hours.', (.0, -.32, -.02), 3):
+    with part('Battery', 'Waits for 4 days, then answers for 8 hours.', (0, 0, -.17), 3):
         [cz(.05, .16, .014, 'blue', x, y) for x, y in ((-.017, -.01), (.017, -.01), (0, .019))]
         [cz(.16, .163, .005, 'brass', x, y, seg=12) for x, y in ((-.017, -.01), (.017, -.01), (0, .019))]
     with part('Switch ring', 'Turned past a seal to switch on.', (0, 0, .13), 2):
@@ -497,7 +499,7 @@ def announcement_rack():
     with part('Battery', 'Fills the gap until the emergency generator runs.', (0, -.5, -.1), 3):
         [bx(x - .1, x + .1, -.22, .1, .12, .34, 'dark', .008) for x in (-.12, .12)]; [cz(.34, .355, .012, c, x, -.15) for x, c in ((-.17, 'red'), (-.07, 'black'), (.07, 'red'), (.17, 'black'))]
         [decal((x, -.2205, .24), '-y', .14, .07, 'dark:24 V') for x in (-.12, .12)]; bx(-.07, .07, -.158, -.142, .354, .358, 'copper', .001)
-    with part('Cables', 'Up to the decks.', (0, .4, .35), 6): [cable([(x, .22, 1.35), (x, .23, 1.55), (x, .2, 1.75), (x, .2, 1.95)], .014, c) for x, c in ((-.13, 'cblack'), (.13, 'cblue'))]
+    with part('Cables', 'Up to the decks.', (0, .4, .42), 6): [cable([(x, .22, 1.35), (x, .23, 1.55), (x, .2, 1.75), (x, .2, 1.95)], .014, c) for x, c in ((-.13, 'cblack'), (.13, 'cblue'))]
 
 @model('general_alarm_panel', 'General alarm panel', GROUP)
 def general_alarm_panel():

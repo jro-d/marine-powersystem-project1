@@ -120,7 +120,7 @@ def pressure_transducer():
     with part('Socket pins', 'Two wires bring the supply and take the signal.', (0, 0, 2.5), 1): cz(1.5, 1.6, .12, 'plastic', seg=24); [cz(1.6, 1.74, .014, 'brass', .06 * math.cos(a), .06 * math.sin(a), seg=8) for a in (0, 1.57, 3.14, 4.71)]
     with part('Top cap', 'Closes the case.', (0, 0, 2.05), 2):
         lathe([(1.36, .1), (1.36, .24), (1.5, .24), (1.5, .16), (1.62, .16), (1.62, .1)], 'stainless', (0, 0, 0), 'z', 32, ch=.01); thread(1.55, 1.72, .16)
-        [box((.234 * math.cos(q), .234 * math.sin(q), 1.43), (.03, .03, .1), 'stainless', .004) for q in (0, PI / 2, PI, 3 * PI / 2)]
+        [box((.234 * math.cos(q), .234 * math.sin(q), 1.45), (.03, .03, .08), 'stainless', .004) for q in (0, PI / 2, PI, 3 * PI / 2)]
     with part('Cap seal', 'Rubber ring.', (0, 0, 1.75), 3): torus((0, 0, 1.36), 'z', .21, .02, 'rubber', 30, 8)
     with part('Case', 'Laser-welded stainless steel.', (1.2, 0, .8), 4):
         cz(.68, 1.36, .25, 'stainless', ri=.225, seg=40, ch=.008); decal((0, -.2495, 1.02), '-y', .2, .3, 'text:PT/0-10/bar')
@@ -141,7 +141,7 @@ def pressure_transducer():
 @instrument('pressure_transmitter', 'Pressure transmitter')
 def pressure_transmitter():
     st = 'stainless'; head(2.55, (0, 0, 1.25), '4.2/bar')
-    with part('Tag plate', 'Shows the number of this instrument, the same as on the control room screen.', (0, -.75, 0), 1): nameplate((0, -.325, 1.6), '-y', .42, .2, 'text:PT'); [pipe([(s * .19, -.325, 1.69), (s * .2, -.2, 1.71), (s * .16, .2, 1.71), (0, .275, 1.71)], .008, st, .08, 8) for s in (-1, 1)]
+    with part('Tag plate', 'Shows the number of this instrument, the same as on the control room screen.', (0, -.75, 0), 1): nameplate((0, -.325, 1.6), '-y', .42, .2, 'text:PT'); [pipe([(s * .19, -.325, 1.69), (s * .285, -.24, 1.7), (s * .285, .04, 1.7)], .008, st, .05, 8) for s in (-1, 1)]
     with part('Neck', 'Holds the sensor and lets the head turn.', (0, 0, .85), 3, case=True): lathe([(.975, .245), (.975, .3), (1.0, .315), (1.16, .315), (1.18, .3), (1.2, .3), (1.22, .33), (1.25, .345), (1.31, .345), (1.34, .33), (1.36, .27), (1.4, .262), (1.72, .262), (1.77, .24), (1.77, .13), (1.34, .13), (1.34, .245)], st, (0, 0, 0), 'z', 48, ch=0); [torus((0, 0, z), 'z', .262, .009, 'dsteel', 48, 6) for z in (1.44, 1.5)]; bead_ring((0, 0, 1.365), 'z', .272, .013, st, 60); cyl((.18, -.18, 1.65), (.2, -.2, 1.65), .03, 'dsteel', seg=6)
     with part('Measuring cell', 'Changes its electrical value when it is pressed.', (0, 0, .45), 4):
         cz(1.02, 1.17, .2, 'ceramic', seg=48, ch=.012); cz(1.17, 1.178, .17, 'pcb', seg=40, ch=0); [bx(x - .04, x + .04, y - .03, y + .03, 1.178, 1.2, 'plastic', .004) for x, y in ((-.07, .06), (.07, -.07))]; torus((0, 0, 1.05), 'z', .197, .014, 'rubber', 48, 8)
@@ -165,7 +165,7 @@ def dp_transmitter():
     with part('Cell body', 'Filled with oil on both sides of the middle plate.', (0, 0, 0), 6):
         cx(-.2, .2, .56, 'stainless', z=1.35, ri=.4, seg=44, ch=.015); cz(1.82, 1.9, .3, 'stainless', seg=32)
         bead_ring((-.17, 0, 1.35), 'x', .56, .012, 'stainless'); bead_ring((.17, 0, 1.35), 'x', .56, .012, 'stainless'); decal((0, -.561, 1.35), '-y', .26, .2, 'text:316L'); cyl((0, .54, 1.2), (0, .6, 1.2), .04, 'dsteel', seg=6)
-    with part('Middle plate', 'Moves towards the side with the lower pressure. Its position is the measurement.', (0, -1.7, 0), 3): cx(-.012, .012, .4, 'machined', z=1.35, seg=40, ch=0); cx(-.03, .03, .4, 'steel', z=1.35, ri=.36, seg=40, ch=0)
+    with part('Middle plate', 'Moves towards the side with the lower pressure. Its position is the measurement.', (.5, -1.7, 0), 3): cx(-.012, .012, .4, 'machined', z=1.35, seg=40, ch=0); cx(-.03, .03, .4, 'steel', z=1.35, ri=.36, seg=40, ch=0)
     for s, lab, info in ((-1, 'High side', 'Pressure before the filter.'), (1, 'Low side', 'Pressure after the filter.')):
         with part(f'{lab} diaphragm', info + ' It presses on this thin steel skin.', (s * .8, 0, 0), 4): cx(s * .205, s * .225, .4, 'machined', z=1.35, seg=40, ch=0); [torus((s * .226, 0, 1.35), 'x', r, .01, 'machined', 36, 6) for r in (.12, .22, .32)]
         with part(f'{lab} seal', 'PTFE ring.', (s * 1.2, 0, 0), 3): torus((s * .25, 0, 1.35), 'x', .45, .025, 'wplastic', 40, 8)
@@ -175,7 +175,8 @@ def dp_transmitter():
         with part(f'{lab} pipe', 'Small pipe from the measuring point.', (s * 1.75, 0, -1.5), 1):
             pipe([(s * .43, 0, .25), (s * .43, 0, -.15), (s * .9, 0, -.5), (s * .9, 0, -.9)], .06, 'stainless', .12, 14); cz(.12, .26, .11, 'stainless', s * .43, seg=6)
             cz(-.02, .12, .085, 'stainless', s * .43, seg=6); lathe([(0, .055), (0, .062), (.02, .07), (.13, .07), (.15, .062), (.15, .055)], 'stainless', (s * .9, 0, -.86), 'z', 6, ch=0)
-    with part('Clamping bolts', 'Hold both flanges against the cell.', order=1, inst=[(0, y, z) for y in (-.45, .45) for z in (.88, 1.82)], exi=lambda i: (2.9, 0, 0)): cx(-.72, .74, .045, 'steel', seg=14); cx(.62, .72, .09, 'steel', seg=6); cx(-.7, -.6, .09, 'steel', seg=6)
+    with part('Clamping bolts', 'Hold both flanges against the cell.', order=1, inst=[(0, y, z) for y in (-.45, .45) for z in (.88, 1.82)], exi=lambda i: (2.9, 0, 0)): cx(-.72, .74, .045, 'steel', seg=14); cx(.62, .72, .09, 'steel', seg=6)
+    with part('Clamping nuts', 'On the other end of the bolts.', order=1, inst=[(0, y, z) for y in (-.45, .45) for z in (.88, 1.82)], ex=(-2.3, 0, 0)): cx(-.7, -.6, .09, 'steel', seg=6, ri=.046)
     with part('Three-valve block', 'Closes each side. The middle valve joins both sides to check the zero point.', (0, -.2, -1.0), 2):
         bx(-.62, .62, -.24, .24, .28, .66, 'stainless', .03)
         decal((0, -.241, .34), '-y', .9, .08, 'wide:HIGH   EQUAL   LOW'); [cz(.2, .28, .09, 'stainless', s * .43, seg=6) for s in (-1, 1)]; [bolt((s * .57, 0, .66), 'z', .035) for s in (-1, 1)]; cy(.24, .29, .05, 'stainless', 0, .47, seg=6)
@@ -187,21 +188,21 @@ def dp_transmitter():
 @instrument('rtd_sensor', 'Resistance thermometer in its pocket')
 def rtd_sensor():
     small_head(3.5, (0, 0, 1.3), 'sensor')
-    with part('Extension', 'Keeps the head away from the hot pipe.', (0, 0, 1.2), 3):
+    with part('Extension', 'Keeps the head away from the hot pipe.', (0, 0, 0), 3):
         cz(2.42, 3.2, .13, 'stainless', ri=.08, seg=28); hexnut(2.5, 2.7, .2); hexnut(2.95, 3.12, .2)
         [torus((0, 0, z), 'z', .13, .009, 'stainless', 28, 6) for z in (2.75, 2.8, 2.85, 2.9)]; decal((0, -.1745, 2.6), '-y', .15, .07, 'text:1/2')
-    with part('Spring', 'Presses the tip against the bottom of the pocket, so that heat passes quickly.', (1.0, 0, 1.0), 4): pipe(helix((0, 0, 3.28), 'z', .11, .045, 5, 14), .012, 'steel', 0, 8)
-    with part('Measuring insert', 'Thin steel tube around the wires. It can be changed while the engine runs.', (1.0, 0, .45), 5):
+    with part('Spring', 'Presses the tip against the bottom of the pocket, so that heat passes quickly.', (0, 0, 0.17), 4): pipe(helix((0, 0, 3.28), 'z', .11, .045, 5, 14), .012, 'steel', 0, 8)
+    with part('Measuring insert', 'Thin steel tube around the wires. It can be changed while the engine runs.', (0, 0, 0.17), 5):
         cz(.62, 3.5, .045, 'stainless', seg=20); cz(3.5, 3.56, .28, 'stainless', seg=30, ch=.008)
         [bolt((x, 0, 3.56), 'z', .03) for x in (-.2, .2)]; [torus((0, 0, z), 'z', .0455, .003, 'dsteel', 20, 6) for z in (.8, 1.0, 1.2)]
-    with part('Wires', 'Three wires, so that the resistance of the wires themselves can be cancelled out.', (1.0, 0, -.25), 3): [pipe([(x, 0, .38), (x, 0, .62)], .009, c, 0, 8) for x, c in ((-.02, 'cred'), (0, 'cred'), (.02, 'wplastic'))]
-    with part('Platinum element', 'Fine platinum wire in ceramic. It has 100 ohm at 0 °C and more as it gets hotter.', (1.0, 0, -.6), 4): cz(.12, .38, .036, 'ceramic', seg=20); pipe(helix((0, 0, .15), 'z', .038, .02, 10, 12), .004, 'silver', 0, 6)
-    with part('Tip cap', 'Closes the insert.', (1.0, 0, -.95), 3): lathe([(.05, 0), (.06, .035), (.1, .045), (.14, .045), (.14, .038), (.1, .036), (.08, 0)], 'stainless', (0, 0, 0), 'z', 20, ch=0)
-    with part('Pocket', 'Closed steel tube that stays in the pipe. It keeps the liquid in when the sensor is taken out. Drawn cut open.', (0, 0, 0), 6): lathe([(-.06, 0), (-.04, .1), (.0, .12), (1.7, .16), (1.7, .07), (.06, .06), (.06, 0)], 'stainless', (0, 0, 0), 'z', 40, 60, 330, ch=0)
-    with part('Pocket thread', 'Screws the pocket into the pipe.', (0, 0, 0), 6):
+    with part('Wires', 'Three wires, so that the resistance of the wires themselves can be cancelled out.', (0, 0, 0.14), 3): [pipe([(x, 0, .38), (x, 0, .62)], .009, c, 0, 8) for x, c in ((-.02, 'cred'), (0, 'cred'), (.02, 'wplastic'))]
+    with part('Platinum element', 'Fine platinum wire in ceramic. It has 100 ohm at 0 °C and more as it gets hotter.', (0, 0, 0.11), 4): cz(.12, .38, .036, 'ceramic', seg=20); pipe(helix((0, 0, .15), 'z', .038, .02, 10, 12), .004, 'silver', 0, 6)
+    with part('Tip cap', 'Closes the insert.', (0, 0, 0.07), 3): lathe([(.05, 0), (.06, .035), (.1, .045), (.14, .045), (.14, .038), (.1, .036), (.08, 0)], 'stainless', (0, 0, 0), 'z', 20, ch=0)
+    with part('Pocket', 'Closed steel tube that stays in the pipe. It keeps the liquid in when the sensor is taken out. Drawn cut open.', (0, 0, -0.3), 6): lathe([(-.06, 0), (-.04, .1), (.0, .12), (1.7, .16), (1.7, .07), (.06, .06), (.06, 0)], 'stainless', (0, 0, 0), 'z', 40, 60, 330, ch=0)
+    with part('Pocket thread', 'Screws the pocket into the pipe.', (0, 0, -0.3), 6):
         H = [math.radians(60 * k) for k in range(1, 6)]; A = [math.radians(60 + 270 * k / 30) for k in range(31)]; prism([(.3 * math.cos(q), .3 * math.sin(q)) for q in H] + [(.27 * math.cos(A[-1]), .27 * math.sin(A[-1]))] + [(.08 * math.cos(q), .08 * math.sin(q)) for q in A[::-1]], 2.1, 2.42, 'stainless', 'z', ch=.01); lathe([(1.7, .08), (1.7, .19), (2.1, .22), (2.1, .08)], 'stainless', (0, 0, 0), 'z', 32, 60, 330, ch=0); [torus((0, 0, 1.75 + .045 * k), 'z', .196 + .004 * k, .014, 'stainless', 28, 6, 60, 330) for k in range(8)]
         nameplate((0, -.2615, 2.26), '-y', .24, .12)
-    with part('Pipe stub', 'Welded to the pipe. Drawn cut open.', (0, 1.0, 0), 5):
+    with part('Pipe stub', 'Welded to the pipe. Drawn cut open.', (0, 0, -0.42), 5):
         lathe([(1.5, .24), (1.5, .42), (2.05, .36), (2.05, .24)], 'castgrey', (0, 0, 0), 'z', 40, 60, 330, ch=.01); lathe([(-.9, 1.33), (-.9, 1.45), (.9, 1.45), (.9, 1.33)], 'castgrey', (0, 0, .12), 'x', 72, -50, 50, ch=0)
         [bead([(.43 * math.cos(q), .43 * math.sin(q), 1.51 - .06 * math.cos(q * 0 + 0)) for q in [math.radians(62 + 266 * k / 40) for k in range(41)]], .022, 'dsteel')]
 
@@ -216,7 +217,8 @@ def thermocouple():
         nameplate((0, -.517, 2.45), '-y', .24, .1); bead_ring((0, 0, 2.55), 'z', .15, .016, 'dsteel'); [cz(2.549, 2.556, .1, 'machined', .39 * math.cos(a), .39 * math.sin(a), seg=20) for a in (.785, 2.356, 3.927, 5.498)]
     with part('Flange bolts', 'Heat-proof steel.', order=1, inst=[(.39 * math.cos(a), .39 * math.sin(a), 0) for a in (.785, 2.356, 3.927, 5.498)], ex=(0, 0, 1.05)):
         cz(2.2, 2.6, .045, 'steel', seg=14); cz(2.56, 2.64, .085, 'steel', seg=6)
-        cz(2.2, 2.26, .08, 'steel', seg=6); cz(2.555, 2.565, .1, 'steel', seg=20)
+        cz(2.555, 2.565, .1, 'steel', seg=20)
+    with part('Flange nuts', 'On the other end of the bolts.', order=1, inst=[(.39 * math.cos(a), .39 * math.sin(a), 0) for a in (.785, 2.356, 3.927, 5.498)], ex=(0, 0, -.6)): cz(2.2, 2.26, .08, 'steel', seg=6, ri=.046)
     with part('Flange gasket', 'Stops exhaust gas from leaking out.', (0, 0, 0), 4): cz(2.29, 2.34, .5, 'gasket', ri=.17, seg=40)
     with part('Protection tube', 'Heat-proof steel around the wires. Drawn cut open.', (0, 0, 0), 6): lathe([(-.05, 0), (-.03, .11), (.03, .14), (2.35, .14), (2.35, .105), (.06, .105), (.05, 0)], 'hot', (0, 0, 0), 'z', 40, 60, 330, ch=0)
     with part('Ceramic beads', 'Keep the two wires from touching, even when they glow.', order=3, inst=[(0, 0, .42 + .3 * k) for k in range(6)], exi=lambda i: (1.0, 0, .06 * (i - 2.5))): prism(circ(.07, 20), 0, .27, 'ceramic', 'z', [circ(.02, 10, -.03), circ(.02, 10, .03)], ch=.008)
@@ -239,7 +241,7 @@ def radar_level():
         nameplate((0, -.951, 1.67), '-y', .4, .13); bead_ring((0, 0, 1.8), 'z', .3, .02, 'steel'); [cz(1.799, 1.804, .12, 'machined', .74 * math.cos(a), .74 * math.sin(a), seg=20) for a in [PI / 4 * (i + .5) for i in range(8)]]
     with part('Flange bolts', 'Eight bolts hold it gas-tight.', order=1, inst=[(.74 * math.cos(a), .74 * math.sin(a), 0) for a in [PI / 4 * (i + .5) for i in range(8)]], ex=(0, 0, 1.0)):
         cz(1.2, 1.84, .055, 'steel', seg=14); cz(1.8, 1.9, .1, 'steel', seg=6)
-        cz(1.36, 1.43, .1, 'steel', seg=6); cz(1.8, 1.812, .115, 'steel', seg=20)
+        cz(1.8, 1.812, .115, 'steel', seg=20)
     with part('Gasket', 'Keeps fuel vapour in the tank.', (0, 0, -.45), 4): cz(1.49, 1.54, .62, 'gasket', ri=.4, seg=48)
     with part('Sealing window', 'Plastic that radio waves pass through, but vapour does not.', (0, 0, -.35), 5): lathe([(1.15, 0), (1.5, .13), (1.62, .13), (1.62, 0)], 'wplastic', (0, 0, 0), 'z', 32, ch=.005)
     with part('Horn antenna', 'Shapes the pulses into a narrow beam towards the liquid.', (0, 0, -.95), 5):
@@ -318,7 +320,7 @@ def fuel_flow_meter():
             [cy(-.352, -.349, .1, 'machined', x, z, seg=20) for x in (-1.12, 0, 1.12) for z in (-.82, .82)]; plug((.6, .1, .95), 'z', .05)
         with part('Left gear', 'Oval gear. Each turn carries the same small amount of fuel.', (-.6, -1.3, 0), 4): prism([(x - .36, z) for x, z in oval(.7, .37, PI / 2)], -.3, .42, 'steel', 'y', [circ(.08, 16, -.36)], ch=0)
         with part('Right gear', 'Meshes with the other gear, a quarter turn ahead.', (.6, -1.3, 0), 4): prism([(x + .37, z) for x, z in oval(.7, .37, 0)], -.3, .42, 'brass', 'y', [circ(.08, 16, .37)], ch=0)
-        with part('Gear shafts', 'Fixed pins that the gears turn on.', order=5, inst=[(-.36, 0, 0), (.37, 0, 0)], ex=(0, -.55, 0)): cy(-.33, .5, .072, 'machined', seg=20)
+        with part('Gear shafts', 'Fixed pins that the gears turn on.', order=5, inst=[(-.36, 0, 0), (.37, 0, 0)], ex=(0, -.5, 0)): cy(-.33, .5, .072, 'machined', seg=20)
         with part('Magnet', 'Passes the sensor once in each turn.', (-.6, -1.9, .4), 3): cy(-.31, -.2, .07, 'cred', -.36, .42, seg=16)
         with part('Cover seal', 'Rubber ring that keeps the fuel in.', (0, -2.1, 0), 2): sweep([(x, -.36, z) for x, z in rrect(2.2, 1.62, .25, n=6)], circ(.03, 8), 'rubber', True)
         with part('Front cover', 'Machined flat, so that almost nothing leaks past the gears.', (0, -2.7, 0), 1):
@@ -488,4 +490,4 @@ def signal_cabinet():
     with part('Earth bar', 'All cable screens are earthed here, at one end only.', (0, -.5, -.6), 5): bx(-.4, .4, .14, .15, .32, .345, 'copper', .001); [cy(.12, .14, .006, 'brass', -.38 + .04 * k, .332, seg=8) for k in range(20)]
     with part('Signal cables', 'Grey cables carry normal loops. Blue ones come from the fuel tanks.', (0, 0, -.8), 6):
         [cz(-.12, .5, .013, 'cblue' if k < 3 else 'cblack', -.36 + .08 * k, .1, seg=12) for k in range(10)]
-        [bx(-.42, .42, .085, .115, z, z + .02, 'galv', .002) for z in (.24,)]; [gland((-.36 + .08 * k, .1, .13), 'z', .016, 'brass') for k in range(10)]; loom([(-.44, .1, .5), (-.44, .1, 1.1), (-.44, .1, 1.75)], 9, .0045, ('cblue', 'cwhite', 'cblack', 'cred'))
+        [bx(-.42, .42, .085, .115, z, z + .02, 'galv', .002) for z in (.24,)]; [gland((-.36 + .08 * k, .1, .13), 'z', .016, 'brass') for k in range(10)]; loom([(-.448, .1, .5), (-.448, .1, 1.1), (-.448, .1, 1.75)], 9, .0045, ('cblue', 'cwhite', 'cblack', 'cred'))
