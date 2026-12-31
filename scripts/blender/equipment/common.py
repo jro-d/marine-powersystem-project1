@@ -13,26 +13,26 @@ def keyway_shaft(x0, x1, r, mat='machined', key=.0):
     cx(x0, x1, r, mat, ch=r * .08)
     if key: bx(x0 + key * .15, x0 + key, -r * .13, r * .13, r * .8, r * 1.16, 'steel', .001)
 
-def stator(x0, x1, ro, ri, slots=48, ins='enamel', head=.12, lam='lam'):
-    """Laminated core with coil ends; draws two parts' worth of geometry through the callables it returns."""
+def stator(x0, x1, ro, ri, slots=48, ins='enamel', head=.12, lam='lam', slide=False):
+    """Laminated core with coil ends; draws two parts' worth of geometry through the callables it returns. slide: the bars lie free in their slots, so that they can be drawn out."""
     def core():
         L = x1 - x0; n = max(3, int(L / .12)); g = .008 if L > .4 else .002; w = (L - g * (n - 1)) / n
-        teeth = []
+        teeth = []; k = .52 if slide else .38
         for i in range(slots):
             a = 2 * PI * i / slots; h = PI / slots
-            for r, t in ((ri, -.62), (ri, .62), (ri + (ro - ri) * .5, .62), (ri + (ro - ri) * .5, 1.38)): teeth.append((r * math.cos(a + h * t), r * math.sin(a + h * t)))
+            for r, t in ((ri, k - 1), (ri, 1 - k), (ri + (ro - ri) * .5, 1 - k), (ri + (ro - ri) * .5, 1 + k)): teeth.append((r * math.cos(a + h * t), r * math.sin(a + h * t)))
         for i in range(n): prism(circ(ro, 64), x0 + i * (w + g), x0 + i * (w + g) + w, lam, 'x', [teeth], ch=0)
         for i in range(8): a = 2 * PI * (i + .5) / 8; bx_r = ro * 1.004; cx(x0 - .004, x1 + .004, ro * .018, 'dsteel', y=bx_r * math.cos(a), z=bx_r * math.sin(a), seg=8)
-    def winding():
-        rm = ri + (ro - ri) * .26; w = 2 * PI * rm / slots
+    def winding(ends=(-1, 1), bars=True):
+        rm = ri + (ro - ri) * .26; w = 2 * PI * rm / slots; sides = [q for q in ((x0, -1), (x1, 1)) if q[1] in ends]
         for i in range(slots):
-            a = 2 * PI * i / slots; b = a + 2 * PI * 7 / slots; p = lambda x, r, t: (x, r * math.cos(t), r * math.sin(t))
+            a = 2 * PI * (i + (.5 if slide else 0)) / slots; b = a + 2 * PI * 7 / slots; p = lambda x, r, t: (x, r * math.cos(t), r * math.sin(t))
             c = circ(w * .24, 7)
-            sweep([p(x0 - head * .15, rm, a), p(x1 + head * .15, rm, a)], c, ins)
-            for xe, s in ((x0, -1), (x1, 1)):
+            if bars: sweep([p(x0 - head * .15, rm, a), p(x1 + head * .15, rm, a)], c, ins)
+            for xe, s in sides:
                 sweep([p(xe + s * head * .12, rm, a), p(xe + s * head * .4, rm * 1.02, a + (b - a) * .12), p(xe + s * head * .92, rm * 1.05, (a + b) / 2), p(xe + s * head, rm * 1.1, (a + b) / 2 + w * .3 / rm),
                        p(xe + s * head * .92, rm * 1.15, (a + b) / 2 + w * .1 / rm), p(xe + s * head * .4, rm * 1.17, b - (b - a) * .12), p(xe + s * head * .1, rm * 1.15, b)], c, ins)
-        for xe, s in ((x0, -1), (x1, 1)): torus((xe + s * head * .55, 0, 0), 'x', rm * 1.2, w * .25, 'tape', 48, 8)
+        for xe, s in sides: torus((xe + s * head * .55, 0, 0), 'x', rm * 1.2, w * .25, 'tape', 48, 8)
     return core, winding
 
 def cage_rotor(x0, x1, r, rs, bars=28):

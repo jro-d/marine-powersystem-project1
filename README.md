@@ -114,6 +114,7 @@ The models are generic, not copies of a brand. They are drawn by Python scripts 
 ```bash
 npm run build:equipment                      # all models
 npm run build:equipment -- cooling_pump      # one model
+blender -b --factory-startup -P scripts/blender/equipment/touch.py -- gyro_compass   # exact test: which parts still cross on the way
 node scripts/qa/equipment-moves.mjs http://localhost:5173/equipment.html      # when each part moves, so that none passes through another
 node scripts/qa/equipment-pictures.mjs http://localhost:5173/equipment.html   # pictures for the list
 ```

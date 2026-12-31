@@ -253,35 +253,36 @@ def network_cabinet():
 def control_valve():
     with part('Valve body', 'Cooling water from the engine enters on the left. It leaves to the cooler on the right.', (0, 0, 0), 9):
         for s in (-1, 1): cx(min(s * 1.0, s * 2.1), max(s * 1.0, s * 2.1), .72, 'castgrey', z=1.2, ri=.55, seg=36); flange((s * 2.1, 0, 1.2), (s, 0, 0), .72, 'castgrey', n=8, bore=.55); cx(min(s * 1.95, s * 2.2), max(s * 1.95, s * 2.2), 1.15, 'castgrey', z=1.2, ri=.55, seg=40); bolts((s * 1.95, 0, 1.2), (-s, 0, 0), .92, 8, .1)
-        lathe([(.3, .5), (.3, .95), (.7, 1.15), (1.7, 1.15), (2.1, .85), (2.1, .55), (1.6, .8), (.8, .8), (.5, .5)], 'castgrey', (0, 0, 0), 'z', 44, 90, 360, ch=.02)
+        lathe([(.3, .5), (.3, .95), (.7, 1.15), (1.7, 1.15), (1.95, .92), (1.96, 1.0), (2.1, 1.0), (2.1, .74), (1.6, .8), (.8, .8), (.5, .5)], 'castgrey', (0, 0, 0), 'z', 44, 90, 360, ch=.02); lathe([(.88, .56), (.88, .84), (1.0, .84), (1.0, .56)], 'castgrey', (0, 0, 0), 'z', 44, 90, 360, ch=.01)
         nameplate((-.55, -1.0, 1.25), (-.48, -.88, 0), .6, .4); decal((.8, -.85, 1.25), (.68, -.73, 0), .8, .3, 'arrow'); plug((0, -.0, .3), '-z', .12)
-    with part('Seat', 'Hard ring that the plug closes against.', (0, -2.4, 0), 2): lathe([(1.0, .38), (1.0, .7), (1.16, .7), (1.16, .45)], 'stainless', (0, 0, 0), 'z', 36, ch=.01)
-    with part('Plug', 'Lets more water through as it rises.', (0, -2.4, .7), 2): lathe([(1.12, 0), (1.12, .3), (1.3, .52), (1.45, .52), (1.45, 0)], 'stainless', (0, 0, 0), 'z', 36, ch=.01)
-    with part('Stem', 'Joins the plug to the actuator above.', (0, -2.4, 1.3), 2): cz(1.45, 4.5, .1, 'machined', seg=20)
-    with part('Bonnet and packing', 'Closes the body. Rings around the stem keep the water in.', (0, 0, .7), 5):
+    with part('Seat', 'Hard ring that the plug closes against.', (0, 0, 1.25), 7): lathe([(1.0, .38), (1.0, .7), (1.16, .7), (1.16, .45)], 'stainless', (0, 0, 0), 'z', 36, ch=.01)
+    with part('Plug', 'Lets more water through as it rises.', (0, 0, 1.5), 6): lathe([(1.12, 0), (1.12, .3), (1.3, .52), (1.45, .52), (1.45, 0)], 'stainless', (0, 0, 0), 'z', 36, ch=.01)
+    with part('Stem', 'Joins the plug to the actuator above.', (0, 0, 1.5), 6): cz(1.45, 4.5, .1, 'machined', seg=20)
+    with part('Bonnet and packing', 'Closes the body. Rings around the stem keep the water in.', (0, 0, 1.15), 5):
         lathe([(2.1, .12), (2.1, 1.0), (2.3, 1.0), (2.35, .4), (2.9, .36), (2.9, .12)], 'castgrey', (0, 0, 0), 'z', 40, ch=.02); bolts((0, 0, 2.3), 'z', .82, 8, .07)
-        lathe([(2.9, .12), (2.9, .3), (2.98, .3), (3.02, .2), (3.02, .12)], 'steel', (0, 0, 0), 'z', 6, ch=0); [torus((0, 0, z), 'z', .115, .02, 'gasket', 24, 6) for z in (2.93,)]
-    with part('Yoke', 'Two arms that carry the actuator.', (0, 0, 1.4), 5):
-        [bx(s * .5 - .09, s * .5 + .09, -.14, .14, 2.9, 4.3, 'castgrey', .03) for s in (-1, 1)]; [bx(-.6, .6, -.3, .3, a, a + .14, 'castgrey', .03) for a in (2.78, 4.24)]
-        [bolt((x, y, 4.38), 'z', .06) for x in (-.45, .45) for y in (-.18, .18)]; [prism([(s * .41, 2.92), (s * .41, 3.2), (s * .2, 2.92)], -.05, .05, 'castgrey', 'y', ch=.01) for s in (-1, 1)]
-    with part('Position pointer', 'Shows on the spot how far the valve is open.', (0, -1.5, 1.4), 1): bx(-.12, .12, -.16, .16, 3.42, 3.62, 'steel', .02); prism([(.12, 3.45), (.12, 3.59), (.4, 3.52)], -.2, -.16, 'red', 'y', ch=0)
+        lathe([(2.9, .12), (2.9, .3), (2.98, .3), (3.02, .2), (3.02, .12)], 'steel', (0, 0, 0), 'z', 6, ch=0); [torus((0, 0, z), 'z', .125, .02, 'gasket', 24, 6) for z in (2.93,)]
+    with part('Yoke', 'Two arms that carry the actuator.', (0, 0, 1.7), 5):
+        [bx(s * .5 - .09, s * .5 + .09, -.14, .14, 3.0, 4.3, 'castgrey', .03) for s in (-1, 1)]; [prism(rrect(1.3, d, .06), a, a + .14, 'castgrey', 'z', [circ(r, 28)], ch=.02) for a, d, r in ((2.9, .84, .315), (4.24, .6, .115))]
+        [bolt((x, y, 4.24), '-z', .06) for x in (-.55, .55) for y in (-.21, .21)]; [prism([(s * .41, 3.04), (s * .41, 3.34), (s * .33, 3.04)], -.05, .05, 'castgrey', 'y', ch=.01) for s in (-1, 1)]
+    with part('Position pointer', 'Shows on the spot how far the valve is open.', (0, -1.5, 1.4), 1): prism([(-.16, -.16), (.16, -.16), (.16, .12), (.104, .12), (.104, -.104), (-.104, -.104), (-.104, .12), (-.16, .12)], 3.42, 3.62, 'steel', 'z', ch=.01); bolt((0, -.16, 3.52), '-y', .04); prism([(.16, 3.45), (.12, 3.59), (.4, 3.52)], -.2, -.16, 'red', 'y', ch=0)
     with part('Scale', 'From closed to open.', (.9, -1.5, 1.4), 1): bx(.38, .62, -.2, -.16, 3.05, 4.05, 'wplastic', .005); [bx(.42, .54, -.205, -.2, 3.1 + .1 * k, 3.115 + .1 * k, 'black', 0) for k in range(10)]
-    with part('Lower diaphragm case', 'Air under the diaphragm pushes the valve open.', (0, 0, 2.2), 4):
-        lathe([(4.38, .1), (4.38, .5), (4.55, 1.2), (4.72, 1.55), (4.78, 1.55), (4.78, 1.35), (4.6, 1.05), (4.45, .4)], 'lblue', (0, 0, 0), 'z', 48, ch=.01)
+    with part('Lower diaphragm case', 'Air under the diaphragm pushes the valve open.', (0, 0, 2.4), 4):
+        [cz(4.6, 4.72, .09, 'steel', 1.45 * math.cos(a), 1.45 * math.sin(a), seg=6) for a in [2 * PI * i / 12 for i in range(12)]]
+        lathe([(4.38, .115), (4.38, .5), (4.55, 1.2), (4.72, 1.55), (4.78, 1.55), (4.78, 1.35), (4.6, 1.05), (4.45, .4)], 'lblue', (0, 0, 0), 'z', 48, ch=.01)
         lathe([(0, 0), (0, .09), (.1, .09), (.1, 0)], 'brass', (-.85, 0, 4.58), (-.4, 0, -.9), 6, ch=0)
-    with part('Diaphragm', 'Rubber sheet, moved by less than 2 bar of air.', (0, 0, 2.9), 3): lathe([(4.78, 0), (4.78, 1.55), (4.84, 1.55), (4.84, 0)], 'rubber', (0, 0, 0), 'z', 48, ch=0); cz(4.84, 4.9, .8, 'steel', seg=36)
-    with part('Spring', 'Moves the valve to its safe position when the air fails.', (0, 0, 3.7), 2): pipe(helix((0, 0, 4.92), 'z', .45, .17, 5, 18), .06, 'steel', 0, 8)
-    with part('Upper case', 'Holds the spring down.', (0, 0, 4.7), 1):
-        lathe([(4.84, 1.35), (4.84, 1.55), (4.9, 1.55), (5.1, 1.2), (5.85, .7), (5.95, 0), (5.88, 0), (5.78, .62), (5.05, 1.1)], 'lblue', (0, 0, 0), 'z', 48, ch=.01); [cz(4.66, 4.98, .05, 'steel', 1.45 * math.cos(a), 1.45 * math.sin(a), seg=6) for a in [2 * PI * i / 12 for i in range(12)]]
-        nameplate((0, -.98, 5.42), (0, -.78, .62), .7, .4); [cz(4.62, 4.68, .09, 'steel', 1.45 * math.cos(a), 1.45 * math.sin(a), seg=6) or cz(4.9, 4.96, .09, 'steel', 1.45 * math.cos(a), 1.45 * math.sin(a), seg=6) for a in [2 * PI * i / 12 for i in range(12)]]
+    with part('Diaphragm', 'Rubber sheet, moved by less than 2 bar of air.', (0, 0, 3.05), 3): lathe([(4.78, 0), (4.78, 1.55), (4.84, 1.55), (4.84, 0)], 'rubber', (0, 0, 0), 'z', 48, ch=0); cz(4.84, 4.9, .8, 'steel', seg=36)
+    with part('Spring', 'Moves the valve to its safe position when the air fails.', (0, 0, 3.8), 2): pipe(helix((0, 0, 4.965), 'z', .45, .15, 5, 18), .06, 'steel', 0, 8)
+    with part('Upper case', 'Holds the spring down.', (0, 0, 4.75), 1):
+        lathe([(4.84, 1.35), (4.84, 1.55), (4.9, 1.55), (5.1, 1.2), (5.85, .7), (5.95, 0), (5.88, 0), (5.78, .62), (5.05, 1.1)], 'lblue', (0, 0, 0), 'z', 48, ch=.01); [cz(4.73, 4.98, .05, 'steel', 1.45 * math.cos(a), 1.45 * math.sin(a), seg=6) for a in [2 * PI * i / 12 for i in range(12)]]
+        nameplate((0, -.98, 5.42), (0, -.78, .62), .7, .4); [cz(4.9, 4.96, .09, 'steel', 1.45 * math.cos(a), 1.45 * math.sin(a), seg=6) for a in [2 * PI * i / 12 for i in range(12)]]
     with part('Positioner', 'Compares the order from the controller with the real position, and adds or releases air until they match.', (-1.5, -1.0, .6), 2):
         bx(-1.75, -.75, -.5, .4, 3.0, 4.1, 'dark', .06); decal((-1.25, -.5, 3.72), '-y', .7, .42, 'reading:62/%'); [cy(-.54, -.5, .06, 'gplastic', -1.5 + .25 * k, 3.25, seg=12) for k in range(3)]
-        prism(rrect(.86, .56, .06, -1.25, 3.72), -.52, -.5, 'plastic', 'y', [rrect(.74, .45, .04, -1.25, 3.72)], ch=.006); [bolt((x, -.5, z), '-y', .05) for x in (-1.67, -.83) for z in (3.08, 4.02)]; [gauge((-1.55 + .4 * k, -.05, 4.24), '-y', .13) or cz(4.08, 4.16, .04, 'brass', -1.55 + .4 * k, 0, seg=6) for k in range(1)]; plug((-1.4, 0, 3.0), '-z', .07)
-    with part('Feedback arm', 'Tells the positioner where the stem is.', (-.9, -1.7, 1.2), 1): bx(-.85, -.05, -.26, -.2, 3.48, 3.56, 'stainless', .005); cy(-.3, -.14, .05, 'brass', -.1, 3.52, seg=14)
-    with part('Air pipe', 'From the positioner to the diaphragm.', (-1.0, .4, 1.8), 2): pipe([(-1.25, 0, 4.1), (-1.25, 0, 4.3), (-1.0, 0, 4.4), (-.85, 0, 4.62)], .05, 'copper', .08, 10)
-    with part('Air filter', 'Cleans the control air and lowers its pressure.', (-2.4, 0, -.1), 2):
-        cz(2.3, 2.9, .2, 'glass', -1.5, .1, seg=26); cz(2.9, 3.05, .24, 'dark', -1.5, .1, seg=26); cz(2.2, 2.3, .22, 'dark', -1.5, .1, seg=26)
-        plug((-1.5, .1, 2.2), '-z', .06); gauge((-1.5, -.16, 2.97), '-y', .1); cz(3.05, 3.2, .09, 'plastic', -1.5, .1, seg=20); cx(-1.3, -1.1, .05, 'brass', y=.1, z=2.97, seg=12)
+        prism(rrect(.86, .56, .06, -1.25, 3.72), -.52, -.5, 'plastic', 'y', [rrect(.74, .45, .04, -1.25, 3.72)], ch=.006); [bolt((x, -.5, z), '-y', .05) for x in (-1.67, -.83) for z in (3.08, 4.02)]; [gauge((-1.55 + .4 * k, -.05, 4.24), '-y', .13) or cz(4.08, 4.16, .04, 'brass', -1.55 + .4 * k, 0, seg=6) for k in range(1)]; plug((-.95, 0, 3.0), '-z', .07)
+    with part('Feedback arm', 'Tells the positioner where the stem is.', (-.9, -1.7, 1.2), 1): bx(-.748, -.05, -.26, -.2, 3.48, 3.56, 'stainless', .005); cy(-.3, -.14, .05, 'brass', -.1, 3.52, seg=14)
+    with part('Air pipe', 'From the positioner to the diaphragm.', (-.9, .6, 1.3), 2): pipe([(-1.25, 0, 4.102), (-1.25, 0, 4.29), (-1.02, 0, 4.36), (-.895, 0, 4.48)], .05, 'copper', .08, 10)
+    with part('Air filter', 'Cleans the control air and lowers its pressure.', (-2.3, 0, 0), 2):
+        cz(2.56, 2.79, .2, 'glass', -1.5, .1, seg=26); cz(2.79, 2.93, .24, 'dark', -1.5, .1, seg=26); cz(2.47, 2.56, .22, 'dark', -1.5, .1, seg=26)
+        plug((-1.5, .1, 2.47), '-z', .05); gauge((-1.5, -.16, 2.85), '-y', .1); cz(2.93, 2.998, .09, 'plastic', -1.5, .1, seg=20); cx(-1.3, -1.1, .05, 'brass', y=.1, z=2.86, seg=12)
     with part('Signal cable', 'Carries the 4 to 20 mA order.', (-2.4, 0, .9), 1): cable([(-1.75, 0, 3.6), (-2.2, 0, 3.6), (-2.4, 0, 3.0)])
 
 @small('alarm_light', 'Alarm light and horn')

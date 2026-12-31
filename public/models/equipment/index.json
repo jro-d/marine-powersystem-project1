@@ -1031,7 +1031,7 @@
   "group": "Control and starters",
   "parts": 17,
   "pieces": 17,
-  "tris": 24888,
+  "tris": 26904,
   "size": [
    0.47,
    0.59,
@@ -1317,8 +1317,8 @@
   "id": "stator_cutaway",
   "title": "Generator with an earth fault",
   "group": "High voltage and safety",
-  "parts": 14,
-  "pieces": 14,
+  "parts": 15,
+  "pieces": 15,
   "tris": 60356,
   "size": [
    2.97,
@@ -1445,7 +1445,7 @@
   "group": "Bridge and navigation",
   "parts": 15,
   "pieces": 19,
-  "tris": 34826,
+  "tris": 35266,
   "size": [
    0.65,
    0.69,

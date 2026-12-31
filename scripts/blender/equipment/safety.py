@@ -429,17 +429,18 @@ def thermal_camera():
 @model('stator_cutaway', 'Generator with an earth fault', GROUP)
 def stator_cutaway():
     x0, x1, z = -.55, .55, 1.02
-    core, wind = stator(x0, x1, .72, .46, 42, head=.2)
+    core, wind = stator(x0, x1, .72, .46, 42, head=.2, slide=True)
     with at(z=z):
-        with part('Frame', 'Joined to the hull, so it stays at zero volts during a fault.', (0, .9, 0), 7):
+        with part('Frame', 'Joined to the hull, so it stays at zero volts during a fault.', (0, .9, -.24), 7):
             lathe([(0, .74), (0, .8), (1.7, .8), (1.7, .74)], 'green', (-.85, 0, 0), 'x', 60, 165, 345, ch=.004); [lathe([(a, .8), (a, .86), (a + .05, .86), (a + .05, .8)], 'green', (0, 0, 0), 'x', 60, 165, 345, ch=0) for a in (-.85, -.3, .25, .8)]
             [torus((a, 0, 0), 'x', .803, .006, 'green', 60, 5, 165, 345) for a in (-.794, -.306, -.244, .244, .306, .794)]; [bolt((-.85, -.77 * math.sin(q), .77 * math.cos(q)), '-x', .014) for q in [math.radians(175 + 20 * k) for k in range(9)]]; [bolt((.85, -.77 * math.sin(q), .77 * math.cos(q)), 'x', .014) for q in [math.radians(175 + 20 * k) for k in range(9)]]
         with part('Stator core', 'Thin steel sheets, also joined to the hull.', (0, 0, 0), 6): core()
-        with part('Windings', 'Copper bars at 6.6 kV, wrapped in mica tape.', (0, 0, 1.6), 5): wind()
+        with part('Windings', 'Copper bars at 6.6 kV, wrapped in mica tape.', (-1.95, 0, 0), 5): wind((-1,))
+        with part('Winding ends', 'Join the bars into coils. For a repair they are cut off on one side, and then the old bars can be pulled out.', (.28, 0, 0), 4): wind((1,), False)
         with part('Rotor', 'The turning magnet.', (1.7, 0, 0), 3): cage_rotor(x0 + .02, x1 - .02, .43, .12)
-        with part('Shaft', 'Driven by the engine.', (1.7, 0, -.9), 3):
+        with part('Shaft', 'Driven by the engine.', (2.55, 0, 0), 3):
             cx(-1.0, 1.15, .1, 'machined'); cx(1.1, 1.15, .22, 'machined', seg=40)
-            cx(-.62, -.56, .125, 'machined', seg=40); [cx(1.09, 1.152, .03, 'dsteel', y=.165 * math.cos(q), z=.165 * math.sin(q), seg=16) for q in [PI * k / 4 for k in range(8)]]; torus((1.1, 0, 0), 'x', .108, .012, 'machined', 36, 8); bx(-.99, -.8, -.018, .018, .092, .108, 'dsteel', .002)
+            cx(-.62, -.56, .113, 'machined', seg=40); [cx(1.09, 1.152, .03, 'dsteel', y=.165 * math.cos(q), z=.165 * math.sin(q), seg=16) for q in [PI * k / 4 for k in range(8)]]; torus((1.1, 0, 0), 'x', .108, .012, 'machined', 36, 8); bx(-.99, -.8, -.018, .018, .092, .108, 'dsteel', .002)
         a = math.radians(222); fy, fz = .66 * math.cos(a), .66 * math.sin(a)
         with part('Fault', 'The insulation has failed here. The copper touches the core.', (-.6, -1.2, -.2), 1): ball((-.68, fy * .9, fz * .9), .055, 'lens_a', 18); ball((-.6, fy, fz), .035, 'lens_r', 14)
         with part('Burnt insulation', 'Age, dirt and moisture wear it down over the years.', (-.6, -.9, -.2), 2): torus((-.7, fy * .9, fz * .9), (0, -fz, fy), .05, .02, 'castdark', 22, 8, 0, 250)
@@ -450,10 +451,10 @@ def stator_cutaway():
         [bx(x - .08, x + .08, -.62, .62, 0, .1, 'dgreen', .01) or [bx(x - .06, x + .06, s * .45 - .06, s * .45 + .06, .1, .5, 'dgreen', .008) for s in (-1, 1)] for x in (-.7, .7)]
         [bolt((x + s * .055, y, .1), 'z', .013) for x in (-.7, .7) for s in (-1, 1) for y in (-.58, .58)]
     with part('Earthing resistor', 'Between the middle of the windings and the hull. It keeps the fault current to a few amperes.', (-.7, -.5, 0), 3): bx(-1.75, -1.25, -.745, -.35, .05, .6, 'galv', .004); [bx(x - .02, x + .02, -.75, -.35, .0, .05, 'dark', .003) for x in (-1.7, -1.3)]; bx(-1.76, -1.24, -.755, -.34, .6, .612, 'galv', .003); [insulator((-1.5, -.55, .612), 'z', .035, .05, ribs=2)]; decal((-1.38, -.7455, .53), '-y', .1, .1, 'hv'); [bx(-1.7505, -1.748, -.7, -.4, .16 + .05 * k, .175 + .05 * k, 'black', 0) for k in range(8)]; [bolt((x, -.745, z), '-y', .007) for x in (-1.73, -1.27) for z in (.08, .57)]; [pipe([(-1.68 + .09 * k, -.76, .15), (-1.68 + .09 * k, -.78, .15), (-1.68 + .09 * k, -.78, .5), (-1.68 + .09 * k, -.76, .5)], .012, 'castdark', .01, 8) for k in range(5)]
-    with part('Neutral cable', 'Comes from the point where the three windings meet.', (-.7, -.2, .3), 3): cable([(-1.5, -.55, .66), (-1.5, -.5, 1.0), (-1.2, -.35, 1.35), (-.82, -.2, 1.5)], .022, 'cblue')
-    with part('Current sensor', 'A ring around the neutral cable. In a healthy generator it feels nothing.', (-.9, -.4, .5), 2):
-        torus((-1.5, -.51, .85), 'z', .07, .026, 'epoxy', 36, 12)
-        bx(-1.53, -1.47, -.605, -.57, .825, .875, 'epoxy', .006); [bolt((x, -.605, .85), '-y', .005, 'brass') for x in (-1.515, -1.485)]; torus((-1.5, -.51, .85), 'z', .07, .0262, 'dark', 36, 12, 160, 200)
+    with part('Neutral cable', 'Comes from the point where the three windings meet.', (-.7, -.75, .3), 3): cable([(-1.5, -.55, .66), (-1.5, -.55, 1.0), (-1.2, -.35, 1.35), (-.82, -.2, 1.5)], .022, 'cblue')
+    with part('Current sensor', 'A ring around the neutral cable. In a healthy generator it feels nothing.', (-.9, -.4, 0), 2):
+        torus((-1.5, -.55, .85), 'z', .07, .026, 'epoxy', 36, 12)
+        bx(-1.53, -1.47, -.645, -.61, .825, .875, 'epoxy', .006); [bolt((x, -.645, .85), '-y', .005, 'brass') for x in (-1.515, -1.485)]; torus((-1.5, -.55, .85), 'z', .07, .0262, 'dark', 36, 12, 160, 200)
     with part('Protection relay', 'Sees the current in the ring, opens the breaker and removes the field.', (-1.0, -.7, .7), 1):
         bx(-1.82, -1.62, -.62, -.42, .9, 1.2, 'dark', .01); decal((-1.72, -.622, 1.08), '-y', .16, .12, 'text:TRIP'); lamp((-1.72, -.62, .95), '-y', .013, 'lens_r'); cable([(-1.57, -.5, .86), (-1.72, -.5, .84), (-1.72, -.5, .9)], .006)
         prism(rrect(.18, .14, .006, -1.72, 1.08), -.625, -.62, 'plastic', 'y', [rrect(.162, .122, .004, -1.72, 1.08)], ch=0); [button((-1.785 + .028 * k, -.62, .975), '-y', .008, 'lgrey') for k in range(2)]; [bolt((x, -.62, z), '-y', .004) for x in (-1.81, -1.63) for z in (.91, 1.19)]; [bx(-1.8, -1.64, -.6 + .03 * k, -.59 + .03 * k, 1.199, 1.203, 'black', 0) for k in range(5)]

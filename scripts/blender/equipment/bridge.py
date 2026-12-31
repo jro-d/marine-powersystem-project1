@@ -183,42 +183,42 @@ def gyro_compass():
     with part('Shock mounts', 'Soften the shaking of the ship.', order=8, inst=[(x, y, 0) for x in (-.2, .2) for y in (-.2, .2)], exi=lambda i: (((-.12, -.12, .12, .12)[i]), (-.12, .12, -.12, .12)[i], -.25)):
         cz(0, .02, .05, 'steel'); cz(.02, .055, .04, 'rubber')
         [cz(.026 + .008 * k, .029 + .008 * k, .042, 'rubber', seg=28) for k in range(3)]
-    with part('Housing, cut open', 'Keeps dust and draughts away from the sphere.', (0, .75, 0), 6):
-        lathe([(.055, 0), (.055, .3), (.62, .3), (.62, .285), (.075, .285), (.075, 0)], 'grey', d='z', seg=60, a0=0, a1=230)
+    with part('Housing, cut open', 'Keeps dust and draughts away from the sphere.', (-.35, .75, 0), 6):
+        lathe([(.069, .285), (.069, .3), (.62, .3), (.62, .285)], 'grey', d='z', seg=60, a0=0, a1=230)
         [lathe([(z, .3), (z, .3035), (z + .008, .3035), (z + .008, .3)], 'dark', d='z', seg=60, a0=0, a1=230, ch=0) for z in (.14, .55)]; nameplate((.0, .3, .4), 'y', .13, .08)
     with part('Lid', 'Lifted off once a year for service.', (0, 0, .75), 1):
         lathe([(.62, .16), (.62, .31), (.66, .31), (.69, .26), (.69, .16)], 'grey', d='z', seg=60)
         torus((0, 0, .624), 'z', .3, .004, 'rubber', 60, 6); [bolt((.225 * math.cos(q), .225 * math.sin(q), .684), 'z', .007) for q in [PI * k / 3 + .3 for k in range(6)]]
     with part('Window', 'The heading is read through it.', (0, 0, .95), 0):
         cz(.668, .676, .158, 'glass', seg=40)
-        cz(.664, .67, .163, 'rubber', ri=.15, seg=48)
+        cz(.664, .67, .1595, 'rubber', ri=.15, seg=48)
     with part('Compass card', 'Fixed to the sphere, so it always points north.', (0, 0, .52), 2):
         cz(.565, .57, .15, 'white', seg=48); disc((0, 0, .57), 'z', .145, 'compass')
         cz(.49, .565, .012, 'machined', seg=20); torus((0, 0, .567), 'z', .15, .003, 'dark', 48, 6)
     with part('Outer sphere', 'Follows the inner one with a small motor, so that nothing rubs. Shown cut.', (.62, 0, .12), 4):
-        lathe([(-.19 * math.cos(math.radians(8 * i)), .19 * math.sin(math.radians(8 * i))) for i in range(23)] + [(.176 * math.cos(math.radians(8 * i)), .176 * math.sin(math.radians(8 * i))) for i in range(23)], 'alu', (0, 0, .34), 'z', 48, -5, 185, ch=0)
+        lathe([(-.19 * math.cos(math.radians(8 * i)), max(.0145, .19 * math.sin(math.radians(8 * i)))) for i in range(23)] + [(.176 * math.cos(math.radians(8 * i)), max(.0145, .176 * math.sin(math.radians(8 * i)))) for i in range(23)], 'alu', (0, 0, .34), 'z', 48, -5, 185, ch=0)
         lathe([(-.004, .176), (-.004, .194), (.004, .194), (.004, .176)], 'machined', (0, 0, .34), 'z', 48, -5, 185, ch=0); [bolt((.185 * math.cos(q), .185 * math.sin(q), .344), 'z', .004) for q in [math.radians(15 + 25 * k) for k in range(7)]]
-    with part('Supporting liquid', 'The sphere floats in it.', (.62, 0, -.25), 5): lathe([(.17 * -math.cos(math.radians(10 * i)), .17 * math.sin(math.radians(10 * i))) for i in range(10)], 'cblue', (0, 0, .34), 'z', 40, 5, 170, ch=0)
+    with part('Supporting liquid', 'The sphere floats in it.', (.62, -.32, .12), 5): lathe([(.17 * -math.cos(math.radians(10 * i)), .17 * math.sin(math.radians(10 * i))) for i in range(10)] + [(.158 * -math.cos(math.radians(10 * i)), .158 * math.sin(math.radians(10 * i))) for i in range(9, -1, -1)], 'cblue', (0, 0, .34), 'z', 40, 5, 170, ch=0)
     with part('Inner sphere', 'Holds the two spinning wheels. The turning of the earth brings it to true north.', (0, -.6, .2), 3):
         lathe([(-.15 * math.cos(math.radians(8 * i)), .15 * math.sin(math.radians(8 * i))) for i in range(23)] + [(.14 * math.cos(math.radians(8 * i)), .14 * math.sin(math.radians(8 * i))) for i in range(23)], 'copper', (0, 0, .34), 'z', 48, 0, 180, ch=0)
         lathe([(-.003, .14), (-.003, .154), (.003, .154), (.003, .14)], 'brass', (0, 0, .34), 'z', 48, 0, 180, ch=0)
-    with part('Gyro wheels', 'Each spins about 200 times a second. A wheel this fast keeps its direction.', order=2, inst=[(0, 0, 0), (0, 0, 0)], exi=lambda i: ((-.42, .42)[i], -.62, .08)):
-        with at(x=0, y=0, z=.34): lathe([(-.03, 0), (-.03, .069), (-.027, .072), (.027, .072), (.03, .069), (.03, .055), (.018, .05), (.018, .03), (.034, .026), (.034, 0)], 'brass', (0, 0, 0), 'x', 56, ch=0); [cx(.0175, .0185, .007, 'dark', y=.04 * math.cos(q), z=.04 * math.sin(q), seg=12, ch=0) for q in [PI * k / 4 for k in range(8)]]; [torus((s * .05, 0, 0), 'x', .012, .004, 'steel', 20, 8) for s in (-1, 1)]; cx(-.055, .055, .012, 'machined'); cx(-.034, .034, .04, 'machined')
-    with part('Wheel frame', 'Holds the wheels at a right angle to each other.', (0, -.62, -.2), 3):
+    with part('Gyro wheels', 'Each spins about 200 times a second. A wheel this fast keeps its direction.', order=2, inst=[(-.048, 0, 0), (.048, 0, 0)], exi=lambda i: ((-.38, .38)[i], -.66, .08)):
+        with at(x=0, y=0, z=.34, s=.8): lathe([(-.03, 0), (-.03, .069), (-.027, .072), (.027, .072), (.03, .069), (.03, .055), (.018, .05), (.018, .03), (.034, .026), (.034, 0)], 'brass', (0, 0, 0), 'x', 56, ch=0); [cx(.0175, .0185, .007, 'dark', y=.04 * math.cos(q), z=.04 * math.sin(q), seg=12, ch=0) for q in [PI * k / 4 for k in range(8)]]; [torus((s * .05, 0, 0), 'x', .012, .004, 'steel', 20, 8) for s in (-1, 1)]; cx(-.055, .055, .012, 'machined'); cx(-.034, .034, .04, 'machined')
+    with part('Wheel frame', 'Holds the two wheels in the middle of the sphere.', (0, -.66, -.2), 3):
         with at(x=0, y=0, z=.34):
-            [bx(x - .004, x + .004, -.02, .02, -.09, .09, 'steel', .002) for x in (-.06, .06)]; bx(-.06, .06, -.02, .02, -.094, -.086, 'steel', .002)
-            [cx(s * .06 - .007, s * .06 + .007, .018, 'steel', seg=24) for s in (-1, 1)]; [bolt((s * .064, 0, z), 'x' if s > 0 else '-x', .004) for s in (-1, 1) for z in (-.07, .07)]
-    with part('Follow-up motor', 'Turns the outer sphere after the inner one.', (.5, .3, -.1), 5):
-        cz(.09, .2, .035, 'blue', .2, .08); cz(.2, .23, .012, 'machined', .2, .08)
-        [torus((.2, .08, .1 + .012 * k), 'z', .035, .0025, 'blue', 28, 6) for k in range(8)]; cz(.218, .23, .018, 'brass', .2, .08, seg=28)
-    with part('Follow-up gear', 'Its turns are counted and sent out as the heading.', (0, .3, -.32), 6): prism([((.17 if k % 4 < 2 else .164) * math.cos(2 * PI * k / 288), (.17 if k % 4 < 2 else .164) * math.sin(2 * PI * k / 288)) for k in range(288)], .115, .13, 'brass', 'z', [circ(.1, 48)], ch=0)
-    with part('Electronics', 'Sends the heading to every screen, many times a second.', (-.5, .4, 0), 6): board(-.2, 0, .1, .28, .2)
-    with part('Heating and cooling', 'Keeps the liquid at a steady temperature.', (-.45, -.35, -.2), 5):
-        torus((0, 0, .1), 'z', .2, .01, 'copper', 40, 8); cz(.075, .1, .03, 'dark', -.2, 0)
+            [bx(x - .004, x + .004, -.02, .02, -.08, .08, 'steel', .002) for x in (-.1, .1)]; bx(-.1, .1, -.02, .02, -.084, -.076, 'steel', .002)
+            [cx(s * .1 - .007, s * .1 + .007, .018, 'steel', seg=24) for s in (-1, 1)]; [bolt((s * .104, 0, z), 'x' if s > 0 else '-x', .004) for s in (-1, 1) for z in (-.06, .06)]
+    with part('Follow-up motor', 'Turns the outer sphere after the inner one.', (.5, .3, .02), 5):
+        cz(.113, .2, .035, 'blue', .2, .08); cz(.2, .23, .012, 'machined', .2, .08)
+        [torus((.2, .08, .12 + .0105 * k), 'z', .035, .0025, 'blue', 28, 6) for k in range(8)]; cz(.218, .23, .018, 'brass', .2, .08, seg=28)
+    with part('Follow-up gear', 'Its turns are counted and sent out as the heading.', (0, 0, .02), 6): prism([((.17 if k % 4 < 2 else .164) * math.cos(2 * PI * k / 288), (.17 if k % 4 < 2 else .164) * math.sin(2 * PI * k / 288)) for k in range(288)], .115, .13, 'brass', 'z', [circ(.1, 48)], ch=0)
+    with part('Electronics', 'Sends the heading to every screen, many times a second.', (-.62, .1, 0), 6): board(-.2, 0, .1, .28, .2)
+    with part('Heating and cooling', 'Keeps the liquid at a steady temperature.', (-.45, -.35, -.1), 5):
+        torus((0, 0, .1), 'z', .2, .01, 'copper', 40, 8); cz(.083, .1, .03, 'dark', -.2, 0)
         [bx(-.225, -.175, -.0012 + .008 * (k - 2), .0012 + .008 * (k - 2), .1, .118, 'alu', 0) for k in range(5)]; pipe([(.2, 0, .1), (.24, -.05, .1), (.26, -.08, .1)], .008, 'copper', .02, 10)
     with part('Base plate', 'Its lubber line is set exactly along the ship.', (0, 0, -.12), 9):
         cz(.055, .068, .3, 'castdark', seg=60); bx(.29, .34, -.004, .004, .056, .07, 'red', 0)
-        [bolt((.27 * math.cos(q), .27 * math.sin(q), .068), 'z', .01) for q in [PI * k / 4 + .39 for k in range(8)]]; [bx(.285, .3, -.0008, .0008, .068, .0686, 'white', 0)]; [box((.292 * math.cos(q), .292 * math.sin(q), .0682), (.0015, .0015, .0006), 'white', 0) for q in [math.radians(-30 + 2.5 * k) for k in range(25)]]
+        [bolt((.24 * math.cos(q), .24 * math.sin(q), .068), 'z', .01) for q in [PI * k / 4 + .39 for k in range(8)]]; [bx(.285, .3, -.0008, .0008, .068, .0686, 'white', 0)]; [box((.292 * math.cos(q), .292 * math.sin(q), .0682), (.0015, .0015, .0006), 'white', 0) for q in [math.radians(-30 + 2.5 * k) for k in range(25)]]
 
 @model('magnetic_compass', 'Magnetic compass', GROUP)
 def magnetic_compass():
