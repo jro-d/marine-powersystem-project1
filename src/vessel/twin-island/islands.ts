@@ -100,7 +100,7 @@ function bridgeWing(s: Ship, side: number, x0: number, x1: number, y: number, in
   s.box('house', (x0 + x1) / 2, y + h / 2, side * (outer - 0.06), x1 - x0, h, 0.12, { edge: true });
   // Varnished cap rail, and a clear windscreen above the forward bulwark
   s.box('teak', x0 + 0.06, y + h + 0.04, side * mid, 0.24, 0.07, len); s.box('teak', x1 - 0.06, y + h + 0.04, side * mid, 0.24, 0.07, len); s.box('teak', (x0 + x1) / 2, y + h + 0.04, side * (outer - 0.06), x1 - x0, 0.07, 0.24);
-  s.box('screen', x1 - 0.04, y + h + 0.42, side * mid, 0.05, 0.68, len - 0.2); for (let i = 0; i <= 4; i++) s.box('steel', x1 - 0.04, y + h + 0.42, side * (inner + 0.1 + (len - 0.2) * i / 4), 0.08, 0.72, 0.06);
+  s.box('screen', x1 - 0.04, y + h + 0.42, side * mid, 0.05, 0.68, len - 0.2); for (let i = 0; i <= 4; i++) s.box('steel', x1 - 0.04, y + h + 0.42, side * (inner + 0.1 + (len - 0.2) * i / 4), 0.08, 0.72, 0.06); s.box('steel', x1 - 0.04, y + h + 0.79, side * mid, 0.09, 0.05, len - 0.14);
   // Control stand, compass repeater on its pedestal, searchlight, engine telegraph lamp
   s.box('steel', x1 - 0.55, y + 0.55, side * (outer - 2.2), 0.6, 1.1, 1.5); s.box('dark', x1 - 0.6, y + 1.14, side * (outer - 2.2), 0.62, 0.08, 1.4, { tiltZ: 0.28 }); for (const d of [-0.4, 0, 0.4]) s.box('lamp', x1 - 0.68, y + 1.18, side * (outer - 2.2 + d), 0.2, 0.05, 0.24, { tiltZ: 0.28 });
   s.in(side > 0 ? 'bridge-simple' : '', () => {
@@ -111,7 +111,7 @@ function bridgeWing(s: Ship, side: number, x0: number, x1: number, y: number, in
   s.box('dark', x1 - 1.9, y + 0.5, side * (outer + 0.22), 1.5, 0.75, 0.08); s.box('dark', x1 - 2.6, y + 0.5, side * (outer + 0.32), 0.08, 0.75, 0.55); s.box('dark', x1 - 1.9, y + 0.13, side * (outer + 0.32), 1.5, 0.06, 0.55); s.tube(side < 0 ? 'redLight' : 'greenLight', [x1 - 2.2, y + 0.17, side * (outer + 0.38)], [x1 - 2.2, y + 0.6, side * (outer + 0.38)], 0.16);
   lifebuoy(s, x0 + 1.9, y + 0.62, side * (outer + 0.1), 'z');
   // Sliding door from the wheelhouse, under a short canopy
-  s.box('steel', (x0 + x1) / 2, y + 1.1, side * (inner + 0.02), 1.3, 2.2, 0.1); s.box('door', (x0 + x1) / 2, y + 1.08, side * (inner + 0.06), 1.1, 2.05, 0.1); s.box('window', (x0 + x1) / 2, y + 1.5, side * (inner + 0.1), 0.8, 0.95, 0.08);
+  s.in('wing-doors', () => {s.box('steel', (x0 + x1) / 2, y + 1.1, side * (inner + 0.02), 1.3, 2.2, 0.1); s.box('door', (x0 + x1) / 2, y + 1.08, side * (inner + 0.06), 1.1, 2.05, 0.1); s.box('window', (x0 + x1) / 2, y + 1.5, side * (inner + 0.1), 0.8, 0.95, 0.08); });
 }
 
 /** After and forward edge of the open bridge wings, from the front of the house. */
@@ -124,12 +124,31 @@ export function forwardIsland(s: Ship) {
   const y0 = y, side = w / 2 + 1.1;
   const gaps = stairway(s, Array.from({ length: count + 1 }, (_, i) => y0 + i * dh), Array.from({ length: count + 1 }, () => x0 - 1.6), 12, 16.6, undefined, true);
   for (let i = 0; i < count; i++, y += dh) {
-    s.deck = i + 1; s.block('house', x0, x1, y, y + dh, w, { edge: true });
-    s.block('house', x0 - 1.6, x1 + 0.3, y + dh - 0.22, y + dh, w + 2.4, { edge: true });
-    s.block('steel', x0 - 1.62, x1 + 0.32, y + dh - 0.07, y + dh - 0.02, w + 2.44); // deck edge
-    windowsOn(s, x0, x1, w, y + 2.1, { skip: [0, 2], aft: [8] }); // the corridor ends in a door on either side, and the passage by the stairs in one aft
-    for (const d of [-1, 1]) { door(s, CORRIDOR, y, d * w / 2, 'z', d); lifebuoy(s, x0 - 1.56, y + dh + 0.65, d * 7, 'x'); floodlight(s, x0 - 1.3, y + dh, d * (side - 0.2), -1); }
-    door(s, x0, y, -0.6, 'x', -1);
+    s.deck = i + 1; const up = y + dh; s.in('house-slab', () => {
+      s.block('house', x0 - 1.6, x1 + 0.3, up - 0.22, up, w + 2.4, { edge: true });
+      s.block('steel', x0 - 1.62, x1 + 0.32, up - 0.07, up - 0.02, w + 2.44); // deck edge
+    });
+    // The same slab without its middle, where rooms and stairs are
+    s.in('walk-slab', () => {
+      const ring = (key: 'house' | 'steel', aft: number, fore: number, side: number, wide: number, low: number, high: number) => {
+        const put = (a: number, b: number, c: number, d: number) => s.box(key, (a + b) / 2, up - (low + high) / 2, (c + d) / 2, b - a, low - high, d - c);
+        put(aft, wide ? aft + wide : x0 + 0.06, -side, side); put(wide ? fore - wide : x1 - 0.06, fore, -side, side); for (const d of [-1, 1]) { const inner = wide ? side - wide : w / 2 - 0.06; put(x0, x1, d > 0 ? inner : -side, d > 0 ? side : -inner); }
+      };
+      // The top one is the roof beside the wheelhouse and behind it
+      if (i === count - 1) {
+        for (const d of [-1, 1]) s.box('house', (x0 + x1) / 2, up - 0.11, d * (18.6 + w / 2 - 0.06) / 2, x1 - x0 - 0.12, 0.22, w / 2 - 18.66);
+        const flat = (a: number, b: number, low: number, high: number, c: number, d: number) => s.box('house', (a + b) / 2, up + (low + high) / 2, (c + d) / 2, b - a, high - low, d - c);
+        // The stairs end below a low cover
+        flat(x0 + 0.06, x0 + 1.1, -0.22, 0, -18.6, -0.05); flat(x0 + 0.06, x0 + 1.1, -0.22, 0, 3.15, 18.6); flat(x0 - 0.1, x0 + 1, 0.08, 0.2, -0.13, 3.23); flat(x0 - 0.1, x0 - 0.03, 0, 0.08, -0.13, 3.23); for (const z of [-0.13, 3.16]) flat(x0 - 0.1, x0 + 1, 0, 0.08, z, z + 0.07);
+      }
+      ring('house', x0 - 1.6, x1 + 0.3, w / 2 + 1.2, 0, 0.22, 0); ring('steel', x0 - 1.62, x1 + 0.32, w / 2 + 1.22, 0.1, 0.07, 0.02);
+    });
+    s.in('house-walls', () => {
+      s.block('house', x0, x1, y, up, w, { edge: true });
+      windowsOn(s, x0, x1, w, y + 2.1, { skip: [0, 2], aft: [8] }); // the corridor ends in a door on either side, and the passage by the stairs in one aft
+      for (const d of [-1, 1]) door(s, CORRIDOR, y, d * w / 2, 'z', d); door(s, x0, y, -0.6, 'x', -1);
+    });
+    for (const d of [-1, 1]) { lifebuoy(s, x0 - 1.56, y + dh + 0.65, d * 7, 'x'); floodlight(s, x0 - 1.3, y + dh, d * (side - 0.2), -1); }
     for (const [z, r] of [[1.6, 0.16], [2.1, 0.1], [2.45, 0.1], [-2.2, 0.2]]) s.tube('steel', [x0 - 0.2, y, z], [x0 - 0.2, y + dh, z], r); // pipe and cable runs
     {
       // Walkways round the aft end and along both sides; the lifeboat platform takes the place of the first one's rail, and the top one's stops at the bridge wing
@@ -146,29 +165,31 @@ export function forwardIsland(s: Ship) {
   const bx0 = x0 + 1, bx1 = x1 + WING.fore, bh = 4, half = 20.6, aft = bx1 - 6.5;
   // The room under the roof: floor, low walls all round, and a clear window ahead
   const hz = w * 0.39, wall = (xa: number, xb: number, za: number, zb: number) => s.box('house', (xa + xb) / 2, y + 0.62, (za + zb) / 2, Math.max(0.14, xb - xa), 1.24, Math.max(0.14, zb - za));
-  s.block('house', x1 + 0.2, bx1, y - 0.2, y, half * 2); s.block('hatch', bx0, aft, y, y + 0.09, hz * 2); s.block('hatch', aft, bx1 - 0.05, y, y + 0.09, half * 2 - 0.1);
+  s.block('house', x1 + 0.2, bx1, y - 0.2, y, half * 2); s.in('bridge-floor', () => s.block('hatch', bx0, aft, y, y + 0.09, hz * 2)); s.block('hatch', aft, bx1 - 0.05, y, y + 0.09, half * 2 - 0.1);
   s.in('bridge-room', () => {
     wall(bx0 + 0.07, bx0 + 0.07, -hz, hz);
-    for (const d of [-1, 1]) { wall(bx0, aft, d * hz, d * hz); wall(aft + 0.07, aft + 0.07, Math.min(d * hz, d * half), Math.max(d * hz, d * half)); wall(aft, bx1, d * (half - 0.07), d * (half - 0.07)); }
+    for (const d of [-1, 1]) { wall(bx0, aft, d * hz, d * hz); wall(aft + 0.07, aft + 0.07, Math.min(d * hz, d * half), Math.max(d * hz, d * half)); const at = x1 + (WING.aft + WING.fore) / 2; wall(aft, at - 0.55, d * (half - 0.07), d * (half - 0.07)); wall(at + 0.55, bx1, d * (half - 0.07), d * (half - 0.07)); }
     wall(bx1 - 0.07, bx1 - 0.07, -half, half);
     s.box('screen', bx1 - 0.07, y + 2.15, 0, 0.04, 1.8, half * 2 - 0.3); s.box('house', bx1 - 0.07, y + 3.1, 0, 0.16, 0.12, half * 2);
     for (let i = 0; i <= 20; i++) s.box('house', bx1 - 0.07, y + 2.15, (i / 20 - 0.5) * (half * 2 - 0.2), 0.12, 1.85, 0.1);
   });
-  s.in('bridge-top', () => {
+  s.in('bridge-walls', () => {
   s.block('house', aft, bx1, y, y + 1.25, half * 2, { edge: true });
   s.block('house', bx0, bx1 - 0.6, y, y + bh, hz * 2, { edge: true });
   s.block('window', aft + 0.15, bx1 - 0.12, y + 1.25, y + 3.05, half * 2 - 0.3);
-  s.block('house', aft - 0.2, bx1 + 0.75, y + 3.05, y + bh, half * 2 + 1.6, { edge: true });
-  ['accent', 'green', 'clay'].forEach((c, i) => s.block(c as 'accent', aft - 0.25, bx1 + 0.8, y + 3.2 + i * 0.2, y + 3.4 + i * 0.2, half * 2 + 1.7));
   const nm = Math.floor(half * 2 / 2);
   for (let i = 0; i <= nm; i++) { const z = (i / nm - 0.5) * (half * 2 - 0.35); for (const x of [bx1 - 0.06, aft + 0.1]) s.box('house', x, y + 2.15, z, 0.16, 1.9, 0.14); if (i < nm && i % 2 === 0) s.beam('dark', [bx1 + 0.03, y + 3, z + 0.5], [bx1 + 0.03, y + 2, z + 1.1], 0.05, 0.03); } // wipers
   for (const d of [-1, 1]) for (let x = aft + 1.6; x < bx1 - 0.6; x += 1.6) s.box('house', x, y + 2.15, d * (half - 0.08), 0.12, 1.9, 0.14);
+  });
+  s.in('bridge-top', () => {
+  s.block('house', aft - 0.2, bx1 + 0.75, y + 3.05, y + bh, half * 2 + 1.6, { edge: true });
+  ['accent', 'green', 'clay'].forEach((c, i) => s.block(c as 'accent', aft - 0.25, bx1 + 0.8, y + 3.2 + i * 0.2, y + 3.4 + i * 0.2, half * 2 + 1.7));
   });
   for (const d of [-1, 1]) {
     bridgeWing(s, d, x1 + WING.aft, x1 + WING.fore, y, half);
     // Brackets that carry the wing down to the house
     for (const x of [bx1 - 0.9, bx1 - 4.2]) { s.tube('house', [x, y - 0.2, d * (BEAM / 2 - 1.6)], [x, y - 5.2, d * (w / 2 - 0.2)], 0.24); s.beam('house', [x, y - 0.45, d * (w / 2)], [x, y - 0.45, d * (BEAM / 2 - 0.6)], 0.5, 0.2); }
-    s.in('bridge-top', () => { door(s, bx0, y, d * 12, 'x', -1); for (const z of [3, 6, 9, 15]) pane(s, bx0, y + 2.1, d * z, 'x', -1); });
+    s.in('bridge-walls', () => { door(s, bx0, y, d * 12, 'x', -1); for (const z of [3, 6, 9, 15]) pane(s, bx0, y + 2.1, d * z, 'x', -1); });
   }
   const front = y; y += bh;
 
@@ -220,6 +241,21 @@ function deckStores(s: Ship) {
     }
     for (const x of [105.2, 106.4, 107.6]) s.box('dark', x, D + 2.1, -22.02, 0.8, 0.5, 0.05);
   });
+  // While somebody walks on deck: the stores with open doorways, and the little houses over the stairs that lead below
+  s.in('walk-casing', () => {
+    const t = 0.05, shell = (a: number, b: number, c: number, e: number, h: number, way: 'x' | 'z', at: number, face: number) => {
+      const put = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => s.box('house', (x0 + x1) / 2, D + (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0);
+      for (const [x0, x1, z0, z1, open] of [[a, a + t, c, e, false], [b - t, b, c, e, way === 'x'], [a, b, c, c + t, way === 'z' && face < 0], [a, b, e - t, e, way === 'z' && face > 0]] as const) {
+        if (!open) put(x0, x1, 0, h, z0, z1); else if (way === 'x') { put(x0, x1, 0, h, z0, at - 0.46); put(x0, x1, 0, h, at + 0.46, z1); put(x0, x1, 2.08, h, at - 0.46, at + 0.46); } else { put(x0, at - 0.46, 0, h, z0, z1); put(at + 0.46, x1, 0, h, z0, z1); put(at - 0.46, at + 0.46, 2.08, h, z0, z1); }
+      }
+      s.box('steel', (a + b) / 2, D + h + 0.05, (c + e) / 2, b - a + 0.3, 0.1, e - c + 0.3);
+    };
+    for (const [a, b, d, at] of [[101.5, 108.5, -1, 102.8], [101.5, 104.9, 1, 103.2], [105.1, 108.5, 1, 106.8]] as const) { shell(a, b, d > 0 ? 17.1 : -22, d > 0 ? 22 : -17.1, 3, 'z', at, d); mushroom(s, b - 0.8, D + 3.1, d * 19.55, 0.3, 0.7); }
+    for (const x of [105.2, 106.4, 107.6]) s.box('dark', x, D + 2.1, -22.02, 0.8, 0.5, 0.05);
+    for (const d of [-1, 1]) { shell(262.7, 268.2, d > 0 ? 24.35 : -26.05, d > 0 ? 26.05 : -24.35, 2.35, 'x', d * 25.2, 1); mushroom(s, 263.6, D + 2.45, d * 25.2, 0.24, 0.45); floodlight(s, 268, D + 2.45, d * 25.2, 1); }
+    // The same at both ends of the ship: down to the steering gear, and at the bow down to the thrusters
+    shell(7.55, 13.35, -1.06, 1.06, 2.35, 'x', 0, 1); mushroom(s, 8.5, D + 2.45, 0, 0.24, 0.45); floodlight(s, 13.15, D + 2.45, 0, 1); shell(365.4, 367.1, -0.7, 4.8, 2.35, 'z', 366.25, 1); mushroom(s, 366.25, D + 2.45, 0.3, 0.24, 0.45); floodlight(s, 366.25, D + 2.45, 4.6, 0, 1);
+  });
 }
 
 const FUNNEL = { x0: 86, x1: 101, z: 7, height: 17.6, width: 8.5 };
@@ -228,13 +264,19 @@ const EXHAUSTS: [number, number, number, number][] = [[2.6, 0, 1.05, 3.4], [5.6,
 /** Aft island: engine casing and twin funnels. */
 export function aftIsland(s: Ship) {
   const x0 = mx(GA.casing.minX), x1 = mx(GA.casing.maxX), w = GA.casing.halfWidth * 2 * M, y1 = my(GA.casing.top), cx = (x0 + x1) / 2, side = w / 2;
-  s.block('house', x0, x1, D, y1, w, { edge: true }); s.block('house', x0 - 0.5, x1 + 0.5, y1, y1 + 0.4, w + 1); s.block('steel', x0 - 0.52, x1 + 0.52, y1 + 0.28, y1 + 0.34, w + 1.04);
+  s.in('casing-walls', () => { s.block('house', x0, x1, D, y1, w, { edge: true }); for (const d of [-1, 1]) door(s, x0 + 2.2, D, d * side, 'z', d); });
+  // The same as a shell with two doorways, for somebody who walks inside
+  s.in('walk-casing', () => {
+    const t = 0.05, put = (a: number, b: number, y0: number, y2: number, c: number, d: number) => s.box('house', (a + b) / 2, (y0 + y2) / 2, (c + d) / 2, b - a, y2 - y0, d - c), at = x0 + 2.2;
+    put(x0, x0 + t, D, y1, -side, side); put(x1 - t, x1, D, y1, -side, side); for (const d of [-1, 1]) { const [p, q] = d > 0 ? [side - t, side] : [-side, t - side]; put(x0, at - 0.46, D, y1, p, q); put(at + 0.46, x1, D, y1, p, q); put(at - 0.46, at + 0.46, D + 2.08, y1, p, q); }
+  });
+  s.block('house', x0 - 0.5, x1 + 0.5, y1, y1 + 0.4, w + 1); s.block('steel', x0 - 0.52, x1 + 0.52, y1 + 0.28, y1 + 0.34, w + 1.04);
   const levels = [D + 7, D + 14];
   for (let k = 0; k < 6; k++) windowsOn(s, x0, x1, w, D + 2 + k * 3.4, { ends: false, pitch: 5.2, skip: k ? [0, 2, 3] : [0, 2, 3, 4] }); // the stores on deck stand there
   for (const d of [-1, 1]) {
     // Engine room air intakes, doors at each level, welded stiffeners
     louvre(s, cx + 0.6, D + 11, d * side, 8, 4, d); louvre(s, cx + 0.6, D + 17.4, d * side, 8, 3, d); louvre(s, cx - 1.4, D + 4.3, d * side, 3.4, 2.6, d);
-    for (const y of [D, ...levels]) { door(s, x0 + 2.2, y, d * side, 'z', d); door(s, x0, y, d * 12, 'x', -1); }
+    for (const y of [D, ...levels]) { if (y > D) door(s, x0 + 2.2, y, d * side, 'z', d); door(s, x0, y, d * 12, 'x', -1); }
     for (let x = x0 + 4.4; x < x1; x += 5.2) s.box('house', x, (D + y1) / 2, d * (side + 0.04), 0.12, y1 - D, 0.1);
     for (const x of [x0, x1]) s.box('house', x, (D + y1) / 2, d * side, 0.3, y1 - D, 0.3);
     for (const [x, r] of [[x1 - 1.5, 0.14], [x1 - 1.1, 0.09]]) s.tube('steel', [x, D, d * (side + 0.2)], [x, y1, d * (side + 0.2)], r);

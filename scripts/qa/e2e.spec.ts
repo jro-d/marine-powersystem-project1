@@ -353,7 +353,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       const water = find('Water').geometry.attributes.position; let inside = 0;
       for (let i = 0; i < water.count; i++) if (Math.abs(water.getX(i) - 200) < 60 && Math.abs(water.getZ(i)) < 30) inside++;
       const crew = box('Seafarers');
-      return { water: find('Water').material.uniforms.time.value, flag: find('Flags').material.uniforms.time.value, rudder: find('Rudder').rotation.y, inside, crew: [crew.min.x, crew.max.x], kn: (window as any).app.simEngine.shipSpeedKn, sailed: v.water.sailed, now: performance.now() / 1000, island: v.openSea.islands[0].position.x, boats: v.openSea.fleet.boats.length, near: ['Harbour', 'PilotBoat'].some((n) => Boolean(find(n))) };
+      return { water: find('Water').material.uniforms.time.value, flag: find('Flags').material.uniforms.time.value, rudder: find('Rudder').rotation.y, inside, crew: [crew.min.x, crew.max.x], kn: (window as any).app.simEngine.shipSpeedKn, sailed: v.water.sailed, now: performance.now() / 1000, island: v.openSea.islands[4].position.x /* half-way: the first one may reach its end and start again */, boats: v.openSea.fleet.boats.length, near: ['Harbour', 'PilotBoat'].some((n) => Boolean(find(n))) };
     });
     await page.waitForFunction(() => (window as any).app.vessel.scene.getObjectByName('Seafarers').visible, null, { timeout: 25_000 });
     const before = await read(); await expect.poll(async () => (await read()).water, { timeout: 30_000 }).toBeGreaterThan(before.water + 0.1); const after = await read();
@@ -454,7 +454,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
 
     // Power mode: all groups, with cables. One group is open at a time
     await page.locator('#modeTabs [data-mode="power"]').click(); await expect(page.locator('#groups .group')).toHaveCount(9);
-    expect(await made()).toMatchObject({ cables: true, engine: true });
+    await expect.poll(made, { message: 'cables and engine are shown with the next picture' }).toMatchObject({ cables: true, engine: true });
     await page.locator('#groups [data-open-group="emergency"]').click(); await page.locator('#groups [data-open-group="generation"]').click(); await expect(page.locator('.group-body')).toHaveCount(1);
     await page.getByRole('button', { name: 'Start Diesel generator 2' }).click(); await expect(page.locator('[data-live="src:dg2"]')).toContainText('% load', { timeout: 25_000 });
     await expect(page.getByRole('switch', { name: 'Diesel generator 2, breaker' })).toHaveAttribute('aria-checked', 'true');

@@ -171,8 +171,33 @@ interface BoxOptions { edge?: boolean; color?: number; tiltZ?: number; rotY?: nu
 interface PartLook { solid: THREE.Material | null; glass: THREE.Material | null; shadow: boolean; order: number; receive?: boolean; cutaway?: boolean }
 
 /** Parts of the ship that come off together: the roof of the wheelhouse with all that stands on it, simple shapes that make way for
- * detailed models when the bridge is shown, and what is only seen once the roof is off. */
-export type Layer = '' | 'bridge-top' | 'bridge-simple' | 'bridge-room' | 'stores';
+ * detailed models when the bridge is shown, and what is only seen once the roof is off. While somebody walks through the ship, the doors to
+ * the bridge wings, part of its floor, the walls and slabs of the house and the closed engine casing make way for doors that open and for
+ * rooms, and the two `walk-` layers take their place. */
+export type Layer = '' | 'bridge-top' | 'bridge-walls' | 'bridge-simple' | 'bridge-room' | 'stores' | 'wing-doors' | 'bridge-floor' | 'house-walls' | 'house-slab' | 'casing-walls' | 'walk-slab' | 'walk-casing';
+/** Where the deck is open below the engine casing and the covered stairs: to the passages, the steering gear and the bow thrusters. As [x0, x1, z0, z1]. */
+const DECK_HOLES = [[82.04, 108.96, -16.96, 16.96], [262.75, 268.15, 24.4, 26], [262.75, 268.15, -26, -24.4], [7.6, 13.3, -1.01, 1.01], [365.45, 367.05, -0.65, 4.75]];
+/** Seen from close by, painted steel has welds, a grain and faint stains. `on` is 1 while somebody walks there. The deck also opens over the engine room. */
+export function plated(m: THREE.Material, on: { value: number }, kind: 'wall' | 'deck') {
+  const test = DECK_HOLES.map(([a, b, c, d]) => `(vPlate.x > ${a.toFixed(2)} && vPlate.x < ${b.toFixed(2)} && vPlate.z > ${c.toFixed(2)} && vPlate.z < ${d.toFixed(2)})`).join(' || ');
+  m.onBeforeCompile = (s) => {
+    s.uniforms.walkOn = on; s.vertexShader = `varying vec3 vPlate;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPlate = transformed;
+      #ifdef USE_INSTANCING
+        vPlate = (instanceMatrix * vec4(transformed, 1.)).xyz;
+      #endif`);
+    s.fragmentShader = `varying vec3 vPlate; uniform float walkOn;
+      float weld(float v, float every, float w) { float d = abs(fract(v / every + .5) - .5) * every, f = fwidth(v) + 1e-5; return (1. - smoothstep(w, w + f, d)) * min(1., 2. * w / f); }
+      float spot(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(spot(i), spot(i + vec2(1., 0.)), f.x), mix(spot(i + vec2(0., 1.)), spot(i + vec2(1.)), f.x), f.y); }
+      ${s.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      if (walkOn > .5) { ${kind === 'deck' ? `if (${test}) discard;` : ''}
+        vec3 pn = abs(normalize(cross(dFdx(vPlate), dFdy(vPlate)))); vec2 at = pn.y > .7 ? vPlate.xz : pn.x > pn.z ? vPlate.zy : vPlate.xy; float near = 1. - smoothstep(.002, .012, fwidth(at.x) + fwidth(at.y));
+        ${kind === 'deck' ? `float mark = max(weld(at.x, 6., .012), weld(at.y, 2.6, .012)); diffuseColor.rgb *= 1. + .22 * (cloud(at * .35) - .5) + .16 * (cloud(at * 2.3) - .5) + .5 * near * (spot(floor(at * 160.)) - .5) - .3 * mark;`
+          : `float mark = pn.y > .7 ? max(weld(at.x, 3.2, .008), weld(at.y, 2.4, .008)) : max(weld(at.x + 1.1, 3.2, .008), weld(at.y - .7, 2., .008)); diffuseColor.rgb *= .64 * (1. + .07 * (cloud(at * vec2(.6, .3)) - .5) + .05 * (cloud(at * vec2(5., .4)) - .5) + .03 * near * (spot(floor(at * 260.)) - .5) - .3 * mark);`} }`);
+  };
+  m.customProgramCacheKey = () => `plated-${kind}`;
+}
 
 /** A container on deck, in metres from the stern, keel and centreline; `y` is its middle. */
 export interface Slot { x: number; y: number; z: number; bay: number; row: number; tier: number; color: number }
@@ -187,19 +212,20 @@ export class Ship {
   showSlot(slot: Slot, on: boolean) { const { mesh, index, item } = this.aboard.get(slot)!; mesh!.setMatrixAt(index, on ? item.m : new THREE.Matrix4().makeScale(0, 0, 0)); mesh!.instanceMatrix.needsUpdate = true; for (const o of this.group.children) if (o.userData.lifted) (o as THREE.InstancedMesh).instanceMatrix.needsUpdate = true; }
   private mats = makeMaterials();
   private cutSide = { value: 0 };
+  private walkOn = { value: 0 };
   private look: 'solid' | 'glass' = 'solid';
   constructor(openings?: Openings) {
-    if (openings) { for (const key of ['topsides', 'under'] as const) for (const m of this.mats[key]) pierce(m, openings, this.cutSide, key); for (const m of this.mats.tunnel) pierce(m, openings, this.cutSide, 'tunnel'); }
+    plated(this.mats.deck[0]!, this.walkOn, 'deck'); plated(this.mats.house[0]!, this.walkOn, 'wall'); if (openings) { for (const key of ['topsides', 'under'] as const) for (const m of this.mats[key]) pierce(m, openings, this.cutSide, key); for (const m of this.mats.tunnel) pierce(m, openings, this.cutSide, 'tunnel'); }
   }
   private batches = new Map<string, { kind: Kind; key: Paint; layer: Layer; items: { m: THREE.Matrix4; color?: number; deck: number }[] }>();
   private edgePts = new Map<string, { layer: Layer; deck: number; pts: number[] }>();
   private layer: Layer = '';
-  private hidden = new Set<Layer>(['bridge-room']);
+  private hidden = new Set<Layer>(['bridge-room', 'walk-slab', 'walk-casing']);
   /** Deck of the forward house that parts made now belong to: 1 to 8, 9 for the bridge, 0 for the rest of the ship. */
   deck = 0;
   private house = { below: 99, from: 99, lift: 0, shown: false };
   /** Parts made in `fn` can be hidden or lifted together. */
-  in(layer: Layer, fn: () => void) { const keep = [this.layer, this.deck] as const; this.layer = layer; if (layer.startsWith('bridge')) this.deck = 9; fn(); [this.layer, this.deck] = keep; }
+  in(layer: Layer, fn: () => void) { const keep = [this.layer, this.deck] as const; this.layer = layer; if (layer.startsWith('bridge') || layer === 'wing-doors') this.deck = 9; fn(); [this.layer, this.deck] = keep; }
   /** Show or hide a layer, or lift it by some metres. */
   setLayer(layer: Layer, shown: boolean, lift = 0) {
     for (const o of this.group.children) if (o.userData.layer === layer) o.position.y = lift;
@@ -222,6 +248,15 @@ export class Ship {
     this.refresh();
   }
   private inHouse(o: THREE.Object3D) { const { below, from, shown, lift } = this.house; if (o.userData.lifted) return shown; const deck = o.userData.deck as number; if (!deck) return true; if (from > 9) return deck < below; const up = deck >= from; o.position.y = up ? lift : 0; return up ? shown : deck < below; }
+  private opened = '';
+  /** Decks of the house whose painted walls make way for real ones, with windows and doors; and whether the deck is open over the engine room. */
+  openDecks(list: number[], deck: boolean) {
+    this.walkOn.value = Number(deck); if (list.join() === this.opened) return; this.opened = list.join(); const none = new THREE.Matrix4().makeScale(0, 0, 0), m = new THREE.Matrix4();
+    for (const o of this.group.children) {
+      const cuts = o.userData.cuts as number[] | undefined; if (o.userData.layer !== 'house-walls' || !cuts || !(o instanceof THREE.InstancedMesh)) continue; const whole = (o.userData.whole ??= (o.instanceMatrix.array as Float32Array).slice()) as Float32Array;
+      for (let d = 1; d <= 9; d++) for (let i = cuts[d]; i < (cuts[d + 1] ?? o.instanceMatrix.count); i++) o.setMatrixAt(i, list.includes(d) ? none : m.fromArray(whole, i * 16)); o.instanceMatrix.needsUpdate = true;
+    }
+  }
   /** Current local frame, for parts built around their own origin. */
   private frame = new THREE.Matrix4();
   within(matrix: THREE.Matrix4, fn: () => void) { const keep = this.frame.clone(); this.frame.multiply(matrix); fn(); this.frame.copy(keep); }

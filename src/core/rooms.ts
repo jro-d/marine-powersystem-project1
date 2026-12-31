@@ -138,7 +138,7 @@ under('ecr', 'Engine control room', [109.4, 118.6, -4.3, 4.3], 22.1, 'blue', 'Th
 under('engines', 'Engine room walkways', [84, 104, -17.6, 17.6], 9.4, 'steel', 'Gratings with rails lead along both main engines, half-way up, with lights above them.', [], { open: true, machines: ['mainEngine', 'mainEngine2'] });
 under('ahead', 'Forward auxiliary room', [264, 288, -7, 13], 2.3, 'steel', 'The emergency fire pump stands here, far from the engine room. A ladder leads up to the deck.', [['store_rack', 'c', 3, 4, 2], ['store_rack', 'c', 5.2, 4, 2], ['work_bench', 'c', 8.4, 4, 2], ['lockers', 'c', 16.5, 4, 2]], { open: true, machines: ['eFire'] });
 
-under('thrusters', 'Bow thruster room', [338, 356, -5.2, 5.2], 2.5, 'steel', 'Two motors turn the propellers in the tunnels below. People come down by the ladder.', [['store_rack', 'c', 1.4, 9.8, 2], ['work_bench', 'c', 16, 1, 0]], { open: true, machines: ['bow', 'bow2'] });
+under('thrusters', 'Bow thruster room', [338, 356, -5.2, 5.2], 2.5, 'steel', 'Two motors turn the propellers in the tunnels below. People come down by the stairs from the bow.', [['store_rack', 'c', 1.4, 9.8, 2], ['work_bench', 'c', 16, 1, 0]], { open: true, machines: ['bow', 'bow2'] });
 
 export const ROOMS: readonly Room[] = rooms;
 export const roomById: Record<string, Room | undefined> = Object.fromEntries(ROOMS.map((r) => [r.id, r]));
