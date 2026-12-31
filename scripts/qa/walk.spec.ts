@@ -7,7 +7,7 @@ async function open(page: Page) {
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 400)); });
   await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
   await page.locator('#startWalk').click();
-  await page.waitForFunction(() => { const w = (window as any).app.vessel.walk; return w?.group.visible && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 19, 20].every((n) => w.has(n)); }, null, { timeout: 60_000 });
+  await page.waitForFunction(() => { const w = (window as any).app.vessel.walk; return w?.group.visible && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 19, 20, 56, 72, 82].every((n) => w.has(n)); }, null, { timeout: 60_000 });
   return errors;
 }
 /** Tools for the test person, in the page. */
@@ -99,7 +99,7 @@ test('nobody gets past a door that is shut, and every door opens for whoever wal
       for (const side of [1, -1]) { let went = false, asked = false, stood = false;
         for (let off = -d.width / 2 - 0.45; off <= d.width / 2 + 0.451; off += 0.075) {
           const x = z ? d.at + side * 0.5 : d.mid + off, y = z ? d.mid + off : d.at + side * 0.5; for (const l of w.doors.values()) for (const q of l) { q.open = 0; q.want = false; } w.place(n, x, y); if (w.level !== n || !w.free(x, y, w.y, 0.235)) continue; tries++; stood ||= Math.abs(off) < 0.1;
-          w.yaw = z ? (side > 0 ? Math.PI : 0) : -side * Math.PI / 2; for (let i = 0; i < 40; i++) { const before = across(), y0 = w.y; w.step(1 / 30, { ahead: 1, right: 0 }); if (d.want && Math.abs(off) < 0.1) asked = true; if (Math.abs(w.y - y0) > 0.3) break; if (before * side > 0 && across() * side <= 0) { const gap = beside() > d.width / 2 + 0.2 && d.kind !== 'fire'; /* another opening beside it */ if (!gap && (d.open <= 0.6 || beside() > d.width / 2)) past.push(`${d.kind} ${d.name} on ${n}, ${off.toFixed(2)} from its middle, open ${d.open.toFixed(2)}`); else if (!gap) went = true; break; } }
+          w.yaw = z ? (side > 0 ? Math.PI : 0) : -side * Math.PI / 2; for (let i = 0; i < (d.kind === 'sliding' ? 90 : 40); i++) { const before = across(), y0 = w.y; w.step(1 / 30, { ahead: 1, right: 0 }); if (d.want && Math.abs(off) < 0.1) asked = true; if (Math.abs(w.y - y0) > 0.3) break; if (before * side > 0 && across() * side <= 0) { const gap = beside() > d.width / 2 + 0.2 && d.kind !== 'fire'; /* another opening beside it */ if (!gap && (d.open <= 0.6 || beside() > d.width / 2)) past.push(`${d.kind} ${d.name} on ${n}, ${off.toFixed(2)} from its middle, open ${d.open.toFixed(2)}`); else if (!gap) went = true; break; } }
         }
         if (stood && !went && d.kind !== 'lift' && d.kind !== 'shut') held.push(`${d.kind} ${d.name} on ${n} from side ${side}, asked ${asked}`);
       }
@@ -113,10 +113,16 @@ test('nobody gets past a door that is shut, and every door opens for whoever wal
 const PLACES: [name: string, level: number, x: number, z: number, room: string | RegExp][] = [
   ['bow', 10, 396, 3, 'Forecastle'], ['stern', 10, 2, 6, 'After mooring deck'], ['port side amidships', 10, 200, -29.3, 'port side'], ['starboard side amidships', 10, 200, 29.3, 'starboard side'], ['shore connection', 10, 103, -28, 'port side'], ['last passage before the bow, port', 10, 357, -25, /Between|port/], ['last passage before the bow, starboard', 10, 357, 25, /Between|starboard/],
   ['emergency generator room', 1, 277.5, -12.5, /mergency/], ['CO2 room', 10, 104, -19, 'CO₂ room'], ['gas bottle store', 10, 103.4, 19.5, 'Gas bottle store'], ['paint store', 10, 106.6, 19.5, 'Paint store'], ['port casing platform', 11, 84.2, -16.4, 'Upper platform'], ['ventilation fan', 11, 103.8, 8, 'Ventilation fan'],
-  ['upper floor, aft', 12, 72, 0, 'Upper floor'], ['switchboard room A', 12, 97, 0, 'Main switchboard rooms'], ['control room', 12, 113, 2.5, 'Control room'], ['workshop', 12, 99, 22, 'Workshop'], ['spare parts store', 12, 95, -22, 'Spare parts store'], ['walkway along the port engine', 13, 95, -5.25, 'Walkways along the engines'], ['walkway along the starboard engine', 13, 95, 15.55, 'Walkways along the engines'],
-  ['between the main engines', 14, 96, 0, 'Lowest floor'], ['generators', 14, 128, 0, 'Lowest floor'], ['shaft line', 14, 70, 14, 'Lowest floor'], ['port passage', 15, 200, -28, 'port passage'], ['starboard passage, forward end', 15, 266, 28, 'starboard passage'],
+  ['fourth floor, aft', 12, 77.6, 0, 'Fourth floor'], ['switchboard room A', 12, 97, 0, 'Main switchboard rooms'], ['control room', 12, 113, 2.5, 'Control room'], ['workshop', 12, 99, 22, 'Workshop'], ['spare parts store', 12, 95, -22, 'Spare parts store'], ['walkway along the port engine', 13, 95, -5.25, 'Walkways along the engines'], ['walkway along the starboard engine', 13, 95, 15.55, 'Walkways along the engines'],
+  ['second floor, aft', 13, 83.5, 0, 'Second floor'], ['fuel heater room', 13, 107.6, -18, 'Fuel heater room'], ['coolers on the second floor', 13, 113, 17, 'Second floor'],
+  ['third floor, aft', 70, 84, 0, 'Third floor'], ['engine stores', 70, 107.6, -16.8, 'Engine stores'], ['electrical workshop', 70, 108, 17, 'Electrical workshop'], ['welding shop', 70, 121, 17, 'Welding shop'],
+  ['fifth floor, forward', 71, 116, 0, 'Fifth floor'], ['incinerator room', 71, 108.2, -17.4, 'Incinerator room'], ['engine changing room', 71, 98, -22, 'Engine changing room'], ['laboratory', 71, 98, 22, 'Oil and water laboratory'], ['purifier room', 14, 111.4, -17.4, 'Purifier room'],
+  ['between the main engines', 14, 96, 0, 'Lowest floor'], ['generators', 14, 125.4, 0, 'Lowest floor'], ['shaft line', 14, 79, 13.7, 'Lowest floor'], ['beside the escape trunk', 14, 78, 25, 'Lowest floor'], ['port shaft tunnel', 45, 69, -8.85, 'port shaft tunnel'], ['starboard stern tube seal', 46, 57.6, 8.85, 'starboard shaft tunnel'], ['port stern tube seal', 46, 57.6, -8.85, 'port shaft tunnel'], ['top of the escape trunk', 10, 80.7, 22.3, 'Escape trunk'], ['port passage', 15, 200, -28, 'port passage'], ['starboard passage, forward end', 15, 266, 28, 'starboard passage'],
   ['casing, lower walkway', 16, 105, 17.6, 'Outside walkway'], ['casing, upper walkway', 17, 105, -17.6, 'Outside walkway'], ['casing top', 18, 105, 6, 'Top, below the funnels'], ['port lifeboat', 2, 274, -24.9, 'Lifeboat deck'], ['walkway of deck 5', 5, 278, 24.6, 'Outside walkway'], ['walkway behind the bridge', 9, 268.6, 12, 'Outside walkway'],
-  ['steering gear room, port', 19, 9.7, -14.5, 'Steering gear room'], ['steering gear room, starboard', 19, 4, 12, 'Steering gear room'], ['telephone to the bridge', 19, 14.9, 0, 'Steering gear room'], ['lobby at the bow', 34, 363.8, -2, 'Stairs to the bow thrusters'], ['bow thruster motors', 20, 345.8, 6, 'Bow thruster room'], ['forward end of the bow thruster room', 20, 360, 4, 'Bow thruster room'], ['below the thruster tunnels', 33, 345.8, 0, 'Below the thruster tunnels'], ['work bench below the tunnels', 33, 354, -2.4, 'Below the thruster tunnels']
+  ['steering gear room, port', 19, 9.7, -14.5, 'Steering gear room'], ['steering gear room, starboard', 19, 4, 12, 'Steering gear room'], ['telephone to the bridge', 19, 14.9, 0, 'Steering gear room'], ['lobby at the bow', 34, 363.8, -2, 'Stairs to the bow thrusters'], ['bow thruster motors', 20, 345.8, 6, 'Bow thruster room'], ['forward end of the bow thruster room', 20, 360, 4, 'Bow thruster room'], ['below the thruster tunnels', 33, 345.8, 0, 'Below the thruster tunnels'], ['work bench below the tunnels', 33, 354, -2.4, 'Below the thruster tunnels'],
+  ['empty cells of hold 3', 56, 251, 12, 'Cargo hold 3'], ['port side of hold 3', 56, 259.6, -23, 'Cargo hold 3'], ['behind the containers in hold 3', 56, 244.7, -20, 'Cargo hold 3'],
+  ['emergency fire pump', 72, 276, 5.4, 'Emergency fire pump room'], ['fuel transfer pumps', 72, 277.2, -4.2, 'Emergency fire pump room'], ['ballast filters', 73, 274.8, -5.4, 'Ballast water treatment room'], ['cooling machines', 73, 274.4, 3.2, 'Ballast water treatment room'], ['sewage plant', 74, 275.7, -5.8, 'Sewage treatment room'], ['hot water tanks', 74, 273.2, 6, 'Sewage treatment room'], ['refrigerated container switchboards, port', 75, 277, -5, 'Refrigerated container switchboards'], ['refrigerated container switchboards, starboard', 75, 277, 5, 'Refrigerated container switchboards'],
+  ['rope store', 82, 376, 0, 'Rope store'], ['port chain locker', 82, 375.8, -6.5, 'Rope store'], ['garbage room', 10, 98.8, -19.5, 'Garbage room'], ['port bunker station', 10, 270.1, -27.2, 'port side'], ['rescue boat', 10, 289.6, 27.2, 'starboard side']
 ];
 
 test('the open deck, the engine room and the passages can be walked to and left again, and the ladders climbed', async ({ page }) => {
@@ -134,7 +140,7 @@ test('the open deck, the engine room and the passages can be walked to and left 
     return { closed, stuck, names, ladders, metres: Math.round(metres), levels: s.levels, area: Math.round(s.size / 100) };
   }, PLACES.map(([name, n, x, z]) => [name, n, x, z] as [string, number, number, number]));
   console.log(`${result.metres} m walked to ${PLACES.length} places outside the house and back; ${result.area} m2 can be walked on`);
-  expect(result.closed).toEqual([]); expect(result.stuck).toEqual([]); for (const [name, , , , room] of PLACES) expect(result.names[name], name).toMatch(room); expect(result.ladders).toEqual([13, 14, 13, 14]); expect(result.levels).toEqual(Array.from({ length: 44 }, (_, i) => i + 1)); expect(errors).toEqual([]);
+  expect(result.closed).toEqual([]); expect(result.stuck).toEqual([]); for (const [name, , , , room] of PLACES) expect(result.names[name], name).toMatch(room); expect(result.ladders).toEqual([13, 14, 13, 14]); expect(result.levels).toEqual(Array.from({ length: 83 }, (_, i) => i + 1).filter((n) => n < 29 || n > 32)) /* 29 to 32 are not in use */; expect(errors).toEqual([]);
 });
 
 test('one person walks round the whole ship without a break, to every name on the deck plan, and comes home', async ({ page }) => {
@@ -164,7 +170,7 @@ test('there is a floor to be seen under everybody, wherever they stand', async (
   const result = await page.evaluate(async () => {
     const { app, w, survey } = (window as any).tour, v = app.vessel, s = survey(), ray = new v.ray.constructor(), V = v.camera.position.constructor, holes: string[] = [], groups = new Map<number, any[]>(); let seed = 5, tries = 0; const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647; let top = v.hull; while (top.parent) top = top.parent;
     // The stairs and the lift in the house are drawn only from near by; the landings of the stairs are left out
-    for (let i = 0; i < 8000; i++) { const p = s.pick(rand()), [x, z] = p.at; if (p.n > 20 && p.n !== 33 && p.n !== 34 || (p.n < 10 && x > 270 && x < 276.7 && z > 0 && z < 5.3)) continue; const g = groups.get(p.n) ?? []; groups.set(p.n, g); if (g.length < 40) g.push(p); }
+    for (let i = 0; i < 8000; i++) { const p = s.pick(rand()), [x, z] = p.at; if (p.n > 20 && ![33, 34, 45, 46, 56, 70, 71, 72, 73, 74, 75, 82].includes(p.n) || (p.n < 10 && x > 270 && x < 276.7 && z > 0 && z < 5.3)) continue; const g = groups.get(p.n) ?? []; groups.set(p.n, g); if (g.length < 40) g.push(p); }
     for (const [n, list] of groups) {
       w.place(n, ...list[0].at); w.y = list[0].y; await new Promise((r) => setTimeout(r, 400)); const meshes: any[] = []; top.updateMatrixWorld(true); top.traverseVisible((o: any) => { if (o.isMesh && o.geometry.attributes.position) meshes.push(o); });
       // A foot is longer than the gap between two treads of an open stair
@@ -172,7 +178,36 @@ test('there is a floor to be seen under everybody, wherever they stand', async (
     }
     return { holes, tries, levels: groups.size };
   });
-  console.log(`${result.tries} places on ${result.levels} levels have a floor`); expect(result.holes).toEqual([]); expect(result.levels).toBe(22); expect(errors).toEqual([]);
+  console.log(`${result.tries} places on ${result.levels} levels have a floor`); expect(result.holes).toEqual([]); expect(result.levels).toBe(32); expect(errors).toEqual([]);
+});
+
+test('watertight doors slide shut behind people but never onto them, and the panel on the bridge shows and closes them', async ({ page }) => {
+  const errors = await open(page); await teach(page);
+  const result = await page.evaluate(() => {
+    const { w } = (window as any).tour, bad: string[] = [], list = [...new Set([...w.doors.values()].flat().filter((d: any) => d.kind === 'sliding'))] as any[], rest = (s: number) => { for (let i = 0; i < s * 30; i++) w.step(1 / 30, { ahead: 0, right: 0 }); };
+    for (const d of list) for (const side of [1, -1]) {
+      const what = `door ${d.no} from ${side}`; w.place(d.level, d.at + side * 0.8, d.mid); w.push(d); rest(2.2); if (d.open !== 1) bad.push(`${what} is open ${d.open}`);
+      // Somebody stands in the doorway when the bridge closes the door
+      w.place(d.level, d.at, d.mid); d.want = false; d.rest = 0; for (let i = 0; i < 240; i++) { w.step(1 / 30, { ahead: 0, right: 0 }); if (d.open < 0.6) { bad.push(`${what} catches somebody, open ${d.open}`); break; } }
+      w.place(d.level, d.at + side * 2.4, d.mid); rest(7); if (d.open || d.want) bad.push(`${what} stays open`);
+      // A handle closes it for whoever stands beside it
+      w.place(d.level, d.at + side * 0.8, d.mid); w.push(d); rest(2.2); w.pull(d); rest(2.6); if (d.open) bad.push(`${what} does not close by its handle, ${d.open}`);
+    }
+    return { bad, numbers: list.map((d) => d.no).sort((a, b) => a - b), furthest: Math.max(...list.map((d) => d.at)) };
+  });
+  expect(result.bad).toEqual([]); expect(result.numbers).toEqual(Array.from({ length: 14 }, (_, i) => i + 1)); expect(result.furthest, 'no door in the bulkheads ahead of the house').toBeLessThan(290);
+  // A click opens the door that somebody looks at, and closes it again
+  const open5 = () => page.evaluate(() => (window as any).tour.w.doors.get(15).find((d: any) => d.no === 5).open as number); await page.evaluate(() => { const { w } = (window as any).tour, d = w.doors.get(15).find((q: any) => q.no === 5); w.place(15, d.at - 1.05, d.mid, 0, 0); });
+  await expect(page.locator('.walk-seen strong')).toHaveText('Watertight door 5: passage beside hold 6'); await page.keyboard.press('KeyE'); await expect.poll(open5, { timeout: 8000 }).toBe(1);
+  await page.evaluate(() => { const { w } = (window as any).tour, d = w.doors.get(15).find((q: any) => q.no === 5); w.place(15, d.at + 1.05, d.mid + 0.1, -2.52, 0); }); await expect(page.locator('.walk-seen span').first()).toHaveText('Click to close'); await page.keyboard.press('KeyE'); await expect.poll(open5, { timeout: 8000 }).toBe(0);
+  // The panel: with its switch on, doors stay as they are left until the button is pushed
+  await page.evaluate(() => { const { w } = (window as any).tour; w.place(9, 279.6, 11.37, 0, -0.05); }); await expect(page.locator('.walk-seen strong')).toHaveText('Watertight doors'); await page.keyboard.press('KeyE'); await page.waitForFunction(() => !document.pointerLockElement); const pane = page.locator('#inspector'); await expect(pane).toContainText('Watertight door panel'); await expect(pane.locator('.bridge-screen')).toHaveCount(1); await pane.locator('#doorsStay').check();
+  const count = () => page.evaluate(() => { const { w } = (window as any).tour; return new Set([...w.doors.values()].flat().filter((d: any) => d.kind === 'sliding' && d.open > 0)).size; });
+  await page.evaluate(() => { const { w } = (window as any).tour; for (const [n, no] of [[14, 1], [15, 6], [15, 14]]) w.push(w.doors.get(n).find((d: any) => d.no === no)); for (let i = 0; i < 900; i++) w.step(1 / 30, { ahead: 0, right: 0 }); }); expect(await count()).toBe(3);
+  await pane.locator('#closeDoors').click(); await expect.poll(count, { timeout: 8000 }).toBe(0); await pane.locator('#doorsStay').uncheck();
+  // It works for whoever has ended the walk, too
+  await page.evaluate(() => { const { w } = (window as any).tour; for (const d of w.doors.get(15)) { d.want = true; d.open = 1; } }); await page.evaluate(() => (window as any).app.endWalk()); await expect(page.locator('#walkHud')).toBeHidden(); expect(await count()).toBe(12);
+  await page.evaluate(() => (window as any).app.reset()); await expect.poll(count, { timeout: 8000 }).toBe(0); expect(errors).toEqual([]);
 });
 
 for (const part of [1, 2]) test(`nobody who pushes against everything gets through a wall, falls, goes overboard or is caught, part ${part}`, async ({ page }) => {
@@ -216,7 +251,7 @@ test('the walk starts and ends with its keys, opens details, and goes dark in a 
   await page.waitForFunction(() => (window as any).app.vessel.walk.lamps.main < 0.1, null, { timeout: 8000 }); expect((await lamps()).emergency).toBeGreaterThan(0.35);
   await page.evaluate(() => (window as any).app.vessel.walk.walker.place(1, 277.45, 10, -1.57)); await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden(); await expect(page.locator('#viewTools')).toBeVisible(); const end = await view(); expect(end.walking).toBe(false); expect(end.fov).toBe(43);
   // The ship is whole again
-  const whole = await page.evaluate(() => { const s = (window as any).app.vessel.hull.userData.twinIsland; const v = (window as any).app.vessel, moved = s.group.children.filter((o: any) => o.userData.whole && o.userData.whole.some((x: number, i: number) => x !== o.instanceMatrix.array[i])).length; return { house: s.house, hidden: [...s.hidden], moved, shown: s.group.visible, walkOn: s.walkOn.value, wires: v.realWires, dressed: v.dressed.size, cablesAt: v.cablesAt }; }); expect(whole.house.below).toBe(99); expect(whole.hidden).toEqual(['bridge-room', 'walk-slab', 'walk-casing']); expect(whole).toMatchObject({ moved: 0, shown: true, walkOn: 0, wires: false, dressed: 0, cablesAt: 0 }); expect(errors).toEqual([]);
+  const whole = await page.evaluate(() => { const s = (window as any).app.vessel.hull.userData.twinIsland; const v = (window as any).app.vessel, moved = s.group.children.filter((o: any) => o.userData.whole && o.userData.whole.some((x: number, i: number) => x !== o.instanceMatrix.array[i])).length; return { house: s.house, hidden: [...s.hidden], moved, shown: s.group.visible, walkOn: s.walkOn.value, wires: v.realWires, dressed: v.dressed.size, cablesAt: v.cablesAt }; }); expect(whole.house.below).toBe(99); expect(whole.hidden).toEqual(['bridge-room', ...Array.from({ length: 9 }, (_, i) => `hold-${i + 1}`), 'walk-slab', 'walk-casing']); expect(whole).toMatchObject({ moved: 0, shown: true, walkOn: 0, wires: false, dressed: 0, cablesAt: 0 }); expect(errors).toEqual([]);
 });
 
 test('the deck plan opens from its key and from the corner, and leads to every name on it', async ({ page }) => {
@@ -232,7 +267,7 @@ test('the deck plan opens from its key and from the corner, and leads to every n
     }
     ui.take = take; return { bad, names, over, floors: floors.length };
   });
-  console.log(`${result.names} names on ${result.floors} floors lead somewhere`); expect(result.bad).toEqual([]); expect(result.over, 'names that lie over each other').toBe(0); expect(result.floors).toBe(22); expect(result.names).toBeGreaterThan(90);
+  console.log(`${result.names} names on ${result.floors} floors lead somewhere`); expect(result.bad).toEqual([]); expect(result.over, 'names that lie over each other').toBe(0); /* nor in a small window */ await page.setViewportSize({ width: 1000, height: 640 }); expect(await page.evaluate(() => { const ui = (window as any).app.walkUi, root = document.querySelector('#walkPlan')!, bad: string[] = []; ui.setPlan(true); for (const b of root.querySelectorAll<HTMLElement>('nav [data-floor]')) { b.click(); const list = [...root.querySelectorAll('.plan-names button')].map((e) => e.getBoundingClientRect()); list.forEach((p, i) => { for (const q of list.slice(i + 1)) if (p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) bad.push(b.textContent!); }); } ui.setPlan(false); return bad; })).toEqual([]); await page.setViewportSize({ width: 1500, height: 860 }); expect(result.floors).toBe(32); expect(result.names).toBeGreaterThan(90);
   // A place on the floor, and one where nobody can stand
   await page.keyboard.press('KeyM'); await plan.locator('nav [data-floor="14"]').click(); const sheet = (await plan.locator('.plan-names').boundingBox())!, spot = await page.evaluate(() => { const p = (window as any).app.walkUi.plan; return { scale: p.scale, from: p.from, part: p.shown.part }; }), click = (x: number, z: number) => page.mouse.click(sheet.x + spot.from[0] + (x - spot.part[0]) * spot.scale, sheet.y + spot.from[1] + (z - spot.part[2]) * spot.scale);
   await click(94, 10.4); await expect(plan).toBeVisible(); await expect(plan.locator('header p')).toContainText('Nobody can stand there'); await click(108, 6); await expect(plan).toBeHidden(); const [level, x, z] = await where(); expect(level).toBe(14); expect(Math.hypot(x - 108, z - 6)).toBeLessThan(1);
@@ -240,11 +275,11 @@ test('the deck plan opens from its key and from the corner, and leads to every n
   await page.waitForFunction(() => Boolean(document.pointerLockElement), null, { timeout: 5000 }); await page.keyboard.press('KeyM'); await plan.locator('nav [data-floor="9"]').click(); await plan.getByRole('button', { name: 'Chart table' }).click(); await expect(page.locator('.walk-place')).toContainText('Bridge'); expect(errors).toEqual([]);
 });
 
-for (const part of [0, 1]) test(`the guided tour walks to its stops and stands before what it tells about, part ${part + 1}`, async ({ page }) => {
-  const errors = await open(page); await page.keyboard.press('KeyT'); const card = page.locator('.walk-card'); await expect(card).toBeVisible(); await expect(card.locator('footer span')).toHaveText('1 of 10'); await expect(card.locator('[data-tour="back"]')).toBeDisabled();
-  const names = ['Bridge', 'Deck 2', 'Deck 2', 'Deck 1', 'Open deck', 'Bow', 'Below deck', 'Engine room', 'Engine room', 'Stern'], seen = [/./, /./, /Lifeboat/, /Emergency generator/, /Windlass/, /Bow thruster/, /./, /control room/i, /main engine/i, /Steering gear/];
-  for (let k = 0; k < 10; k++) {
-    if (k) await page.keyboard.press('KeyN'); await expect(card.locator('footer span')).toHaveText(`${k + 1} of 10`); if ((k < 5) !== (part === 0)) continue;
+for (const part of [0, 1, 2]) test(`the guided tour walks to its stops and stands before what it tells about, part ${part + 1}`, async ({ page }) => {
+  const errors = await open(page); await page.keyboard.press('KeyT'); const card = page.locator('.walk-card'); await expect(card).toBeVisible(); await expect(card.locator('footer span')).toHaveText('1 of 18'); await expect(card.locator('[data-tour="back"]')).toBeDisabled();
+  const names = ['Bridge', 'Deck 2', 'Deck 2', 'Deck 1', 'Open deck', 'Open deck', 'Bow, rope store', 'Bow, bow thruster', 'cargo hold 3', 'ballast water treatment', 'sewage treatment', 'emergency fire pump', 'Below deck', 'Engine room', 'purifier room', 'Engine room', 'shaft tunnel', 'Stern'], seen = [/./, /./, /Lifeboat/, /Emergency generator/, /Rescue boat/, /Windlass/, /Anchor chain/, /Bow thruster/, /Containers/, /Ultraviolet/, /Sewage plant/, /Emergency fire pump/, /Watertight door 5/, /control room/i, /Purifiers/, /main engine/i, /Shaft bearing/, /Steering gear/];
+  for (let k = 0; k < 18; k++) {
+    if (k) await page.keyboard.press('KeyN'); await expect(card.locator('footer span')).toHaveText(`${k + 1} of 18`); if (Math.floor(k / 6) !== part) continue;
     // Arrives on foot well before the time is up
     await page.waitForFunction(() => !(window as any).app.walkUi.drive, null, { timeout: 12_000 }); const end = await page.evaluate((k) => { const { app } = window as any, w = app.vessel.walk.walker, last = app.tour[k].way.at(-1); return { off: Math.hypot(w.x - last[0], w.z - last[1]), level: w.level, want: app.tour[k].level }; }, k); expect(end.off, `stop ${k + 1}`).toBeLessThan(0.45); expect(end.level).toBe(end.want);
     await expect(page.locator('.walk-place')).toContainText(names[k]); if (seen[k].source !== '.') await expect(page.locator('.walk-seen strong'), `stop ${k + 1}`).toHaveText(seen[k]);

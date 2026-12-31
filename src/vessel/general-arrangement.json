@@ -8,31 +8,46 @@
     "transomX": -50,
     "tankTop": -3.325
   },
+  "$bulkheads": "Watertight bulkheads from the tank top to the main deck. They stand between the container bays, so that a stack is never over two holds. The collision bulkhead has no door below the main deck.",
   "bulkheads": [
     {"x": -44.5, "name": "Aft peak"},
-    {"x": -33.0, "name": "Engine room aft"},
-    {"x": -17.0, "name": "Engine room forward"},
-    {"x": 15.5, "name": "Midship holds forward"},
-    {"x": 22.5, "name": "Forward auxiliary room forward"},
+    {"x": -42.175, "name": "Hold 9 aft"},
+    {"x": -34.875, "name": "Hold 8 aft"},
+    {"x": -31.225, "name": "Engine room aft"},
+    {"x": -18.175, "name": "Engine room forward"},
+    {"x": -10.875, "name": "Hold 6 aft"},
+    {"x": -3.575, "name": "Hold 5 aft"},
+    {"x": 3.725, "name": "Hold 4 aft"},
+    {"x": 11.025, "name": "Hold 3 aft"},
+    {"x": 15.5, "name": "Below the house aft"},
+    {"x": 22.5, "name": "Below the house forward"},
+    {"x": 30.225, "name": "Hold 1 aft"},
     {"x": 34.0, "name": "Bow thruster room aft"},
-    {"x": 40.5, "name": "Collision"}
+    {"x": 41.8, "name": "Collision"}
   ],
   "compartments": {
     "$comment": "Spaces between the transom, the bulkheads above (in order) and the stem. Every 'hull' equipment slot names the compartment it stands in, and check:layout keeps it clear of the bulkheads.",
-    "order": ["steeringGear", "shaftTunnel", "engineRoom", "midHolds", "forwardAux", "foreHold", "thrusterRoom", "forePeak"],
+    "order": ["steeringGear", "aftTanks", "hold9", "hold8", "engineRoom", "hold7", "hold6", "hold5", "hold4", "hold3", "forwardAux", "hold2", "hold1", "thrusterRoom", "forePeak"],
     "names": {
       "steeringGear": "Steering gear room",
-      "shaftTunnel": "Shaft tunnel and aft holds",
+      "aftTanks": "Fresh water tanks",
+      "hold9": "Cargo hold 9, shafts below",
+      "hold8": "Cargo hold 8, shafts below",
       "engineRoom": "Engine room (machinery on tank top, switchboard flat above)",
-      "midHolds": "Midship cargo holds",
-      "forwardAux": "Forward auxiliary room (outside ER, SOLAS II-2)",
-      "foreHold": "Fore hold",
+      "hold7": "Cargo hold 7",
+      "hold6": "Cargo hold 6",
+      "hold5": "Cargo hold 5",
+      "hold4": "Cargo hold 4",
+      "hold3": "Cargo hold 3",
+      "forwardAux": "Forward auxiliary room between the fuel tanks",
+      "hold2": "Cargo hold 2",
+      "hold1": "Cargo hold 1",
       "thrusterRoom": "Bow thruster room",
       "forePeak": "Fore peak"
     }
   },
   "switchboardFlat": {
-    "$comment": "Deck in the engine room carrying the switchboards, main transformers, motor control centres and shaft generator converter. The reefer substation flats in the holds are at the same height.",
+    "$comment": "Deck in the engine room carrying the switchboards, main transformers, motor control centres and shaft generator converter. The floor of the reefer substations below the house is at the same height.",
     "y": 1.625
   },
   "house": {
@@ -194,17 +209,17 @@
       "sizeM": [2.8, 2.5, 1.7]
     },
     "txReeferA": {
-      "position": [-8.8, 1.655, -5.7],
+      "position": [17.75, 1.655, -1.75],
       "space": "hull",
-      "compartment": "midHolds",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [2.4, 2.2, 1.5]
     },
     "txReeferB": {
-      "position": [-8.8, 1.655, 5.7],
+      "position": [17.75, 1.655, 1.75],
       "space": "hull",
-      "compartment": "midHolds",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [2.4, 2.2, 1.5]
     },
     "lvBusA": {
@@ -224,30 +239,30 @@
       "sections": 3
     },
     "reeferA": {
-      "position": [-7.0, 1.655, -5.7],
+      "position": [16.85, 1.655, -1.75],
       "rotationDeg": 0.0,
       "space": "hull",
-      "compartment": "midHolds",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferB": {
-      "position": [-7.0, 1.655, 5.7],
+      "position": [16.85, 1.655, 1.75],
       "rotationDeg": 0.0,
       "space": "hull",
-      "compartment": "midHolds",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferUnitA": {
-      "position": [-5.4, 5.0, -7.245],
+      "position": [12.85, 5.0, -7.245],
       "rotationDeg": 180.0,
       "space": "cargo",
       "group": "Refrigerated containers on deck",
       "sizeM": [12.3, 2.6, 2.5]
     },
     "reeferUnitB": {
-      "position": [-5.4, 5.0, 7.245],
+      "position": [12.85, 5.0, 7.245],
       "rotationDeg": 180.0,
       "space": "cargo",
       "group": "Refrigerated containers on deck",
@@ -426,18 +441,18 @@
       "sizeM": [14.1, 13.5, 7.7]
     },
     "txReeferC": {
-      "position": [25.1, 1.655, -5.7],
+      "position": [20.85, 1.655, -1.75],
       "space": "hull",
-      "compartment": "foreHold",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [2.4, 2.2, 1.5]
     },
     "reeferC": {
-      "position": [23.45, 1.655, -5.7],
+      "position": [21.75, 1.655, -1.75],
       "rotationDeg": 0.0,
       "space": "hull",
-      "compartment": "foreHold",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferUnitC": {
@@ -448,18 +463,18 @@
       "sizeM": [12.3, 2.6, 2.5]
     },
     "txReeferD": {
-      "position": [25.1, 1.655, 5.7],
+      "position": [20.85, 1.655, 1.75],
       "space": "hull",
-      "compartment": "foreHold",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [2.4, 2.2, 1.5]
     },
     "reeferD": {
-      "position": [23.45, 1.655, 5.7],
+      "position": [21.75, 1.655, 1.75],
       "rotationDeg": 0.0,
       "space": "hull",
-      "compartment": "foreHold",
-      "group": "Reefer substations beside the under-deck passages",
+      "compartment": "forwardAux",
+      "group": "Reefer substations on a floor below the house, between the fuel tanks",
       "sizeM": [3.25, 2.25, 1.05]
     },
     "reeferUnitD": {
@@ -563,13 +578,13 @@
     }
   },
   "reeferFlats": {
-    "$comment": "Platforms in the holds under the reefer substations, port and starboard: [aft x, forward x], and |z| from inner to z outer.",
-    "x": [[-10.2, -5.9], [22.7, 26.3]],
-    "zInner": 4.9,
-    "zOuter": 6.6
+    "$comment": "Floor below the house that carries the reefer substations, between the fuel tanks: [aft x, forward x], and |z| from inner to outer.",
+    "x": [[15.6, 22.4]],
+    "zInner": 0,
+    "zOuter": 3
   },
   "passages": {
     "$comment": "Under-deck passages carrying the long feeders, port and starboard, from the engine room to forwardX.",
-    "forwardX": 33.4
+    "forwardX": 34
   }
 }

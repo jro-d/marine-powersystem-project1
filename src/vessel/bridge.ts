@@ -113,8 +113,13 @@ export class BridgeView {
       put(0.06, h - 0.5, z1 - z0, x + 0.03, floor + 0.5 + (h - 0.5) / 2, (z0 + z1) / 2, pale); for (const z of [z0 + 0.08, z1 - 0.08]) { put(0.1, h, 0.1, x + 0.1, floor + h / 2, z, grey); put(0.7, 0.05, 0.14, x, floor + 0.025, z, grey); }
       return (za: number, zb: number, y: number, deep = 0.4) => put(deep, 0.04, zb - za, x - deep / 2, floor + y, (za + zb) / 2, grey);
     };
-    const F = 65.3, left = plate(281.3, F, 2.0, -14.9, -12.6), right = plate(281.3, F, 2.0, 5.4, 10.7); left(-14.75, -13.65, 1.2); right(5.5, 6.25, 1.27); right(8.3, 9.1, 1.22);
+    const F = 65.3, left = plate(281.3, F, 2.0, -14.9, -12.6), right = plate(281.3, F, 2.0, 5.4, 12.15); left(-14.75, -13.65, 1.2); right(5.5, 6.25, 1.27); right(8.3, 9.1, 1.22);
     plate(104.6, ENGINE_FLOOR, 2.9, -1.55, 1.4); plate(16, STEERING_FLOOR, 2.0, -0.5, 0.5); plate(276.05, 61.3, 2.0, -5.0, -3.75);
+    // The panel of the watertight doors: a screen, and below it a red button under a clear cover, and a switch
+    const red = new THREE.MeshStandardMaterial({ color: 0xc2281f, roughness: 0.45 }), dark = new THREE.MeshStandardMaterial({ color: 0x20282c, roughness: 0.5 }), clear = new THREE.MeshStandardMaterial({ color: 0xdfeaf0, roughness: 0.1, transparent: true, opacity: 0.25, depthWrite: false });
+    const fit = (g: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number) => { const o = new THREE.Mesh(g, m); o.position.set(px, F + py, pz); this.room.add(o); }, button = (r: number, deep: number) => new THREE.CylinderGeometry(r, r, deep, 24).rotateZ(Math.PI / 2);
+    fit(new THREE.BoxGeometry(0.12, 0.98, 1.22), grey, 281.25, 1.43, 11.37); fit(new THREE.BoxGeometry(0.02, 0.76, 1.12), dark, 281.185, 1.52, 11.37); const face = this.screen('doors', 1.05, 0.7); face.position.set(281.172, F + 1.52, 11.37); face.rotation.y = -Math.PI / 2; this.room.add(face);
+    fit(button(0.042, 0.05), red, 281.17, 1.04, 11.1); fit(new THREE.BoxGeometry(0.07, 0.12, 0.12), clear, 281.16, 1.04, 11.1); fit(button(0.036, 0.03), dark, 281.18, 1.04, 11.6); fit(new THREE.BoxGeometry(0.02, 0.06, 0.012), pale, 281.158, 1.04, 11.6);
     const [x, y, z] = bridgeById['b-epirb']!.at!, post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.95, 0.5), white); post.position.set(x + 0.26, 69.2 + 0.97, z); this.top.add(post);
     const a = bridgeById['b-aerials']!, whip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 5, 10), white); whip.position.set(a.at![0], a.at![1] + 2.88 * a.scale! + 2.4, a.at![2] - 0.8 * a.scale!); this.top.add(whip); void y;
   }

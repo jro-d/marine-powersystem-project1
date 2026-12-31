@@ -21,7 +21,7 @@ export class Build {
   private parts: THREE.BufferGeometry[] = [];
   /** Box by its extents. */
   box(color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough = 0.8) { if (x1 - x0 < 0.002 || z1 - z0 < 0.002 || y1 <= y0) return; this.parts.push(bodyGeometry(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), color, rough)); }
-  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
+  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, r > 0.3 ? 28 : r > 0.1 ? 14 : 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
   /** Any shape, painted in one colour. */
   add(color: number, g: THREE.BufferGeometry, rough = 0.6) { this.parts.push(bodyGeometry(g, color, rough)); }
   /** Bar from a to b, `w` wide towards `side` and `t` thick. */

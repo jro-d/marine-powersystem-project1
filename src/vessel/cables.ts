@@ -70,7 +70,7 @@ function cablePath(c: Connection, a: THREE.Vector3, b: THREE.Vector3): THREE.Vec
     // The same shift along x and z keeps every bend square and puts the cable in its lane on each stretch.
     const o = LANES[c.id] * LANE, way = ROUTES[c.id].waypoints.map(([x, y, z]) => V(x + o, y, z + o)), first = way[0], last = way[way.length - 1];
     points = [a, V(a.x, first.y, a.z), V(first.x, first.y, a.z), ...way, V(last.x, last.y, b.z), V(b.x, last.y, b.z), b];
-  } else if (c.id.startsWith('reeferPlug')) points = [a, V(b.x, a.y, a.z), V(b.x, a.y, b.z), b]; // flexible lead to the container
+  } else if (c.id.startsWith('reeferPlug')) { const z = Math.sign(b.z) * 7.05; points = [a, V(a.x, 3.55, a.z), V(a.x, 3.55, z), V(b.x, 3.55, z), V(b.x, b.y, z), b]; } // along the passage and up to the container
   return points.filter((p, i) => !i || p.distanceTo(points[i - 1]) > .012);
 }
 

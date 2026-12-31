@@ -4,16 +4,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bodyGeometry, bodyMaterial, loadBody } from '../equipment';
 import { COLOR } from './brand';
-import { BOAT_DECK } from './islands';
+import { BOAT_DECK, RESCUE_BOAT } from './islands';
 import { BOW, hull } from './ship';
 import type { Ship } from './kit';
 
 type P3 = [number, number, number];
-type Fitting = 'anchor' | 'windlass' | 'mooring_winch' | 'bitts' | 'chock' | 'roller' | 'rope_coil' | 'lifeboat' | 'liferaft';
+type Fitting = 'anchor' | 'windlass' | 'mooring_winch' | 'bitts' | 'chock' | 'roller' | 'rope_coil' | 'lifeboat' | 'liferaft' | 'rescue_boat';
 interface Item { model: Fitting; at: P3; turn?: number }
 interface Line { points: P3[]; eye?: boolean }
 interface Extra { model: Fitting; matrix: THREE.Matrix4 }
-interface Area { items: Item[]; lines: Line[] }
+/** `single`: only to starboard; everything else is mirrored to port. */
+interface Area { items: Item[]; lines: Line[]; single?: boolean }
 
 const ROPE = 0xd8cba2, ROPE_R = 0.055, DRUM_TOP = 1.84, CHOCK_Y = 0.66, ROLLER_Y = 0.88, HALF = Math.PI / 2;
 const v3 = (p: P3) => new THREE.Vector3(...p);
@@ -83,7 +84,7 @@ function rope({ points, eye }: Line): THREE.BufferGeometry[] {
 
 /** The winches' green would vanish on the green deck, so on this ship they are ochre. */
 function repaint(model: Fitting, g: THREE.BufferGeometry) {
-  const c = g.attributes.tint; if (model === 'lifeboat') return g;
+  const c = g.attributes.tint; if (model === 'lifeboat' || model === 'rescue_boat') return g;
   const o = COLOR.ochre; for (let i = 0; i < c.count; i++) if (c.getY(i) > c.getX(i) * 1.3 && c.getY(i) > c.getZ(i) * 1.1) c.setXYZ(i, (o >> 16) / 255, (o >> 8 & 255) / 255, (o & 255) / 255);
   return g;
 }
@@ -94,7 +95,7 @@ async function build(area: Area, extra: Extra[] = [], pipe?: THREE.BufferGeometr
   for (const g of area.lines.flatMap(rope)) parts.push(bodyGeometry(g, ROPE, 0.9));
   if (pipe) parts.push(bodyGeometry(pipe, 0x2a3034, 0.7));
   // The port side is the mirror image, with its triangles turned the right way out again
-  const half = mergeGeometries(parts), port = half.clone().applyMatrix4(new THREE.Matrix4().makeScale(1, 1, -1)), index = port.index!;
+  const half = mergeGeometries(parts); if (area.single) return half; const port = half.clone().applyMatrix4(new THREE.Matrix4().makeScale(1, 1, -1)), index = port.index!;
   for (let i = 0; i < index.count; i += 3) { const a = index.getX(i); index.setX(i, index.getX(i + 1)); index.setX(i + 1, a); }
   return mergeGeometries([half, port]);
 }
@@ -105,6 +106,7 @@ export function addFittings(ship: Ship, onLoad?: () => void) {
   // The hawse pipe, from the deck down to the anchor
   const pipe = new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(BOW.windlassX + 6.35, BOW.deck, BOW.chainZ), new THREE.Vector3(0, 0, -1.4).applyMatrix4(anchor)), 1, 0.88, 24);
   const boats: Area = { items: [{ model: 'lifeboat', at: [BOAT_DECK.x, BOAT_DECK.y, BOAT_DECK.z] }, ...[-3.6, -1.9].map((d) => ({ model: 'liferaft' as const, at: [BOAT_DECK.x + d, hull.D, BOAT_DECK.z + 0.7] as P3 }))], lines: [] };
-  for (const [name, job] of [['Forecastle', () => build(fore, [{ model: 'anchor', matrix: anchor }], pipe)], ['AftMooringDeck', () => build(stern())], ['Lifeboats', () => build(boats)]] as const)
+  const rescue: Area = { items: [{ model: 'rescue_boat', at: [RESCUE_BOAT.x, RESCUE_BOAT.y, RESCUE_BOAT.z] }], lines: [], single: true };
+  for (const [name, job] of [['Forecastle', () => build(fore, [{ model: 'anchor', matrix: anchor }], pipe)], ['AftMooringDeck', () => build(stern())], ['Lifeboats', () => build(boats)], ['RescueBoat', () => build(rescue)]] as const)
     job().then((g) => { ship.mesh([bodyMaterial, bodyMaterial], g).name = name; ship.refresh(); onLoad?.(); }).catch((err) => console.warn(`${name}: deck gear did not load`, err));
 }

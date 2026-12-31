@@ -108,6 +108,33 @@ export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: TH
   const jamb = d.mid + d.hinge * (d.width / 2 - 0.05), [dx, dz] = d.along === 'z' ? [0, -d.hinge] : [-d.hinge, 0], shut = Math.atan2(-dz, dx), [ox, oz] = d.along === 'z' ? [d.into, 0] : [0, d.into]; let turn = Math.atan2(-oz, ox) - shut; turn = Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.97;
   mesh.position.set(d.along === 'z' ? d.at : jamb, y, d.along === 'z' ? jamb : d.at); const move = (open: number) => { mesh.rotation.y = shut + turn * open * open * (3 - 2 * open); }; move(0); return { door: d, shown: 0, move };
 }
+/** What does not move of a watertight door in a bulkhead across the ship: its frame, the rails and the cylinder that move the leaf, a handle on
+ * each side, and plates that tell its number and what lies behind it. */
+export function slidingFrame(b: Build, signs: Signs, d: Door, y: number) {
+  const x = d.at, s = d.into, h = d.hinge, w = d.width / 2, l = d.mid - w, r = d.mid + w, along = (p: number, q: number): [number, number] => [Math.min(p, q), Math.max(p, q)], deep = (p: number, q: number) => along(x + s * p, x + s * q), box = (color: number, dx: [number, number], y0: number, y1: number, dz: [number, number], rough = 0.5) => b.box(color, ...dx, y0, y1, ...dz, rough);
+  const rim = deep(-0.13, 0.062); box(STEEL, rim, y, y + 2.08, [l - 0.08, l]); box(STEEL, rim, y, y + 2.08, [r, r + 0.08]); box(STEEL, rim, y + 2.02, y + 2.1, [l - 0.08, r + 0.08]); box(STEEL, rim, y, y + 0.025, [l, r]); for (const dz of [[l - 0.08, l], [r, r + 0.08]] as [number, number][]) box(YELLOW, deep(-0.133, -0.128), y, y + 2.08, dz);
+  // The leaf runs between two rails, to the side `h`. A cylinder with oil pushes it
+  const from = d.mid - h * (w + 0.1), to = d.mid + h * (w + 1.09); for (const [y0, y1] of [[y, y + 0.03], [y + 2.055, y + 2.1]]) box(DARK, deep(0.05, 0.16), y0, y1, along(from, to)); b.rod(0x5c6a70, [x + s * 0.1, y + 2.15, d.mid + h * (w + 0.1)], [x + s * 0.1, y + 2.15, to], 0.036); b.rod(0xd5dadc, [x + s * 0.1, y + 2.15, d.mid - h * 0.3], [x + s * 0.1, y + 2.15, d.mid + h * (w + 0.1)], 0.016);
+  for (const k of [-1, 1]) {
+    // Handle, lamps and bell stand beside the opening, on both sides of the bulkhead
+    const c = d.mid - h * (w + 0.21), face = k === s ? 0.05 : -0.05, out = (t: number) => face + (k === s ? t : -t), at = (t: number) => x + s * out(t); box(0x8c989d, deep(face, out(0.09)), y + 1.12, y + 1.5, [c - 0.085, c + 0.085]); b.rod(0xc23a2b, [at(0.09), y + 1.3, c], [at(0.17), y + 1.36, c], 0.02); b.rod(0xc23a2b, [at(0.17), y + 1.36, c], [at(0.17), y + 1.16, c], 0.014); b.rod(0x9aa3a5, [at(0.03), y + 1.5, c], [at(0.03), y + 2.1, c], 0.012);
+    box(DARK, deep(face, out(0.05)), y + 1.56, y + 1.84, [c - 0.07, c + 0.07]); b.add(0xb8392f, new THREE.SphereGeometry(0.075, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-k * Math.PI / 2).translate(at(0.01), y + 1.97, c), 0.3);
+    // The plates hang where the open leaf covers them on one side; nobody needs them there while the door is open
+    const p = d.mid + h * (w + 0.55), turn = k > 0 ? 1 : 3, o = x + k * 0.06; signs.put(`Watertight door ${d.no}`, [o, y + 1.72, p], turn, 0.74, 0.15, { back: '#1f4f7a', ink: '#ffffff' }); signs.put(k === s ? d.back! : d.name, [o, y + 1.55, p], turn, 0.74, 0.13); signs.put('Can close at any time.\nDo not stop in the doorway', [o, y + 1.32, p], turn, 0.74, 0.24, { back: '#f1c21b', size: 0.72, rows: 2 });
+  }
+}
+/** Lamps of the watertight doors: green when shut, red when not, and a yellow one that flashes while the leaf moves. */
+const LAMPS = { green: 0x23d06a, red: 0xff3b2f, amber: 0xffb020 }, lampOff = new THREE.MeshBasicMaterial({ color: 0x20282c }), doorLamp = Object.fromEntries(Object.entries(LAMPS).map(([k, c]) => [k, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.4) })])) as Record<keyof typeof LAMPS, THREE.MeshBasicMaterial>;
+/** The leaf of a watertight door, which slides aside, and its lamps. */
+export function slidingLeaf(d: Door, y: number, group: THREE.Object3D, material: THREE.Material): Leaf {
+  const b = new Build(), s = d.into, h = d.hinge, w = d.width / 2 + 0.07, put = (color: number, p: number, q: number, y0: number, y1: number, z0: number, z1: number) => b.box(color, Math.min(s * p, s * q), Math.max(s * p, s * q), y0, y1, z0, z1, 0.5);
+  put(0x8fa6ae, 0.066, 0.1, 0.035, 2.05, -w, w); for (const at of [0.3, 0.75, 1.2, 1.65]) put(0x7f969e, 0.1, 0.135, at, at + 0.07, -w + 0.02, w - 0.02); for (const z of [-w + 0.02, w - 0.08]) put(0x7f969e, 0.1, 0.135, 0.06, 2.03, z, z + 0.06);
+  // Black and yellow along the edge that closes
+  const edge = -h * (w - 0.035); for (let i = 0; i < 12; i++) for (const [p, q] of [[0.061, 0.066], [0.1351, 0.137]]) put(i % 2 ? 0x24292c : YELLOW, p, q, 0.06 + i * 0.164, 0.06 + (i + 1) * 0.164, edge - 0.03, edge + 0.03);
+  const mesh = new THREE.Mesh(b.geometry(), material), lamps = (['green', 'red', 'amber'] as const).map((name, i) => { const c = -h * (d.width / 2 + 0.21), m = new THREE.Mesh(mergeGeometries([-1, 1].map((k) => new THREE.CylinderGeometry(0.028, 0.028, 0.03, 12).rotateZ(Math.PI / 2).translate(k * 0.11, 1.64 + (i === 1 ? 0.12 : i === 2 ? 0.06 : 0), c))), lampOff); m.position.set(d.at, y, d.mid); group.add(m); return { m, name }; }); group.add(mesh);
+  const light = (name: keyof typeof LAMPS, on: boolean) => { lamps.find((l) => l.name === name)!.m.material = on ? doorLamp[name] : lampOff; };
+  const move = (open: number) => { mesh.position.set(d.at, y, d.mid + h * open * (d.width + 0.1)); light('green', open === 0); light('red', open > 0); light('amber', open > 0 && open < 1 && performance.now() % 500 < 260); }; move(0); return { door: d, shown: 0, move };
+}
 /** Loaded models at their places. */
 export function fill(group: THREE.Group, puts: Put[], models: Map<string, Awaited<ReturnType<typeof parts>>>) {
   const by = new Map<string, THREE.Matrix4[]>(); for (const [p, m] of puts) by.set(p, [...by.get(p) ?? [], m]);

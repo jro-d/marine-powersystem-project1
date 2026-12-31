@@ -353,15 +353,15 @@ export const equipment: Equipment[] = [
   n('bow','Bow Thruster 1 (6.6 kV, 2.5 MW)','BOW THRUSTER 1','thruster',VOLTAGES.hv,'Bow thruster room','Transverse tunnel thruster for berthing, fed from Bus A.','Bus A → thruster 1 VCB → bow thruster 1','Stopped at sea; breaker open','A heavy consumer: the PMS lets it start only when the online generators have 2.5 MW to spare.',480,275,'thruster',true),
   n('bow2','Bow Thruster 2 (6.6 kV, 2.5 MW)','BOW THRUSTER 2','thruster',VOLTAGES.hv,'Bow thruster room','Second transverse tunnel thruster, fed from Bus B.','Bus B → thruster 2 VCB → bow thruster 2','Stopped at sea; breaker open','Feeding the two thrusters from different bus sections keeps one available if a section is lost.',1640,275,'thruster',true),
 
-  // --- Reefer substations in the holds (6.6 kV / 440 V, 1.5 MVA each) ---
+  // --- Reefer substations on a floor between the fuel tanks below the house (6.6 kV / 440 V, 1.5 MVA each) ---
   ...([
-    ['A','busA','Port','midship holds',610], ['C','busA','Port','fore hold',745],
-    ['B','busB','Starboard','midship holds',1300], ['D','busB','Starboard','fore hold',1435]
-  ] as const).flatMap(([k, bus, side, hold, x]) => {
-    const b = bus === 'busA' ? 'Bus A' : 'Bus B', zone = `${hold[0].toUpperCase()}${hold.slice(1)}, ${side.toLowerCase()} side`;
+    ['A','busA','Port','aft of',610], ['C','busA','Port','ahead of',745],
+    ['B','busB','Starboard','aft of',1300], ['D','busB','Starboard','ahead of',1435]
+  ] as const).flatMap(([k, bus, side, where, x]) => {
+    const b = bus === 'busA' ? 'Bus A' : 'Bus B', zone = `Below the house, ${side.toLowerCase()} side`;
     return [
-      n(`txReefer${k}`,`Reefer Substation ${k} Transformer (6.6 kV / 440 V, 1.5 MVA)`,`TX REEFER ${k}`,'transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,zone,`Steps 6.6 kV down to 440 V beside the containers it feeds (${side.toLowerCase()} side of the ${hold}).`,`${b} → reefer ${k} VCB → under-deck passage cable → TX REEFER ${k}`,'Connected','Running 6.6 kV along the ship and stepping down at the hold keeps the long cable thin: the same power at 440 V would need 15 times the current.',x,260,'transformer',true),
-      n(`reefer${k}`,`Reefer Distribution Board ${k}`,`REEFER BOARD ${k}`,'reefer',VOLTAGES.lv,zone,`440 V board with a breaker and socket circuit for each group of reefer plugs in the ${hold}.`,`TX REEFER ${k} → board ${k} → container sockets`,`Supplied by TX REEFER ${k}`,'Each socket has its own earth-leakage breaker, so one wet plug does not drop the whole stack.',x,340,'reefer',true),
+      n(`txReefer${k}`,`Reefer Substation ${k} Transformer (6.6 kV / 440 V, 1.5 MVA)`,`TX REEFER ${k}`,'transformer',`${VOLTAGES.hv} / ${VOLTAGES.lv}`,zone,`Steps 6.6 kV down to 440 V for the refrigerated containers ${where} the house, ${side.toLowerCase()} side.`,`${b} → reefer ${k} VCB → under-deck passage cable → TX REEFER ${k}`,'Connected','Running 6.6 kV along the ship and stepping down near the containers keeps the long cable thin: the same power at 440 V would need 15 times the current.',x,260,'transformer',true),
+      n(`reefer${k}`,`Reefer Distribution Board ${k}`,`REEFER BOARD ${k}`,'reefer',VOLTAGES.lv,zone,`440 V board with a breaker and socket circuit for each group of reefer plugs ${where} the house.`,`TX REEFER ${k} → board ${k} → container sockets`,`Supplied by TX REEFER ${k}`,'Each socket has its own earth-leakage breaker, so one wet plug does not drop the whole stack.',x,340,'reefer',true),
       n(`reeferUnit${k}`,`Refrigerated Containers · Group ${k}`,`REEFERS ${k}`,'reefer-container',VOLTAGES.lv,`On deck, ${side.toLowerCase()} side`,`The refrigerated containers plugged into board ${k}. One is modelled in detail; the load follows the plugged-in count.`,`Board ${k} → sockets → container refrigeration units`,'Refrigeration running','Compressors cycle, so a large group draws far less on average than the sum of the nameplates.',x,395,undefined,true)
     ];
   }),

@@ -3,7 +3,7 @@
 import { SHAFT_LINES, type SimState } from './network';
 import type { MarinePowerSimEngine } from './sim-engine';
 
-export type Contents = 'ballast' | 'fuel' | 'diesel' | 'lube' | 'water' | 'waste';
+export type Contents = 'ballast' | 'fuel' | 'diesel' | 'lube' | 'water' | 'waste' | 'sewage';
 /** Colours follow the pipe marking standard ISO 14726: green sea water, blue fresh water, brown fuel, orange oil, black waste. */
 export const CONTENTS: Record<Contents, { label: string; color: string; density: number }> = {
   ballast: { label: 'Sea water ballast', color: '#2f9479', density: 1.025 },
@@ -11,7 +11,8 @@ export const CONTENTS: Record<Contents, { label: string; color: string; density:
   diesel: { label: 'Marine diesel', color: '#b98142', density: 0.86 },
   lube: { label: 'Lubricating oil', color: '#e08a1e', density: 0.9 },
   water: { label: 'Fresh water', color: '#3d8fd6', density: 1 },
-  waste: { label: 'Bilge water and sludge', color: '#3a4046', density: 1 }
+  waste: { label: 'Bilge water and sludge', color: '#3a4046', density: 1 },
+  sewage: { label: 'Sewage and used water', color: '#776f4e', density: 1 }
 };
 export interface TankInfo { id: string; name: string; short: string; contents: Contents; start: number; low?: number; high?: number; serves: string[]; about: string }
 
@@ -19,35 +20,46 @@ const t = (id: string, name: string, short: string, contents: Contents, start: n
 const pair = (id: string, name: string, short: string, contents: Contents, start: number, serves: string[], about: string) =>
   [t(`${id}P`, `${name}, port`, `${short} P`, contents, start, serves, about), t(`${id}S`, `${name}, starboard`, `${short} S`, contents, start, serves, about)];
 const WRAP = 'Lies under the cargo holds and turns up the ship’s side. Filled when the ship carries few containers, so that it floats deep and steady enough.';
-const BUNKER = 'Main fuel store, under the forward island and behind a double hull. Heated by steam, because the fuel is too thick to pump when cold.';
+const BUNKER = 'Main fuel store, under the forward island and behind a double hull. Heated by steam, because the fuel is too thick to pump when cold. No fuel tank may hold more than 2,500 m³, so that little is lost if one leaks.';
+const SIDE = 'Side tank beside the hold, no wider than the double hull, so that containers fit between the tanks. The propeller shafts run below the hold.';
 
 export const TANKS: TankInfo[] = [
-  ...pair('fo1', 'Fuel storage tank 1', 'FUEL 1', 'fuel', 86, ['purifier', 'boiler'], BUNKER), ...pair('fo2', 'Fuel storage tank 2', 'FUEL 2', 'fuel', 74, ['purifier', 'boiler'], BUNKER),
-  t('foSettling', 'Fuel settling tank', 'FUEL SETTLING', 'fuel', 78, ['purifier'], 'Fuel rests here warm, so that water and dirt sink to the bottom before it goes to the purifier.', { low: 25 }),
-  t('foService', 'Fuel service tank', 'FUEL SERVICE', 'fuel', 92, ['fuelPump', 'mainEngine', 'mainEngine2', 'dg1', 'boiler'], 'Clean fuel, ready for use. The engines, generators and boiler drink from this tank.', { low: 30 }),
+  ...[86, 84, 76, 72].flatMap((start, i) => pair(`fo${i + 1}`, `Fuel storage tank ${i + 1}`, `FUEL ${i + 1}`, 'fuel', start, ['purifier', 'boiler'], BUNKER)),
+  ...[78, 84].map((start, i) => t(`foSettling${i ? 2 : ''}`, `Fuel settling tank ${i + 1}`, `FUEL SETTLING ${i + 1}`, 'fuel', start, ['purifier'], 'Fuel rests here warm, so that water and dirt sink to the bottom before it goes to the purifier. There are two: one can rest while the other is used.', { low: 25 })),
+  ...[92, 90].map((start, i) => t(`foService${i ? 2 : ''}`, `Fuel service tank ${i + 1}`, `FUEL SERVICE ${i + 1}`, 'fuel', start, ['fuelPump', 'mainEngine', 'mainEngine2', 'dg1', 'boiler'], `Clean fuel, ready for use. ${i ? 'The engines change over to this tank when the first one is empty.' : 'The engines, generators and boiler drink from this tank first.'}`, { low: 30 })),
+  t('foOverflow', 'Fuel overflow tank', 'FUEL OVERFLOW', 'fuel', 4, ['purifier'], 'Catches the fuel when another tank is filled too far, so that none runs into the sea. It is kept almost empty.', { high: 50 }),
   t('doStorage', 'Diesel storage tank', 'DIESEL STORE', 'diesel', 88, ['purifier'], 'Low-sulphur diesel for coasts and ports with stricter exhaust rules.', { low: 15 }),
-  t('doService', 'Diesel service tank', 'DIESEL SERVICE', 'diesel', 94, ['fuelPump', 'mainEngine', 'mainEngine2', 'dg1'], 'Clean diesel. The engines take fuel from here after a changeover.', { low: 30 }),
+  ...[94, 90].map((start, i) => t(`doService${i ? 2 : ''}`, `Diesel service tank ${i + 1}`, `DIESEL SERVICE ${i + 1}`, 'diesel', start, ['fuelPump', 'mainEngine', 'mainEngine2', 'dg1'], `Clean diesel. ${i ? 'It is used when the first service tank is empty.' : 'The engines take fuel from here after a changeover.'}`, { low: 30 })),
   t('egTank', 'Emergency generator fuel tank', 'EM. DIESEL', 'diesel', 95, ['eg'], 'Stands beside the emergency generator, above the main deck. It holds enough for the 18 hours that SOLAS requires.', { low: 40 }),
   t('forePeak', 'Fore peak ballast tank', 'FORE PEAK', 'ballast', 0, ['ballast'], 'Ahead of the collision bulkhead. Water here pushes the bow down.'),
-  ...pair('wbt1', 'Ballast tank 1', 'BALLAST 1', 'ballast', 34, ['ballast'], WRAP), ...pair('wbt2', 'Ballast tank 2', 'BALLAST 2', 'ballast', 12, ['ballast'], WRAP),
-  ...pair('wbt3', 'Ballast tank 3', 'BALLAST 3', 'ballast', 46, ['ballast'], WRAP), ...pair('wbt4', 'Ballast tank 4', 'BALLAST 4', 'ballast', 58, ['ballast'], WRAP),
-  ...pair('wbt5', 'Ballast tank 5', 'BALLAST 5', 'ballast', 28, ['ballast'], WRAP),
-  ...pair('wbt6', 'Ballast tank 6', 'BALLAST 6', 'ballast', 40, ['ballast'], 'Side tank beside the aft holds. Used to keep the ship upright while cargo is loaded.'),
+  ...pair('bowBallast', 'Bow ballast tank', 'BOW BALLAST', 'ballast', 20, ['ballast'], 'Beside and above the bow thruster room, behind the collision bulkhead. Water here brings the bow down until the thrusters are deep enough to push well.'),
+  // Numbered like the cargo holds above them, from the bow
+  ...([[1, 30], [2, 34], ['H', 12], [3, 46], [4, 50], [5, 58], [6, 52], [7, 28], [8, 40], [9, 44]] as const).flatMap(([n, start]) => n === 'H' ? pair('wbtH', 'Ballast tank below the house', 'BALLAST HOUSE', 'ballast', start, ['ballast'], 'Lies under the fuel tanks and turns up the ship’s side, so that sea water and two walls lie between the fuel and the sea.') : pair(`wbt${n}`, `Ballast tank ${n}`, `BALLAST ${n}`, 'ballast', start, ['ballast'], n > 7 ? SIDE : WRAP)),
+  ...pair('heel', 'Heeling tank', 'HEELING', 'ballast', 50, ['ballast'], 'Keeps the ship upright while a crane loads one side. A pump moves the same water from one side of the ship to the other, so none comes in from the sea.'),
   t('aftPeak', 'Aft peak ballast tank', 'AFT PEAK', 'ballast', 55, ['ballast'], 'Under the steering gear. Water here keeps the propellers and rudders deep.'),
   t('loSumpP', 'Lube oil sump, port engine', 'LUBE SUMP P', 'lube', 72, ['lubePump1', 'mainEngine'], 'Oil drains from the port main engine into this tank and is pumped back through its bearings. The level drops when the pump runs, because oil is then in the engine.', { low: 40 }),
   t('loSumpS', 'Lube oil sump, starboard engine', 'LUBE SUMP S', 'lube', 72, ['lubePump2', 'mainEngine2'], 'Oil drains from the starboard main engine into this tank and is pumped back through its bearings. The level drops when the pump runs, because oil is then in the engine.', { low: 40 }),
   t('loStorage', 'Lube oil storage tank', 'LUBE STORE', 'lube', 80, ['lubePump1', 'lubePump2'], 'Fresh system oil for topping up the sumps.'),
   t('cylOil', 'Cylinder oil tank', 'CYLINDER OIL', 'lube', 68, ['mainEngine', 'mainEngine2'], 'Oil sprayed on the cylinder walls of the main engines. It burns with the fuel, so it is used up.', { low: 15 }),
+  t('loDrain', 'Used oil drain tank', 'OIL DRAIN', 'lube', 12, ['purifier'], 'Lies below the floor, so that old oil runs down into it from the machines.', { high: 85 }),
+  t('usedOil', 'Used oil store', 'USED OIL', 'lube', 22, ['purifier'], 'Old oil waits here until it goes ashore in port.', { high: 85 }),
+  ...pair('steerOil', 'Steering oil tank', 'STEERING OIL', 'lube', 88, ['steer1', 'eSteer'], 'Enough hydraulic oil to fill one steering gear again after a leak. SOLAS asks for such a tank, with fixed pipes to the gears.'),
+  t('cwExpansion', 'Cooling water expansion tank', 'COOLING WATER', 'water', 62, ['fwPump1', 'fwPump2', 'mainEngine', 'mainEngine2'], 'Water grows when it gets hot. This high tank gives it room, and its weight keeps air out of the cooling pipes.', { low: 25 }),
+  t('cwDrain', 'Cooling water drain tank', 'COOLING DRAIN', 'water', 10, ['mainEngine', 'mainEngine2'], 'Holds the cooling water of an engine while people repair it, because the water contains chemicals against rust.'),
+  t('feedWater', 'Boiler feed water tank', 'FEED WATER', 'water', 82, ['boiler'], 'Very clean water for the boilers, from the fresh water maker. Salt or chalk would harden inside the boiler tubes.', { low: 25 }),
+  t('hotWell', 'Boiler hot well', 'HOT WELL', 'water', 64, ['boiler'], 'Steam that has done its work comes back here as hot water and goes to the boiler again.', { low: 20 }),
   ...pair('fw', 'Fresh water tank', 'FRESH WATER', 'water', 76, ['galley440'], 'Drinking and washing water. A fresh water maker refills it with waste heat from the main engines.'),
   t('bilgeWell', 'Engine room bilge well', 'BILGE WELL', 'waste', 35, ['bilge'], 'Lowest point of the engine room, where leaks and wash water collect.', { high: 75 }),
   t('bilgeHolding', 'Bilge holding tank', 'BILGE HOLDING', 'waste', 30, ['bilge'], 'Keeps oily water until the separator has cleaned it. Only water with less than 15 parts of oil per million may go overboard.', { high: 85 }),
-  t('sludge', 'Sludge tank', 'SLUDGE', 'waste', 38, ['purifier', 'bilge'], 'Oil and dirt from the purifiers and the separator. It is pumped ashore in port.', { high: 85 })
+  t('sludge', 'Sludge tank', 'SLUDGE', 'waste', 38, ['purifier', 'bilge'], 'Oil and dirt from the purifiers and the separator. It is pumped ashore in port.', { high: 85 }),
+  t('sewage', 'Sewage tank', 'SEWAGE', 'sewage', 34, ['galley440'], 'Water from the toilets waits here until the sewage plant cleans it. In port the ship can keep it on board or pump it ashore.', { high: 85 }),
+  t('grey', 'Used water tank', 'USED WATER', 'sewage', 42, ['galley440'], 'Water from showers, laundry and galley. Many ports do not allow it to go into the harbour, so it waits here.', { high: 85 })
 ];
 export const tankById: Record<string, TankInfo> = Object.fromEntries(TANKS.map((x) => [x.id, x]));
 
 export type BallastOrder = 'fill' | 'empty';
 export const TANK_SPEEDS = [{ value: 1, label: 'Real time' }, { value: 60, label: '1 min per second' }, { value: 3600, label: '1 h per second' }];
-const BALLAST_RATE = 3000, STORAGE = ['fo1P', 'fo1S', 'fo2P', 'fo2S'];
+const BALLAST_RATE = 3000, STORAGE = [1, 2, 3, 4].flatMap((n) => [`fo${n}P`, `fo${n}S`]), AFT = /^(aftPeak|wbt[89])/, HEEL = /^heel/, HEEL_RATE = 1000, otherSide = (id: string) => id.slice(0, -1) + (id.endsWith('P') ? 'S' : 'P');
 
 export class TankSystem {
   volume: Record<string, number> = {};
@@ -60,7 +72,7 @@ export class TankSystem {
   speed = 60;
   /** m³/h the engines, generators and boiler take from the service tank. */
   burn = 0;
-  private filling = { settling: false, diesel: false };
+  private filling: Record<string, boolean> = {};
   private inEngine: Record<string, number> = {};
   private warned = new Set<string>();
   private starved = false;
@@ -73,7 +85,7 @@ export class TankSystem {
   /** Back to the levels at departure. */
   refill() {
     for (const x of TANKS) this.volume[x.id] = this.capacity[x.id] * x.start / 100;
-    this.orders = {}; this.warned.clear(); this.filling = { settling: false, diesel: false };
+    this.orders = {}; this.warned.clear(); this.filling = {};
   }
   /** What the sounding shows: oil that is circulating in an engine is not in its sump. */
   shown(id: string) { return Math.max(0, this.volume[id] - (this.inEngine[id] ?? 0) * this.capacity[id]); }
@@ -86,6 +98,7 @@ export class TankSystem {
   setBallast(id: string, order: BallastOrder | null, live: Set<string>): string {
     const name = tankById[id].name;
     if (!order) { delete this.orders[id]; return `${name}: valve closed.`; }
+    if (HEEL.test(id)) delete this.orders[otherSide(id)];
     this.orders[id] = order;
     return live.has('ballast') ? `${order === 'fill' ? 'Filling' : 'Emptying'} ${name.toLowerCase()}.` : `${name}: valve open, but the ballast pump has no power. Close its breaker to start.`;
   }
@@ -103,37 +116,37 @@ export class TankSystem {
     const level = (id: string) => v[id] / cap[id], { mainEngines: me, generators: gen } = this.sim, treatment = live.has('purifier');
 
     // Fuel burnt: grams per kWh, then m³/h
-    const density = CONTENTS[this.fuelInUse].density * 1000, service = this.fuelInUse === 'fuel' ? 'foService' : 'doService';
+    const density = CONTENTS[this.fuelInUse].density * 1000, own = this.fuelInUse === 'fuel' ? ['foService', 'foService2'] : ['doService', 'doService2'], service = own.find((id) => v[id] > 0.05) ?? own[0], second = service.endsWith('2') ? '2' : '';
     const users: [string, number][] = [
       ['toEngineP', state.running.mainEngine ? me.port.powerKw * 0.168 : 0], ['toEngineS', state.running.mainEngine2 ? me.stbd.powerKw * 0.168 : 0],
       ...['dg1', 'dg2', 'dg3', 'dg4'].map((id): [string, number] => [`to_${id}`, state.running[id] ? 25 + Math.max(0, gen[id].kw) * 0.195 : 0]),
       ['toBoiler', live.has('boiler') ? 220 : 0]
     ];
     this.burn = 0;
-    for (const [line, kg] of users) this.burn += move(service, null, kg / density, line);
-    this.flow[this.fuelInUse === 'fuel' ? 'foOut' : 'doOut'] = this.burn; this.flow.service = this.burn;
+    // When the tank in use runs dry in the middle of a step, the other one gives the rest
+    for (const [line, kg] of users) { const want = kg / density, got = move(service, null, want, line); this.burn += got; if (want - got > 1e-9) this.burn += move(own.find((id) => id !== service)!, null, want - got, line); }
+    this.flow[(this.fuelInUse === 'fuel' ? 'foOut' : 'doOut') + second] = this.burn; this.flow.service = this.burn;
     this.flow.toDg = ['dg1', 'dg2', 'dg3', 'dg4'].reduce((sum, id) => sum + (this.flow[`to_${id}`] ?? 0), 0);
     this.flow.booster = this.burn - (this.flow.toBoiler ?? 0);
     if (state.running.eg) move('egTank', null, (8 + Math.max(0, gen.eg?.kw ?? 0) * 0.21) / 860);
 
-    // No fuel in the tank that is in use: everything that burns it stops
+    // No fuel in either service tank: everything that burns it stops
     const engines = [...SHAFT_LINES.map((l) => l.engine as string), 'dg1', 'dg2', 'dg3', 'dg4'].filter((id) => state.running[id]);
-    if (v[service] < 0.05 && engines.length) {
+    const dry = own.every((id) => v[id] < 0.05);
+    if (dry && engines.length) {
       for (const id of engines) { state.running[id] = false; if (id.startsWith('dg')) { state.closed[`gb${id.slice(2)}`] = false; this.sim.cancelAutoSync(id); } }
-      if (!this.starved) { const msg = `${tankById[service].name} is empty: engines and generators stopped. Change over to the other fuel, then restart them.`; this.sim.pushAlarm('CRITICAL', 'FUEL-EMPTY', msg); onStateMutated?.(msg); }
+      if (!this.starved) { const msg = `Both ${this.fuelInUse === 'fuel' ? 'fuel' : 'diesel'} service tanks are empty: engines and generators stopped. Change over to the other fuel, then restart them.`; this.sim.pushAlarm('CRITICAL', 'FUEL-EMPTY', msg); onStateMutated?.(msg); }
       this.starved = true;
-    } else if (v[service] > 0.05) this.starved = false;
+    } else if (!dry) this.starved = false;
     if (v.egTank < 0.01 && state.running.eg) { state.running.eg = false; const msg = 'Emergency generator stopped: its fuel tank is empty.'; this.sim.pushAlarm('CRITICAL', 'EDG-FUEL', msg); onStateMutated?.(msg); }
 
     // Fuel treatment, run by the purifier module
-    if (level('foSettling') < 0.6) this.filling.settling = true; else if (level('foSettling') > 0.89) this.filling.settling = false;
-    if (level('doService') < 0.8) this.filling.diesel = true; else if (level('doService') > 0.94) this.filling.diesel = false;
+    for (const [id, low, high] of [['foSettling', 0.6, 0.89], ['foSettling2', 0.6, 0.89], ['doService', 0.8, 0.94], ['doService2', 0.8, 0.89]] as const) if (level(id) < low) this.filling[id] = true; else if (level(id) > high) this.filling[id] = false;
     if (treatment) {
-      if (this.filling.settling) {
-        const from = STORAGE.reduce((a, b) => level(b) > level(a) + 0.002 ? b : a), q = move(from, 'foSettling', 60, 'transfer'); this.flow[from] = q;
-      }
-      const cleaned = move('foSettling', 'foService', 15, 'toPurifier', 0.95); this.flow.purified = cleaned; move(null, 'sludge', cleaned * 0.004, 'sludgeOut');
-      if (this.filling.diesel) move('doStorage', 'doService', 15, 'doTransfer');
+      for (const [id, line] of [['foSettling', 'transfer'], ['foSettling2', 'transfer2']]) if (this.filling[id]) { const from = STORAGE.reduce((a, b) => level(b) > level(a) + 0.002 ? b : a), q = move(from, id, 60, line); this.flow[from] = (this.flow[from] ?? 0) + q; if (id.endsWith('2')) this.flow.transfer = (this.flow.transfer ?? 0) + q; }
+      // One settling tank is used while the other rests, and the emptier service tank is filled
+      const from = level('foSettling') >= 0.3 ? 'foSettling' : 'foSettling2', to = level('foService') <= level('foService2') + 0.02 && level('foService') < 0.94 ? 'foService' : 'foService2', cleaned = move(from, to, 15, from === 'foSettling' ? 'toPurifier' : 'toPurifier2', 0.95); this.flow[to === 'foService' ? 'purified' : 'purified2'] = cleaned; move(null, 'sludge', cleaned * 0.004, 'sludgeOut');
+      for (const [id, line] of [['doService', 'doTransfer'], ['doService2', 'doTransfer2']]) if (this.filling[id]) { const q = move('doStorage', id, 15, line); if (id.endsWith('2')) this.flow.doTransfer = (this.flow.doTransfer ?? 0) + q; }
     }
 
     // Lubricating oil
@@ -147,12 +160,18 @@ export class TankSystem {
     for (const id of ['cooling1', 'cooling2']) if (live.has(id)) this.flow[`sea_${id}`] = 900;
 
     // Ballast: the pump shares its capacity between the open tanks
-    const open = Object.keys(this.orders), rate = BALLAST_RATE / Math.max(1, open.length);
+    const open = Object.keys(this.orders).filter((id) => !HEEL.test(id)), rate = BALLAST_RATE / Math.max(1, open.length);
     if (live.has('ballast')) for (const id of open) {
       const fill = this.orders[id] === 'fill', q = fill ? move(null, id, rate, '', 0.98) : move(id, null, rate), signed = fill ? q : -q;
       if (level(id) >= 0.9799 || level(id) <= 0.0001) { delete this.orders[id]; onStateMutated?.(`${tankById[id].name} is ${fill ? 'full' : 'empty'}: valve closed.`); }
-      const main = id === 'aftPeak' || id.startsWith('wbt6') ? 'mainAft' : id === 'forePeak' || id.endsWith('P') ? 'mainP' : 'mainS';
-      for (const l of new Set([id, main, 'main', 'sea'])) this.flow[l] = (this.flow[l] ?? 0) + signed;
+      const main = AFT.test(id) ? 'mainAft' : id === 'forePeak' || id.endsWith('P') ? 'mainP' : 'mainS';
+      for (const l of new Set([id, main, 'main', 'sea'])) this.flow[l] = (this.flow[l] ?? 0) + signed; this.flow.treat = (this.flow.treat ?? 0) + q;
+    }
+
+    // Heeling tanks: the same water goes from side to side
+    if (live.has('ballast') && hours > 0) for (const id of Object.keys(this.orders).filter((k) => HEEL.test(k))) {
+      const [from, to] = this.orders[id] === 'fill' ? [otherSide(id), id] : [id, otherSide(id)], q = move(from, to, HEEL_RATE, '', 0.98);
+      if (q) { this.flow.heelCross = to === 'heelS' ? q : -q; } else { delete this.orders[id]; onStateMutated?.(`${tankById[to].name} has all the water: pump stopped.`); }
     }
 
     // Bilge water collects all the time. The pump sends it to the holding tank and on through the separator
@@ -166,6 +185,16 @@ export class TankSystem {
     const maker = SHAFT_LINES.some((l) => state.running[l.engine] && me[l.key].speed > 0.3) && (live.has('fwPump1') || live.has('fwPump2'));
     for (const id of ['fwP', 'fwS']) { move(id, null, 0.65); if (maker) move(null, id, 0.85); }
     if (v.fwP + v.fwS > 1) { this.flow.fwSupply = 1.3; this.flow.fwCross = 0.65; }
+
+    // The same water comes back from the toilets, showers and the galley. The plant and the pump empty the tanks when they are half full
+    if (v.fwP + v.fwS > 1) { move(null, 'sewage', 0.3, 'sewageIn'); move(null, 'grey', 0.9, 'greyIn'); }
+    for (const [id, rate, line] of [['sewage', 3, 'sewageOut'], ['grey', 8, 'greyOut']] as const) { if (level(id) > 0.5) this.filling[id] = true; else if (level(id) < 0.15) this.filling[id] = false; if (this.filling[id] && live.has('galley440')) { const q = move(id, null, rate, line); if (id === 'sewage') this.flow.sewageOver = q; } }
+
+    // Boiler water goes round: feed tank, hot well, boiler, and back as steam that has cooled down. A little is lost on the way
+    if (live.has('boiler')) { this.flow.feed = 2; this.flow.feedSupply = move('hotWell', null, 0.08) && move('feedWater', 'hotWell', 0.3, '', 0.64); }
+    if (maker) move(null, 'feedWater', 0.12, '', 0.85);
+    // The purifiers and leaks give a little used oil
+    if (SHAFT_LINES.some((l) => state.running[l.engine])) move(null, 'loDrain', 0.01, '', 0.4); if (level('loDrain') > 0.39) this.flow.usedOil = move('loDrain', 'usedOil', 5);
 
     for (const x of TANKS) {
       this.net[x.id] = hours > 0 ? (v[x.id] - before[x.id]) / hours : 0;

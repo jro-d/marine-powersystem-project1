@@ -210,6 +210,18 @@ def paint_rack():
         bx(-1.0, 1.0, -.45, 0, z, z + .03, 'galv'); cx(-1.0, 1.0, .01, 'steel', y=-.45, z=z + .18, seg=6)
         for i in range(6): cz(z + .03, z + .32, .13, 'steel', -.82 + .33 * i, -.23, seg=12); cz(z + .1, z + .26, .133, ('cred', 'cgreen', 'cblue', 'cyellow', 'sheet', 'suit')[(i + k) % 6], -.82 + .33 * i, -.23, seg=12)
         k += 2
+@F('garbage_bins', 1800)
+def garbage_bins():
+    """Four wheeled bins in a row, one colour for every kind of garbage."""
+    for i, m in enumerate(('cblue', 'cgreen', 'cyellow', 'cred')):
+        x = -1.05 + .7 * i; box((x, -.4, .55), (.56, .62, .9), m, .05); box((x, -.42, 1.04), (.62, .7, .08), m, .03); bx(x - .24, x + .24, -.04, -.01, .93, .97, 'dark'); bx(x - .16, x + .16, -.722, -.712, .55, .8, 'sheet')
+        [cx(x + s * .25 - .03, x + s * .25 + .03, .1, 'dark', y=-.16, z=.1, seg=14) for s in (-1, 1)]
+@F('garbage_press', 1500)
+def garbage_press():
+    """A press that makes plastic and cans small, with a finished bale beside it."""
+    bx(-.55, .55, -.8, 0, .08, 1.15, 'cgreen'); bx(-.5, .5, -.82, -.8, .2, 1.05, 'sheet'); bx(-.5, -.44, -.7, -.1, 1.15, 2.1, 'galv'); bx(.44, .5, -.7, -.1, 1.15, 2.1, 'galv'); bx(-.55, .55, -.72, -.08, 2.0, 2.16, 'cgreen')
+    cz(1.35, 2.35, .09, 'steel', 0, -.4, seg=14); bx(-.4, .4, -.7, -.1, 1.28, 1.38, 'dark'); box((.42, -.86, 1.0), (.16, .08, .24), 'cyellow', .01); legs(-.48, .48, -.72, -.08, .08, .04, 'dark')
+    box((1.05, -.4, .3), (.7, .6, .55), 'cblue', .04); [bx(1.05 + d - .02, 1.05 + d + .02, -.72, -.08, .0, .585, 'dark') for d in (-.2, .2)]
 @F('stairs', 2600)
 def stairs():
     """Two flights up one deck of 4 m, turning on a landing. It climbs away from the front and comes back. 2.7 m wide, 5 m deep."""

@@ -6,11 +6,21 @@ import { COLOR, NAME, css, drawLogo } from './brand';
 import { BEAM, DEPTH, DRAUGHT, LENGTH, M, lerp, mx, my, ux, uy } from './frame';
 import { makeHull } from './hull-form';
 import { aftIsland, forwardIsland } from './islands';
+import { AUX_ROOM, AUX_TOWERS, ENGINE, ENGINE_FLOORS, holeOf, SHAFT, TRUNK, WATERTIGHT, SHAFT_DOORS, Y } from '../../core/walk-ship';
 import { LADDER, accommodationLadder, flagstaffs, pilotLadder } from './deck-life';
+import { buildHolds, hatchOf, makeHolds } from './holds';
 import { addRudders } from './rudder';
 import { Ship, paintDecal, type Openings } from './kit';
 
+const BOX_L = GA.cargo.length * M, BOX_W = GA.cargo.width * M, BOX_H = GA.cargo.height * M, ROW = GA.cargo.rowPitch * M;
 const PROP_D = GA.propulsion.propellerDiameter * M;
+/** A floor with its openings, on both sides of the middle or on one. */
+function plate(x0: number, x1: number, wide: number, y: number, holes: readonly (readonly number[])[], from = 0, side = 0): THREE.BufferGeometry {
+  const [z0, z1] = side ? [side > 0 ? from : -wide, side > 0 ? wide : -from] : [-wide, wide], cut = (a: number, b: number, k: number) => [...new Set([a, b, ...holes.flatMap((r) => [r[k], r[k + 1]]).filter((v) => v > a && v < b)])].sort((p, q) => p - q), xs = cut(x0, x1, 0), zs = cut(z0, z1, 2), p: number[] = [];
+  for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) { const [a, b, c, d] = [xs[i - 1], xs[i], zs[j - 1], zs[j]], x = (a + b) / 2, z = (c + d) / 2; if (!holes.some((r) => x > r[0] && x < r[1] && z > r[2] && z < r[3])) p.push(a, y, c, b, y, d, b, y, c, a, y, c, a, y, d, b, y, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+}
+
 export const hull = makeHull({
   L: LENGTH, B: BEAM, D: DEPTH, T: DRAUGHT, bilge: 5, shaftY: my(GA.propulsion.shaftY), shaftZ: GA.propulsion.shaftZ * M, postX: 18,
   transomY: 1, transomW: 0.88, riseX: 84, risePower: 1.25, aftBilge: 10, entLow: 0.34, entHigh: 0.21,
@@ -24,11 +34,20 @@ export const BOW = {
   hawse: [386, 27, hull.halfBreadth(386, 27)] as [number, number, number]
 };
 const TUNNEL_R = GA.bowThruster.diameter * M / 2, TUNNELS = GA.bowThruster.x.map(mx), TUNNEL_Y = my(GA.bowThruster.y);
+/** The nine cargo holds, from the bow. */
+export const HOLDS = makeHolds(hull);
+const holdOf = (bay: number) => HOLDS.find((h) => h.bays.some((b) => b.index === bay));
+/** Rows of containers on deck, and the hatch below them. */
+function hatchway(b: number) {
+  const x = mx(GA.cargo.bays[b]), lim = Math.min(hull.halfBreadth(x - BOX_L / 2, DEPTH), hull.halfBreadth(x + BOX_L / 2, DEPTH)) - 0.4, rows = Math.min(GA.cargo.rows, Math.floor(lim * 2 / ROW)), hold = holdOf(b);
+  return { x, rows, hold, ...hatchOf(hull, x, rows, hold ? hold.bays.find((q) => q.index === b)!.pairs.at(-1)! : 0) };
+}
 /** Everything cut through the plating. The hawse pipes and fairleads are cut on both sides. */
 const OPENINGS: Openings = {
   holes: [[...BOW.hawse, 0.95], ...BOW.chocks.map((x): [number, number, number, number] => [x, BOW_DECK + 0.66, hull.halfBreadth(x, BOW_DECK + 0.66), 0.46])],
   tunnels: TUNNELS.map((x) => [x, TUNNEL_Y, TUNNEL_R]),
-  window: [(TUNNELS[0] + TUNNELS[1]) / 2, 8, 10.6, 5.6]
+  window: [(TUNNELS[0] + TUNNELS[1]) / 2, 8, 10.6, 5.6],
+  hatches: GA.cargo.bays.flatMap((_, b): Openings['hatches'] => { const { x, hold, open } = hatchway(b); return hold ? [[x - BOX_L / 2 - 0.45, x + BOX_L / 2 + 0.45, open]] : []; })
 };
 /** The shell in scene units, for placing and checking equipment. */
 export const shell = {
@@ -45,11 +64,10 @@ export const shell = {
   }
 };
 
-const BOX_L = GA.cargo.length * M, BOX_W = GA.cargo.width * M, BOX_H = GA.cargo.height * M, ROW = GA.cargo.rowPitch * M;
 const BAY = 14.6, STACK_Y = my(GA.cargo.baseY), D = DEPTH;
 const CARGO_COLORS = [0x1d4e7a, 0x1d4e7a, 0xf0f1ee, 0xb7352c, 0xb7352c, 0x2f6f73, 0x8d3b2d, 0x9ba4a8, 0xe08b2c, 0x24384a];
-/** Bays whose lowest tiers are plugged in: beside the two reefer substations, and next to the lashing bridges that carry the sockets. */
-const REEFER_BAYS = [7, 8, 14, 15], REEFER_TIERS = 3;
+/** Bays whose lowest tiers are plugged in: next to the house, whose lower floors hold the reefer substations, and beside the lashing bridges that carry the sockets. */
+const REEFER_BAYS = [12, 13, 14, 15], REEFER_TIERS = 3;
 const random = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 /** Where the rudders hang and how large they are: from below the counter down to just above the keel line. */
@@ -76,12 +94,12 @@ function buildHull(s: Ship) {
   // Stern gear, one set per shaft line. The propellers themselves are equipment models.
   const propX = mx(GA.propulsion.propellerX), stockX = mx(GA.propulsion.rudderStockX), shaftY = h.shaftY, { headY } = rudderPlan();
   for (const [side, gen] of [[-1, GA.equipment.motor], [1, GA.equipment.motor2]] as const) {
-    const z = side * h.shaftZ, genX = mx(gen.position[0]), genAft = genX - gen.sizeM[0] / 2, base = my(GA.hull.tankTop);
+    const z = side * h.shaftZ, genX = mx(gen.position[0]), base = my(GA.hull.tankTop);
     s.mesh('under', h.skeg(side));
     s.tube('steel', [stockX, headY - 1, z], [stockX, my(GA.steeringGear.flatY), z], 0.45);
     s.tube('steel', [propX + 1.6, shaftY, z], [h.postX + 1.5, shaftY, z], 0.75); // stern tube end
     // Plummer blocks where the shaft runs inside the hull, and the shaft generator's foundation
-    for (let x = 50; x < genAft - 4; x += 10) s.box('dark', x, (Math.max(base, h.bottom(x)) + shaftY) / 2, z, 1.2, shaftY - Math.max(base, h.bottom(x)) + 0.9, 1.6);
+    for (const [x, floor] of [[62.4, Y.shaft], [70, Y.tankTop]]) s.box('dark', x, (floor + shaftY) / 2, z, 1.2, shaftY - floor + 0.9, 1.6);
     s.box('dark', genX, (base + my(gen.position[1])) / 2, z, gen.sizeM[0] * 0.8, my(gen.position[1]) - base, gen.sizeM[2] * 0.9);
   }
 
@@ -110,18 +128,24 @@ function buildHull(s: Ship) {
   // Translucent view: the lines plan and the structure the machinery stands on
   s.lines(h.linesPlan(), 0.1);
   s.lines(h.profile(), 0.7);
-  const er = { aft: mx(GA.bulkheads[1].x), fwd: mx(GA.bulkheads[2].x) }, tankTop = my(GA.hull.tankTop);
+  const wall = (name: string) => mx(GA.bulkheads.find((b) => b.name === name)!.x), er = { aft: wall('Engine room aft'), fwd: wall('Engine room forward') }, tankTop = my(GA.hull.tankTop);
   s.mesh('inner', h.flat(tankTop, h.xStart(tankTop) + 1, LENGTH * 0.93, 0.4));
   s.mesh('platform', h.flat(tankTop, er.aft, er.fwd, 0.4));
-  s.mesh('platform', h.flat(my(GA.switchboardFlat.y), er.aft, er.fwd, 0.4));
+  for (const f of ENGINE_FLOORS) s.mesh('platform', plate(er.aft, er.fwd, f.y > 22 ? 29.8 : 22, f.y, f.holes));
+  for (const f of ENGINE_FLOORS) if (f.y < 22) for (const z of [-1, 1]) s.mesh('platform', plate(er.aft, ENGINE.tankFrom, 29.8, f.y, f.holes, 22, z));
+  for (const y of [Y.treatment, Y.sewage]) s.mesh('platform', plate(AUX_ROOM.x0, AUX_ROOM.x1, 12, y, [holeOf(AUX_TOWERS[0])]));
   s.mesh('platform', h.flat(my(GA.steeringGear.flatY), 1, mx(GA.bulkheads[0].x), 0.4));
-  for (const x of [...GA.bulkheads.map((b) => mx(b.x)), 175, 218]) s.mesh('bulkhead', h.bulkhead(x, 0.1, D));
+  for (const b of GA.bulkheads) { const wall = h.bulkhead(mx(b.x), 0.1, D); s.lines(new THREE.EdgesGeometry(wall, 30), 0.55); s.mesh('bulkhead', wall); }
   // Under-deck passages carrying the long feeders, and the reefer substation flats beside them in the holds
   const px0 = er.fwd, px1 = mx(GA.passages.forwardX), flat = GA.reeferFlats;
   for (const z of [-1, 1]) {
     s.box('inner', (px0 + px1) / 2, D - 2.8, z * 28, px1 - px0, 3.4, 3.2, { edge: true });
     for (const [a, b] of flat.x) s.box('platform', (mx(a) + mx(b)) / 2, my(GA.switchboardFlat.y) - 0.1, z * (flat.zInner + flat.zOuter) / 2 * M, (b - a) * M, 0.2, (flat.zOuter - flat.zInner) * M, { edge: true });
   }
+  // The shaft tunnels, the escape trunk, and the watertight doors
+  for (const z of [-1, 1]) s.box('inner', (SHAFT.aft + SHAFT.fore) / 2, (Y.tankTop + SHAFT.roof) / 2, z * (SHAFT.z0 + SHAFT.z1) / 2, SHAFT.fore - SHAFT.aft, SHAFT.roof - Y.tankTop, SHAFT.z1 - SHAFT.z0, { edge: true });
+  s.box('inner', (TRUNK.x0 + TRUNK.x1) / 2, (Y.tankTop + D) / 2, TRUNK.mid, TRUNK.x1 - TRUNK.x0, D - Y.tankTop, TRUNK.z1 - TRUNK.z0, { edge: true });
+  for (const d of WATERTIGHT) s.box('watertight', d.at, (SHAFT_DOORS.includes(d) ? Y.tankTop : Y.passage) + 1.03, d.mid, 0.6, 2.06, d.width, { edge: true });
   // Bow thruster tunnels through the hull
   const r = TUNNEL_R, ty = TUNNEL_Y;
   for (const tx of TUNNELS) {
@@ -185,12 +209,13 @@ function cargo(s: Ship) {
     if (sockets) for (let l = 0; l < lash; l++) for (let z = -w / 2 + ROW * 2; z < w / 2 - ROW; z += ROW * 2) s.box('accent', lx + 0.42, STACK_Y + l * BOX_H + 1.5, z, 0.16, 0.42, 0.7);
   };
   GA.cargo.bays.forEach((bx, b) => {
-    const x = mx(bx), tiers = GA.cargo.tiers[b], lash = Math.min(3, tiers - 2);
-    const lim = Math.min(hull.halfBreadth(x - BOX_L / 2, D), hull.halfBreadth(x + BOX_L / 2, D)) - 0.4;
-    const rows = Math.min(GA.cargo.rows, Math.floor(lim * 2 / ROW)), w = rows * ROW, hw = Math.min(w, hull.B - 7, hull.halfBreadth(x + BOX_L / 2 + 0.6, D) * 2 - 3.4); // leaves a passage along both sides
-    s.block('steel', x - BOX_L / 2 - 0.6, x + BOX_L / 2 + 0.6, D, D + 1.5, hw);
+    const { x, rows, hold, cover, open } = hatchway(b), tiers = GA.cargo.tiers[b], lash = Math.min(3, tiers - 2), w = rows * ROW, hw = cover * 2; // leaves a passage along both sides
+    const a = x - BOX_L / 2 - 0.6, c = x + BOX_L / 2 + 0.6, over = (what: 'hatch' | 'on-hold', fn: () => void) => hold ? s.in(`${what}-${hold.no}`, fn) : fn();
+    // The coaming: a steel wall round the hatch, which carries the covers. Where no hold lies below, it is a closed box
+    if (!hold) s.block('steel', a, c, D, D + 1.5, hw); else { for (const [q, r] of [[a, a + 0.15], [c - 0.15, c]]) s.block('steel', q, r, D, D + 1.5, hw); for (const z of [-1, 1]) s.box('steel', x, D + 0.75, z * (open + cover) / 2, c - a, 1.5, cover - open); }
     const covers = Math.max(2, Math.round(hw / 14));
-    for (let i = 0; i < covers; i++) s.box('hatch', x, D + 1.87, (i - (covers - 1) / 2) * hw / covers, BOX_L + 1, 0.7, hw / covers - 0.25);
+    over('hatch', () => { for (let i = 0; i < covers; i++) s.box('hatch', x, D + 1.87, (i - (covers - 1) / 2) * hw / covers, BOX_L + 1, 0.7, hw / covers - 0.25); });
+    over('on-hold', () => {
     for (let r = 0; r < rows; r++) {
       const z = (r - (rows - 1) / 2) * ROW, cold = REEFER_BAYS.includes(b) ? REEFER_TIERS : 0, height = Math.max(1, tiers - (rand() > 0.8 ? 1 : 0) - (rand() > 0.94 ? 1 : 0));
       if (Math.abs(z) > hw / 2) for (const d of [-5.8, 5.8]) s.tube('steel', [x + d, D, z], [x + d, STACK_Y, z], 0.22);
@@ -210,10 +235,12 @@ function cargo(s: Ship) {
     }
     if (REEFER_BAYS.includes(b)) s.block('reeferGhost', x - BOX_L / 2, x + BOX_L / 2, STACK_Y, STACK_Y + REEFER_TIERS * BOX_H, w, { edge: true });
     s.block('boxGhost', x - BOX_L / 2, x + BOX_L / 2, STACK_Y, STACK_Y + tiers * (BOX_H + 0.02), w, { edge: true });
+    });
     // Lashing bridge at the forward end of the bay
     lashingBridge(x + BAY / 2, w, lash, REEFER_BAYS.includes(b + 1));
     if (b === 14) { s.deck = 2; lashingBridge(x - BAY / 2, w, lash, true); s.deck = 0; } // the house stands abaft this bay, so it has one of its own
   });
+  buildHolds(s, hull, HOLDS, CARGO_COLORS, random(77));
 }
 
 /** From metres (stern, keel) to scene units. */
