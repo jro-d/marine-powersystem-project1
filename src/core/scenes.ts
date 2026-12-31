@@ -54,7 +54,7 @@ export const SCENES: Scene[] = [
     { text: 'A truck is waiting in its lane. The crane sets the container down on the trailer.', until: () => portShow.load!.holder === 'truck' && (portShow.truck?.drive.v ?? 0) > 2, watch: 'truck' },
     { text: 'The truck drives to the yard, here four times faster than real. The trucks behind it keep their distance.', run: () => { portShow.rate = 4; }, until: () => portShow.load!.holder !== 'truck' || portShow.truck?.stands === 'yard', watch: 'truck' },
     { text: 'A yard crane on rubber wheels lifts the container off and sets it on the stack, here twice as fast as real.', run: () => { portShow.rate = 2; }, until: () => portShow.load!.holder === 'yard', watch: 'yard' },
-    { text: 'The empty truck drives back and joins the line at the ship. One crane moves about 30 containers an hour.', run: () => { portShow.rate = 2; }, hold: 14, watch: 'back' },
+    { text: 'The empty truck drives back, here twice as fast as real, and joins the line at the ship. One crane moves about 30 containers an hour.', run: () => { portShow.rate = 2; }, hold: 14, watch: 'back' },
     { text: 'When the bays are empty, the work turns round, and the same containers are loaded again.', run: () => { portShow.rate = 1; }, show: 'ship' }
   ] },
   { id: 'blackout', name: 'Blackout and recovery', about: 'Every generator stops. Watch the ship bring its power back in stages.', mode: 'power', steps: [
