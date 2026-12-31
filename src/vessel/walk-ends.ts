@@ -4,11 +4,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROOMS } from '../core/rooms';
 import { FloorMap, stampFlight, type Door } from '../core/walk';
-import { BOW_DOOR, BOW_LOBBY, BOW_ROOM, BOW_TOWER, flightsAt, landingOf, landingsOf, holeOf, LOBBY_DOOR, STEER, STEER_DOOR, STEER_TOWER, STEERING, THRUSTERS, TO_BOW, TO_TUNNELS, TUNNELS, Y, type Tower } from '../core/walk-ship';
+import { AUX, BOW_DOOR, BOW_LOBBY, BOW_ROOM, BOW_TOWER, deckAt, flightsAt, HOLD, landingOf, landingsOf, holeOf, LOBBY_DOOR, ROPES, STEER, STEER_DOOR, STEER_TOWER, STEERING, THRUSTERS, TO_BOW, TO_TUNNELS, TUNNELS, Y, type Tower } from '../core/walk-ship';
 import { bodyMaterial } from './equipment';
 import { DeckLight, type Lamp, type Plans, type Space } from './indoor';
 import { Build, inScene, placeOf, turned } from './rooms';
+import { steeringFittings } from './ship-fit';
 import { hull } from './twin-island/ship';
+import { buildAux, buildRopes } from './walk-aux';
+import { buildHold } from './walk-hold';
 import { BLUE, box3, DARK, doorLeaf, fill, floorSurface, FRAME, grating, lampOn, lampSafe, PAINT, parts, platingOf, rails, RED, SEA, sheet, sheetWith, Signs, sizeOf, span, stair, stamp, STEEL, towerStairs, YELLOW, type Deck, type Leaf, type Put, type Thing, type V3 } from './walk-kit';
 
 type Machine = { id: string; name: string; object: THREE.Object3D };
@@ -18,8 +21,8 @@ type Models = Map<string, Awaited<ReturnType<typeof parts>>>;
 const worn = (color: number) => { const m = floorSurface('steel', color).clone(); m.roughness = 0.95; m.color.setHex(0x73877c); return m; };
 const sides = [-1, 1] as const, GREEN = { back: '#12733f', ink: '#ffffff' }, NAVY = { back: '#0f3050', ink: '#ffffff' }, WARN = { back: '#f1c21b' };
 
-/** One of the two rooms while it is put together. */
-class Place {
+/** One of these rooms while it is put together. The cargo hold is one as well (see walk-hold.ts). */
+export class Place {
   readonly b = new Build(); readonly under = new Build(); readonly group = new THREE.Group(); readonly things: Thing[] = []; readonly walls: THREE.Box3[] = []; readonly signs = new Signs(); readonly puts: Put[] = []; readonly doors: Deck['doors'] = []; readonly maps = new Map<number, FloorMap>();
   /** What belongs to it in the open air: the door of its covered stairs. */
   readonly outer = new THREE.Group(); readonly outside: Deck['doors'] = []; readonly leaves: Leaf[] = []; readonly outLeaves: Leaf[] = [];
@@ -42,11 +45,11 @@ class Place {
   landings(t: Tower) { const [x0, x1, z0, z1] = holeOf(t); for (const { id, k, y } of landingsOf(t)) this.map(id, y, new FloorMap(x0 - 1.2, x1 + 1.5, z0 - 0.5, z1 + 0.5, 0.05, true), [landingOf(t, k)]); }
   /** Everything between knee and head stands in the way; then the lamps are lit and the parts joined. `shades`: floors that are darker below furniture. */
   finish(rect: Rect, floor: number, spaces: Space[], shades: [FloorMap | undefined, number][], plans: Plans, door: Door, open: (m: FloorMap, id: number) => void = () => {}): Deck {
-    const { b, group, machines, maps, levels, puts, models } = this, shape = b.geometry(), toShip = inScene.clone().invert(), bands: [FloorMap, number, number][] = [...maps].map(([n, m]) => [m, levels.get(n)! + 0.3, levels.get(n)! + 1.76]); for (const [m, y] of shades) if (m) bands.push([m, y + 0.03, y + 0.6]);
+    const { b, group, machines, maps, levels, puts, models } = this, deck = deckAt(door.along === 'z' ? door.at : door.mid), shape = b.geometry(), toShip = inScene.clone().invert(), bands: [FloorMap, number, number][] = [...maps].map(([n, m]) => [m, levels.get(n)! + 0.3, levels.get(n)! + 1.76]); for (const [m, y] of shades) if (m) bands.push([m, y + 0.03, y + 0.6]);
     stamp(bands, shape, new THREE.Matrix4()); for (const [piece, m] of puts) for (const p of models.get(piece)!) stamp(bands, p.geometry, m);
     for (const { object } of machines) { object.updateWorldMatrix(true, true); object.traverse((o) => { if (o instanceof THREE.Mesh && !o.userData.halo && (o.material as THREE.Material).opacity > 0.75) stamp(bands, o.geometry, toShip.clone().multiply(o.matrixWorld)); }); }
     for (const [n, m] of maps) { for (const f of flightsAt(n)) stampFlight(m, f, n); open(m, n); m.finish(); } for (const [m] of shades) m?.finish();
-    const light = new DeckLight(rect, floor, spaces, shades.map(([m]) => m), { ...plans, most: 28, dark: Y.main - 0.3 }), paint = light.of(bodyMaterial);
+    const light = new DeckLight(rect, floor, spaces, shades.map(([m]) => m), { ...plans, most: 28, dark: deck - 0.3 }), paint = light.of(bodyMaterial);
     for (const [m, list] of this.floors) group.add(new THREE.Mesh(mergeGeometries(list), m));
     for (const safe of [false, true]) { const own = this.lamps.filter((l) => l.safe === safe), m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), safe ? lampSafe : lampOn, own.length); own.forEach((l, i) => m.setMatrixAt(i, new THREE.Matrix4().makeScale(...l.size).setPosition(...l.at))); m.frustumCulled = false; group.add(m); }
     for (const { at: p, size, safe } of this.lamps) this.thing(safe ? 'Emergency lights' : 'Lighting', '', box3(p[0] - size[0] / 2, p[0] + size[0] / 2, p[1] - 0.06, p[1] + 0.1, p[2] - size[2] / 2, p[2] + size[2] / 2), safe ? 'eLights' : 'lightsA');
@@ -54,18 +57,20 @@ class Place {
     for (const { door: d } of this.doors) if (d !== door) this.leaves.push(doorLeaf(d, levels.get(d.level)!, group, paint, maps.get(d.level)!));
     for (const m of machines) this.things.push({ id: m.id, name: m.name, kind: 'item', box: sizeOf(m.object).applyMatrix4(toShip) });
     // The door to the open air, its frame and its name
-    const rim = new Build(), air = new Signs(8), o = door.at + door.into * 0.13; this.frame(door, Y.main, rim, 0.24); air.put(door.back!, door.along === 'z' ? [o, Y.main + 2.21, door.mid] : [door.mid, Y.main + 2.21, o], door.along === 'z' ? 1 : 0, Math.min(1.5, 0.3 + door.back!.length * 0.05), 0.16, NAVY);
-    const m = new THREE.Mesh(rim.geometry(), bodyMaterial); m.castShadow = m.receiveShadow = true; this.outer.add(m, air.mesh()); this.outLeaves.push(doorLeaf(door, Y.main, this.outer, paint, [...maps.values()][0])); this.outside.push(this.hit(door, Y.main)); this.doors.push(this.hit(door, Y.main));
+    const rim = new Build(), air = new Signs(8), o = door.at + door.into * 0.13; this.frame(door, deck, rim, 0.24); air.put(door.back!, door.along === 'z' ? [o, deck + 2.21, door.mid] : [door.mid, deck + 2.21, o], door.along === 'z' ? 1 : 0, Math.min(1.5, 0.3 + door.back!.length * 0.05), 0.16, NAVY);
+    const m = new THREE.Mesh(rim.geometry(), bodyMaterial); m.castShadow = m.receiveShadow = true; this.outer.add(m, air.mesh()); this.outLeaves.push(doorLeaf(door, deck, this.outer, paint, [...maps.values()][0])); this.outside.push(this.hit(door, deck)); this.doors.push(this.hit(door, deck));
     return { n: this.n, group, light, leaves: this.leaves, walls: this.walls, things: this.things, doors: this.doors };
   }
 }
 
 export interface Ends { decks: Deck[]; maps: Map<number, FloorMap>; outer: THREE.Group[]; leaves: Leaf[]; doors: Deck['doors'] }
-export async function buildEnds(steering: Machine[], thrusters: Machine[]): Promise<Ends> {
-  const room = ROOMS.find((r) => r.id === 'r-thrusters')!, names = [...new Set(['work_bench', 'store_rack', 'lockers', 'fire_extinguisher', 'sound_powered_phone', 'lifejacket', ...room.items.map(([p]) => p)])], models: Models = new Map();
-  await Promise.all([...names.map(async (p) => { models.set(p, await parts(p)); }), ...[...steering, ...thrusters].map((m) => m.object.userData.load())]);
-  const a = new Place(STEERING, steering, models), b = new Place(THRUSTERS, thrusters, models), decks = [stern(a), bow(b, room)];
-  return { decks, maps: new Map([...a.maps, ...b.maps]), outer: [a.outer, b.outer], leaves: [...a.outLeaves, ...b.outLeaves], doors: [...a.outside, ...b.outside] };
+export async function buildEnds(steering: Machine[], thrusters: Machine[], forward: Machine[]): Promise<Ends> {
+  const room = ROOMS.find((r) => r.id === 'r-thrusters')!, names = [...new Set(['work_bench', 'store_rack', 'lockers', 'fire_extinguisher', 'sound_powered_phone', 'lifejacket', 'rope_coil', ...room.items.map(([p]) => p)])], models: Models = new Map();
+  await Promise.all([...names.map(async (p) => { models.set(p, await parts(p)); }), ...[...steering, ...thrusters, ...forward].map((m) => m.object.userData.load())]);
+  const a = new Place(STEERING, steering, models), b = new Place(THRUSTERS, thrusters, models), c = new Place(HOLD, [], models), d = new Place(AUX, forward, models), e = new Place(ROPES, [], models), all = [a, b, c, d, e], decks: Deck[] = [];
+  // One after another, so that the page answers in between
+  for (const build of [() => stern(a), () => bow(b, room), () => buildHold(c), () => buildAux(d), () => buildRopes(e)]) { decks.push(build()); await new Promise((r) => setTimeout(r)); }
+  return { decks, maps: new Map(all.flatMap((q) => [...q.maps])), outer: all.map((q) => q.outer), leaves: all.flatMap((q) => q.outLeaves), doors: all.flatMap((q) => q.outside) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -101,6 +106,7 @@ function stern(p: Place): Deck {
   // Pipes under the deck above, and the cables' way through it
   for (const d of sides) { for (const [z, r, c] of [[15.6, 0.09, RED], [15.2, 0.12, SEA], [14.9, 0.07, BLUE]] as const) { b.rod(c, [S.x0, 23.4, d * z], [S.x1, 23.4, d * z], r); for (let x = 3.8; x < 21; x += 4.8) b.rod(0x9aa3a5, [x, 23.4, d * z], [x + 0.08, 23.4, d * z], r + 0.04); } p.thing('Pipes', 'Red fire water, green sea water, blue fresh water', box3(S.x0, S.x1, 23.2, 23.6, d * 14.8, d * 15.8)); }
 
+  for (const f of steeringFittings(b)) p.thing(f.name, f.note, f.box);
   const spots: [number, number][] = [[5, 4.2], [5, 14.4], [9.7, 6.6], [9.7, 10.4], [9.7, 14.6], [15.6, 3], [15.6, 9], [15.6, 14.4], [19.4, 5.6], [19.4, 12]], low = sides.flatMap((d) => spots.map(([x, z], i) => p.lamp([x, 23.35, d * z], F, 14, (i + (d > 0 ? 0 : 2)) % 3 === 1, [1.4, 0.22], 0.9)));
   const up = [[7.95, 25], [12.6, 27.5], [7.95, 30]].map(([x, y], i) => p.lamp([x, y, 0], S.roof, 1.8, i === 1, [0.2, 1])); up.push(p.lamp([10.4, hy - 0.08, 0], S.roof, 2.4, true, [0.9, 0.18]));
   const spaces: Space[] = [{ box: [S.x0 - 0.2, 22.2, -S.z - 0.2, S.z + 0.2], walls: [S.x0, S.x1, -S.z, S.z], height: S.roof - F, floor: 0x86968c, lamps: low, plans: [0, 0], ambient: 0.85 }, { box: [H.x0, H.x1 - 0.02, -H.z, H.z], y: S.roof, height: hy - S.roof, floor: 0x86968c, lamps: up, plans: [1, 1], ambient: 1.3 }];
@@ -135,7 +141,7 @@ function bow(p: Place, room: (typeof ROOMS)[number]): Deck {
     // Rails round the motor, whose cable comes down from above
     const [q, s, t, u] = [x - 2.15, x + 1.4, i ? -1.35 : -4.9, i ? 4.9 : 1.35]; rails(b, F, [[q, t, s, t], [q, u, s, u], [q, t, q, u], [s, t, s, u]]); signs.put(name, [q - 0.04, F + 0.94, 0], 3, 1.4, 0.26, NAVY); signs.put('Danger: high voltage', [q - 0.04, F + 0.58, 0], 3, 1.1, 0.2, WARN); signs.put(name, [s + 0.04, F + 0.94, 0], 1, 1.4, 0.26, NAVY); signs.put('Danger: high voltage', [s + 0.04, F + 0.58, 0], 1, 1.1, 0.2, WARN);
   });
-  // The stairs in their shaft, from the motors up to the door in the collision bulkhead
+  // The stairs in their shaft, from the motors up to the lobby
   for (const d of sides) { solid(shaft[0], 362, B.roof, T.roof, ...span(d, w, w + 0.05)); for (let y = 16; y < T.roof; y += 2.4) b.box(FRAME, shaft[0], B.x1, y - 0.04, y + 0.04, ...span(d, w - 0.05, w), 0.7); } solid(shaft[0] - 0.05, shaft[0], B.roof, T.roof, -w, w); under.add(PAINT, sheet(shaft[0], 362, -w, w, T.roof, true), 0.8);
   const gap = LOBBY_DOOR.width / 2; solid(B.x1, 362, B.roof, G, -w, w); solid(B.x1, O.x0, G, O.roof, O.z0, -gap); solid(B.x1, O.x0, G, O.roof, gap, O.z1); solid(B.x1, O.x0, G + 2.08, O.roof, -gap, gap); towerStairs(b, lay, BOW_TOWER); lay(steel, sheet(BOW_TOWER.near, O.x0, -w, w, G)); b.box(FRAME, BOW_TOWER.near - 0.03, BOW_TOWER.near, G - 0.2, G + 0.003, -w, w); under.add(PAINT, sheet(BOW_TOWER.near, B.x1, -w, w, G - 0.1, true), 0.8); rails(b, G, [[BOW_TOWER.near, -w + 0.05, BOW_TOWER.near, -0.06]]);
   // The lobby, and the straight stairs up to the little house on deck
@@ -143,7 +149,7 @@ function bow(p: Place, room: (typeof ROOMS)[number]): Deck {
   under.add(PAINT, sheetWith([[hx0, O.x1, hz0, O.z1]], O.x0, O.x1, O.z0, O.z1, O.roof, true), 0.8); for (let z = O.z0 + 1; z < O.z1; z += 1.6) { b.box(FRAME, O.x1 - 0.14, O.x1, G, O.roof, z - 0.05, z + 0.05, 0.7); under.box(FRAME, O.x0, hx0, O.roof - 0.2, O.roof, z - 0.05, z + 0.05, 0.7); }
   solid(hx0 - 0.03, hx0, O.roof, hy, hz0, hz1); solid(hx1, hx1 + 0.03, O.roof, hy, hz0, hz1); solid(hx0, hx1, O.roof, hy, hz0 - 0.03, hz0); { const c = B.mid, g = BOW_DOOR.width / 2; solid(hx0, c - g, Y.main, hy, hz1, hz1 + 0.03); solid(c + g, hx1, Y.main, hy, hz1, hz1 + 0.03); solid(c - g, c + g, Y.main + 2.08, hy, hz1, hz1 + 0.03); } under.add(PAINT, sheet(hx0, hx1, hz0, hz1, hy, true), 0.8);
   stair(b, TO_BOW); lay(steel, sheet(hx0, hx1, TO_BOW.to, hz1 + 0.1, Y.main)); b.box(FRAME, hx0, hx1, Y.main - 0.2, Y.main + 0.003, TO_BOW.to - 0.03, TO_BOW.to); p.frame(LOBBY_DOOR, G, b, 0.22); p.doors.push(p.hit(LOBBY_DOOR, G));
-  for (const [s, name] of [[-1, LOBBY_DOOR.name], [1, LOBBY_DOOR.back!]] as const) signs.put(name, [362 + s * 0.12, G + 2.24, 0], s > 0 ? 1 : 3, 1.05, 0.17); signs.put('Up: open deck', [O.x1 - 0.16, G + 1.7, -4.5], 3, 0.9, 0.2, GREEN); signs.put('COLLISION BULKHEAD', [O.x0 + 0.02, G + 3.1, -2.4], 1, 2.4, 0.34); signs.put('Bow thruster room', [B.mid, Y.main + 2.2, hz1 - 0.015], 2, 0.86, 0.1, GREEN);
+  for (const [s, name] of [[-1, LOBBY_DOOR.name], [1, LOBBY_DOOR.back!]] as const) signs.put(name, [362 + s * 0.12, G + 2.24, 0], s > 0 ? 1 : 3, 1.05, 0.17); signs.put('Up: open deck', [O.x1 - 0.16, G + 1.7, -4.5], 3, 0.9, 0.2, GREEN); signs.put('COLLISION BULKHEAD', [O.x1 - 0.16, G + 3.3, -2.6], 3, 2.4, 0.34); signs.put('No door leads through this wall.\nIf the bow is hit, the sea stops here', [O.x1 - 0.16, G + 2.86, -2.6], 3, 1.9, 0.38, { size: 0.72, rows: 2 }); signs.put('Bow thruster room', [B.mid, Y.main + 2.2, hz1 - 0.015], 2, 0.86, 0.1, GREEN);
   // What stands and hangs in the room
   for (const put of room.items) p.put(put[0], placeOf(room, put, L + 0.02), room.name, '', room.id, 'room'); p.put('lockers', turned(337, F + 0.02, 7.4, 1), 'Lockers', 'Work clothes and gloves'); p.put('store_rack', turned(337, F + 0.02, -7.4, 1), 'Spare parts', 'Seals, bearings and tools for the thrusters');
   for (const [x, y, z, t] of [[361.6, F, 2.4, 3], [336.4, F, 5.4, 1], [336.4, L, -3, 1]]) p.put('fire_extinguisher', turned(x, y + 0.45, z, t), 'Extinguisher', '', 's-extinguisher');

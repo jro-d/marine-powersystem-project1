@@ -95,6 +95,8 @@ export function setWalkDecks(ship: THREE.Group, walk: { real: number[]; bridge: 
   s.setHouse(99, 99, 0); s.openDecks(walk?.real ?? [], !!walk); for (const layer of ['house-slab', 'casing-walls', 'stores'] as const) s.setLayer(layer, !walk); for (const layer of ['walk-slab', 'walk-casing'] as const) s.setLayer(layer, !!walk);
   s.setLayer('bridge-top', true); s.setLayer('bridge-walls', !bridge); s.setLayer('bridge-simple', !bridge); s.setLayer('bridge-room', false); s.setLayer('wing-doors', !bridge); s.setLayer('bridge-floor', !bridge);
 }
+/** Open a cargo hold: its hatch covers rise by `lift` metres, or are gone when `lift` is null, and its side is cut away towards the camera. null closes it. */
+export function openHold(ship: THREE.Group, hold: { no: number; x0: number; x1: number } | null, side: -1 | 1 = 1, lift: number | null = 0) { (ship.userData.twinIsland as Ship).openHold(hold?.no ?? 0, hold?.x0, hold?.x1, side, lift); }
 /** Open the stores on deck, whose rooms then take the place of the closed shapes. */
 export function setStores(ship: THREE.Group, open: boolean) { (ship.userData.twinIsland as Ship).setLayer('stores', !open); }
 /** Metres the roof rises before it is gone. */

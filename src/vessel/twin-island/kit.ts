@@ -25,7 +25,8 @@ const FRESNEL = {
     }`
 };
 /** Holes through the plating, in metres: spheres [x, y, |z|, radius], athwartship tunnels [x, y, radius], and the window [x, y, half length, half height] opened for the cutaway. */
-export interface Openings { holes: [number, number, number, number][]; tunnels: [number, number, number][]; window: [number, number, number, number] }
+export interface Openings { holes: [number, number, number, number][]; tunnels: [number, number, number][]; window: [number, number, number, number];
+  /** Hatches in the deck, below their covers: [x0, x1, half width]. */ hatches: [number, number, number][] }
 /**
  * Paint that has been to sea, worked out per pixel from the place on the hull, so it needs no texture: plates of slightly different tone
  * with weld seams between them, sun-faded patches, runs below the deck edge, grime at the waterline, specks of rust and a matte grain.
@@ -59,17 +60,28 @@ const WORN = {
       normal = normalize(normal - mat3(viewMatrix) * vec3(g.x, g.y, 0.) * .05); }
   `
 };
+/** The hold that is open to one side: [x0, x1, side, 1], or four zeros. */
+type HoldCut = { value: THREE.Vector4 };
+/** Drops the ship's side beside the open hold, down to the double bottom. */
+const HOLD_TEST = (at: string) => `if (holdCut.w > .5 && ${at}.x > holdCut.x && ${at}.x < holdCut.y && ${at}.z * holdCut.z > 0. && ${at}.y > 2.) discard;`;
+function besideHold(m: THREE.Material, hold: HoldCut) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.holdCut = hold; s.vertexShader = `varying vec3 vBeside;\n${s.vertexShader}`.replace('void main() {', 'void main() { vBeside = position;');
+    s.fragmentShader = `varying vec3 vBeside; uniform vec4 holdCut;\n${s.fragmentShader}`.replace('void main() {', `void main() { ${HOLD_TEST('vBeside')}`);
+  };
+  m.customProgramCacheKey = () => 'beside-hold'; return m;
+}
 /** Cut the openings out of a hull material: the plating is dropped where a hole is, so edges are exact whatever the mesh. */
-function pierce(m: THREE.Material, o: Openings, side: { value: number }, what: 'topsides' | 'under' | 'tunnel') {
+function pierce(m: THREE.Material, o: Openings, side: { value: number }, hold: HoldCut, what: 'topsides' | 'under' | 'tunnel') {
   const n = (v: number) => v.toFixed(3), [wx, wy, hw, hh] = o.window;
   const holes = [...o.holes.map(([x, y, z, r]) => `distance(vec3(vHull.xy, abs(vHull.z)), vec3(${n(x)}, ${n(y)}, ${n(z)})) < ${n(r)}`), ...o.tunnels.map(([x, y, r]) => `distance(vHull.xy, vec2(${n(x)}, ${n(y)})) < ${n(r)}`)].join(' || ');
   const edge = `length(max(abs(vHull.xy - vec2(${n(wx)}, ${n(wy)})) - vec2(${n(hw - 1.5)}, ${n(hh - 1.5)}), 0.)) - 1.5`;
   const test = what === 'tunnel' ? `if (cutSide != 0. && vHull.y > ${n(o.tunnels[0][1])}) discard;`
-    : `if (${holes}) discard; float cutEdge = cutSide * vHull.z > 0. ? ${edge} : 1.; if (cutEdge < 0.) discard;`;
+    : `if (${holes}) discard; float cutEdge = cutSide * vHull.z > 0. ? ${edge} : 1.; if (cutEdge < 0.) discard; ${HOLD_TEST('vHull')}`;
   const patch = (s: { vertexShader: string; fragmentShader: string; uniforms: Record<string, THREE.IUniform> }) => {
-    s.uniforms.cutSide = side;
+    s.uniforms.cutSide = side; s.uniforms.holdCut = hold;
     s.vertexShader = `varying vec3 vHull;\n${s.vertexShader}`.replace('void main() {', 'void main() { vHull = position;');
-    s.fragmentShader = `varying vec3 vHull; uniform float cutSide;\n${s.fragmentShader}`.replace('void main() {', `void main() { ${test}`);
+    s.fragmentShader = `varying vec3 vHull; uniform float cutSide; uniform vec4 holdCut;\n${s.fragmentShader}`.replace('void main() {', `void main() { ${test}`);
     if (what !== 'tunnel' && !(m instanceof THREE.ShaderMaterial)) s.fragmentShader = s.fragmentShader.replace('void main() {', `${WORN.head}void main() {`).replace('#include <color_fragment>', `#include <color_fragment>${WORN.color}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${WORN.rough}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${WORN.normal}`);
     // Painted edge round the cutaway, and pale primer inside the shell
     if (what === 'under') s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(.12, .14, .15); if (cutEdge < .16) diffuseColor.rgb = vec3(.9, .24, .06);');
@@ -132,8 +144,15 @@ function makeMaterials() {
     reeferEnd: [paint(0xffffff, 0.6, 0.05, { map: refrigerationUnit() }), null],
     reeferGhost: [null, xray(COLOR.cyan, 0.07, 0.2)],
     boxGhost: [null, xray(glass, 0.02, 0.1)],
-    bulkhead: [null, xray(line, 0.07, 0.08)],
+    holdGhost: [null, xray(glass, 0.012, 0.05)],
+    // Inside a cargo hold. Its sides are seen from inside only
+    holdSide: [paint(0xa9b3b0, 0.8), null],
+    holdWall: [paint(0x98a4a2, 0.8, 0, { side: THREE.DoubleSide }), null],
+    holdRib: [paint(0x87938f, 0.8), null],
+    guide: [paint(0xd9a441, 0.6, 0.1), null],
+    bulkhead: [null, xray(line, 0.12, 0.08)],
     inner: [null, xray(line, 0.03, 0.08)],
+    watertight: [null, xray(0x2fd07f, 0.6, 0.9)],
     tunnel: [paint(0x7c8a90, 0.6, 0.1, { side: THREE.DoubleSide }), xray(line, 0.05, 0.2)],
     // Same in both looks: small things worth seeing in either
     gear: [paint(0xd5dadc, 0.45, 0.3), paint(0xd5dadc, 0.45, 0.3)],
@@ -173,12 +192,13 @@ interface PartLook { solid: THREE.Material | null; glass: THREE.Material | null;
 /** Parts of the ship that come off together: the roof of the wheelhouse with all that stands on it, simple shapes that make way for
  * detailed models when the bridge is shown, and what is only seen once the roof is off. While somebody walks through the ship, the doors to
  * the bridge wings, part of its floor, the walls and slabs of the house and the closed engine casing make way for doors that open and for
- * rooms, and the two `walk-` layers take their place. */
-export type Layer = '' | 'bridge-top' | 'bridge-walls' | 'bridge-simple' | 'bridge-room' | 'stores' | 'wing-doors' | 'bridge-floor' | 'house-walls' | 'house-slab' | 'casing-walls' | 'walk-slab' | 'walk-casing';
-/** Where the deck is open below the engine casing and the covered stairs: to the passages, the steering gear and the bow thrusters. As [x0, x1, z0, z1]. */
-const DECK_HOLES = [[82.04, 108.96, -16.96, 16.96], [262.75, 268.15, 24.4, 26], [262.75, 268.15, -26, -24.4], [7.6, 13.3, -1.01, 1.01], [365.45, 367.05, -0.65, 4.75]];
+ * rooms, and the two `walk-` layers take their place. A cargo hold has three layers: what is in it, its hatch covers, and the containers on top. */
+export type Layer = '' | 'bridge-top' | 'bridge-walls' | 'bridge-simple' | 'bridge-room' | 'stores' | 'wing-doors' | 'bridge-floor' | 'house-walls' | 'house-slab' | 'casing-walls' | 'walk-slab' | 'walk-casing' | `hold-${number}` | `on-hold-${number}` | `hatch-${number}`;
+/** Where the deck is open below the engine casing and the covered stairs: to the passages, the steering gear, the escape trunk, the bow thrusters and cargo hold 3. As [x0, x1, z0, z1]. */
+const DECK_HOLES = [[82.04, 108.96, -16.96, 16.96], [262.75, 268.15, 24.4, 26], [262.75, 268.15, -26, -24.4], [7.6, 13.3, -1.01, 1.01], [75.6, 81.3, 21.3, 23.3], [365.45, 367.05, -0.65, 4.75], [258.3, 262.25, 6.55, 8.57], [262.67, 268.37, -1.01, 1.01], [380.45, 386.15, -1.01, 1.01]];
 /** Seen from close by, painted steel has welds, a grain and faint stains. `on` is 1 while somebody walks there. The deck also opens over the engine room. */
-export function plated(m: THREE.Material, on: { value: number }, kind: 'wall' | 'deck') {
+export function plated(m: THREE.Material, on: { value: number }, kind: 'wall' | 'deck', hatches: Openings['hatches'] = []) {
+  const cut = hatches.map(([a, b, z]) => `(vPlate.x > ${a.toFixed(2)} && vPlate.x < ${b.toFixed(2)} && abs(vPlate.z) < ${z.toFixed(2)})`).join(' || ');
   const test = DECK_HOLES.map(([a, b, c, d]) => `(vPlate.x > ${a.toFixed(2)} && vPlate.x < ${b.toFixed(2)} && vPlate.z > ${c.toFixed(2)} && vPlate.z < ${d.toFixed(2)})`).join(' || ');
   m.onBeforeCompile = (s) => {
     s.uniforms.walkOn = on; s.vertexShader = `varying vec3 vPlate;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -191,6 +211,7 @@ export function plated(m: THREE.Material, on: { value: number }, kind: 'wall' | 
       float spot(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(spot(i), spot(i + vec2(1., 0.)), f.x), mix(spot(i + vec2(0., 1.)), spot(i + vec2(1.)), f.x), f.y); }
       ${s.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      ${cut ? `if (${cut}) discard;` : ''}
       if (walkOn > .5) { ${kind === 'deck' ? `if (${test}) discard;` : ''}
         vec3 pn = abs(normalize(cross(dFdx(vPlate), dFdy(vPlate)))); vec2 at = pn.y > .7 ? vPlate.xz : pn.x > pn.z ? vPlate.zy : vPlate.xy; float near = 1. - smoothstep(.002, .012, fwidth(at.x) + fwidth(at.y));
         ${kind === 'deck' ? `float mark = max(weld(at.x, 6., .012), weld(at.y, 2.6, .012)); diffuseColor.rgb *= 1. + .22 * (cloud(at * .35) - .5) + .16 * (cloud(at * 2.3) - .5) + .5 * near * (spot(floor(at * 160.)) - .5) - .3 * mark;`
@@ -212,15 +233,16 @@ export class Ship {
   showSlot(slot: Slot, on: boolean) { const { mesh, index, item } = this.aboard.get(slot)!; mesh!.setMatrixAt(index, on ? item.m : new THREE.Matrix4().makeScale(0, 0, 0)); mesh!.instanceMatrix.needsUpdate = true; for (const o of this.group.children) if (o.userData.lifted) (o as THREE.InstancedMesh).instanceMatrix.needsUpdate = true; }
   private mats = makeMaterials();
   private cutSide = { value: 0 };
+  private holdCut: HoldCut = { value: new THREE.Vector4() };
   private walkOn = { value: 0 };
   private look: 'solid' | 'glass' = 'solid';
   constructor(openings?: Openings) {
-    plated(this.mats.deck[0]!, this.walkOn, 'deck'); plated(this.mats.house[0]!, this.walkOn, 'wall'); if (openings) { for (const key of ['topsides', 'under'] as const) for (const m of this.mats[key]) pierce(m, openings, this.cutSide, key); for (const m of this.mats.tunnel) pierce(m, openings, this.cutSide, 'tunnel'); }
+    plated(this.mats.deck[0]!, this.walkOn, 'deck', openings?.hatches); besideHold(this.mats.stripe[0], this.holdCut); plated(this.mats.house[0]!, this.walkOn, 'wall'); if (openings) { for (const key of ['topsides', 'under'] as const) for (const m of this.mats[key]) pierce(m, openings, this.cutSide, this.holdCut, key); for (const m of this.mats.tunnel) pierce(m, openings, this.cutSide, this.holdCut, 'tunnel'); }
   }
   private batches = new Map<string, { kind: Kind; key: Paint; layer: Layer; items: { m: THREE.Matrix4; color?: number; deck: number }[] }>();
   private edgePts = new Map<string, { layer: Layer; deck: number; pts: number[] }>();
   private layer: Layer = '';
-  private hidden = new Set<Layer>(['bridge-room', 'walk-slab', 'walk-casing']);
+  private hidden = new Set<Layer>(['bridge-room', 'walk-slab', 'walk-casing', ...Array.from({ length: 9 }, (_, i): Layer => `hold-${i + 1}`)]);
   /** Deck of the forward house that parts made now belong to: 1 to 8, 9 for the bridge, 0 for the rest of the ship. */
   deck = 0;
   private house = { below: 99, from: 99, lift: 0, shown: false };
@@ -332,6 +354,15 @@ export class Ship {
     if (this.cutSide.value === side) return;
     this.cutSide.value = side; for (const o of this.group.children) if ((o.userData.look as PartLook).cutaway) o.visible = side !== 0 && this.look === 'solid';
   }
+  /** Paint that is dropped with the ship's side beside an open hold. */
+  beside(m: THREE.Material) { return besideHold(m, this.holdCut); }
+  private hold = 0;
+  /** Open cargo hold `no`: its hatch covers rise by `lift` metres, or are gone when `lift` is null, and the ship's side is cut away on the side of the camera (-1 port, 1 starboard). 0 closes it. */
+  openHold(no: number, x0 = 0, x1 = 0, side: -1 | 1 = 1, lift: number | null = 0) {
+    const was = this.hold; this.hold = no; this.holdCut.value.set(x0, x1, side, Number(!!no));
+    if (was && was !== no) { this.setLayer(`hold-${was}`, false); this.setLayer(`on-hold-${was}`, true); this.setLayer(`hatch-${was}`, true); }
+    if (no) { this.setLayer(`hold-${no}`, true); this.setLayer(`on-hold-${no}`, false); this.setLayer(`hatch-${no}`, lift !== null, lift ?? 0); } if (was !== no) this.refresh();
+  }
   /** Give parts added later the look the ship has now. */
   refresh() { this.setLook(this.look); }
   setLook(look: 'solid' | 'glass') {
@@ -342,7 +373,8 @@ export class Ship {
       const mat = l[look];
       o.visible = here && !!mat && (!l.cutaway || this.cutSide.value !== 0);
       if (mat) (o as THREE.Mesh).material = mat;
-      o.castShadow = look === 'solid' && l.shadow; o.receiveShadow = look === 'solid' && l.receive !== false;
+      // Daylight falls into an open hold
+      o.castShadow = look === 'solid' && l.shadow && !(this.hold && [this.mats.topsides, this.mats.under, this.mats.stripe, this.mats.deck].some((own) => own[0] === mat)); o.receiveShadow = look === 'solid' && l.receive !== false;
       o.renderOrder = look === 'glass' ? 2 + l.order : Math.min(0, l.order);
     }
   }
@@ -353,5 +385,5 @@ export function paintDecal(ship: Ship, geometry: THREE.BufferGeometry, w: number
   const map = canvasTexture(w, h, draw);
   const solid = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const glass = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: glassOpacity, depthWrite: false });
-  ship.mesh([solid, glass], geometry, { shadow: false, order });
+  ship.beside(solid); ship.mesh([solid, glass], geometry, { shadow: false, order });
 }

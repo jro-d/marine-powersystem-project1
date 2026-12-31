@@ -17,12 +17,13 @@ import {
   Vector4 as QuarksVector4
 } from 'three.quarks';
 import { byId, connections, equipment, flowsBackwards, shaftLineOf, type ShaftKey, type SimState, type Connection, connectionState } from '../core/network';
-import { createVessel, vesselTanks, setThrusterCutaway, setVesselHullLook, setVesselHullVisible, setWireDuctLook, setBridgeRoof, setHouse, setStores, setWalkDecks, ROOF_RISE } from './vessel';
+import { createVessel, vesselTanks, setThrusterCutaway, setVesselHullLook, setVesselHullVisible, setWireDuctLook, setBridgeRoof, setHouse, setStores, setWalkDecks, openHold, ROOF_RISE } from './vessel';
 import { animateEquipment, createRadars, rudderAngle, createVesselEquipment } from './equipment';
 import { TANKS, tankById } from '../core/tanks';
 import { GROUPS, nameOf, type Group, type GroupId } from '../core/groups';
 import { RADARS, FUNNEL_TOPS } from './twin-island/islands';
-import { RUDDERS, shell } from './twin-island/ship';
+import { HOLDS, RUDDERS, shell } from './twin-island/ship';
+import { ux, uy } from './twin-island/frame';
 import { Water } from './surroundings';
 import { OpenSea, dim, still } from './open-sea';
 import type { PortView } from './port';
@@ -34,7 +35,7 @@ import type { BridgeView } from './bridge';
 import type { RoomsView } from './rooms';
 import type { DrillView } from './drills';
 import type { WalkView } from './walk';
-import { CASING, DECK, STEERING, THRUSTERS as THRUSTER_ROOM } from '../core/walk-ship';
+import { AUX, CASING, DECK, HOLD, STEERING, THRUSTERS as THRUSTER_ROOM } from '../core/walk-ship';
 import type { Steps } from '../core/walk';
 import { HOUSE_MACHINES, ROOMS, roomById, type OpenLevel } from '../core/rooms';
 import { SAFETY, safetyById } from '../core/safety';
@@ -53,6 +54,8 @@ export type FlowFilterMode = 'all' | 'focus' | 'hv' | 'lv' | 'consumer' | 'emerg
 const C = { dead: CABLE_COLOR.dead, selected: 0x0b2a3b };
 const BACKGROUND = 0xf8fafc;
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
+/** Refrigerated containers drawn as models, which stand on hatch covers. */
+const ON_HATCH = ['A', 'B', 'C', 'D'].map((k) => `reeferUnit${k}`);
 
 /** The voltage tier an equipment item is coloured and filtered by: the one it is supplied at, or feeds. */
 const EQUIPMENT_TIER = new Map<string, ConnectionTier>(equipment.map((e) => {
@@ -199,9 +202,11 @@ const LAMPS = new Set(['lightsA', 'eLights']);
 /** Machines that somebody sees who walks through the engine room: between its two bulkheads. */
 const ENGINE_ROOM = new Set(Object.entries(vesselLayout).filter(([, p]) => ['hull', 'casing'].includes(p.space) && p.position[0] > -33 && p.position[0] < -17).map(([id]) => id));
 const STEERING_GEAR = new Set(['steer1', 'eSteer']);
-const machinesOn = (n: number): Iterable<string> => n === 9 ? ON_BRIDGE : n === CASING ? ENGINE_ROOM : n === STEERING ? STEERING_GEAR : n === THRUSTER_ROOM ? THRUSTERS : HOUSE_MACHINES[n] ?? [];
+/** Those that stand between the fuel tanks. */
+const FORWARD = new Set(Object.entries(vesselLayout).filter(([, p]) => p.space === 'hull' && p.position[0] > 15.5 && p.position[0] < 22.5).map(([id]) => id));
+const machinesOn = (n: number): Iterable<string> => n === 9 ? ON_BRIDGE : n === CASING ? ENGINE_ROOM : n === STEERING ? STEERING_GEAR : n === THRUSTER_ROOM ? THRUSTERS : n === AUX ? FORWARD : HOUSE_MACHINES[n] ?? [];
 /** Below deck, where the cables lie in the light of the rooms. */
-const BELOW = [CASING, STEERING, THRUSTER_ROOM];
+const BELOW = [CASING, STEERING, THRUSTER_ROOM, HOLD, AUX];
 /** Closer than this (36 m), machines show their names. */
 const NEAR = 9;
 export class VesselView {
@@ -396,7 +401,7 @@ export class VesselView {
     const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
     this.camera.aspect = w / h;
     // The list of tanks or instruments covers the left of a wide stage and the bottom of a narrow one: centre the ship in what is left.
-    this.covered = !this.tanksShown && !((this.instrumentsShown || this.hvShown || this.bridgeShown || this.roomsShown) && !this.caption) ? { x: 0, y: Math.min(this.caption, h * .45) } : w > 620 ? { x: 262, y: 0 } : { x: 0, y: h * .42 };
+    this.covered = !this.tanksShown && !((this.instrumentsShown || this.hvShown || this.bridgeShown || this.roomsShown || this.hold) && !this.caption) ? { x: 0, y: Math.min(this.caption, h * .45) } : w > 620 ? { x: 262, y: 0 } : { x: 0, y: h * .42 };
     if (this.covered.x || this.covered.y) this.camera.setViewOffset(w, h, -this.covered.x / 2, this.covered.y / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
     if (this.framed && this.boxes) {
@@ -439,6 +444,7 @@ export class VesselView {
   }
   /** Space taken by a machine, in the scene. */
   private box(id: string): THREE.Box3 {
+    const hold = id.startsWith('hold-') && HOLDS.find((h) => id === `hold-${h.no}`); if (hold) return new THREE.Box3(new THREE.Vector3(ux(hold.x0), uy(0), -shell.halfBeam), new THREE.Vector3(ux(hold.x1), uy(36), shell.halfBeam));
     const quay = this.port?.boxes.get(id as PortId); if (quay) return quay;
     const device = this.instruments?.boxes.get(id) ?? this.hv?.boxes.get(id) ?? this.bridgeView?.boxes.get(id) ?? this.roomsView?.boxes.get(id); if (device) return device;
     if (tankById[id]) return this.tanks.box(id);
@@ -514,6 +520,17 @@ export class VesselView {
     if (this.state) this.update(this.state, this.live, this.selection);
     await Promise.all([ready, ...machines.map((id) => this.objects.get(id)!.userData.load())]); this.renderer.shadowMap.needsUpdate = true;
   }
+  private hold: (typeof HOLDS)[number] | null = null; private holdLift = 0; private holdSide: -1 | 1 = 1;
+  /** Look into cargo hold `no` with its hatch covers off and the ship's side cut away; 0 closes it. */
+  setHold(no: number) {
+    this.hold = HOLDS.find((h) => h.no === no) ?? null; this.holdLift = still ? 1 : 0; this.holdSide = this.camera.position.z < 0 ? -1 : 1; openHold(this.hull, this.hold, this.holdSide, this.hold && !still ? 0 : null);
+    this.water.setSolid(this.solid && this.hullShown && !this.hold); this.resize(); if (this.state) this.update(this.state, this.live, this.selection); this.renderer.shadowMap.needsUpdate = true;
+  }
+  /** The covers rise and are gone; the open side turns with the camera. */
+  private tendHold(dt: number) {
+    if (!this.hold) return; const side = this.camera.position.z < 0 ? -1 : 1, lift = Math.min(1, this.holdLift + dt / 1.1); if (side === this.holdSide && lift === this.holdLift) return;
+    this.holdSide = side; this.holdLift = lift; openHold(this.hull, this.hold, side, lift < 1 ? lift ** 2 * ROOF_RISE : null); if (lift === 1) this.renderer.shadowMap.needsUpdate = true;
+  }
   private drills?: DrillView;
   private drillShown = false;
   /** Pictures of an emergency scene: people, fire, the lifeboat on its way down. */
@@ -531,6 +548,14 @@ export class VesselView {
   /** After each step, for what is written on the screen. */
   onWalk: () => void = () => {};
   private walkDecks: number[] = []; private walkDrawn = '';
+  private arcDuct?: THREE.Object3D;
+  private fittings?: THREE.Group | null;
+  /** The coolers, tanks, pipes and ducts round the engines. Made when they are first seen. */
+  private showFittings(on: boolean) {
+    if (this.arcDuct ??= this.hull.getObjectByName('ArcPressureReliefDuct')) this.arcDuct.visible = !this.walking; // the walk has its own, with lamp light on it
+    if (this.fittings) this.fittings.visible = on; if (!on || this.fittings !== undefined) return; this.fittings = null;
+    void Promise.all([import('./ship-fit'), import('./rooms'), import('./equipment')]).then(([{ allFittings }, { inScene }, { bodyMaterial }]) => { const m = new THREE.Group(); for (const g of allFittings()) { const part = new THREE.Mesh(g, bodyMaterial); part.raycast = () => {}; m.add(part); } m.name = 'Engine room fittings'; m.applyMatrix4(inScene); this.fittings = m; this.scene.add(m); });
+  }
   /** The cables lie on their trays while somebody walks below. `wires`: whether they did before the walk. */
   private wires = false; private shaftTurn = [0, 0];
   private before: { eye: THREE.Vector3; target: THREE.Vector3; fov: number; framed: string[] | 'ship' | null } | null = null;
@@ -786,7 +811,7 @@ export class VesselView {
         wire.material.emissive.setHex(load > 1.05 ? 0xff2a00 : lit ? TIER_STYLE[tier].pulse : 0);
         wire.material.emissiveIntensity = load > 1.05 ? .7 : lit ? .32 : 0;
       }
-      mesh.visible = this.inView(connection.from) && this.inView(connection.to);
+      mesh.visible = this.inView(connection.from) && this.inView(connection.to) && !(shaft && this.walking); // the shafts themselves turn there
       const quiet = this.flowFilter === 'all' && !inFocus;
       gap.visible = status === 'open' && inFilter;
       if (live_ && !shaft && inFilter) this.cables.flowing.set(id, { backwards: flowsBackwards(connection, state), scale: quiet ? (overview ? .88 : .7) : 1.08 });
@@ -809,7 +834,7 @@ export class VesselView {
   setHullSolid(solid: boolean) {
     this.solid = solid;
     setVesselHullLook(this.hull, solid ? 'solid' : 'glass');
-    this.water.setSolid(solid && this.hullShown);
+    this.water.setSolid(solid && this.hullShown && !this.hold);
     this.keyLight.castShadow = solid;
     // Rebalance solid-mode ambient toward RoomEnvironment IBL so baked Cycles contact AO carves crisp crevices.
     this.keyLight.intensity = solid ? 2.10 : 1.9;
@@ -880,7 +905,7 @@ export class VesselView {
     this.flight = null; this.framed = 'ship';
     const [position, target] = this.wholeShip(); this.camera.position.copy(position); this.controls.target.copy(target); this.controls.update();
   }
-  private framedView() { return this.framed instanceof Array ? this.viewOf(this.framed.reduce((all, id) => all.union(this.bridgeView?.frames.get(id) ?? this.roomsView?.frames.get(id) ?? this.drills?.frames.get(id) ?? this.box(id)), new THREE.Box3()).expandByScalar(this.framed.every((id) => bridgeById[id] || safetyById[id]) ? .12 : this.framed.every((id) => roomById[id] || id.startsWith('level-') || id.startsWith('drill-')) ? .2 : this.framed.every((id) => deviceById[id] || exhibitById[id]) ? .3 : 1.6), undefined, OPEN_SIDE[this.framed[0]] ?? (this.framed[0] === 'anchor-chain' ? [.35, .12, 1] : LOOKS[this.framed[0]]?.from ?? bridgeById[this.framed[0]]?.from) ?? this.roomSide(this.framed[0]) ?? this.exhibitSide(this.framed[0])) : this.wholeShip(); }
+  private framedView() { return this.framed instanceof Array ? this.viewOf(this.framed.reduce((all, id) => all.union(this.bridgeView?.frames.get(id) ?? this.roomsView?.frames.get(id) ?? this.drills?.frames.get(id) ?? this.box(id)), new THREE.Box3()).expandByScalar(this.framed.every((id) => bridgeById[id] || safetyById[id]) ? .12 : this.framed.every((id) => roomById[id] || id.startsWith('level-') || id.startsWith('drill-')) ? .2 : this.framed.every((id) => deviceById[id] || exhibitById[id]) ? .3 : 1.6), undefined, this.framed[0].startsWith('hold-') ? [-.1, .44, this.camera.position.z < 0 ? -1 : 1] : OPEN_SIDE[this.framed[0]] ?? (this.framed[0] === 'anchor-chain' ? [.35, .12, 1] : LOOKS[this.framed[0]]?.from ?? bridgeById[this.framed[0]]?.from) ?? this.roomSide(this.framed[0]) ?? this.exhibitSide(this.framed[0])) : this.wholeShip(); }
   /** Rooms are seen from outside the ship over their low wall, and equipment from its front. */
   private roomSide(id: string): [number, number, number] | undefined { return this.drills?.sides.get(id) ?? this.roomsView?.sideOf(id, this.openLevel); }
   /** From the front of an exhibit, a little to its side. */
@@ -899,11 +924,12 @@ export class VesselView {
   flyTo(ids?: string[]) {
     if (this.walking) return;
     this.watchWork(null);
-    ids = ids?.filter((id) => this.objects.has(id) || this.port?.boxes.has(id as PortId) || this.instruments?.boxes.has(id) || this.hv?.boxes.has(id) || this.bridgeView?.boxes.has(id) || this.bridgeView?.frames.has(id) || this.roomsView?.frames.has(id) || this.roomsView?.boxes.has(id) || this.drills?.frames.has(id) || tankById[id]); // the quay may still be loading
+    ids = ids?.filter((id) => this.objects.has(id) || this.port?.boxes.has(id as PortId) || this.instruments?.boxes.has(id) || this.hv?.boxes.has(id) || this.bridgeView?.boxes.has(id) || this.bridgeView?.frames.has(id) || this.roomsView?.frames.has(id) || this.roomsView?.boxes.has(id) || this.drills?.frames.has(id) || tankById[id] || id.startsWith('hold-')); // the quay may still be loading
     this.framed = ids?.length ? ids : 'ship';
     this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: this.framedView(), t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 };
   }
   private updateLabels() {
+    const shown = this.labelsVisible && !this.hold;
     const occupied: { x: number; y: number; halfW: number; gap: number }[] = [];
     const entries = [...this.labels.entries()].sort(([a], [b]) =>
       (Number(b === this.selection) * 4 + Number(this.focusedNodes.has(b)) * 2 + Number(this.live.has(b))) -
@@ -926,7 +952,7 @@ export class VesselView {
     // Tanks first: in the tank view they matter more than the machines
     const eye = this.camera.position;
     for (const [id, label] of [...this.tankLabels].sort(([a], [b]) => Number(b === this.selection) - Number(a === this.selection))) {
-      if (!this.labelsVisible || !this.tanksShown) { label.style.display = 'none'; continue; }
+      if (!shown || !this.tanksShown) { label.style.display = 'none'; continue; }
       const box = this.tanks.box(id), point = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
       point.y = box.max.y; if (size.z < 9 && size.y > 4) point.z = eye.z * point.z > 0 ? (point.z > 0 ? box.max.z : box.min.z) : point.z; // on the side that faces the camera
       place(label, point, id === this.selection);
@@ -936,24 +962,24 @@ export class VesselView {
       label.classList.toggle('is-selected', id === this.selection); label.classList.toggle('is-live', this.live.has(id));
     };
     for (const [id, label] of this.portLabels) {
-      const box = this.inPort && this.port?.shows(id) && this.port.boxes.get(id); if (!box || !this.labelsVisible || this.tanksShown) { label.style.display = 'none'; continue; }
+      const box = this.inPort && this.port?.shows(id) && this.port.boxes.get(id); if (!box || !shown || this.tanksShown) { label.style.display = 'none'; continue; }
       const point = box.getCenter(new THREE.Vector3()); point.y = id === 'shoreCables' ? point.y : box.max.y + .4; place(label, point, id === this.selection || id === this.hovered); label.classList.toggle('is-selected', id === this.selection);
     }
     for (const [id, label] of [...this.deviceLabels].sort(([a], [b]) => Number(b === this.selection) - Number(a === this.selection))) {
-      const box = this.hvShown && !this.hv?.modelsShown ? undefined : this.bridgeShown && bridgeById[id] && !this.bridgeView?.open(id, this.roof) ? undefined : this.roomsShown && !this.roomsView?.shows(id) ? undefined : this.overlay?.boxes.get(id); if (!box || !this.labelsVisible) { label.style.display = 'none'; continue; }
+      const box = this.hvShown && !this.hv?.modelsShown ? undefined : this.bridgeShown && bridgeById[id] && !this.bridgeView?.open(id, this.roof) ? undefined : this.roomsShown && !this.roomsView?.shows(id) ? undefined : this.overlay?.boxes.get(id); if (!box || !shown) { label.style.display = 'none'; continue; }
       const point = box.getCenter(new THREE.Vector3()); point.y = box.max.y + .12; place(label, point, id === this.selection || id === this.hovered); label.classList.toggle('is-selected', id === this.selection);
     }
     // The chosen machine, then the groups, then the names of the machines nearby or in the open group
-    const first = this.labels.get(this.selection); if (first && this.labelsVisible) name(this.selection, first);
+    const first = this.labels.get(this.selection); if (first && shown) name(this.selection, first);
     for (const [id, label] of this.groupLabels) {
       const group = GROUPS.find((g) => g.id === id)!, ids = group.anchor.filter((m) => !this.shown || this.shown.has(m));
-      if (!this.labelsVisible || this.tanksShown || this.overlay || group === this.openGroup || !ids.length) { label.style.display = 'none'; continue; }
+      if (!shown || this.tanksShown || this.overlay || group === this.openGroup || !ids.length) { label.style.display = 'none'; continue; }
       const box = ids.reduce((all, m) => all.union(this.box(m)), new THREE.Box3()), point = box.getCenter(new THREE.Vector3()); point.y = box.max.y + .4; place(label, point, false, true);
     }
     for (const [id, label] of entries) {
-      if (id === this.selection && this.labelsVisible) continue;
+      if (id === this.selection && shown) continue;
       const near = this.hovered === id || !this.overlay && this.openGroup?.members.includes(id) || (this.overlay ? false : this.tanksShown ? TANK_MACHINES.has(id) : eye.distanceTo(this.objects.get(id)!.position) < NEAR);
-      if (this.labelsVisible && near && this.objects.get(id)!.visible && (id === this.hovered || this.isEquipmentInFilter(id))) name(id, label); else label.style.display = 'none';
+      if (shown && near && this.objects.get(id)!.visible && (id === this.hovered || this.isEquipmentInFilter(id))) name(id, label); else label.style.display = 'none';
     }
   }
   private fly(dt: number) {
@@ -987,7 +1013,9 @@ export class VesselView {
     const wired = this.walking ? this.walkDecks.some((n) => BELOW.includes(n)) : showCables; if (this.cables) this.cables.group.visible = wired;
     this.hull.userData.wireDucts.visible = wired;
     if (this.walking) this.walkOn(Math.min(.1, sea)); else { this.liftHouse(dt); this.liftRoof(dt); } if (this.bridgeShown && this.bridgeView) this.bridgeView.distance = this.camera.position.distanceTo(this.controls.target) * GA.hull.metresPerUnit; if (this.bridgeShown) this.bridgeView?.tick(dt, this.roof, ROOF_RISE);
+    this.showFittings(!this.walking && showInterior && (!this.roomsShown || this.openLevel === 'below') && !this.tanksShown);
     for (const id of this.interior) this.objects.get(id)!.visible = this.walking ? !LAMPS.has(id) && this.walkDecks.some((n) => [...machinesOn(n)].includes(id)) : (showInterior || this.roof > 0 && ON_BRIDGE.has(id) || this.roomsShown && !!this.openLevel && IN_HOUSE.has(id)) && this.inView(id);
+    this.tendHold(dt); for (const id of ON_HATCH) { const x = vesselLayout[id].position[0]; this.objects.get(id)!.visible = !this.hold || x < ux(this.hold.x0) || x > ux(this.hold.x1); }
     if (this.tanksShown || this.instrumentsShown) this.tanks.tick(dt);
     if (this.drillShown && this.drills) { this.drills.tick(dt); this.lookAtBoats(); }
     if (this.instruments) { this.instruments.group.visible = this.instrumentsShown && showInterior; if (this.instrumentsShown) this.instruments.tick(dt); }

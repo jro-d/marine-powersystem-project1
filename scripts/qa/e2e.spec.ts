@@ -312,35 +312,57 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
 
     // The Tanks button opens the list and the 3D tanks, and leaves the solid look, where they cannot be seen
     await page.locator('#toggleSolid').click(); await page.locator('#toggleTanks').click();
-    await expect(card).toBeVisible(); await expect(card.locator('[data-tank]')).toHaveCount(32); await expect(page.locator('#toggleSolid')).toHaveAttribute('aria-pressed', 'false');
+    await expect(card).toBeVisible(); await expect(card.locator('[data-tank]')).toHaveCount(62); await expect(page.locator('#toggleSolid')).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => (window as any).app.vessel.tanks.group.visible)).toBe(true);
     await expect(page.locator('.tank-label:visible').first()).toBeVisible();
 
     // Ballast: nothing moves until the pump has power; then the tank fills and its label follows
-    await card.locator('[data-tank="wbt5P"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast tank 5, port');
+    await card.locator('[data-tank="wbt7P"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast tank 7, port');
     await inspector.getByRole('button', { name: 'Fill', exact: true }).click(); await expect(page.locator('#tankTrend')).toContainText('no power');
     await inspector.getByRole('button', { name: 'Close ballast pump breaker' }).click(); await page.locator('#tankSpeed').selectOption('3600');
-    await expect(page.locator('#tankTrend')).toContainText('Filling at 3,000 m³/h'); await expect(card.locator('[data-level="wbt5P"]')).toHaveText('98 %', { timeout: 20_000 });
+    await expect(page.locator('#tankTrend')).toContainText('Filling at 3,000 m³/h'); await expect(card.locator('[data-level="wbt7P"]')).toHaveText('98 %', { timeout: 20_000 });
     await expect(page.locator('#tankTrend')).toHaveText('Steady'); await expect(inspector.locator('[data-ballast="stop"]')).toBeDisabled();
 
     // Everything below runs the tank model by itself, hour by hour, on the live plant
     const r = await page.evaluate(() => {
       const { app } = window as any, t = app.tanks, state = app.getState(), live = app.getLive(), run = (hours: number, on = live) => { for (let i = 0; i < hours * 10; i++) t.step(0.1, state, on); };
-      t.reset(); t.speed = 3600; const stores = ['fo1P', 'fo1S', 'fo2P', 'fo2S'], fuel = () => t.total([...stores, 'foSettling', 'foService']), start = fuel(), diesel = t.total(['doStorage', 'doService']);
-      run(48); const burnt = start - fuel(), service = t.percent('foService'), sludge = t.volume.sludge > t.capacity.sludge * 0.38, dieselKept = Math.abs(t.total(['doStorage', 'doService']) - diesel) < 1e-6, burn = t.burn;
-      t.setFuel('diesel'); run(10); const dieselBurnt = diesel - t.total(['doStorage', 'doService']);
-      // Without the purifier module nothing refills the service tank, and the engines stop when it is empty
-      t.refill(); t.setFuel('fuel'); const cut = new Set(live); cut.delete('purifier'); run(150, cut);
-      const starved = { level: t.percent('foService'), engine: state.running.mainEngine, dg: state.running.dg1, alarm: app.simEngine.alarms.some((a: any) => a.code === 'FUEL-EMPTY') };
+      t.reset(); t.speed = 3600; const stores = [1, 2, 3, 4].flatMap((n) => [`fo${n}P`, `fo${n}S`]), fuel = () => t.total([...stores, 'foSettling', 'foSettling2', 'foService', 'foService2']), start = fuel(), oils = ['doStorage', 'doService', 'doService2'], diesel = t.total(oils);
+      run(48); const burnt = start - fuel(), service = t.percent('foService'), sludge = t.volume.sludge > t.capacity.sludge * 0.38, dieselKept = Math.abs(t.total(oils) - diesel) < 1e-6, burn = t.burn;
+      t.setFuel('diesel'); run(10); const dieselBurnt = diesel - t.total(oils);
+      // Without the purifier module nothing refills the service tanks. The engines change over to the second one, and stop when both are empty
+      t.refill(); t.setFuel('fuel'); const cut = new Set(live); cut.delete('purifier'); let hours = 0; while (t.volume.foService > 0.05 && hours < 300) { run(1, cut); hours++; } run(3, cut); const second = state.running.mainEngine && t.percent('foService2') < 95; run(300, cut);
+      const starved = { second, level: Math.max(t.percent('foService'), t.percent('foService2')), engine: state.running.mainEngine, dg: state.running.dg1, alarm: app.simEngine.alarms.some((a: any) => a.code === 'FUEL-EMPTY') };
       const inRange = Object.keys(t.volume).every((id) => t.volume[id] >= -1e-6 && t.volume[id] <= t.capacity[id] + 1e-6); app.reset(); return { burnt, burn, service, sludge, dieselKept, dieselBurnt, starved, inRange, days: t.enduranceDays };
     });
-    expect(r).toMatchObject({ sludge: true, dieselKept: true, inRange: true, starved: { engine: false, dg: false, alarm: true } });
+    expect(r).toMatchObject({ sludge: true, dieselKept: true, inRange: true, starved: { second: true, engine: false, dg: false, alarm: true } });
     expect(r.burnt).toBeGreaterThan(r.burn * 40); expect(r.burnt).toBeLessThan(r.burn * 56); expect(r.service).toBeGreaterThan(85); expect(r.dieselBurnt).toBeGreaterThan(10); expect(r.starved.level).toBeLessThan(1);
+
+    // Heeling tanks: the same water goes from one side to the other, and only while the pump has power
+    const heel = await page.evaluate(() => {
+      const { app } = window as any, t = app.tanks, state = app.getState(), live = new Set(app.getLive()), both = () => t.total(['heelP', 'heelS']), run = (on: Set<unknown>) => { for (let i = 0; i < 40; i++) t.step(0.1, state, on); };
+      t.reset(); t.speed = 3600; const start = both(), at = t.volume.heelP; live.delete('ballast'); t.setBallast('heelP', 'fill', live); run(live); const waits = t.volume.heelP === at; live.add('ballast'); run(live);
+      const r = { waits, side: t.percent('heelP') - t.percent('heelS'), kept: Math.abs(both() - start) < 1e-6, done: !t.orders.heelP }; app.reset(); return r;
+    });
+    expect(heel).toMatchObject({ waits: true, kept: true, done: true }); expect(heel.side).toBeGreaterThan(90);
 
     // From a machine to its tanks and back
     await page.evaluate(() => (window as any).app.select('purifier')); await inspector.getByRole('button', { name: 'Sludge tank' }).click(); await expect(inspector.locator('h2')).toHaveText('Sludge tank');
     await inspector.locator('.tank-links [data-select="purifier"]').click(); await expect(inspector.locator('h2')).toHaveText('Purifiers');
     await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
+  });
+
+  test('a cargo hold opens: its covers come off, its containers reach the bottom, and it closes again', async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.waitForFunction(() => (window as any).app?.vessel?.hull?.userData?.hullRoot);
+    const card = page.locator('#holdCard'), layers = () => page.evaluate(() => { const on = new Set<string>(); for (const o of (window as any).app.vessel.hull.userData.twinIsland.group.children) if (o.visible && /hold|hatch/.test(o.userData.layer ?? '')) on.add(o.userData.layer); return [...on].sort(); });
+    const shut = Array.from({ length: 9 }, (_, i) => [`hatch-${i + 1}`, `on-hold-${i + 1}`]).flat().sort(); await page.evaluate(() => (window as any).app.setMode('power'));
+    await page.locator('#toggleHolds').click(); await expect(card).toBeVisible(); await expect(page.locator('#toggleSolid')).toHaveAttribute('aria-pressed', 'true'); await expect(card.locator('[data-hold]')).toHaveCount(9);
+    for (const [no, room] of [['5', '480'], ['1', '182'], ['9', '372']]) {
+      await card.locator(`[data-hold="${no}"]`).click(); await expect(card.locator('h4')).toHaveText(`Hold ${no}`); await expect(card.locator('dd').first()).toHaveText(`${room} containers`);
+      await expect.poll(layers, { timeout: 8000 }).toEqual([...shut.filter((l) => !l.endsWith(`-${no}`)), `hold-${no}`].sort());
+    }
+    // Another view closes the hold, and so does the button
+    await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); await page.locator('#toggleTanks').click(); await page.locator('#toggleHolds').click(); await expect(card).toBeVisible(); await page.locator('#toggleHolds').click(); await expect(card).toBeHidden();
+    await page.locator('#toggleSolid').click(); await expect.poll(layers).toEqual(shut); expect(errors).toEqual([]);
   });
 
   test('the ship sails through open water at its true speed, with crew, flag and working rudders', async ({ page }) => {
@@ -355,7 +377,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
       const crew = box('Seafarers');
       return { water: find('Water').material.uniforms.time.value, flag: find('Flags').material.uniforms.time.value, rudder: find('Rudder').rotation.y, inside, crew: [crew.min.x, crew.max.x], kn: (window as any).app.simEngine.shipSpeedKn, sailed: v.water.sailed, now: performance.now() / 1000, island: v.openSea.islands[4].position.x /* half-way: the first one may reach its end and start again */, boats: v.openSea.fleet.boats.length, near: ['Harbour', 'PilotBoat'].some((n) => Boolean(find(n))) };
     });
-    await page.waitForFunction(() => (window as any).app.vessel.scene.getObjectByName('Seafarers').visible, null, { timeout: 25_000 });
+    await page.waitForFunction(() => { const o = (window as any).app.vessel.scene.getObjectByName('Seafarers'); return o.visible && o.geometry.attributes.position.count > 3; /* three points stand in until the model has loaded */ }, null, { timeout: 25_000 });
     const before = await read(); await expect.poll(async () => (await read()).water, { timeout: 30_000 }).toBeGreaterThan(before.water + 0.1); const after = await read();
     expect(after.flag).toBeGreaterThan(before.flag); expect(after.rudder).not.toBe(before.rudder);
     expect(after.inside).toBe(0); // no water inside the hull
@@ -647,7 +669,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // The new starters run the pumps on the tank top
     await card.locator('[data-device="ST-7"]').click(); await page.locator('#starterButton').click(); await expect.poll(() => page.evaluate(() => (window as any).app.getLive().has('ballast'))).toBe(true);
     await inspector.locator('[data-go="motor"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast pump'); await expect(inspector.locator('.pipe-diagram .stream.moves').first()).toBeAttached();
-    await inspector.locator('.pipe-diagram [data-go="wbt5P"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast tank 5, port');
+    await inspector.locator('.pipe-diagram [data-go="wbt7P"]').click(); await expect(inspector.locator('h2')).toHaveText('Ballast tank 7, port');
     // Every symbol in every diagram leads somewhere
     const ends = await page.evaluate(() => { const { app } = window as any, all: [string, string][] = []; for (const id of ['lubePump1', 'cooling1', 'fuelPump', 'bilge']) { app.select(id); const go = [...document.querySelectorAll<SVGElement>('#inspector .pipe-diagram [data-go]')].map((e) => e.dataset.go!); for (const g of go) { app.select(''); app.select(g); all.push([g, document.querySelector('#inspector h2')?.textContent ?? '']); } } return all; });
     expect(ends.length).toBeGreaterThan(35); for (const [id, title] of ends) expect(title, id).not.toBe('');
@@ -697,7 +719,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
     await page.evaluate(() => (window as any).app.setMode('bridge')); await page.waitForTimeout(400); expect(models.has('gyro_compass')).toBe(false); // loaded only when shown
     const card = page.locator('#bridgeCard'), inspector = page.locator('#inspector'), roof = () => page.evaluate(() => (window as any).app.vessel.roof);
-    await page.locator('#toggleBridge').click(); await expect(card.locator('[data-bridge]')).toHaveCount(26);
+    await page.locator('#toggleBridge').click(); await expect(card.locator('[data-bridge]')).toHaveCount(27);
     await page.waitForFunction(() => (window as any).app.vessel.bridgeView?.group.visible); await page.evaluate(() => (window as any).app.vessel.bridgeView.ready); await expect.poll(roof).toBe(1);
     for (const row of await card.locator('[data-bridge]').all()) {
       const id = (await row.getAttribute('data-bridge'))!; await row.click(); await expect(row).toHaveAttribute('aria-current', 'true');

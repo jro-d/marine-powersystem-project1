@@ -1,12 +1,13 @@
 // The two deckhouses. Forward: accommodation with the navigation bridge and its open wings. Aft: engine casing and funnels.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { AUX_ROOM, ROPE_ROOM } from '../../core/walk-ship';
 import GA from '../general-arrangement.json';
 import { drawLogo } from './brand';
 import { BEAM, DEPTH as D, M, lerp, mx, my, ux, uy } from './frame';
 import { paintDecal, type Ship } from './kit';
 
-const HALF = Math.PI / 2;
+const HALF = Math.PI / 2, MAIN = D;
 /** Middle of the corridor that crosses every deck of the house. */
 export const CORRIDOR = mx(GA.house.minX) + 7.45;
 /** Where the starboard lifeboat stands, on a platform beside the first deck of the forward island. */
@@ -230,12 +231,13 @@ export function forwardIsland(s: Ship) {
   }, 0.5);
   s.deck = 0;
   for (const z of [-1, 1]) boatPlatform(s, z);
+  deckGear(s);
 }
 
 /** Stores beside the engine casing: gas bottles and paint to starboard, the CO2 room to port. Closed, until people look inside (see vessel/rooms.ts). */
 function deckStores(s: Ship) {
   s.in('stores', () => {
-    for (const [a, b, d, doors] of [[101.5, 108.5, -1, [102.8]], [101.5, 104.9, 1, [103.2]], [105.1, 108.5, 1, [106.8]]] as const) {
+    for (const [a, b, d, doors] of [[96.3, 101.4, -1, [97.6]], [101.5, 108.5, -1, [102.8]], [101.5, 104.9, 1, [103.2]], [105.1, 108.5, 1, [106.8]]] as const) {
       const x = (a + b) / 2, z = d * 19.55, h = 3; s.box('house', x, D + h / 2, z, b - a, h, 4.9, { edge: true }); s.box('steel', x, D + h + 0.05, z, b - a + 0.3, 0.1, 5.2);
       for (const at of doors) door(s, at, D, d * 22, 'z', d); mushroom(s, b - 0.8, D + h + 0.1, z, 0.3, 0.7);
     }
@@ -243,19 +245,39 @@ function deckStores(s: Ship) {
   });
   // While somebody walks on deck: the stores with open doorways, and the little houses over the stairs that lead below
   s.in('walk-casing', () => {
-    const t = 0.05, shell = (a: number, b: number, c: number, e: number, h: number, way: 'x' | 'z', at: number, face: number) => {
+    const t = 0.05, shell = (a: number, b: number, c: number, e: number, h: number, way: 'x' | 'z', at: number, face: number, D = MAIN) => {
       const put = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => s.box('house', (x0 + x1) / 2, D + (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0);
       for (const [x0, x1, z0, z1, open] of [[a, a + t, c, e, false], [b - t, b, c, e, way === 'x'], [a, b, c, c + t, way === 'z' && face < 0], [a, b, e - t, e, way === 'z' && face > 0]] as const) {
         if (!open) put(x0, x1, 0, h, z0, z1); else if (way === 'x') { put(x0, x1, 0, h, z0, at - 0.46); put(x0, x1, 0, h, at + 0.46, z1); put(x0, x1, 2.08, h, at - 0.46, at + 0.46); } else { put(x0, at - 0.46, 0, h, z0, z1); put(at + 0.46, x1, 0, h, z0, z1); put(at - 0.46, at + 0.46, 2.08, h, z0, z1); }
       }
       s.box('steel', (a + b) / 2, D + h + 0.05, (c + e) / 2, b - a + 0.3, 0.1, e - c + 0.3);
     };
-    for (const [a, b, d, at] of [[101.5, 108.5, -1, 102.8], [101.5, 104.9, 1, 103.2], [105.1, 108.5, 1, 106.8]] as const) { shell(a, b, d > 0 ? 17.1 : -22, d > 0 ? 22 : -17.1, 3, 'z', at, d); mushroom(s, b - 0.8, D + 3.1, d * 19.55, 0.3, 0.7); }
+    for (const [a, b, d, at] of [[96.3, 101.4, -1, 97.6], [101.5, 108.5, -1, 102.8], [101.5, 104.9, 1, 103.2], [105.1, 108.5, 1, 106.8]] as const) { shell(a, b, d > 0 ? 17.1 : -22, d > 0 ? 22 : -17.1, 3, 'z', at, d); mushroom(s, b - 0.8, D + 3.1, d * 19.55, 0.3, 0.7); }
     for (const x of [105.2, 106.4, 107.6]) s.box('dark', x, D + 2.1, -22.02, 0.8, 0.5, 0.05);
     for (const d of [-1, 1]) { shell(262.7, 268.2, d > 0 ? 24.35 : -26.05, d > 0 ? 26.05 : -24.35, 2.35, 'x', d * 25.2, 1); mushroom(s, 263.6, D + 2.45, d * 25.2, 0.24, 0.45); floodlight(s, 268, D + 2.45, d * 25.2, 1); }
     // The same at both ends of the ship: down to the steering gear, and at the bow down to the thrusters
-    shell(7.55, 13.35, -1.06, 1.06, 2.35, 'x', 0, 1); mushroom(s, 8.5, D + 2.45, 0, 0.24, 0.45); floodlight(s, 13.15, D + 2.45, 0, 1); shell(365.4, 367.1, -0.7, 4.8, 2.35, 'z', 366.25, 1); mushroom(s, 366.25, D + 2.45, 0.3, 0.24, 0.45); floodlight(s, 366.25, D + 2.45, 4.6, 0, 1);
+    shell(7.55, 13.35, -1.06, 1.06, 2.35, 'x', 0, 1); mushroom(s, 8.5, D + 2.45, 0, 0.24, 0.45); floodlight(s, 13.15, D + 2.45, 0, 1); shell(365.4, 367.1, -0.7, 4.8, 2.35, 'z', 366.25, 1); mushroom(s, 366.25, D + 2.45, 0.3, 0.24, 0.45); shell(75.55, 81.35, 21.25, 23.35, 2.35, 'x', 22.3, 1); mushroom(s, 76.5, D + 2.45, 22.3, 0.24, 0.45); floodlight(s, 81.15, D + 2.45, 22.3, 1); floodlight(s, 366.25, D + 2.45, 4.6, 0, 1);
+    // Down into cargo hold 3, and the fans of this hold
+    shell(258.25, 262.3, 6.5, 8.62, 2.35, 'x', 7.56, 1); mushroom(s, 260.6, D + 2.45, 7.56, 0.24, 0.45); floodlight(s, 262.1, D + 2.45, 7.56, 1); for (const z of [-13, 13]) mushroom(s, 261.2, D, z, 0.45, 1.2);
+    // Down to the rooms between the fuel tanks, and on the forecastle down to the rope store
+    for (const { house: h, base } of [{ house: AUX_ROOM.house, base: D }, { house: ROPE_ROOM.house, base: ROPE_ROOM.deck }]) { shell(h.x0, h.x1, -h.z, h.z, 2.35, 'x', 0, 1, base); mushroom(s, h.x0 + 0.9, base + 2.45, 0, 0.24, 0.45); floodlight(s, h.x1 - 0.2, base + 2.45, 0, 1); }
   });
+}
+
+/** Where the rescue boat lies on its cradle, to starboard ahead of the house (the boat and its crane are a model, see fittings.ts). */
+export const RESCUE_BOAT = { x: 288.6, y: D, z: 29.05 };
+/** On the open deck beside and behind the house: bunker stations and the provision crane. */
+function deckGear(s: Ship) {
+  for (const d of [-1, 1]) {
+    // Where the fuel comes on board: a tray that catches drops, and pipe ends with covers that look over the side
+    const z = (v: number) => d * v; s.box('dark', 270.1, D + 0.06, z(29.05), 2.7, 0.08, 1.8); for (const v of [28.11, 29.99]) s.box('accent', 270.1, D + 0.14, z(v), 2.86, 0.28, 0.06); for (const x of [268.7, 271.5]) s.box('accent', x, D + 0.14, z(29.05), 0.06, 0.28, 1.82);
+    s.tube('steel', [268.9, D + 0.95, z(28.6)], [271.3, D + 0.95, z(28.6)], 0.17); for (const x of [269, 271.2]) s.box('steel', x, D + 0.5, z(28.6), 0.14, 0.9, 0.3);
+    for (const [x, r] of [[269.3, 0.15], [270.1, 0.15], [270.9, 0.1]] as const) { s.tube('steel', [x, D + 0.95, z(28.6)], [x, D + 0.95, z(29.6)], r); s.tube('dark', [x, D + 0.95, z(29.6)], [x, D + 0.95, z(29.68)], r + 0.12); s.tube('accent', [x, D + 0.95, z(29.69)], [x, D + 0.95, z(29.74)], r + 0.1); s.tube('dark', [x, D + 0.95, z(29.1)], [x, D + 1.4, z(29.1)], 0.04); s.tube('boat', [x, D + 1.4, z(29.1)], [x, D + 1.44, z(29.1)], 0.16); }
+    s.tube('house', [268.4, D, z(29.4)], [268.4, D + 3.4, z(29.4)], 0.1); s.beam('house', [268.4, D + 3.3, z(29.4)], [270.2, D + 3.7, z(29.4)], 0.16, 0.12); s.tube('dark', [270.1, D + 3.6, z(29.4)], [270.1, D + 2.7, z(29.4)], 0.02); s.box('dark', 270.1, D + 2.6, z(29.4), 0.16, 0.24, 0.16);
+  }
+  // Provision crane, laid down to port across the ship
+  const [x, z, top] = [266.2, -8, 46.4]; s.tube('house', [x, D, z], [x, D + 0.5, z], 0.95); s.tube('house', [x, D + 0.5, z], [x, top, z], 0.55); s.tube('steel', [x, top, z], [x, top + 0.3, z], 0.8); s.box('house', x, top + 1.2, z, 1.6, 1.8, 1.8, { edge: true }); s.box('window', x, top + 1.5, z - 0.92, 1.1, 0.8, 0.05); s.box('dark', x, top + 1, z + 1.3, 1.3, 1, 0.8);
+  s.beam('clay', [x, top + 1.7, z - 0.8], [x, top + 2.3, z - 17], 0.55, 0.4); s.beam('clay', [x, top + 0.6, z - 0.9], [x, top + 1.75, z - 6], 0.26, 0.2); s.tube('dark', [x, top + 2, z - 16.8], [x, top - 1.6, z - 16.8], 0.03); s.box('dark', x, top - 1.9, z - 16.8, 0.25, 0.55, 0.25); for (let y = D + 0.8; y < top; y += 0.4) s.box('steel', x - 0.62, y, z, 0.05, 0.04, 0.5); for (const d of [-0.25, 0.25]) s.tube('steel', [x - 0.63, D + 0.5, z + d], [x - 0.63, top, z + d], 0.025);
 }
 
 const FUNNEL = { x0: 86, x1: 101, z: 7, height: 17.6, width: 8.5 };

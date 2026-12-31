@@ -6,7 +6,7 @@ import { RADIO } from './radio';
 import type { Rule } from './rules';
 
 /** Live pictures that are drawn for a device. */
-export type ScreenId = 'radar' | 'radarS' | 'chart' | 'conning' | 'pilot' | 'echo' | 'ais';
+export type ScreenId = 'radar' | 'radarS' | 'chart' | 'conning' | 'pilot' | 'echo' | 'ais' | 'doors';
 export type BridgeModel = 'navigation_console' | 'steering_stand' | 'engine_telegraph' | 'pilot_chair' | 'radar_scanner' | 'chart_table' | 'ais_unit' | 'satellite_receiver' | 'gyro_compass' | 'magnetic_compass' | 'compass_repeater' | 'speed_log' | 'echo_sounder' | 'watch_alarm' | 'voyage_recorder' | 'navigation_light' | 'searchlight' | 'ship_horn' | 'wind_sensor' | 'battery_24v' | 'network_cabinet'
   | 'radio_console' | 'vhf_radio' | 'mfhf_radio' | 'satellite_terminal' | 'navtex_receiver' | 'radio_aerials' | 'emergency_beacon' | 'radar_transponder' | 'survival_radio' | 'ship_telephone' | 'telephone_exchange' | 'sound_powered_phone' | 'talkback_station' | 'uhf_radio' | 'general_alarm_panel' | 'announcement_rack' | 'loudspeaker' | 'alarm_bell' | 'light_column';
 /** What keeps a device alive: the bridge battery, only the main or emergency supply, only the main supply, or nothing at all. */
@@ -63,6 +63,9 @@ export const BRIDGE: BridgeDevice[] = [
   D(0, 'telegraph', 'Engine telegraph', 'Engine telegraph', 'Beside the steering stand', { model: 'engine_telegraph', at: [280.9, y, 4.45], turn: AFT, from: ABOVE, machines: ['mainEngine', 'mainEngine2'], scenes: ['anchoring'], seen: 'Lever forward: ahead. Upright: stop. Lever back: astern.',
     purpose: 'Orders the speed of the two main engines.', how: 'The lever sends its place to the control system in the engine room, and the engine follows. The name comes from old ships, where a bell passed the order to the people below.',
     rule: rule('The bridge also has an emergency stop for the main engines, which works without the normal levers.', 'SOLAS II-1, regulation 31') }),
+  D(0, 'doors', 'Watertight door panel', 'Watertight doors', 'On the wall behind the telegraph', { box: [[281.12, y + 0.94, 10.76], [281.32, y + 1.92, 11.98]], from: CLOSE, screen: 'doors', seen: 'Green: closed. Red: open. Amber: on its way. The stern is on the left.',
+    purpose: 'Shows which of the 14 watertight doors are open, and closes them all from the bridge.', how: 'Oil pressure slides the doors. Each one has a store of pressure for a blackout, and handles on both sides. The bridge can close a door but never open one, because only the people beside it can see whether water stands behind it.',
+    rule: rule('Watertight doors that are used at sea can be closed from the bridge and from both sides of the bulkhead. The bridge sees which are open, and an alarm sounds while a door closes.', 'SOLAS II-1, regulation 13-1') }),
   D(0, 'chair', 'Bridge chairs', 'Chairs', 'Behind the main console', { model: 'pilot_chair', at: [279.0, y, -0.95], turn: 0, from: [-1, 0.6, -0.9], power: 'none', seen: 'Eyes at the same height as when standing, so the view over the bow stays the same.',
     purpose: 'Let the officers see all screens and the sea without getting up.', how: 'They slide back on rails to make room for standing, and lock when the ship rolls.',
     rule: rule('Consoles and seats are placed so that the officer stays alert, reads the screens easily and is not distracted.', 'SOLAS V, regulation 15') }),

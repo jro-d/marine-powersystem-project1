@@ -19,20 +19,28 @@ export const HOUSE = { x0: 270, x1: 285, z: 24, aft: 268.65, side: 24.98 } as co
 // ---------------------------------------------------------------------------------------------------------------------
 // Walls and doors of a deck
 // ---------------------------------------------------------------------------------------------------------------------
-/** `steel`: in the engine room and the passages. `shut`: stays shut. */
-export type DoorKind = 'room' | 'fire' | 'lift' | 'outside' | 'wing' | 'steel' | 'shut';
+/** `steel`: in the engine room and the passages. `sliding`: a watertight door, which oil pressure pushes aside. `shut`: stays shut. */
+export type DoorKind = 'room' | 'fire' | 'lift' | 'outside' | 'wing' | 'steel' | 'sliding' | 'shut';
 export interface Door {
   id: string; level: number; kind: DoorKind;
   /** The wall it stands in runs along x or z, at `at`; the opening has its middle at `mid`. */
   along: 'x' | 'z'; at: number; mid: number; width: number;
-  /** Side of the wall that the door swings to, and the jamb that carries the hinges. */
+  /** Side of the wall that the door swings to, and the jamb that carries the hinges. A sliding door has its leaf on that side and goes that way. */
   into: 1 | -1; hinge: 1 | -1;
   name: string; room?: string;
   /** What is behind it for somebody who stands on the side it swings to. */
   back?: string;
   /** 0 shut, 1 open; `want` is where it goes, `rest` the seconds until it falls shut. */
   open: number; want: boolean; rest: number;
+  /** Number of a watertight door. */
+  no?: number;
 }
+/** Set on the bridge: whether the watertight doors stay as people leave them, or close by themselves behind them. */
+export const sliding = { stay: false };
+/** How far open a door must be before somebody gets through. */
+const passable = (d: Door) => d.kind === 'sliding' ? 0.8 : 0.62;
+/** Move a door for `dt` seconds. */
+export const moveDoor = (d: Door, dt: number) => { const [shut, open] = d.kind === 'sliding' ? [0.45, 0.6] : [1.7, 2.4]; d.open += Math.max(-dt * shut, Math.min(dt * open, Number(d.want) - d.open)); };
 export interface Wall { along: 'x' | 'z'; at: number; a: number; b: number; thick: number; outer?: boolean }
 export const THIN = 0.09, OUTER = 0.16;
 
@@ -291,6 +299,8 @@ export class Walker {
   }
   /** Whether a person fits here, with every door open. */
   free(x: number, z: number, y = this.y, radius = RADIUS) { const m = this.maps.get(this.at(x, z, y)); return !!m && m.clear(x, z) >= radius - 0.012 && this.floor(x, z, y) !== null; }
+  /** Close a watertight door by its lever. */
+  pull(d: Door) { d.want = false; d.rest = 0; }
   /** Open the way through a door, or say why not. */
   push(d: Door) { if (!d.open && [...this.doors].some(([n, list]) => list.includes(d) && !this.maps.has(n))) return; if (d.kind === 'shut') this.onShut(d); else if (d.kind === 'lift') this.lift.call(d.level, false); else { d.want = true; d.rest = 2.2; } }
 
@@ -306,8 +316,10 @@ export class Walker {
     if (riding) this.y = this.lift.y;
     const here = this.doors.get(this.level); for (const d of this.all) {
       if (d.kind === 'lift') { d.open = d.level === this.lift.level && Math.abs(this.lift.y - deckFloor(d.level)) < 0.02 ? this.lift.doors : 0; continue; }
-      const near = !!here?.includes(d) && Math.hypot(...this.to(d)) < 1.15; if (d.want && !near) { d.rest -= dt; if (d.rest < 0) d.want = false; }
-      d.open += Math.max(-dt * 1.7, Math.min(dt * 2.4, Number(d.want) - d.open));
+      const near = !!here?.includes(d) && Math.hypot(...this.to(d)) < 1.15; if (d.want && !near && !(d.kind === 'sliding' && sliding.stay)) { d.rest -= dt; if (d.rest < 0) d.want = false; }
+      // It stops and opens again when it touches somebody
+      if (d.kind === 'sliding' && near && !d.want && d.open > 0) { const [u, v] = d.along === 'z' ? this.to(d) : this.to(d).reverse(); if (Math.abs(u) < RADIUS + 0.06 && Math.abs(v) < d.width / 2 + RADIUS) { d.want = true; d.rest = 2.2; } }
+      moveDoor(d, dt);
     }
   }
   /** Take hold of a ladder when somebody walks up to its foot, or to the gap in the rail at its top. */
@@ -341,7 +353,7 @@ export class Walker {
   /** Keep out of doors that are not open. Whoever walks against one opens it. */
   private shut(x: number, z: number, dx: number, dz: number): [number, number] {
     for (const d of this.doors.get(this.level) ?? []) {
-      if (d.open > 0.62) continue; const u = d.along === 'z' ? x - d.at : z - d.at, w = Math.abs((d.along === 'z' ? z : x) - d.mid), deep = RADIUS + 0.05; if (Math.abs(u) >= deep || w > d.width / 2 + RADIUS) continue;
+      if (d.open > passable(d)) continue; const u = d.along === 'z' ? x - d.at : z - d.at, w = Math.abs((d.along === 'z' ? z : x) - d.mid), deep = RADIUS + 0.05; if (Math.abs(u) >= deep || w > d.width / 2 + RADIUS) continue;
       const side = Math.sign(d.along === 'z' ? this.x - d.at : this.z - d.at) || 1, push = (d.along === 'z' ? dx : dz) * -side; if (push > 0.0005 && w < d.width / 2 + 0.12 && !(d.kind === 'lift' && side < 0)) this.push(d);
       if (d.along === 'z') x = d.at + side * deep; else z = d.at + side * deep;
     }

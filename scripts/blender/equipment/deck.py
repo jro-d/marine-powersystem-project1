@@ -202,3 +202,91 @@ def _davit(roof, falls):
 def lifeboat_only(): lifeboat(True, False)
 @fitting('davit_only', tris=4000, detail=.5)
 def davit_only(): lifeboat(False, True)
+
+# ---------- rescue boat
+@fitting('rescue_boat', tris=19000, detail=.7)
+def rescue_boat():
+    """Fast rescue boat: a rigid hull with an inflated tube, lashed on its cradle under a slewing crane. Origin: deck, below the middle of the boat."""
+    Z = 1.44; R = .25
+    sheer = lambda x: .3 * max(0, (x - .7) / 1.9) ** 2
+    half = [(-2.62, .8), (-2.35, .8), (-1.7, .81), (-.9, .82), (0, .82), (.7, .81), (1.2, .77), (1.62, .67), (1.98, .5), (2.24, .28), (2.36, .09)]
+    path = [V((x, -y, Z + sheer(x))) for x, y in half] + [V((x, y, Z + sheer(x))) for x, y in reversed(half)]; n = len(path)
+    size = [.35 if i in (0, n - 1) else .8 if i in (1, n - 2) else 1 for i in range(n)]
+    def frames(i):
+        t = (path[min(n - 1, i + 1)] - path[max(0, i - 1)]).normalized(); out = t.cross(V((0, 0, 1))).normalized(); return t, out, out.cross(t).normalized()
+    def ring(p, i, r, seg=18): t, out, up = frames(i); return [tuple(p + out * r * math.cos(2 * PI * a / seg) + up * r * math.sin(2 * PI * a / seg)) for a in range(seg)]
+    with part('Tube'):
+        loft([ring(path[i], i, R * size[i]) for i in range(n)], 'boat')
+        for i in (2, 4, 6, 8, n - 9, n - 7, n - 5, n - 3): t = frames(i)[0]; loft([ring(path[i] + t * d, i, R + .007) for d in (-.05, .05)], 'boatdark')
+        # Rubbing strake, grab line, and tape that shines in the light of a lamp
+        side = [path[i] + frames(i)[1] * (R + .015) for i in range(1, n - 1)]; sweep(side, rect(.1, .05), 'bitt', up=(0, 0, 1))
+        for i in range(2, n - 3):
+            a, b = path[i] + frames(i)[1] * R * .8 + V((0, 0, R * .66)), path[i + 1] + frames(i + 1)[1] * R * .8 + V((0, 0, R * .66)); o = (frames(i)[1] + frames(i + 1)[1]).normalized()
+            if (b - a).length > .3: pipe([tuple(a.lerp(b, j / 6) + (o * .06 - V((0, 0, .1))) * (1 - (j / 3 - 1) ** 2)) for j in range(7)], .012, 'tapew', 0, 6); ball(tuple(a), .03, 'bitt', 8)
+        for x in (-1.3, -.45, .35):
+            for s in (-1, 1): bx(x - .12, x + .12, s * .82 - .06, s * .82 + .06, Z + R - .012, Z + R + .006, 'tapew')
+    with part('Hull'):
+        keel = lambda x: .72 + .62 * max(0, (x - .4) / 1.85) ** 2.4; beam = lambda x: .74 if x < .9 else .74 * max(.03, 1 - ((x - .9) / 1.4) ** 2.1); chine = lambda x: 1.02 + .34 * max(0, (x - .2) / 2.05) ** 2; top = lambda x: 1.27 + sheer(x) * .8
+        xs = [-2.4, -1.6, -.8, 0, .5, .9, 1.3, 1.6, 1.85, 2.05, 2.2]
+        loft([[(x, 0, keel(x)), (x, -beam(x) * .93, chine(x)), (x, -beam(x), chine(x) + .05), (x, -beam(x), top(x)), (x, beam(x), top(x)), (x, beam(x), chine(x) + .05), (x, beam(x) * .93, chine(x))] for x in xs], 'boat')
+        sweep([(x, 0, keel(x) - .012) for x in xs], rect(.05, .06), 'steel', up=(0, 0, 1))
+        for s in (-1, 1):
+            for k in (.36, .66): sweep([(x, s * beam(x) * k, keel(x) + (chine(x) - keel(x)) * k / .93 - .008) for x in xs[:-3]], rect(.04, .035), 'boatdark', up=(0, 0, 1))
+        bx(-2.3, 1.2, -.58, .58, 1.268, 1.282, 'dark'); bx(-2.47, -2.36, -.66, .66, 1.0, 1.62, 'boatdark')
+        # Floor of the bow, up to the middle of the tube
+        loft([[(x, -y, z), (x, y, z), (x, y, z + .02), (x, -y, z + .02)] for x, y in half[5:] for z in (Z + sheer(x) - .1,)], 'dark')
+        prism(rrect(.62, .7, .14, 1.45), 1.27, 1.6, 'boatdark', 'z'); prism(rrect(.54, .62, .12, 1.45), 1.6, 1.625, 'boat', 'z'); bx(1.18, 1.22, -.08, .08, 1.585, 1.61, 'steel')
+    with part('Steering console'):
+        prism([(.02, 1.27), (.66, 1.27), (.6, 1.9), (.34, 2.12), (.1, 2.02)], -.34, .34, 'boat'); prism([(.09, 1.42), (.075, 1.42), (.1, 1.95), (.12, 1.95)], -.28, .28, 'bitt')
+        for y, c in ((-.2, 'pane'), (.02, 'pane'), (.2, 'pane')):
+            with at(.225, y, 2.075, ry=-22): cz(-.01, .014, .07, 'tapew', seg=16); cz(.014, .02, .058, c, seg=16)
+        prism([(.36, 2.1), (.6, 1.88), (.63, 1.9), (.46, 2.46), (.43, 2.45)], -.32, .32, 'pane'); pipe([(.62, -.36, 1.85), (.44, -.36, 2.47), (.44, .36, 2.47), (.62, .36, 1.85)], .016, 'stainless', .06, 8)
+        with at(-.02, 0, 1.92, ry=-22): torus((0, 0, 0), 'x', .17, .016, 'bitt', 24, 8); cx(0, .12, .025, 'steel'); [cyl((0, 0, 0), (0, .165 * math.sin(a), .165 * math.cos(a)), .01, 'steel', seg=6) for a in (0, 2.09, 4.19)]
+        bx(.12, .24, -.42, -.34, 1.95, 2.08, 'bitt'); cyl((.18, -.38, 2.05), (.1, -.38, 2.24), .014, 'steel', seg=8); ball((.1, -.38, 2.25), .03, 'red', 10)
+    with part('Seats'):
+        for x in (-.5, -1.12):
+            prism([(x - .2, 1.27), (x + .2, 1.27), (x + .15, 1.68), (x - .17, 1.68)], -.15, .15, 'boat'); roundbox((x, 0, 1.75), (.25, .17, .075), .06, 'bitt'); roundbox((x - .25, 0, 1.95), (.05, .17, .17), .045, 'bitt'); pipe([(x + .2, -.13, 1.66), (x + .22, -.13, 1.98), (x + .22, .13, 1.98), (x + .2, .13, 1.66)], .014, 'stainless', .05, 8)
+        # First aid bag, fuel tank, paddles and a throwing line
+        roundbox((-1.75, .32, 1.42), (.2, .16, .14), .04, 'red'); bx(-1.82, -1.68, .155, .163, 1.4, 1.44, 'tapew'); bx(-1.77, -1.73, .15, .16, 1.35, 1.49, 'tapew'); roundbox((-1.75, -.3, 1.4), (.22, .2, .12), .05, 'red'); cz(1.51, 1.56, .04, 'bitt', x=-1.75, y=-.3, seg=12)
+        for s in (-1, 1): cyl((-.9, s * .5, 1.31), (.55, s * .5, 1.31), .017, 'tapew', seg=8); prism(rrect(.42, .15, .05, .72, s * .5), 1.295, 1.325, 'yellow', 'z')
+        for k in range(3): torus((.88, -.05, 1.31 + k * .035), 'z', .15, .02, 'rope', 18, 6)
+    with part('Mast'):
+        pipe([(-2.05, -.6, 1.3), (-2.12, -.56, 2.35), (-2.12, .56, 2.35), (-2.05, .6, 1.3)], .035, 'stainless', .22, 12)
+        for s in (-1, 1): pipe([(-1.55, s * .58, 1.3), (-2.09, s * .57, 2.1)], .024, 'stainless', 0, 8)
+        cz(2.37, 2.78, .018, 'stainless', x=-2.12, seg=8); ball((-2.12, 0, 2.82), .05, 'lens_w', 12); cz(2.36, 3.35, .008, 'bitt', x=-2.12, y=.42, seg=6); cx(-2.2, -2.02, .09, 'bitt', y=-.32, z=2.47, seg=16); cx(-2.02, -2.012, .078, 'lens_w', y=-.32, z=2.47, seg=16)
+        torus((-2.02, .2, 1.98), 'x', .24, .055, 'boat', 24, 10); [torus((-2.02, .2, 1.98), 'x', .24, .058, 'tapew', 24, 10, a, a + 24) for a in (33, 123, 213, 303)]
+    with part('Outboard engine'):
+        bx(-2.62, -2.44, -.13, .13, 1.2, 1.7, 'bitt'); roundbox((-2.8, 0, 1.98), (.27, .2, .26), .1, 'bitt'); bx(-3.03, -2.58, -.204, .204, 1.94, 1.98, 'tapew'); prism([(-2.98, 1.74), (-2.64, 1.74), (-2.7, 1.3), (-2.72, .86), (-2.9, .86), (-2.93, 1.3)], -.08, .08, 'dark')
+        bx(-3.06, -2.66, -.13, .13, .98, 1.0, 'dark'); cx(-3.02, -2.6, .065, 'dark', z=.82, seg=14); ball((-2.6, 0, .82), .064, 'dark', 12); prism([(-2.9, .76), (-2.72, .76), (-2.8, .58), (-2.9, .6)], -.012, .012, 'dark'); cx(-3.1, -3.02, .045, 'steel', z=.82, seg=12)
+        for i in range(3):
+            with at(-3.05, 0, .82, rx=120 * i):
+                with at(0, 0, 0, rz=30): prism(rrect(.02, .13, .006), .04, .19, 'steel', 'z')
+    with part('Slings'):
+        for a in (-1.35, 1.0):
+            for s in (-1, 1): pipe([(a, s * .6, 1.3), (0, 0, 3.0)], .014, 'steel', 0, 6); torus((a, s * .6, 1.31), 'y', .04, .012, 'steel', 12, 6)
+        torus((0, 0, 3.05), 'y', .07, .018, 'steel', 18, 8); torus((0, 0, 3.2), 'y', .075, .026, 'yellow', 16, 8, 60, 330); cz(3.27, 3.46, .07, 'yellow', seg=16); cx(-.09, .09, .12, 'yellow', z=3.5, seg=20)
+    with part('Cradle'):
+        for x in (-1.55, 1.15):
+            for s in (-1, 1):
+                bx(x - .15, x + .15, s * .72 - .15, s * .72 + .15, 0, .025, 'white'); bx(x - .06, x + .06, s * .72 - .06, s * .72 + .06, .02, .86, 'white'); prism([(s * .66, .2), (s * .66, .34), (s * .14, .58), (s * .14, .46)], x - .03, x + .03, 'white', 'x')
+                prism([(0, keel(x) - .11), (0, keel(x) - .02), (s * .76, chine(x)), (s * .76, chine(x) - .11)], x - .07, x + .07, 'bitt', 'x'); prism([(0, keel(x) - .2), (0, keel(x) - .1), (s * .78, chine(x) - .1), (s * .78, chine(x) - .22)], x - .09, x + .09, 'white', 'x')
+            # A strap over the boat holds it down at sea
+            z = Z + sheer(x); w = .8
+            for s in (-1, 1): pipe([(x, s * 1.02, .06), (x, s * (w + .27), z - .05), (x, s * (w + .2), z + .18), (x, s * (w + .02), z + .262)], .018, 'yellow', .03, 6); torus((x, s * 1.02, .05), 'x', .04, .014, 'steel', 12, 6); bx(x - .03, x + .03, s * 1.06 - .03, s * 1.06 + .03, .55, .75, 'steel')
+        for s in (-1, 1): bx(-1.55, 1.15, s * .72 - .04, s * .72 + .04, .22, .32, 'white')
+    with part('Crane'):
+        y = 1.72; cz(0, .05, .46, 'white', y=y, seg=32); bolts((0, y, .05), 'z', .38, 10, .03)
+        for i in range(6):
+            with at(0, y, 0, rz=60 * i): prism([(.24, .05), (.43, .05), (.24, .45)], -.012, .012, 'white')
+        cz(.05, 3.45, .25, 'white', y=y, seg=32); cz(3.45, 3.53, .34, 'steel', y=y, seg=32); cz(3.53, 3.62, .31, 'white', y=y, seg=32)
+        prism([(y + .34, 3.6), (y + .34, 4.0), (y + .1, 4.34), (y - .3, 4.34), (y - .34, 3.6)], -.17, .17, 'white', 'x')
+        prism([(y + .06, 3.98), (y + .06, 4.3), (-.02, 4.72), (-.16, 4.72), (-.16, 4.58), (-.02, 4.5)], -.11, .11, 'white', 'x'); cx(-.2, .2, .06, 'steel', y=y - .02, z=4.14, seg=18)
+        cyl((0, y - .3, 3.72), (0, y - .82, 4.05), .07, 'dark', seg=16); cyl((0, y - .82, 4.05), (0, y - 1.12, 4.24), .04, 'machined', seg=14); cx(-.07, .07, .17, 'yellow', y=0, z=4.5, seg=24)
+        for d in (-.045, .045): cz(3.5, 4.5, .011, 'steel', y=d, seg=6)
+        pipe([(0, -.01, 4.67), (0, y - .1, 4.44), (0, y + .36, 4.1), (0, y + .36, 1.75)], .011, 'steel', .1, 6)
+        # Winch with its motor, pump set and levers
+        bx(-.34, .34, y + .22, y + .58, 1.3, 1.36, 'white'); [prism([(y + .2, 1.02), (y + .2, 1.31), (y + .5, 1.31)], x - .02, x + .02, 'white', 'x') for x in (-.3, .3)]; cx(-.22, .22, .13, 'steel', y=y + .42, z=1.62, seg=22); [cx(x - .02, x + .02, .23, 'yellow', y=y + .42, z=1.62, seg=26) for x in (-.24, .24)]; cx(.26, .62, .12, 'dark', y=y + .42, z=1.62, seg=20); [cx(.34 + i * .05, .355 + i * .05, .135, 'dark', y=y + .42, z=1.62, seg=20) for i in range(5)]
+        for i in range(8): cx(-.2 + i * .05, -.165 + i * .05, .148, 'steel', y=y + .42, z=1.62, seg=18)
+        bx(-.62, -.26, y - .16, y + .16, .75, 1.35, 'lgrey'); bx(-.6, -.28, y + .16, y + .175, .8, 1.3, 'white'); [(cyl((-.52 + i * .08, y, 1.35), (-.52 + i * .08, y + .05, 1.52), .01, 'steel', seg=6), ball((-.52 + i * .08, y + .055, 1.54), .022, 'red' if i == 0 else 'bitt', 8)) for i in range(3)]
+        for x in (-.16, .16): pipe([(-.4, y - .1, 1.35), (-.3, y - .3, 1.7), (x * .7, y - .27, 3.3), (x, y - .3, 3.75)], .014, 'bitt', .1, 6)
+        cx(-.02, .02, .05, 'bitt', y=y - .5, z=4.44, seg=12); cyl((0, y - .45, 4.36), (0, y - .55, 4.28), .08, 'lens_w', seg=16)

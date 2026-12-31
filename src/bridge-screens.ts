@@ -1,5 +1,7 @@
 // The live screens of the bridge. Each is one canvas, shared by the ship and the details panel. Drawn in units of 600 x 400.
 import { bridge, round360, turnTo, type BridgeData, type Contact, type ScreenId } from './core/bridge';
+import { sliding } from './core/walk';
+import { BULKHEADS, ENGINE, PASS, SHAFT, WATERTIGHT } from './core/walk-ship';
 
 const W = 600, H = 400, SHARP = 1.4, MILE = 1852, RAD = Math.PI / 180, FONT = '"IBM Plex Sans", Arial, sans-serif';
 export const screens = {} as Record<ScreenId, HTMLCanvasElement>;
@@ -122,14 +124,27 @@ function ais(g: G, d: BridgeData) {
   else { const s = bridge.otherSeen; g.fillStyle = '#1b4a33'; g.fillRect(12, 100, W - 24, 44); text(g, bridge.other.name, 20, 123, 22, '#9df0b9', 'left', 600); [[`${s.range.toFixed(1)} mi`, 290], [deg(s.bearing), 410], [`${bridge.other.kn} kn`, 520]].forEach(([t, x]) => text(g, t as string, x as number, 123, 21, bright, 'left', 600)); const n = d.contacts.filter((c) => c.kind === 'boat').length; text(g, `The radar also sees ${n} small boats. They send no data.`, 20, 176, 18, dim); }
   text(g, 'This ship sends', 20, 250, 17, dim); g.fillStyle = '#28424f'; g.fillRect(16, 268, W - 32, 2); [['Heading', deg(bridge.heading)], ['Speed', `${bridge.kn.toFixed(1)} kn`], ['Status', bridge.port ? 'Moored' : bridge.lights === 'anchor' ? 'At anchor' : 'Under way using engine']].forEach(([a, b], i) => { text(g, a, 20, 296 + i * 34, 18, dim); text(g, b, 160, 296 + i * 34, 21, bright, 'left', 600); });
 }
+/** The ship from above, wider than she is, with her watertight bulkheads and a lamp for each door. */
+function doors(g: G) {
+  const X = (m: number) => 26 + m * 1.37, mid = 178, Z = (m: number) => mid + m * 2.7, dim = '#8fb0bf', bright = '#eaf4f8', open = WATERTIGHT.filter((d) => d.open > 0), moving = WATERTIGHT.some((d) => d.open > 0 && !d.want);
+  g.fillStyle = '#0f1d25'; g.fillRect(0, 0, W, H); g.fillStyle = '#1a303b'; g.fillRect(0, 0, W, 44); text(g, 'Watertight doors', 16, 23, 21, bright, 'left', 600);
+  const hull = new Path2D(); hull.moveTo(X(2), Z(-22)); hull.quadraticCurveTo(X(20), Z(-32), X(60), Z(-32)); hull.lineTo(X(310), Z(-32)); hull.quadraticCurveTo(X(376), Z(-26), X(398), Z(0)); hull.quadraticCurveTo(X(376), Z(26), X(310), Z(32)); hull.lineTo(X(60), Z(32)); hull.quadraticCurveTo(X(20), Z(32), X(2), Z(22)); hull.closePath();
+  g.fillStyle = '#14303d'; g.fill(hull); g.save(); g.clip(hull); g.fillStyle = '#1f4657'; g.fillRect(X(ENGINE.aft), Z(-32), X(ENGINE.fore) - X(ENGINE.aft), Z(32) - Z(-32)); g.strokeStyle = '#6f95a5'; g.lineWidth = 2; for (const x of BULKHEADS) { g.beginPath(); g.moveTo(X(x), 60); g.lineTo(X(x), 300); g.stroke(); } g.restore(); g.strokeStyle = '#a9c8d6'; g.lineWidth = 2.4; g.stroke(hull);
+  g.fillStyle = '#33637a'; for (const s of [-1, 1]) { g.fillRect(X(PASS.x0), Z(s * 25) - 4, X(PASS.x1) - X(PASS.x0), 8); g.fillRect(X(SHAFT.aft), Z(s * 10) - 4, X(SHAFT.fore) - X(SHAFT.aft), 8); }
+  text(g, 'Engine', X((ENGINE.aft + ENGINE.fore) / 2), mid - 10, 18, bright, 'center'); text(g, 'room', X((ENGINE.aft + ENGINE.fore) / 2), mid + 10, 18, bright, 'center'); text(g, 'Stern', 20, 66, 17, dim); text(g, 'Bow', W - 20, 66, 17, dim, 'right');
+  for (const d of WATERTIGHT) { const x = X(d.at), y = Z(Math.sign(d.mid) * (Math.abs(d.mid) > 20 ? 25 : 10)), on = d.open <= 0 ? '#2fd07f' : d.open >= 1 && d.want ? '#ff5a4a' : '#ffb52e'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = on; g.fill(); g.strokeStyle = '#07131a'; g.lineWidth = 2; g.stroke(); text(g, String(d.no), x, y + 1, 13, '#07131a', 'center', 700); }
+  g.fillStyle = '#28424f'; g.fillRect(16, 292, W - 32, 2); const names = open.map((d) => d.no).join(', ');
+  text(g, open.length ? `${moving ? 'Closing' : 'Open'}: ${open.length > 1 ? 'doors' : 'door'} ${names}` : 'All 14 doors are closed', 20, 322, 25, open.length ? moving ? '#ffb52e' : '#ff7a6c' : '#7fe8ae', 'left', 600);
+  text(g, sliding.stay ? 'A door stays open until somebody closes it' : 'A door closes by itself behind people', 20, 360, 18, dim);
+}
 /** The device that a screen belongs to; without its power, the screen is dark. */
-const OWNER: Record<ScreenId, string> = { radar: 'b-radar', radarS: 'b-radar', chart: 'b-ecdis', conning: 'b-console', pilot: 'b-autopilot', echo: 'b-echo', ais: 'b-ais' };
+const OWNER: Record<ScreenId, string> = { radar: 'b-radar', radarS: 'b-radar', chart: 'b-ecdis', conning: 'b-console', pilot: 'b-autopilot', echo: 'b-echo', ais: 'b-ais', doors: 'b-doors' };
 const dark = new Set<ScreenId>();
 export function drawScreen(id: ScreenId, d: BridgeData) {
   const c = screenOf(id), g = c.getContext('2d')!;
   if (!d.works(OWNER[id])) { if (!dark.has(id)) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#07090a'; g.fillRect(0, 0, c.width, c.height); dark.add(id); drawn[id] = (drawn[id] ?? 0) + 1; } return; }
   dark.delete(id); g.setTransform(SHARP, 0, 0, SHARP, 0, 0);
-  if (id === 'radar') radar(g, d, false); else if (id === 'radarS') radar(g, d, true); else if (id === 'chart') chart(g, d); else if (id === 'conning') conning(g, d); else if (id === 'pilot') pilot(g); else if (id === 'echo') echo(g); else ais(g, d);
+  if (id === 'radar') radar(g, d, false); else if (id === 'radarS') radar(g, d, true); else if (id === 'chart') chart(g, d); else if (id === 'conning') conning(g, d); else if (id === 'pilot') pilot(g); else if (id === 'echo') echo(g); else if (id === 'doors') doors(g); else ais(g, d);
   drawn[id] = (drawn[id] ?? 0) + 1;
 }
 export const isDark = (id: ScreenId) => dark.has(id);

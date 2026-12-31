@@ -2,7 +2,7 @@
 // from which they can go to a place. Both are drawn from the free floor of the walk, so they show what can be walked on and nothing else.
 import { FLOORS, floorOfLevel, freeFloor, placeAt, type Floor, type FreeFloor } from './core/walk-guide';
 import { CAR, STAIRS, type Walker } from './core/walk';
-import { PLACES } from './core/walk-ship';
+import { BULKHEADS, PLACES } from './core/walk-ship';
 
 type Look = { floor: string; line: string; stairs: string };
 const LIGHT: Look = { floor: '#ffffff', line: '#5d6972', stairs: '#7d8993' }, DIM: Look = { floor: '#5a6972', line: '#d3dadd', stairs: '#aab5bb' };
@@ -42,14 +42,14 @@ class Sheets {
 
 const arrow = (g: CanvasRenderingContext2D, s: number, color: string, edge: string) => { g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * 0.72, s * 0.68); g.lineTo(-s * 0.36, 0); g.lineTo(-s * 0.72, -s * 0.68); g.closePath(); g.fillStyle = color; g.strokeStyle = edge; g.lineWidth = s * 0.16; g.lineJoin = 'round'; g.stroke(); g.fill(); };
 /** The ship from the side, bow on the right, in metres; y counts down from the top. */
-const TOP = 74, SHIP = `<path class="hull" d="M0 41 L2 57 L12 65 L30 74 L392 74 Q401 70 396 60 L404 37 L374 37 L364 41 Z"/><path class="load" d="M18 40 V20 H78 V40 Z M113 40 V16 H258 V40 Z M292 40 V18 H363 V40 Z"/><path class="house" d="M82 41 V19 H86 V8 H101 V19 H109 V41 Z M270 41 V8.700 H271 V4.700 H287 V8.700 H285 V41 Z"/>`;
+const TOP = 74, HULL = 'M0 41 L2 57 L12 65 L30 74 L392 74 Q401 70 396 60 L404 37 L374 37 L364 41 Z', SHIP = `<path class="hull" d="${HULL}"/><clipPath id="plan-hull"><path d="${HULL}"/></clipPath><path class="bulkheads" clip-path="url(#plan-hull)" d="${BULKHEADS.map((x) => `M${x} 41V74`).join('')}"/><path class="load" d="M18 40 V20 H78 V40 Z M113 40 V16 H258 V40 Z M292 40 V18 H363 V40 Z"/><path class="house" d="M82 41 V19 H86 V8 H101 V19 H109 V41 Z M270 41 V8.700 H271 V4.700 H287 V8.700 H285 V41 Z"/>`;
 
 export class WalkPlan {
   readonly small = document.createElement('button'); readonly large = document.createElement('section');
   private sheets: Sheets; private mini: HTMLCanvasElement; private big: HTMLCanvasElement; private names: HTMLElement; private list: HTMLElement; private note: HTMLElement; private bow: HTMLElement; private title: HTMLElement; private side: SVGSVGElement; private you: SVGElement;
   private shown = FLOORS[0]; private drawn = ''; private scale = 1; private from: [number, number] = [0, 0];
   /** Somebody chose a place. */
-  onGo: (level: number, x: number, z: number, yaw: number) => void = () => {};
+  onGo: (level: number, x: number, z: number, yaw: number, pitch?: number) => void = () => {};
   onOpen: () => void = () => {}; onClose: () => void = () => {};
 
   constructor(private walker: () => Walker | undefined) {
@@ -66,7 +66,7 @@ export class WalkPlan {
     for (const el of [this.list, this.side]) el.addEventListener('click', (e) => { const n = (e.target as HTMLElement).closest<HTMLElement>('[data-floor]')?.dataset.floor; if (n) this.show(floorOfLevel(Number(n))!); });
     this.names.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button'), w = this.walker(), f = this.sheets.floor(this.shown.id); if (!w || !f) return;
-      if (b) { const p = placeAt(w, f, this.shown.id, this.shown.spots[Number(b.dataset.spot)]); if (p) this.onGo(this.shown.id, ...p.at, p.yaw); return; }
+      if (b) { const p = placeAt(w, f, this.shown.id, this.shown.spots[Number(b.dataset.spot)]); if (p) this.onGo(this.shown.id, ...p.at, p.yaw, p.tilt); return; }
       const r = this.names.getBoundingClientRect(), u = (e.clientX - r.left - this.from[0]) / this.scale, v = (e.clientY - r.top - this.from[1]) / this.scale, [x0, x1, z0] = this.shown.part, [x, z] = this.shown.up ? [x1 - v, z0 + u] : [x0 + u, z0 + v], at = f.nearest(x, z, Math.max(1.2, 10 / this.scale));
       if (at) this.onGo(this.shown.id, ...at, w.yaw); else this.say('Nobody can stand there. Choose a white part of the floor');
     });
@@ -103,6 +103,28 @@ export class WalkPlan {
     this.title.textContent = here ? `${f.name}: you are here` : done ? f.name : `${f.name}: still loading`; this.bow.textContent = f.up ? 'Bow at the top' : 'Bow on the right';
     for (const b of Array.from(this.list.querySelectorAll('button'))) { const id = Number(b.dataset.floor); b.classList.toggle('active', id === n); b.setAttribute('aria-pressed', String(id === n)); b.classList.toggle('here', id === w.level); b.disabled = !this.ready(id); } for (const r of Array.from(this.side.querySelectorAll<SVGElement>('rect'))) r.classList.toggle('active', Number(r.dataset.floor) === n);
     this.you.setAttribute('cx', String(w.x)); this.you.setAttribute('cy', String(TOP - w.y - 1.5)); if (!fresh) return;
-    this.names.innerHTML = !done ? '' : f.spots.map((p, i) => { const [u, v] = f.up ? [p.z - z0, x1 - p.x] : [p.x - x0, p.z - z0]; return `<button type="button" data-spot="${i}" style="left:${(left + u * s).toFixed(1)}px;top:${(top + v * s).toFixed(1)}px;${p.wide ? `max-width:${Math.max(52, p.wide * s - 8).toFixed(0)}px` : ''}">${p.name}</button>`; }).join('');
+    this.names.innerHTML = !done ? '' : f.spots.map((p, i) => { const [u, v] = f.up ? [p.z - z0, x1 - p.x] : [p.x - x0, p.z - z0]; return `<button type="button" data-spot="${i}" style="left:${(left + u * s).toFixed(1)}px;top:${(top + v * s).toFixed(1)}px;${p.wide ? `max-width:${Math.max(52, p.wide * s - 8).toFixed(0)}px` : ''}">${p.name}</button>`; }).join(''); this.spread(W, H); if (done) this.point(f, (x, z) => f.up ? [left + (z - z0) * s, top + (x1 - x) * s] : [left + (x - x0) * s, top + (z - z0) * s]);
+  }
+  /** A thin line leads from a name to its place, if the name had to stand beside it. On the open deck the place is where somebody goes down or in. */
+  private point(f: Floor, at: (x: number, z: number) => [number, number]) {
+    const lines = Array.from(this.names.querySelectorAll('button')).map((el, i) => {
+      const p = f.spots[i], [x, y] = at(...(f.id === 10 && p.stand ? p.stand : [p.x, p.z]) as [number, number]), u = parseFloat(el.style.left), v = parseFloat(el.style.top), w = el.offsetWidth / 2, h = el.offsetHeight / 2;
+      const a = Math.min(u + w, Math.max(u - w, x)), b = Math.min(v + h, Math.max(v - h, y)); return Math.hypot(x - a, y - b) < 9 ? '' : `<path d="M${a.toFixed(1)} ${b.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6"/>`;
+    }).join('');
+    if (lines) this.names.insertAdjacentHTML('afterbegin', `<svg class="plan-lines" aria-hidden="true">${lines}</svg>`);
+  }
+  /** Names that would lie over each other, or over the edge, move apart. They stay as near to their place as they can. */
+  private spread(W: number, H: number) {
+    const all = Array.from(this.names.querySelectorAll('button')).map((el) => ({ el, x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: el.offsetWidth / 2 + 1.5, h: el.offsetHeight / 2 + 1.5, moved: false }));
+    for (let round = 0; round < 60; round++) {
+      let apart = true;
+      all.forEach((a, i) => { for (const b of all.slice(i + 1)) {
+        const dx = b.x - a.x, dy = b.y - a.y, u = a.w + b.w - Math.abs(dx), v = a.h + b.h - Math.abs(dy); if (u <= 0.01 || v <= 0.01) continue; apart = false; a.moved = b.moved = true;
+        if (u < v) { const s = (dx < 0 ? -1 : 1) * u / 2; a.x -= s; b.x += s; } else { const s = (dy < 0 ? -1 : 1) * v / 2; a.y -= s; b.y += s; }
+      } });
+      for (const a of all) { const x = Math.min(W - a.w - 2, Math.max(a.w + 2, a.x)), y = Math.min(H - a.h - 2, Math.max(a.h + 34, a.y)); if (x !== a.x || y !== a.y) { a.x = x; a.y = y; a.moved = true; } }
+      if (apart) break;
+    }
+    for (const { el, x, y, moved } of all) if (moved) { el.style.left = `${x.toFixed(1)}px`; el.style.top = `${y.toFixed(1)}px`; }
   }
 }
