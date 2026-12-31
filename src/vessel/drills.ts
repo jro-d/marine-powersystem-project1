@@ -1,6 +1,5 @@
 // Pictures of the two emergency scenes: the fire, the people, the hose, the gas and the lifeboat (see core/drill.ts). Metres.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CREW, drill, type DrillPlace } from '../core/drill';
 import { CORE, floorOf, SIDE, X } from '../core/rooms';
 import { bodyGeometry, bodyMaterial, loadBody } from './equipment';
@@ -23,7 +22,7 @@ const SUITS = [0xe0561c, 0x1f3f66], SKINS = [0xb97f5c, 0x8d5a3c], HELMETS = [0xf
 /** One kind of figure, drawn many times. */
 class Figures {
   readonly mesh: THREE.InstancedMesh; private n = 0;
-  constructor(geometry: THREE.BufferGeometry, count: number, group: THREE.Group) { this.mesh = new THREE.InstancedMesh(mergeVertices(geometry), bodyMaterial, count); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; group.add(this.mesh); }
+  constructor(geometry: THREE.BufferGeometry, count: number, group: THREE.Group) { this.mesh = new THREE.InstancedMesh(geometry, bodyMaterial, count); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; group.add(this.mesh); }
   clear() { this.n = 0; }
   add(m: THREE.Matrix4) { if (this.n < this.mesh.instanceMatrix.count) this.mesh.setMatrixAt(this.n++, m); }
   flush() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; }
@@ -46,7 +45,7 @@ export class DrillView {
   /** The boats and rafts of the ship itself give way to those drawn here. */
   boatsReady = false;
   private time = 0;
-  private people = new Map<string, Figures>(); private fighters: Figures;
+  private people = new Map<string, Figures>(); private fighters?: Figures;
   private flames: Puffs; private smoke: Puffs; private gas: Puffs; private water: Puffs; private glow = new THREE.PointLight(0xff8a2a, 0, 14, 1.4);
   private shutters: THREE.Mesh[] = []; private boat = new THREE.Group(); private arms = new THREE.Group(); private falls: THREE.Mesh[] = []; private boats = new THREE.Group(); private hose: THREE.Mesh; private wake: Puffs;
   constructor() {
@@ -58,10 +57,6 @@ export class DrillView {
     place('drill-side', box(262, 296, T - 1, BOAT_DECK.y + 7, 24, 42), [0.75, 0.22, 1]); place('drill-water', box(270, 300, T - 1, T + 9, 28, 46), [0.6, 0.4, 1]);
     const { minX, maxX, halfWidth } = GA.casing, cx = (mx(minX) + mx(maxX)) / 2, side = halfWidth * M; place('drill-vents', box(cx - 5, cx + 6, D + 1, D + 20, side - 2, side + 1), [-0.4, 0.3, 1]);
 
-    // People. One in two wears blue, and has a white helmet
-    const poses: Pose[] = ['stand', 'stepA', 'stepB']; for (const [i, suit] of SUITS.entries()) for (const jacket of [0, 1]) for (const pose of poses) this.people.set(`${i}${jacket}${pose}`, new Figures(seafarer(pose, suit, HELMETS[i], SKINS[i], jacket ? 'lifejacket' : undefined), CREW, this.group));
-    this.fighters = new Figures(seafarer('hose', 0x232a3d, 0xf4d03f, 0xb97f5c, 'air'), 2, this.group);
-
     const flame = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.82, depthWrite: false, toneMapped: false }), dark = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.16, depthWrite: false }), white = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.14, depthWrite: false }), drops = new THREE.MeshBasicMaterial({ color: 0xd9f1fb, transparent: true, opacity: 0.8, depthWrite: false });
     this.smoke = new Puffs(150, dark, this.group, 20); this.gas = new Puffs(240, white, this.group, 21); this.flames = new Puffs(90, flame, this.group, 22); this.water = new Puffs(120, drops, this.group, 23); this.wake = new Puffs(60, drops, this.group, 23);
     this.glow.position.set(...FIRE).y += 2; this.glow.visible = false; this.group.add(this.glow);
@@ -69,8 +64,13 @@ export class DrillView {
     const line = new THREE.CatmullRomCurve3([HYDRANT, [104.6, TANK + 0.3, -15.6], [105.4, TANK + 0.06, -14.8], [106.6, TANK + 0.06, -15.6], [107.3, TANK + 0.7, -16.2], [107.9, TANK + 1.12, -16.4], NOZZLE].map((p) => new THREE.Vector3(...p as P3)), false, 'centripetal');
     this.hose = new THREE.Mesh(bodyGeometry(new THREE.TubeGeometry(line, 60, 0.035, 8), 0xe8dcc0, 0.9), bodyMaterial); this.group.add(this.hose);
     for (const [x, y, w, h] of [[cx + 0.6, D + 11, 8, 4], [cx + 0.6, D + 17.4, 8, 3], [cx - 1.4, D + 4.3, 3.4, 2.6]]) { const m = new THREE.Mesh(bodyGeometry(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.08).translate(0, -(h + 0.1) / 2, 0), 0xc4452f, 0.6), bodyMaterial); m.position.set(x, y + (h + 0.1) / 2, side + 0.27); this.shutters.push(m); this.group.add(m); }
-    this.ready = this.loadBoats();
+    this.ready = Promise.all([this.loadBoats(), this.loadPeople()]);
     toScene(this.group); this.group.traverse((o) => { o.raycast = () => {}; });
+  }
+  /** One in two wears blue, and has a yellow helmet. */
+  private async loadPeople() {
+    const poses: Pose[] = ['stand', 'stepA', 'stepB']; for (const [i, suit] of SUITS.entries()) for (const jacket of [0, 1]) for (const pose of poses) this.people.set(`${i}${jacket}${pose}`, new Figures(await seafarer(pose, suit, HELMETS[i], SKINS[i], jacket ? 'lifejacket' : undefined), CREW, this.group));
+    this.fighters = new Figures(await seafarer('hose', 0x232a3d, 0xf4d03f, 0xb97f5c, 'air'), 2, this.group);
   }
   private async loadBoats() {
     const [boat, davit, raft] = await Promise.all(['lifeboat_only', 'davit_only', 'liferaft'].map(loadBody)), solid = (g: THREE.BufferGeometry, to: THREE.Object3D) => { const m = new THREE.Mesh(g, bodyMaterial); m.castShadow = m.receiveShadow = true; m.raycast = () => {}; to.add(m); return m; };
@@ -94,8 +94,8 @@ export class DrillView {
     this.smoke.draw(f > 0.05, ([a, b, c, e], _i, color) => { const u = (t * (0.09 + e * 0.05) + a) % 1, rise = Math.min(1, u * 2.2), spread = Math.max(0, u - 0.4) * 1.7; color.setHex(d.hose ? 0x9aa3a8 : 0x33373b); return [fx + (b - 0.5) * (1.4 + spread * 26 * f), fy + 3 + rise * (6 + 9 * f), fz + (c * 0.9) * (1 + spread * 26 * f), (0.5 + u * 2.4) * (0.4 + f * 0.6) * (1 - u ** 4)]; });
     this.gas.draw(d.gas > 0.01, ([a, b, c, e], _i, color) => { color.setHex(0xf4fbff); const k = clamp(d.gas * 1.5 - a * 0.5); return [86 + b * 38 + Math.sin(t * 0.3 + a * 9) * 0.8, TANK + 0.6 + e * 13 * d.gas, -21 + c * 42 + Math.cos(t * 0.25 + b * 9) * 0.8, k * (2 + e * 2.2), 0.6]; });
     // The hose, and its water in a low arc
-    this.hose.visible = d.hose; this.fighters.clear();
-    if (d.hose) for (const [x, z, turn] of [[108.6, -16.72, 0.55], [107.5, -16.2, 0.45]]) this.fighters.add(new THREE.Matrix4().makeRotationAxis(UP, turn).setPosition(x, TANK, z)); this.fighters.flush();
+    this.hose.visible = d.hose; this.fighters?.clear();
+    if (d.hose) for (const [x, z, turn] of [[108.6, -16.72, 0.55], [107.5, -16.2, 0.45]]) this.fighters?.add(new THREE.Matrix4().makeRotationAxis(UP, turn).setPosition(x, TANK, z)); this.fighters?.flush();
     this.water.draw(d.hose, ([a, b, c, e], _i, color) => { color.setHex(0xffffff); const u = (t * 1.6 + a) % 1, wide = u * u * 0.9; return [NOZZLE[0] + (fx - NOZZLE[0]) * u + (b - 0.5) * wide, NOZZLE[1] + (fy + 1 - NOZZLE[1]) * u + Math.sin(Math.PI * u) * 0.7 + (c - 0.5) * wide, NOZZLE[2] + (fz - NOZZLE[2]) * u + (e - 0.5) * wide, 0.035 + u * 0.09]; });
     for (const m of this.shutters) { m.visible = d.shut > 0; m.scale.y = Math.max(0.01, smooth(d.shut)); }
     this.launch(t);
@@ -112,6 +112,7 @@ export class DrillView {
   }
   /** Everyone's place at this moment. They walk to it, and stand still once they are there. */
   private crew(t: number) {
+    if (!this.fighters) return; // still loading
     for (const f of this.people.values()) f.clear();
     const { crew, crewTime: s, jackets } = drill, put = (i: number, x: number, y: number, z: number, turn: number, walking: boolean) => {
       const pose = walking ? (Math.floor(t * 3.4 + i * 0.37) % 2 ? 'stepA' : 'stepB') : 'stand'; this.people.get(`${i % 2}${jackets ? 1 : 0}${pose}`)!.add(new THREE.Matrix4().makeRotationAxis(UP, turn).setPosition(x, y + (walking ? 0.03 * Math.abs(Math.sin((t * 3.4 + i * 0.37) * Math.PI)) : 0), z));

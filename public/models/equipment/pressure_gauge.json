@@ -1,1 +1,1 @@
-{"id": "pressure_gauge", "title": "Dial pressure gauge", "group": "Instruments and signals", "parts": 14, "pieces": 14, "tris": 8942, "size": [0.11, 0.18, 0.07]}
+{"id": "pressure_gauge", "title": "Dial pressure gauge", "group": "Instruments and signals", "parts": 14, "pieces": 14, "tris": 13638, "size": [0.11, 0.19, 0.07], "exact": [0.112, 0.186, 0.0665]}

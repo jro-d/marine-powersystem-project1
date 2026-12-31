@@ -3,38 +3,54 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0e2536" />
+    <meta name="theme-color" content="#e8eef2" />
     <title>Equipment models</title>
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <nav aria-label="Equipment">
-      <input id="search" type="search" placeholder="Find a machine" aria-label="Find a machine" autocomplete="off" />
-      <div id="models"></div>
-      <p id="none" hidden>No machine has that name.</p>
-    </nav>
     <main>
-      <canvas id="stage" aria-label="3D model. Drag to turn, scroll to zoom, click a part to focus on it."></canvas>
+      <canvas id="stage" tabindex="0" aria-label="3D model. Drag to turn, scroll to zoom, click a part to see what it does. With the keyboard: arrow keys turn, plus and minus zoom."></canvas>
       <svg id="notes" aria-hidden="true"></svg>
-      <div id="tip" aria-hidden="true" hidden></div>
-      <header><h1 id="title"></h1><p id="about"></p><p id="facts"></p></header>
+      <div id="tags" aria-hidden="true"></div>
       <p id="status" role="status"></p>
-      <section id="focus" aria-live="polite" hidden>
-        <span id="partNumber" aria-hidden="true"></span>
+    </main>
+    <section id="side" class="card" aria-label="Machine and its parts">
+      <div id="machine">
+        <button type="button" id="browse" aria-expanded="false" aria-controls="library">All machines</button>
+        <h1 id="title"></h1>
+        <p id="facts"></p>
+        <button type="button" id="listParts" aria-expanded="false" aria-controls="partList">Parts</button>
+      </div>
+      <div id="partList"><h2 id="partsTitle">Parts</h2><ol id="parts"></ol></div>
+      <nav id="library" aria-label="Machines" hidden>
+        <div id="find"><input id="search" type="search" placeholder="Find a machine" aria-label="Find a machine" autocomplete="off" /><button type="button" id="closeLibrary">Back to parts</button></div>
+        <div id="models"></div>
+        <p id="none" hidden>No machine has that name. Try a shorter word, such as "pump".</p>
+      </nav>
+    </section>
+    <section id="info" class="card" aria-label="What it does">
+      <div id="purpose"><h2>What it does</h2><p id="about"></p></div>
+      <div id="focus" aria-live="polite" hidden>
         <h2 id="partName"></h2><p id="partInfo"></p>
         <div><button type="button" id="prev">Previous part</button><button type="button" id="next">Next part</button><button type="button" id="all">Show all parts</button></div>
-      </section>
-      <form id="explode" onsubmit="return false">
-        <button type="button" id="together">Assembled</button>
-        <input id="amount" type="range" min="0" max="100" value="0" aria-label="How far the parts are pulled apart" />
-        <button type="button" id="apart">Exploded</button>
-        <label><input type="checkbox" id="labels" checked /> Labels</label>
-      </form>
-    </main>
-    <aside aria-label="Parts"><h2 id="partsTitle">Parts</h2><ol id="parts"></ol></aside>
+      </div>
+      <p id="hint">Click a part of the machine, or its name in the list, to read what it is for.</p>
+    </section>
+    <form id="bar" class="card" onsubmit="return false" aria-label="View">
+      <button type="button" id="labels" aria-pressed="true">Labels</button>
+      <button type="button" id="inside" aria-pressed="false">See inside</button>
+      <i></i>
+      <label id="slide"><span>Explode</span><input id="amount" type="range" min="0" max="100" value="0" aria-label="How far the parts are pulled apart" /><output id="percent" for="amount">0%</output></label>
+      <button type="button" id="together">Assemble</button>
+      <button type="button" id="apart">Expand</button>
+      <i></i>
+      <button type="button" id="reset">Reset view</button>
+      <button type="button" id="closer" aria-label="Zoom in">+</button>
+      <button type="button" id="further" aria-label="Zoom out">&minus;</button>
+    </form>
     <script type="module" src="/src/equipment-review/main.ts"></script>
   </body>
 </html>

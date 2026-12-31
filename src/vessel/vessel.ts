@@ -59,7 +59,7 @@ export function createVessel(onLoad?: () => void): THREE.Group {
   const wireDucts = createWireDucts();
   const twinIsland = createTwinIsland();
   hullShell.add(twinIsland.group);
-  if (typeof window !== 'undefined') { addFittings(twinIsland, onLoad); ship.userData.waveFlag = addDeckLife(twinIsland); }
+  if (typeof window !== 'undefined') { addFittings(twinIsland, onLoad); ship.userData.waveFlag = addDeckLife(twinIsland, onLoad); }
   ship.add(hullShell, wireDucts);
   Object.assign(ship.userData, { hullShell, wireDucts, twinIsland, hullRoot: twinIsland.group });
   addArcReliefDuct(hullShell, ship);

@@ -1,1 +1,1 @@
-{"id": "emergency_beacon", "title": "Emergency beacon (EPIRB)", "group": "Radio and communication", "parts": 15, "pieces": 15, "tris": 7648, "size": [0.29, 0.5, 0.19]}
+{"id": "emergency_beacon", "title": "Emergency beacon (EPIRB)", "group": "Radio and communication", "parts": 15, "pieces": 15, "tris": 12928, "size": [0.29, 0.5, 0.19], "exact": [0.2888, 0.5, 0.1947]}
