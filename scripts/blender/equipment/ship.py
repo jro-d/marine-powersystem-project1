@@ -17,7 +17,7 @@ def battery_light():
 # move: {node: (part labels, point on the axis)}. hide: parts the ship itself already has. centre: put the model's own origin
 # on the slot instead of its middle. turn: degrees about the vertical. tris: the most triangles allowed.
 # enlarge: drawn this many times larger than life. slits: show the air slots of its panels.
-MODELS = {n: {} for n in kit.MODELS if n != 'oily_water_separator'}
+MODELS = {n: {} for n, (_, _, group) in kit.MODELS.items() if n != 'oily_water_separator' and group != 'Port and cranes'} # the port draws its own machines
 def tune(name, **k): MODELS[name] = k
 tune('main_engine', move={'shaft': ('Turning wheel|Torsional', (0, 0, 3.35))}, hide='Holding-down', centre=True, tris=42000)
 tune('shaft_generator', move={'shaft': ('Propeller shaft', (0, 0, 1.6))}, centre=True)

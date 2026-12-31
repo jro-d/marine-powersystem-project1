@@ -139,5 +139,8 @@ export const ABOUT: Record<string, string> = {
   liferaft: 'Fills itself with gas and floats beside the ship.',
   lifejacket: 'Holds the head above the water.',
   immersion_suit: 'Keeps a person warm and dry in cold water.',
-  lifebuoy: 'Thrown to a person in the water, with a light and smoke.'
+  lifebuoy: 'Thrown to a person in the water, with a light and smoke.',
+  quay_crane: 'Lifts containers between the ship and the quay, about 30 an hour. The port feeds it with electricity.',
+  yard_crane: 'Stacks containers in the yard and sets them on trucks. It drives over the stacks on rubber tyres.',
+  terminal_truck: 'Carries one container at a time between the quay cranes and the yard.'
 };

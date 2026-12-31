@@ -398,7 +398,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#openUniversalCatalog').dispatchEvent('click');
     await expect(page.locator('#assemblyModal')).toBeVisible();
     const viewer = page.frameLocator('#assemblyFrame');
-    await expect(viewer.locator('nav button[data-id]')).toHaveCount(140, { timeout: 15_000 });
+    await expect(viewer.locator('nav button[data-id]')).toHaveCount(143, { timeout: 15_000 });
     await expect(viewer.locator('canvas[data-ready="main_engine"]')).toBeVisible({ timeout: 30_000 });
     await viewer.locator('nav button[data-id="battery_container"]').dispatchEvent('click');
     await expect(viewer.locator('canvas[data-ready="battery_container"]')).toBeVisible({ timeout: 15_000 });
@@ -495,7 +495,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await xray.click(); expect(await look()).toEqual([true, true, true, false]); await xray.click(); expect(await look()).toEqual([false, false, false, true]);
     // Two photos and one outline file, under 2 MB together; nothing of ours stands in the water or on the ship
     const port = await page.evaluate(async () => { const h = (window as any).app.vessel.harbour, sizes = await Promise.all(['near.webp', 'far.webp', 'port-map.json'].map(async (n) => (await (await fetch(`${document.baseURI}port/${n}`)).arrayBuffer()).byteLength)); return { bytes: sizes.reduce((a, b) => a + b, 0), stacks: h.stacks.length, front: Math.max(...h.stacks.map((s: any) => s.z)), drawn: h.group.children.length }; });
-    expect(port.bytes).toBeLessThan(2e6); expect(port.stacks).toBeGreaterThan(1000); expect(port.front).toBeLessThan(-60); expect(port.drawn).toBe(7);
+    expect(port.bytes).toBeLessThan(2e6); expect(port.stacks).toBeGreaterThan(1000); expect(port.front).toBeLessThan(-60); expect(port.drawn).toBeLessThan(25);
 
     // Every stop on the way has its own button, and each one is selected in turn
     await page.evaluate(() => { const { app } = window as any; app.setMode('power'); app.select('portGrid'); });
@@ -517,6 +517,55 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
 
     await sw.getByRole('button', { name: 'At sea' }).click(); expect(await plant()).toMatchObject({ live: true, shore: false, engines: true });
     expect(await page.evaluate(() => { const v = (window as any).app.vessel; return [v.port.group.visible, v.scene.getObjectByName('LongBeach').visible, v.openSea.group.visible]; })).toEqual([false, false, true]); expect(errors).toEqual([]);
+  });
+
+  test('containers go from the ship to the yard and back without touching anything or getting lost', async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
+    await page.evaluate(async () => { await (window as any).app.setBerth('port'); await (window as any).app.vessel.harbour.ready; });
+    // Hours of work of all three teams, so that every container goes ashore and comes back
+    const run = await page.evaluate(() => {
+      const h = (window as any).app.vessel.harbour, works = h.works as any[], faults: Record<string, unknown> = {}, first = (what: string, ...at: unknown[]) => { faults[what] ??= at; }, was = new Map<any, number[]>(); h.rate = 0;
+      const all = works.flatMap((w) => w.loads), start = works[0].time, moved = works.map((w) => w.moved), ashore = works.map(() => 0), rolled = works.map(() => 0), lamps: [number, number][] = [], m = h.group.getObjectByName('LampPosts').instanceMatrix.array; for (let i = 0; i < m.length; i += 16) lamps.push([m[i + 12], m[i + 14]]); for (const x of [-10, 160, 270, 390]) lamps.push([x, -74.9]);
+      const near = h.stacks.filter((s: any) => s.x > -10 && s.x < 395 && s.z > -245), parked = h.trucks.filter((s: any) => s.z > -245), cranes = h.yardCranes.filter((s: any) => s.z > -245);
+      /** Corners and middles of a truck: trailer and tractor. */
+      const outline = (c: any) => [[c.trailer, 6.2], [c.tractor, 2.7]].flatMap(([p, long]) => [-1, 0, 1].flatMap((e) => [-1.3, 1.3].map((s) => [p.x + Math.cos(p.turn) * e * long + Math.sin(p.turn) * s, p.z - Math.sin(p.turn) * e * long + Math.cos(p.turn) * s])));
+      const inside = ([x, z]: number[], c: any) => [[c.trailer, 6.2], [c.tractor, 2.7]].some(([p, long]) => { const a = x - p.x, b = z - p.z; return Math.abs(a * Math.cos(p.turn) - b * Math.sin(p.turn)) < long && Math.abs(a * Math.sin(p.turn) + b * Math.cos(p.turn)) < 1.3; });
+      for (let k = 0; works[0].time - start < 6500; k++) {
+        for (const w of works) w.step(0.05); if (k % 6) continue; const t = Math.round(works[0].time), trucks = works.flatMap((w) => w.trucks), outlines = trucks.map(outline);
+        works.forEach((w, i) => {
+          const { quay } = w.site, held = (by: string) => w.loads.filter((l: any) => l.holder === by).length; ashore[i] = Math.max(ashore[i], held('yard')); rolled[i] = Math.max(rolled[i], Math.abs(w.quay.roll.at - w.site.ship[0].x));
+          if (held('quayCrane') !== Number(!!w.quay.load) || held('yardCrane') !== Number(!!w.yard.load) || held('truck') !== w.trucks.filter((c: any) => c.load).length) first('lost or doubled', i, t);
+          if (Math.abs(w.quay.roll.v) > 0 && (w.quay.load || w.quay.low < 5)) first('rolls with a load', i, t);
+          for (const l of w.loads) { const p = was.get(l); if (p && Math.hypot(l.x - p[0], l.h - p[1], l.z - p[2]) > 2.6) first('jumped', i, t, l.holder); was.set(l, [l.x, l.h, l.z]); }
+          for (const a of w.loads) if (!['ship', 'yard'].includes(a.holder)) for (const b of all) if (a !== b && Math.abs(Math.sin(a.turn)) < 0.05 && Math.abs(Math.sin(b.turn)) < 0.05 && Math.abs(a.x - b.x) < 12.1 && Math.abs(a.z - b.z) < 2.4 && Math.abs(a.h - b.h) < 2.58) first('one container in another', i, t);
+          for (const [name, c, top] of [['quay crane', w.quay, (a: number, b: number) => w.site.shipTop(w.quay.roll.at, a, b)], ['yard crane', w.yard, () => 0]] as [string, any, (a: number, b: number) => number][]) {
+            const z = c.trolley.at, x = c.roll.at; if (c.low < 0 || c.low < top(z - 1.22, z + 1.22) - 0.03 || (name === 'quay crane' && c.low < quay.beam[2] && z + 1.05 > quay.beam[0] && z - 1.05 < quay.beam[1])) first(`${name} hits something`, i, t, z, c.low);
+            for (const o of trucks) { const a = o.trailer, b = o.tractor, full = o.load ? 4.05 : 1.44; if ((c.low < full && Math.abs(a.x - x) < 12 && Math.abs(a.z - z) < 2.4) || (c.low < 3.3 && Math.abs(b.x + Math.cos(b.turn) * 1.13 - x) < 7.46 && Math.abs(b.z - z) < 2.4)) first(`${name} hits a truck`, i, t); }
+          }
+        });
+        outlines.forEach((o, i) => { for (const p of o) {
+          const [x, z] = p; if (trucks.some((c, j) => j !== i && inside(p, c))) first('two trucks in one place', t, i, x, z);
+          if (near.some((s: any) => Math.abs(x - s.x) < 6.1 && Math.abs(z - s.z) < 1.22) || all.some((l: any) => l.holder === 'yard' && l.h === 0 && Math.abs(x - l.x) < 6.1 && Math.abs(z - l.z) < 1.22)) first('truck in a stack', t, i, x, z);
+          if (parked.some((s: any) => Math.abs(x - s.x - Math.cos(s.heading) * 1.4) < 8.6 && Math.abs(z - s.z) < 1.3)) first('truck in a parked truck', t, i, x, z);
+          if (cranes.some((s: any) => Math.abs(x - s.x) < 4.9 && Math.abs(Math.abs(z - s.z) - 12.4) < 0.95)) first('truck in a yard crane', t, i, x, z);
+          if (lamps.some(([a, b]) => Math.hypot(x - a, z - b) < 0.6) || (x > 33 && x < 71 && z > -100 && z < -82)) first('truck in a lamp post or building', t, i, x, z);
+          if ([...works.map((w) => w.quay.roll.at), 40].some((a) => Math.abs(x - a) < 13.2 && Math.abs(Math.abs(z + 52.9) - 15) < 1)) first('truck in a quay crane', t, i, x, z);
+        } });
+      }
+      return { faults, all: works.map((w) => w.loads.length), ashore, rolled, hourly: works.map((w, i) => Math.round((w.moved - moved[i]) / (w.time - start - 0) * 3600 * 10) / 10), moved: works.map((w, i) => w.moved - moved[i]) };
+    });
+
+    expect(run.faults).toEqual({}); expect(run.ashore).toEqual(run.all); run.moved.forEach((n, i) => expect(n).toBeGreaterThan(run.all[i] * 2)); expect(run.rolled.map(Math.round)).toEqual([15, 0, 15]);
+    // Four times faster, and in the X-ray look the outlines stand where the machines are
+    const fast = page.locator('#togglePortSpeed'); await fast.click(); await expect(fast).toHaveAttribute('aria-pressed', 'true'); expect(await page.evaluate(() => (window as any).app.vessel.harbour.rate)).toBe(4);
+    await fast.click(); expect(await page.evaluate(() => (window as any).app.vessel.harbour.rate)).toBe(1); await page.locator('#toggleXray').click();
+    await expect.poll(() => page.evaluate(() => { const v = (window as any).app.vessel; v.port.follow(v.harbour.works); return v.port.drawn.filter((g: any) => g.name === 'crane').map((g: any, i: number) => Math.round(g.matrix.elements[12] + 190 * g.matrix.elements[0] - v.harbour.works[i].quay.roll.at)); })).toEqual([0, 0, 0]);
+    await page.locator('#toggleXray').click();
+    // Back at sea the cargo is complete
+    const gone = () => page.evaluate(() => { const v = (window as any).app.vessel; let n = 0; v.hull.userData.hullRoot.traverse((o: any) => { if (o.isInstancedMesh) for (let i = 0; i < o.instanceMatrix.count; i++) if (o.instanceMatrix.array[i * 16] === 0 && o.instanceMatrix.array[i * 16 + 5] === 0 && o.instanceMatrix.array[i * 16 + 10] === 0) n++; }); return [n, v.harbour.works.flatMap((w: any) => w.loads).filter((l: any) => l.holder !== 'ship').length]; });
+    const [holes, ashore] = await gone(); expect(holes).toBe(ashore); expect(ashore).toBeGreaterThan(0);
+    await page.evaluate(() => (window as any).app.setBerth('sea')); expect((await gone())[0]).toBe(0); expect(errors).toEqual([]);
   });
 
   test('instruments follow the ship, and each signal can be followed to the screen', async ({ page }) => {
@@ -755,15 +804,15 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     test.setTimeout(150_000);
     const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message));
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel), null, { timeout: 25_000 });
-    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(22);
+    await page.locator('#openScenes').click(); await expect(page.locator('#scenesMenu [data-scene]')).toHaveCount(23);
     const ids = await page.locator('#scenesMenu [data-scene]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.scene!));
     await page.locator('[data-scene="blackout"]').click(); await expect(page.locator('#sceneBar')).toBeVisible(); await expect(page.locator('#sceneStep')).toHaveText('1 of 12');
     await page.locator('#scenePause').click(); const text = await page.locator('#sceneText').textContent(); await page.waitForTimeout(300); expect(await page.locator('#sceneText').textContent()).toBe(text);
 
     // Faster than real time: the same steps the page takes ten times a second
-    const play = (id: string) => page.evaluate((id) => {
-      const app = (window as any).app, { player, simEngine: e } = app; app.startScene(id); let seconds = 0; const codes = new Set<string>(), steps = player.scene.steps.length;
-      while (!player.done && seconds < 180) { player.tick(0.1, app.getState()); e.step(0.1, app.getState()); app.instruments.step(0.1, app.getState(), app.getLive()); app.control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); app.drill.step(0.1); app.bridge.step(0.1, e.shipSpeedKn, app.getLive().has('steer1') || app.getLive().has('eSteer'), false); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
+    const play = (id: string) => page.evaluate(async (id) => {
+      const app = (window as any).app, { player, simEngine: e } = app; app.startScene(id); if (id === 'container') { while (!app.vessel.harbour?.works) await new Promise((r) => setTimeout(r, 100)); await app.vessel.harbour.ready; } let seconds = 0; const codes = new Set<string>(), steps = player.scene.steps.length;
+      while (!player.done && seconds < 240) { player.tick(0.1, app.getState()); if (id === 'container') app.vessel.harbour.tick(0.1); e.step(0.1, app.getState()); app.instruments.step(0.1, app.getState(), app.getLive()); app.control.step(0.1, app.getState(), app.getLive(), () => app.refresh()); app.drill.step(0.1); app.bridge.step(0.1, e.shipSpeedKn, app.getLive().has('steer1') || app.getLive().has('eSteer'), false); seconds += 0.1; e.alarms.forEach((a: any) => codes.add(a.code)); }
       app.refresh(); const st = app.getState(), live = app.getLive();
       return { done: player.done, last: player.index === steps - 1, seconds, boards: live.has('busA') && live.has('busB') && live.has('lvBusA') && live.has('lvBusB'), closed: { ...st.closed }, codes: [...codes], engines: st.running.mainEngine && st.running.mainEngine2, reefers: live.has('reeferUnitA') };
     }, id);
@@ -771,8 +820,8 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     const code: Record<string, string> = { standbyPump: 'STBY-PUMP', shortCircuit: 'ANSI-50', overload: 'ANSI-51-FDR', reversePower: 'ANSI-32', fieldLoss: 'ANSI-40', transformer: 'ANSI-87T', earthHv: 'ANSI-67N', earthLv: 'IMD-440V', blackout: 'BLACKOUT', shorePower: 'SHORE-ON', anchoring: 'SG-SPEED', abandonShip: 'SG-SPEED', engineFire: 'BLACKOUT' };
     for (const id of ids) {
       const r = await play(id);
-      expect(r, id).toMatchObject({ done: true, last: true, boards: id !== 'engineFire', engines: !['shorePower', 'engineFire'].includes(id), reefers: id !== 'engineFire' }); // the fuel is shut off in the fire expect(r.seconds, id).toBeLessThan(120);
-      if (['signal', 'arcFlash', 'makeSafe', 'otherShip', 'holdCourse', 'depth', 'distress', 'calls', 'alarm'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
+      expect(r, id).toMatchObject({ done: true, last: true, boards: id !== 'engineFire', engines: !['shorePower', 'engineFire', 'container'].includes(id), reefers: id !== 'engineFire' }); // the fuel is shut off in the fire expect(r.seconds, id).toBeLessThan(120);
+      if (['signal', 'arcFlash', 'makeSafe', 'otherShip', 'holdCourse', 'depth', 'distress', 'calls', 'alarm', 'container'].includes(id)) expect(r.codes, id).toEqual(['PMS-INIT']); // nothing goes wrong in it
       else expect(r.codes, id).toContain(code[id]);
       if (opened[id]) expect(r.closed[opened[id]], id).toBe(false);
     }

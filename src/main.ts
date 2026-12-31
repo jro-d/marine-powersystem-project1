@@ -7,6 +7,7 @@ import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
 import { modelForSelection } from './vessel/equipment-models';
 import { GROUPS, MODES, feederOf, groupById, groupOf, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
 import { SCENES, ScenePlayer, sceneById } from './core/scenes';
+import { portShow } from './core/port-work';
 import { SHORE_PATH, portById } from './core/port';
 import { ControlSystem, PLC } from './core/control';
 import { consoleScreens } from './control-screens';
@@ -152,6 +153,7 @@ app.innerHTML=`
         <div class="view-tools" id="viewTools">
           <button id="resetCamera" type="button">Reset view</button>
           <button id="toggleXray" class="hidden" type="button" aria-pressed="false" title="See through the quay to the cables, drains and piles under it">X-ray</button>
+          <button id="togglePortSpeed" class="hidden" type="button" aria-pressed="false" title="The cranes and trucks work four times faster than real">4× faster</button>
           <button id="focusEquipment" type="button" class="hidden">Go to machine</button>
           <button id="toggleShell" type="button" aria-pressed="true" data-in-mode>Hull</button>
           <button id="toggleSolid" type="button" aria-pressed="true" title="Painted plating, which hides the machines inside">Solid</button>
@@ -522,10 +524,10 @@ const flyBerth=()=>berth==='port'&&mode==='power'&&!openGroup?vessel.flyTo(['por
 /** The way of the shore supply, one button for each part. */
 const shorePathHtml=()=>`<h3>Follow the supply</h3><ol class="supply-path">${SHORE_PATH.map(id=>`<li><button type="button" data-follow="${id}" ${id===selected?'aria-current="step"':''}>${portById[id]?.name??(id==='shore'?'Ship’s shore connection':nameOf(id))}</button></li>`).join('')}</ol>`;
 /** The X-ray look of the port: switched on with its button, or by following the shore supply. */
-let xrayOn=false,xrayFollows=false;
+let xrayOn=false,xrayFollows=false,portFast=false;
 function showXray(){
   const on=berth==='port'&&(xrayOn||xrayFollows);
-  document.getElementById('toggleXray')!.classList.toggle('hidden',berth!=='port');pressed('#toggleXray',on);vessel.setXray(on);
+  for(const id of ['toggleXray','togglePortSpeed'])document.getElementById(id)!.classList.toggle('hidden',berth!=='port');pressed('#toggleXray',on);vessel.setXray(on);
 }
 function follow(id:string){
   if(berth==='port'&&SHORE_PATH.includes(id)){xrayFollows=true;showXray();}
@@ -555,7 +557,8 @@ const player=new ScenePlayer(step=>{
   if(step.signal===''&&showHv)setHvShown(false);if(step.signal===''&&showBridge)setBridgeShown(false);
   if(step.level!==undefined){const level=step.level==='out'?null:step.level;if(!step.level){if(showRooms)setRoomsShown('');}else if(!showRooms||roomLevel!==level)setRoomsShown('safety',level as OpenLevel|null).then(current=>{if(current)lookNow();});}
   if(step.signal!==undefined&&step.signal!==selected){if(safetyById[step.signal])select(step.signal);else if(bridgeById[step.signal]){showArea(areaOf(bridgeById[step.signal]!));if(!showBridge)setBridgeShown(true).then(()=>{lookNow();});}else if(exhibitById[step.signal]){if(!showHv)setHvShown(true).then(()=>{lookNow();});}else if(step.signal&&!showInstruments)setInstrumentsShown(true).then(()=>{lookNow();});select(step.signal);}
-  if(step.look){if(berth==='port'){xrayFollows=step.look.some(x=>portById[x]);showXray();}vessel.flyTo(step.look);}
+  if(step.watch)vessel.watchWork(step.watch);
+  else if(step.look){if(berth==='port'){xrayFollows=step.look.some(x=>portById[x]);showXray();}vessel.flyTo(step.look);}
   else if(step.show)setOpenGroup(step.show==='ship'?null:step.show);
   renderScene();refresh();
 });
@@ -564,11 +567,11 @@ function lookNow(){const look=player.scene?.steps[player.index]?.look;if(look)ve
 function startScene(id:string){
   const wanted=sceneById[id].berth??'sea';setBerth(wanted);resetPlant(false);select('');setRightPanel(false);
   const scene=SCENES.find(s=>s.id===id)!;setMode(scene.mode);if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=scene.mode==='bridge';
-  if(solidHull)setSolid(false);
-  if(innerWidth<=920)setLeftPanel(false);
+  if(scene.mode&&solidHull)setSolid(false);
+  if(innerWidth<=920)setLeftPanel(false);portShow.reset();vessel.watchWork(null);
   drill.reset(scene.steps.some(x=>x.look?.some(l=>l.startsWith('drill-'))));player.start(id,state);vessel.setDrill(drill.on).then(()=>{if(drill.on)lookNow();});
 }
-function endScene(){player.stop();drill.reset();vessel.setDrill(false);resetPlant();hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=false;if(deviceById[selected]||exhibitById[selected]||bridgeById[selected]||safetyById[selected])select('');if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
+function endScene(){player.stop();portShow.reset();vessel.watchWork(null);drill.reset();vessel.setDrill(false);resetPlant();hvShow.reset();bridge.reset();radio.reset();vessel.autopilot=false;if(deviceById[selected]||exhibitById[selected]||bridgeById[selected]||safetyById[selected])select('');if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);setOpenGroup(null);renderScene();setMessage(startMessage());}
 function renderScene(){
   const {scene,index,done,paused}=player;show('#sceneBar',!!scene);layoutStage();if(!scene)return;
   document.querySelector('#sceneName')!.textContent=scene.name;
@@ -1949,6 +1952,7 @@ on('#resetCamera',()=>vessel.flyTo());
 on('#focusEquipment',()=>vessel.focusSelection());
 on('#toggleShell',()=>setShell(!showShell));
 on('#toggleSolid',()=>setSolid(!solidHull));
+on('#togglePortSpeed',()=>{portFast=!portFast;pressed('#togglePortSpeed',portFast);vessel.setPortRate(portFast?4:1);});
 on('#toggleXray',()=>{const on=xrayOn||xrayFollows;xrayFollows=false;xrayOn=!on;showXray();});
 on('#toggleCables',()=>setCables(!showCables));
 on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWires',vessel.realWires);});
@@ -1960,7 +1964,7 @@ on('#toggleSafety',()=>{const on=showRooms!=='safety';setRoomsShown(on?'safety':
 on('#toggleBridge',()=>{setBridgeShown(!showBridge).then(()=>{if(showBridge&&!selected)vessel.flyTo(AREA_VIEW[bridgeArea]);});});
 on('#toggleLabels',()=>{showLabels=!showLabels;vessel.setLabels(showLabels);pressed('#toggleLabels',showLabels);});
 on('#btnAckAlarms',()=>{simEngine.acknowledgeAllAlarms();updateAlarms();});
-on('#scenePause',()=>{if(player.done)startScene(player.scene!.id);else player.paused=!player.paused;renderScene();});
+on('#scenePause',()=>{if(player.done)startScene(player.scene!.id);else player.paused=!player.paused;portShow.paused=player.paused;renderScene();});
 on('#sceneEnd',endScene);
 on('#diagramGroups',()=>setOpenGroup(null));
 on('#diagramWhole',()=>{wholeDiagram=!wholeDiagram;layoutStage();fitSchematicToScreen();renderSchematic();});

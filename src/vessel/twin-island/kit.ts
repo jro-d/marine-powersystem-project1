@@ -174,8 +174,17 @@ interface PartLook { solid: THREE.Material | null; glass: THREE.Material | null;
  * detailed models when the bridge is shown, and what is only seen once the roof is off. */
 export type Layer = '' | 'bridge-top' | 'bridge-simple' | 'bridge-room' | 'stores';
 
+/** A container on deck, in metres from the stern, keel and centreline; `y` is its middle. */
+export interface Slot { x: number; y: number; z: number; bay: number; row: number; tier: number; color: number }
+
 export class Ship {
   readonly group = new THREE.Group();
+  /** Every ordinary container on deck. A crane can take one off and put it back. */
+  readonly slots: Slot[] = [];
+  private aboard = new Map<Slot, { mesh?: THREE.InstancedMesh; index: number; item: { m: THREE.Matrix4 } }>();
+  /** A container that `showSlot` can take away. */
+  stow(slot: Slot, sx: number, sy: number, sz: number) { this.box('box', slot.x, slot.y, slot.z, sx, sy, sz, { color: slot.color }); this.slots.push(slot); this.aboard.set(slot, { index: 0, item: this.batches.get(`${this.layer}|box:box`)!.items.at(-1)! }); }
+  showSlot(slot: Slot, on: boolean) { const { mesh, index, item } = this.aboard.get(slot)!; mesh!.setMatrixAt(index, on ? item.m : new THREE.Matrix4().makeScale(0, 0, 0)); mesh!.instanceMatrix.needsUpdate = true; for (const o of this.group.children) if (o.userData.lifted) (o as THREE.InstancedMesh).instanceMatrix.needsUpdate = true; }
   private mats = makeMaterials();
   private cutSide = { value: 0 };
   private look: 'solid' | 'glass' = 'solid';
@@ -275,6 +284,7 @@ export class Ship {
       items.sort((a, b) => a.deck - b.deck);
       if (items.at(-1)!.deck) im.userData.cuts = Array.from({ length: 11 }, (_, d) => items.filter((it) => it.deck < d).length);
       items.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.color !== undefined) im.setColorAt(i, c.set(it.color)); });
+      if (key === 'box') { const at = new Map(items.map((it, i) => [it as { m: THREE.Matrix4 }, i])); for (const s of this.aboard.values()) if (at.has(s.item)) { s.mesh = im; s.index = at.get(s.item)!; } }
       im.frustumCulled = false;
       im.userData.look = { solid, glass, shadow: key !== 'rail', order: 0 } satisfies PartLook; im.userData.layer = layer;
       this.group.add(im);
