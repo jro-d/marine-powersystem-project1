@@ -44,6 +44,7 @@ class Part:
     def __init__(s, **k): s.__dict__.update(k); s.v = []; s.f = []; s.m = []; s.dv = []; s.df = []; s.dm = []; s.solid = []
 S = type('S', (), {})()
 S.detail = 1   # below 1 draws a coarse version for the ship: fewer sides on round parts, no chamfers, no washers
+S.slits = False # draw the air slots of a panel on the ship too, as dark strips
 
 def begin():
     S.parts = []; S.M = Matrix(); S.cur = None; S.shift = V((0, 0, 0)); S.first = 0; S.until = 0; S.since = 0; S.spread = 1
@@ -319,7 +320,10 @@ def valve(p, d, up, r, body='castgrey', wheel='red', L=None):
 def panel(x0, x1, z0, z1, y, mat, t=.002, lip=.022, face=-1, holes=(), ch=.0015):
     """Folded sheet panel in the x-z plane. Its outer face lies at y and looks to -y (face=-1) or +y; the edges are folded back."""
     a, b = (y, y + t) if face < 0 else (y - t, y); s = -face
-    if S.detail < 1: bx(x0, x1, min(y, y + s * lip * .5), max(y, y + s * lip * .5), z0, z1, mat); return
+    if S.detail < 1:
+        bx(x0, x1, min(y, y + s * lip * .5), max(y, y + s * lip * .5), z0, z1, mat)
+        if S.slits: [bx(min(p[0] for p in h), max(p[0] for p in h), *sorted((y, y + face * .002)), min(p[1] for p in h), max(p[1] for p in h), 'dsteel', 0) for h in holes]
+        return
     prism(rrect(x1 - x0, z1 - z0, .004, (x0 + x1) / 2, (z0 + z1) / 2, 2), a, b, mat, 'y', holes, ch=ch); q = sorted((y + s * t * .5, y + s * lip))
     for x, e in ((x0, 1), (x1, -1)): bx(min(x, x + e * t), max(x, x + e * t), *q, z0 + .003, z1 - .003, mat, .0005)
     for z, e in ((z0, 1), (z1, -1)): bx(x0 + .003, x1 - .003, *q, min(z, z + e * t), max(z, z + e * t), mat, .0005)

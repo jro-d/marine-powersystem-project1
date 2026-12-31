@@ -359,7 +359,7 @@ def transformer():
     for s, lab in ((-1, 'front'), (1, 'back')):
         with part(f'Enclosure panels, {lab}', 'Ventilated housing that keeps people away from live parts.', order=0, inst=[(-.7, 0, 0), (.7, 0, 0)], ex=(1.5, -1.0, 0) if s < 0 else (0, 1.0, 0), case=True):
             with at(rz=0 if s < 0 else 180):
-                y = -.85; panel(-.69, .69, .12, 2.42, y, 'lgrey', .002, .028, holes=slots(-.5, .5, .24, .62, 4, .034, .013) + slots(-.5, .5, 1.94, 2.3, 4, .034, .013)); [bx(-.52, .52, y + .004, y + .0055, z0, z1, 'galv', 0) for z0, z1 in ((.22, .64), (1.92, 2.32))]
+                y = -.85; panel(-.69, .69, .12, 2.42, y, 'lgrey', .002, .028, holes=slots(-.5, .5, .24, .62, 4, .034, .013) + slots(-.5, .5, 1.94, 2.3, 4, .034, .013)); [bx(-.52, .52, y + .004, y + .0055, z0, z1, 'dsteel', 0) for z0, z1 in ((.22, .64), (1.92, 2.32))]
                 [bx(x - .02, x + .02, y + .002, y + .022, .16, 2.38, 'lgrey', .002) for x in (-.36, .36)]
                 for q in (-.58, .58): bow((q, y, 1.1), (q, y, 1.28), '-y', .017, .006, 'plastic')
                 for q in (-.655, .655):
