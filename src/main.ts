@@ -3,6 +3,8 @@ import { byId, connections, edgeById, equipment, initialState, powered, connecti
 import { CONTENTS, TANKS, TANK_SPEEDS, TankSystem, tankById, type BallastOrder, type TankInfo } from './core/tanks';
 import { SOUNDINGS } from './vessel/twin-island/tank-plan';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
+import { WalkUi } from './walk-ui';
+import { TOUR } from './core/walk-guide';
 import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
 import { modelForSelection } from './vessel/equipment-models';
 import { GROUPS, MODES, feederOf, groupById, groupOf, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
@@ -155,6 +157,7 @@ app.innerHTML=`
           <button id="toggleXray" class="hidden" type="button" aria-pressed="false" title="See through the quay to the cables, drains and piles under it">X-ray</button>
           <button id="togglePortSpeed" class="hidden" type="button" aria-pressed="false" title="The cranes and trucks work four times faster than real">4× faster</button>
           <button id="focusEquipment" type="button" class="hidden">Go to machine</button>
+          <button id="startWalk" type="button" title="Walk through the whole ship, on your own or with a guided tour of ten stops">Walk</button>
           <button id="toggleShell" type="button" aria-pressed="true" data-in-mode>Hull</button>
           <button id="toggleSolid" type="button" aria-pressed="true" title="Painted plating, which hides the machines inside">Solid</button>
           <button id="toggleCables" type="button" aria-pressed="false" data-in-mode>Cables</button>
@@ -236,6 +239,8 @@ const vessel=new VesselView(document.querySelector('#vesselHost')!);
 vessel.onSelect=id=>select(id);
 
 vessel.onOpenGroup=id=>setOpenGroup(id===openGroup?null:id);
+const walkUi=new WalkUi(vessel,document.querySelector('#visualStage')!);
+walkUi.onThing=id=>select(id);walkUi.onEnd=()=>endWalk();
 
 function setMessage(text:string){const el=document.querySelector('#statusMessage');if(el&&el.textContent!==text)el.textContent=text;}
 function toggleBreaker(id:string){
@@ -490,7 +495,7 @@ function setCables(on:boolean){
 function setFlowFilter(filter:FlowFilterMode){vessel.setFlowFilter(filter);document.querySelectorAll<HTMLElement>('[data-flow-filter]').forEach(b=>b.classList.toggle('active',b.dataset.flowFilter===filter));}
 /** Open a mode, or go back to the whole ship. Machines and cables load the first time a mode needs them. */
 function setMode(next:ModeId|null){
-  if(next===mode)return;
+  endWalk();if(next===mode)return;
   mode=next;openGroup=null;
   if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');
   setShell(true);setSolid(!next);setCables(next==='power');
@@ -1263,6 +1268,7 @@ function modelTypeForSelection():ModelType|undefined {return byId[selected]?.mod
 
 const m3=(v:number)=>`${v<10?v.toFixed(1):Math.round(v).toLocaleString('en-US')} m³`;
 function setTanksShown(on:boolean){
+  if(on)endWalk();
   if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showRooms)setRoomsShown('');
   showTanks=on;vessel.setTanks(on);
   pressed('#toggleTanks',on);layoutStage();
@@ -1306,6 +1312,7 @@ function renderTankInspector(pane:Element){
 }
 
 function setInstrumentsShown(on:boolean){
+  if(on)endWalk();
   if(on&&showTanks)setTanksShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showRooms)setRoomsShown('');
   showInstruments=on;if(on&&solidHull)setSolid(false);
   pressed('#toggleInstruments',on);if(!on&&deviceById[selected])select('');
@@ -1315,6 +1322,7 @@ function setInstrumentsShown(on:boolean){
 }
 /** What there is to see for each topic of course 1. The machines at 6.6 kV belong to the power mode. */
 function setHvShown(on:boolean){
+  if(on)endWalk();
   if(on&&mode!=='power')setMode('power');
   if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showRooms)setRoomsShown('');
   showHv=on;if(on&&solidHull)setSolid(false);
@@ -1335,6 +1343,7 @@ function renderHvCard(){
 }
 /** The navigation bridge with its roof off. The ship keeps its solid look, except for the devices at the bottom of the hull. */
 function setBridgeShown(on:boolean){
+  if(on)endWalk();
   if(on&&mode!=='bridge'&&!player.scene)setMode('bridge');
   if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showRooms)setRoomsShown('');
   showBridge=on;if(!on&&bridgeById[selected])select('');
@@ -1386,7 +1395,7 @@ function renderBridgeInspector(pane:Element){
 }
 let bridgeTick=0;
 function updateBridge(){
-  const power=bridgePower(state,live);vessel.radarsOn=power.ac;noteDepth();if(!showBridge)return;
+  const power=bridgePower(state,live);vessel.radarsOn=power.ac;noteDepth();if(!showBridge&&!vessel.walking)return;
   if(player.scene)bridgeHull();vessel.bridgeArea=bridgeArea;
   const data=bridgeData();vessel.updateBridge(data,simEngine.propulsionThrottle);
   document.querySelectorAll<HTMLElement>('#bridgeCard [data-bridge]').forEach(row=>{const off=data.works(row.dataset.bridge!)?'':'Off',b=row.lastElementChild!;if(b.textContent!==off)b.textContent=off;if(row.dataset.bridge===selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');});
@@ -1399,6 +1408,7 @@ function updateBridge(){
     Answers false when something newer was chosen while it loaded, so that the camera follows the last click only. */
 let roomsAsked=0;
 function setRoomsShown(what:''|'rooms'|'safety',level:OpenLevel|null=null){
+  if(what)endWalk();
   const asked=++roomsAsked;
   const on=!!what;if(on&&mode!=='bridge'&&!player.scene)setMode('bridge');
   if(on&&showTanks)setTanksShown(false);if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showCables&&!player.scene)setCables(false);
@@ -1408,6 +1418,20 @@ function setRoomsShown(what:''|'rooms'|'safety',level:OpenLevel|null=null){
   layoutStage();renderRoomsCard();
   const timer=on?setTimeout(()=>show('#loadingNote',true),150):0;
   return vessel.setRooms(on,roomLevel,what||'rooms',!!player.scene).then(()=>{clearTimeout(timer);const current=asked===roomsAsked;if(current){show('#loadingNote',false);markRoom();}return current;});
+}
+/** Walk through the ship. Everything that lies over the picture is put away, and comes back when the walk ends. */
+let walkBefore:{solid:boolean;shell:boolean;cables:boolean;left:boolean}|null=null;
+async function startWalk(){
+  if(walkBefore)return;if(player.scene)endScene();setMenu(null);
+  if(showTanks)setTanksShown(false);if(showInstruments)setInstrumentsShown(false);if(showHv)setHvShown(false);if(showBridge)setBridgeShown(false);if(showRooms)setRoomsShown('');
+  const before=walkBefore={solid:solidHull,shell:showShell,cables:showCables,left:leftPanelOpen};select('');
+  if(showCables)setCables(false);setShell(true);setSolid(true);setLeftPanel(false);setRightPanel(false);document.querySelector('#workspace')!.classList.add('walking');updateBridge();
+  const timer=setTimeout(()=>show('#loadingNote',true),150);
+  try{if(await vessel.setWalking(true)&&walkBefore===before)walkUi.start();}catch(e){console.error(e);endWalk();setMessage('The rooms did not load. Try again');}finally{clearTimeout(timer);show('#loadingNote',false);}
+}
+function endWalk(){
+  const before=walkBefore;if(!before)return;walkBefore=null;walkUi.stop();void vessel.setWalking(false);document.querySelector('#workspace')!.classList.remove('walking');
+  setShell(before.shell);setSolid(before.solid);if(before.cables)setCables(true);if(mode)setLeftPanel(before.left);layoutStage();
 }
 const levelView=(level:OpenLevel|null)=>vessel.flyTo(level?[`level-${level}`]:undefined);
 function openRoom(id:string){
@@ -1950,6 +1974,7 @@ on('#toggleRightPanel',()=>setRightPanel(!rightPanelOpen));
 on('#resetAll',reset);
 on('#resetCamera',()=>vessel.flyTo());
 on('#focusEquipment',()=>vessel.focusSelection());
+on('#startWalk',()=>{void startWalk();});
 on('#toggleShell',()=>setShell(!showShell));
 on('#toggleSolid',()=>setSolid(!solidHull));
 on('#togglePortSpeed',()=>{portFast=!portFast;pressed('#togglePortSpeed',portFast);vessel.setPortRate(portFast?4:1);});
@@ -1977,7 +2002,7 @@ document.querySelectorAll<HTMLElement>('[data-berth]').forEach(b=>b.onclick=()=>
 });
 document.querySelectorAll<HTMLElement>('[data-flow-filter]').forEach(b=>b.onclick=()=>setFlowFilter(b.dataset.flowFilter as FlowFilterMode));
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick=()=>{
-  view=b.dataset.view as View;
+  endWalk();view=b.dataset.view as View;
   document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(t=>{t.classList.toggle('active',t===b);t.setAttribute('aria-selected',String(t===b));});
   layoutStage();
   if(view==='schematic'){fitSchematicToScreen();renderSchematic();}
@@ -2014,4 +2039,4 @@ setInterval(()=>{
   updateLiveTelemetryDOM();
 },100);
 
-(window as any).app = { vessel, bridge, radio, drill, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, openRoom, openSafety, setRoomsShown, levelView, ROOMS, SAFETY, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };
+(window as any).app = { walkUi, tour: TOUR, startWalk, endWalk, vessel, bridge, radio, drill, simEngine, tanks, instruments, control, select, toggleBreaker, toggleSource, reset, refresh, setMode, setOpenGroup, setBerth, startScene, endScene, player, openRoom, openSafety, setRoomsShown, levelView, ROOMS, SAFETY, setLeftPanel, setRightPanel, getState: () => state, getLive: () => live };

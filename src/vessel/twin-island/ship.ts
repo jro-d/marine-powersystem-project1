@@ -187,7 +187,7 @@ function cargo(s: Ship) {
   GA.cargo.bays.forEach((bx, b) => {
     const x = mx(bx), tiers = GA.cargo.tiers[b], lash = Math.min(3, tiers - 2);
     const lim = Math.min(hull.halfBreadth(x - BOX_L / 2, D), hull.halfBreadth(x + BOX_L / 2, D)) - 0.4;
-    const rows = Math.min(GA.cargo.rows, Math.floor(lim * 2 / ROW)), w = rows * ROW, hw = Math.min(w, hull.B - 7);
+    const rows = Math.min(GA.cargo.rows, Math.floor(lim * 2 / ROW)), w = rows * ROW, hw = Math.min(w, hull.B - 7, hull.halfBreadth(x + BOX_L / 2 + 0.6, D) * 2 - 3.4); // leaves a passage along both sides
     s.block('steel', x - BOX_L / 2 - 0.6, x + BOX_L / 2 + 0.6, D, D + 1.5, hw);
     const covers = Math.max(2, Math.round(hw / 14));
     for (let i = 0; i < covers; i++) s.box('hatch', x, D + 1.87, (i - (covers - 1) / 2) * hw / covers, BOX_L + 1, 0.7, hw / covers - 0.25);

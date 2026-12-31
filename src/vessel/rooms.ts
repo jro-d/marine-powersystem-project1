@@ -11,17 +11,24 @@ import { toScene } from './twin-island/ship';
 
 const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
 const WALL = 0xf0eee6, OUTER = 0xffffff, STEEL = 0xb9c2c6, DOOR = 0xb58a5c, DARK = 0x3c464c;
-const FLOORS: Record<Floor, number> = { oak: 0xc49a6a, blue: 0x7f9db3, green: 0x86ab97, grey: 0xaab1b3, tile: 0xd6dcda, red: 0xb9705f, steel: 0x8f9a9e, sand: 0xcdb892 };
+export const FLOORS: Record<Floor, number> = { oak: 0xc49a6a, blue: 0x7f9db3, green: 0x86ab97, grey: 0xaab1b3, tile: 0xd6dcda, red: 0xb9705f, steel: 0x8f9a9e, sand: 0xcdb892 };
 /** Height of the inner walls, and of what is left of the outer ones. */
 const H = BEAM, SILL = 0.9, T = 0.09;
-const inScene = new THREE.Matrix4().makeScale(1 / M, 1 / M, 1 / M).setPosition(ux(0), uy(0), 0);
+export const inScene = new THREE.Matrix4().makeScale(1 / M, 1 / M, 1 / M).setPosition(ux(0), uy(0), 0);
 
 /** Collects boxes and draws them as one mesh. */
-class Build {
+export class Build {
   private parts: THREE.BufferGeometry[] = [];
   /** Box by its extents. */
   box(color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough = 0.8) { if (x1 - x0 < 0.002 || z1 - z0 < 0.002 || y1 <= y0) return; this.parts.push(bodyGeometry(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), color, rough)); }
   rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
+  /** Any shape, painted in one colour. */
+  add(color: number, g: THREE.BufferGeometry, rough = 0.6) { this.parts.push(bodyGeometry(g, color, rough)); }
+  /** Bar from a to b, `w` wide towards `side` and `t` thick. */
+  bar(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, w: number, t: number, side: THREE.Vector3Tuple = [0, 1, 0], rough = 0.6) {
+    const A = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(A), l = dir.length(); dir.normalize(); const Z = dir.clone().cross(new THREE.Vector3(...side)).normalize(), Y = Z.clone().cross(dir);
+    this.add(color, new THREE.BoxGeometry(l, w, t).applyMatrix4(new THREE.Matrix4().makeBasis(dir, Y, Z)).translate(...A.addScaledVector(dir, l / 2).toArray()), rough);
+  }
   /** Rail with three bars along x or z. */
   rail(a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, color = 0xe3b23c) {
     for (const h of [0.4, 0.75, 1.1]) this.rod(color, [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.025);
@@ -37,17 +44,18 @@ class Build {
       for (const k of [-1, 1]) put(STEEL, d + k * 0.44 - 0.025, d + k * 0.44 + 0.025, y, y + 2.1, thick + 0.05); put(leaf, d - 0.42, d + 0.42, y + 0.02, y + 2.07, 0.05); put(DARK, d + 0.28, d + 0.38, y + 1, y + 1.04, 0.16);
     } put(color, from, b, y, y + h, thick);
   }
-  mesh() { const m = new THREE.Mesh(mergeGeometries(this.parts), bodyMaterial); m.castShadow = m.receiveShadow = true; return m; }
+  geometry() { return mergeGeometries(this.parts); }
+  mesh() { const m = new THREE.Mesh(this.geometry(), bodyMaterial); m.castShadow = m.receiveShadow = true; return m; }
 }
 interface Level { group: THREE.Group; section: THREE.Group; front: THREE.Object3D; ready: Promise<unknown> }
-const turned = (x: number, y: number, z: number, turn: number) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn * Math.PI / 2), ONE);
+export const turned = (x: number, y: number, z: number, turn: number) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn * Math.PI / 2), ONE);
 /** Where a piece of a room stands. */
-function placeOf(r: Room, [piece, wall, along, up = 0, turn = 0]: Put, y: number): THREE.Matrix4 {
+export function placeOf(r: Room, [piece, wall, along, up = 0, turn = 0]: Put, y: number): THREE.Matrix4 {
   // Machines have their origin in the middle, so they stand off the wall by half their depth; furniture has it at the back
   const [x0, x1, z0, z1] = r.box, gap = 0.06 + Math.max(0, -((SIZES as Record<string, { min: number[] }>)[piece]?.min[2] ?? 0));
   return wall === 'c' ? turned(x0 + along, y, z0 + up, turn) : wall === 'a' ? turned(x0 + gap, y + up, z0 + along, 1) : wall === 'f' ? turned(x1 - gap, y + up, z0 + along, 3) : wall === 'p' ? turned(x0 + along, y + up, z0 + gap, 0) : turned(x0 + along, y + up, z1 - gap, 2);
 }
-const cabinKind = (r: Room) => /officer|pilot|spare|eto/.test(r.id) ? 'cabin_officer' : 'cabin_crew';
+export const cabinKind = (r: Room) => /officer|pilot|spare|eto/.test(r.id) ? 'cabin_officer' : 'cabin_crew';
 
 export class RoomsView {
   readonly group = new THREE.Group();

@@ -1,0 +1,149 @@
+// What the walk through the ship is drawn with: surfaces, signs, lamps, doors, and models that stand in the way. Metres.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Door, Flight, FloorMap } from '../core/walk';
+import { flightsOf, holeOf, landingOf, landingsOf, type Tower } from '../core/walk-ship';
+import { loadParts } from './equipment';
+import type { DeckLight } from './indoor';
+import { Build, turned } from './rooms';
+
+export const WALL = 0xf1efe8, PANEL = 0xe3e1da, OUTSIDE = 0xeeece5, STEEL = 0xb9c2c6, LEAF = 0xb58a5c, DARK = 0x3c464c, SKIRT = 0x6d777c, RAIL = 0xc09a6b, SHAFT = 0xe6e9e7, GREEN = 0x2e6f73;
+export const SILL = 1.02, HEAD = 1.98;
+export type V3 = THREE.Vector3Tuple;
+export type Put = [piece: string, m: THREE.Matrix4];
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Surfaces
+// ---------------------------------------------------------------------------------------------------------------------
+export type Draw = (g: CanvasRenderingContext2D, size: number, rand: () => number) => void;
+const surfaces = new Map<string, THREE.MeshStandardMaterial>();
+/** A square picture that repeats every `metres`. */
+export function surface(name: string, metres: number, rough: number, draw: Draw, color = 0xffffff) {
+  let m = surfaces.get(name); if (m) return m;
+  const c = document.createElement('canvas'), size = c.width = c.height = 512, g = c.getContext('2d')!; let seed = 7; g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); draw(g, size, () => (seed = seed * 16807 % 2147483647) / 2147483647);
+  const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(1 / metres); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  m = new THREE.MeshStandardMaterial({ map, roughness: rough, color: new THREE.Color(color).multiplyScalar(0.72) }); surfaces.set(name, m); return m;
+}
+export const speckle = (g: CanvasRenderingContext2D, n: number, rand: () => number, dark: string, light: string, r = 1.6) => { for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? dark : light; g.fillRect(rand() * 512, rand() * 512, r, r); } };
+export const floorSurface = (kind: string, color: number) => kind === 'oak' ? surface('oak', 1.8, 0.42, (g, s, rand) => {
+  for (let i = 0; i < 12; i++) for (let k = 0, x = -rand() * 260; x < s; k++) { const w = 230 + rand() * 120, t = rand(); g.fillStyle = `rgb(${232 - t * 34},${224 - t * 38},${212 - t * 44})`; g.fillRect(x, i * s / 12, w, s / 12); for (let q = 0; q < 14; q++) { g.fillStyle = `rgba(120,80,40,${rand() * 0.1})`; g.fillRect(x, i * s / 12 + rand() * s / 12, w, 1 + rand() * 1.5); } g.fillStyle = 'rgba(70,45,20,.55)'; g.fillRect(x, i * s / 12, 1.5, s / 12); x += w; }
+  g.fillStyle = 'rgba(70,45,20,.5)'; for (let i = 0; i < 12; i++) g.fillRect(0, i * s / 12, s, 1.5);
+}, color) : kind === 'tile' ? surface('tile', 1.2, 0.3, (g, s, rand) => {
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { const t = 246 + rand() * 9; g.fillStyle = `rgb(${t},${t},${t})`; g.fillRect(i * s / 6, j * s / 6, s / 6, s / 6); } g.fillStyle = '#a9b0af'; for (let i = 0; i < 6; i++) { g.fillRect(i * s / 6, 0, 3, s); g.fillRect(0, i * s / 6, s, 3); }
+}, color) : kind === 'steel' ? surface('steel', 0.6, 0.55, (g, s) => {
+  g.fillStyle = '#e4e6e6'; g.fillRect(0, 0, s, s); for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { g.save(); g.translate((i + 0.5) * s / 8, (j + 0.5) * s / 8); g.rotate((i + j) % 2 ? 0.79 : -0.79); g.fillStyle = '#fff'; g.fillRect(-19, -4, 38, 8); g.fillStyle = '#9aa1a3'; g.fillRect(-19, 4, 38, 2.5); g.restore(); }
+}, color) : ['blue', 'green', 'red', 'sand'].includes(kind) ? surface(kind, 0.9, 0.95, (g, s, rand) => { g.fillStyle = '#f0f0f0'; g.fillRect(0, 0, s, s); speckle(g, 34000, rand, 'rgba(60,60,60,.16)', 'rgba(255,255,255,.35)', 2.2); }, color)
+  : surface(`vinyl-${color}`, 1.6, 0.4, (g, s, rand) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, s, s); speckle(g, 5200, rand, 'rgba(50,60,65,.28)', 'rgba(255,255,255,.7)', 2.4); }, color);
+/** Steel grating: one looks through the gaps between its bars. */
+export function grateSurface() {
+  let m = surfaces.get('grate'); if (m) return m; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; g.fillStyle = 'rgb(214,220,222)'; for (let i = 0; i < 8; i++) g.fillRect(i * 32, 0, 12, 256); for (let i = 0; i < 2; i++) g.fillRect(0, i * 128, 256, 18);
+  const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(1 / 0.32); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, color: 0x9aa4a6, alphaTest: 0.38, side: THREE.DoubleSide }); surfaces.set('grate', m); return m;
+}
+/** A level floor with holes in it. */
+export function sheetWith(holes: readonly (readonly number[])[], x0: number, x1: number, z0: number, z1: number, y: number, down = false) {
+  const cut = (a: number, b: number, k: number) => [...new Set([a, b, ...holes.flatMap((h) => [h[k], h[k + 1]])])].filter((v) => v >= a && v <= b).sort((p, q) => p - q), xs = cut(x0, x1, 0), zs = cut(z0, z1, 2), list: THREE.BufferGeometry[] = [];
+  for (let j = 1; j < zs.length; j++) { const z = (zs[j - 1] + zs[j]) / 2; let from: number | null = null; for (let i = 1; i <= xs.length; i++) { const free = i < xs.length && !holes.some((h) => (xs[i - 1] + xs[i]) / 2 > h[0] && (xs[i - 1] + xs[i]) / 2 < h[1] && z > h[2] && z < h[3]); if (free && from === null) from = xs[i - 1]; if (!free && from !== null) { list.push(sheet(from, xs[i - 1], zs[j - 1], zs[j], y, down)); from = null; } } }
+  return mergeGeometries(list);
+}
+export const ceilingSurface = () => surface('ceiling', 1.2, 0.75, (g, s) => { g.fillStyle = '#c9c9c4'; for (const at of [0, s / 2]) { g.fillRect(at, 0, 3, s); g.fillStyle = '#c9c9c4'; } }, 0xffffff);
+/** A level rectangle, seen from above or from below. */
+export function sheet(x0: number, x1: number, z0: number, z1: number, y: number, down = false) {
+  const g = new THREE.BufferGeometry(), p = [x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1]; g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [0, down ? -1 : 1, 0]), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([x0, z0, x1, z0, x1, z1, x0, z1], 2)); g.setIndex(down ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); return g;
+}
+/** Around a hole. */
+export const sheets = (x0: number, x1: number, z0: number, z1: number, y: number, down: boolean, [a, b, c, d]: number[]) => mergeGeometries([sheet(x0, x1, z0, c, y, down), sheet(x0, x1, d, z1, y, down), ...(a > x0 ? [sheet(x0, a, c, d, y, down)] : []), ...(b < x1 ? [sheet(b, x1, c, d, y, down)] : [])]);
+
+/** Small signs, drawn on one picture for each deck. */
+export class Signs {
+  private g: CanvasRenderingContext2D; private c = document.createElement('canvas'); private n = 0; private parts: THREE.BufferGeometry[] = [];
+  /** `rows`: room for four small signs in each. */
+  constructor(private rows = 32) { this.c.width = 1024; this.c.height = rows * 64; this.g = this.c.getContext('2d')!; }
+  /** `at`: its middle; `turn` as for models: 0 faces starboard, 1 the bow, 2 port, 3 the stern. */
+  put(text: string, at: V3, turn: number, w: number, h: number, { back = '#f7f7f2', ink = '#20282c', size = 0.56, rows = 1 } = {}) {
+    if (this.n + rows > this.rows * 4 - 8) return; if (this.n % 4) { if (rows > 1) this.n = Math.ceil(this.n / 4) * 4; } const col = this.n % 4, row = Math.floor(this.n / 4), px = col * 256, py = row * 64, H = 64 * rows, g = this.g, wide = rows > 1 ? Math.min(1024, Math.round(H * w / h)) : 256; this.n += rows > 1 ? rows * 4 : 1;
+    g.save(); g.beginPath(); g.rect(px, py, wide, H); g.clip(); g.fillStyle = back; g.fillRect(px, py, wide, H); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const lines = text.split('\n'); let f = H * size / lines.length; g.font = `600 ${f}px "IBM Plex Sans", Arial, sans-serif`; f *= Math.min(1, (wide - 18) / Math.max(...lines.map((l) => g.measureText(l).width))); g.font = `600 ${f}px "IBM Plex Sans", Arial, sans-serif`; lines.forEach((l, i) => g.fillText(l, px + wide / 2, py + H / 2 + (i - (lines.length - 1) / 2) * H * 0.82 / lines.length + 1)); g.restore();
+    const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (px + 1 + uv.getX(i) * (wide - 2)) / 1024, 1 - (py + 1 + (1 - uv.getY(i)) * (H - 2)) / this.c.height);
+    this.parts.push(p.applyMatrix4(turned(...at, turn)));
+  }
+  /** Without `light` they stand in the open air. */
+  mesh(light?: DeckLight) { const map = new THREE.CanvasTexture(this.c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map, roughness: light ? 0.5 : 0.8, color: light ? 0xc8c8c8 : 0xe8e8e8 }); return new THREE.Mesh(mergeGeometries(this.parts), light ? light.of(m) : m); }
+}
+
+export const lampOn = new THREE.MeshBasicMaterial({ color: 0xfffbf0 }), lampSafe = new THREE.MeshBasicMaterial({ color: 0xfff3d8 }), glass = new THREE.MeshStandardMaterial({ color: 0xcfe6ee, roughness: 0.05, transparent: true, opacity: 0.1, depthWrite: false });
+/** The picture on an exit sign shines, also in a blackout. */
+const glow = new Map<THREE.Material, THREE.Material>();
+export function glowing(material: THREE.Material) { if (!(material instanceof THREE.MeshStandardMaterial) || !material.map) return material; let m = glow.get(material); if (!m) { m = material.clone(); const own = m as THREE.MeshStandardMaterial; own.emissiveMap = material.map; own.emissive.set(0xffffff); own.emissiveIntensity = 0.75; glow.set(material, m); } return m; }
+/** Loaded models, as parts with their triangles. */
+const partsOf = new Map<string, Promise<{ material: THREE.Material; geometry: THREE.BufferGeometry }[]>>();
+export const parts = (model: string) => { if (!partsOf.has(model)) partsOf.set(model, loadParts(model)); return partsOf.get(model)!; };
+/** Triangles of a geometry that lie in a box, or those that do not. */
+export function split(g: THREE.BufferGeometry, inside: (x: number, y: number, z: number) => boolean): [THREE.BufferGeometry | null, THREE.BufferGeometry | null] {
+  const p = g.attributes.position, index = g.index!.array, a: number[] = [], b: number[] = []; for (let i = 0; i < index.length; i += 3) { const t = [index[i], index[i + 1], index[i + 2]]; (t.every((v) => inside(p.getX(v), p.getY(v), p.getZ(v))) ? a : b).push(...t); }
+  return [a, b].map((list) => { if (!list.length) return null; const c = g.clone(); c.setIndex(list); return c; }) as [THREE.BufferGeometry | null, THREE.BufferGeometry | null];
+}
+/** Space that a machine takes, without the ring round its foot. */
+export function sizeOf(object: THREE.Object3D) { const b = new THREE.Box3(); object.updateWorldMatrix(true, true); object.traverse((o) => { if (o instanceof THREE.Mesh && !o.userData.halo) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox!.clone().applyMatrix4(o.matrixWorld)); } }); return b; }
+/** Put the triangles of a model in the way, from `low` to `high`. */
+export function stamp(maps: [FloorMap, number, number][], g: THREE.BufferGeometry, m: THREE.Matrix4) {
+  const p = g.attributes.position, index = g.index, v = new THREE.Vector3(), all = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(all, i * 3);
+  const t = new Float32Array(9), n = index ? index.count : p.count; for (let i = 0; i < n; i += 3) { for (let k = 0; k < 3; k++) { const at = (index ? index.getX(i + k) : i + k) * 3; t[k * 3] = all[at]; t[k * 3 + 1] = all[at + 1]; t[k * 3 + 2] = all[at + 2]; } for (const [map, low, high] of maps) map.triangle(t, low, high); }
+}
+
+export interface Leaf { door: Door; shown: number; move: (open: number) => void }
+/** Without an `id` it has a name and a few words, and no details to open. */
+export interface Thing { id: string; name: string; note?: string; box: THREE.Box3; kind: 'item' | 'room' }
+export interface Deck { n: number; /** Fills the windows and doors while the rooms are not drawn. */ blind?: THREE.Group; group: THREE.Group; light: DeckLight; leaves: Leaf[]; walls: THREE.Box3[]; things: Thing[]; doors: { door: Door; box: THREE.Box3 }[] }
+
+/** A door that turns on its hinges. */
+export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: THREE.Material, map: FloorMap): Leaf {
+  const b = new Build(), w = d.width - 0.1, out = d.kind === 'outside', color = out ? GREEN : d.kind === 'wing' ? 0xc9d0d2 : d.kind === 'steel' ? 0x7d98a1 : LEAF, t = out ? 0.03 : 0.021; b.box(color, 0, w, 0.012, 2.045, -t, t, 0.5);
+  for (const s of [-1, 1]) { b.box(DARK, w - 0.1, w - 0.055, 0.98, 1.12, s > 0 ? t : -t - 0.008, s > 0 ? t + 0.008 : -t, 0.4); b.rod(0xd5dadc, [w - 0.078, 1.07, s * t], [w - 0.078, 1.07, s * (t + 0.05)], 0.009); b.rod(0xd5dadc, [w - 0.078, 1.07, s * (t + 0.05)], [w - 0.2, 1.07, s * (t + 0.05)], 0.01); if (!out && d.kind !== 'wing') { b.box(d.kind === 'steel' ? 0x5f757d : 0xc3cacc, 0.02, w - 0.02, 0.03, 0.2, s > 0 ? t : -t - 0.003, s > 0 ? t + 0.003 : -t, 0.35); if (d.kind === 'room') for (let i = 0; i < 5; i++) b.box(0x8b6843, 0.24, w - 0.24, 0.3 + i * 0.045, 0.32 + i * 0.045, s > 0 ? t : -t - 0.004, s > 0 ? t + 0.004 : -t); } }
+  if (d.kind === 'wing') for (const s of [-1, 1]) b.box(0x24333b, 0.14, w - 0.14, 1.05, 1.9, s > 0 ? t : -t - 0.004, s > 0 ? t + 0.004 : -t, 0.12);
+  if (out) for (const s of [-1, 1]) { const r = 0.13, at: V3 = [w / 2, 1.1, s * (t + 0.06)]; for (let i = 0; i < 10; i++) { const [p, q] = [i, i + 1].map((k) => k * Math.PI / 5); b.rod(0xd5dadc, [at[0] + r * Math.cos(p), at[1] + r * Math.sin(p), at[2]], [at[0] + r * Math.cos(q), at[1] + r * Math.sin(q), at[2]], 0.012); } b.rod(0xd5dadc, [at[0], at[1], s * t], at, 0.02); b.rod(0xd5dadc, [at[0] - r, at[1], at[2]], [at[0] + r, at[1], at[2]], 0.01); }
+  const mesh = new THREE.Mesh(b.geometry(), material); group.add(mesh);
+  // The hinges are on the side where the open door is out of the way
+  const room = (h: 1 | -1) => { let least = 9; for (let r = 0.25; r < w; r += 0.1) { const along = d.mid + h * (d.width / 2 - 0.05), away = d.at + d.into * (0.1 + r); least = Math.min(least, d.along === 'z' ? map.clear(away, along) : map.clear(along, away)); } return least; };
+  if (!out && d.kind !== 'wing') d.hinge = room(1) >= room(-1) ? 1 : -1;
+  const jamb = d.mid + d.hinge * (d.width / 2 - 0.05), [dx, dz] = d.along === 'z' ? [0, -d.hinge] : [-d.hinge, 0], shut = Math.atan2(-dz, dx), [ox, oz] = d.along === 'z' ? [d.into, 0] : [0, d.into]; let turn = Math.atan2(-oz, ox) - shut; turn = Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.97;
+  mesh.position.set(d.along === 'z' ? d.at : jamb, y, d.along === 'z' ? jamb : d.at); const move = (open: number) => { mesh.rotation.y = shut + turn * open * open * (3 - 2 * open); }; move(0); return { door: d, shown: 0, move };
+}
+/** Loaded models at their places. */
+export function fill(group: THREE.Group, puts: Put[], models: Map<string, Awaited<ReturnType<typeof parts>>>) {
+  const by = new Map<string, THREE.Matrix4[]>(); for (const [p, m] of puts) by.set(p, [...by.get(p) ?? [], m]);
+  for (const [piece, list] of by) for (const { geometry, material } of models.get(piece)!) { const m = new THREE.InstancedMesh(geometry, piece === 'escape_route_light' ? glowing(material) : material, list.length); list.forEach((at, i) => m.setMatrixAt(i, at)); m.computeBoundingSphere(); group.add(m); }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Below deck: painted steel, stairs, rails and gratings
+// ---------------------------------------------------------------------------------------------------------------------
+export const PAINT = 0xe6eae2, FRAME = 0xd3dad0, HANDRAIL = 0xe3b23c, GRATE = 0x7c878c, PIPE = 0xc8cdcd, SEA = 0x2f8f5b, BLUE = 0x3f7fb5, RED = 0xb8392f, BROWN = 0x7a5a3c, YELLOW = 0xe9c13b;
+export const box3 = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => new THREE.Box3(new THREE.Vector3(Math.min(x0, x1), y0, Math.min(z0, z1)), new THREE.Vector3(Math.max(x0, x1), y1, Math.max(z0, z1)));
+/** From `a` to `b` on one side of the ship, port when `d` is negative. */
+export const span = (d: number, a: number, b: number): [number, number] => d > 0 ? [a, b] : [-b, -a];
+/** Steps, sides and hand rails of a stair. */
+export function stair(b: Build, f: Flight, rails = HANDRAIL) {
+  const n = Math.round((f.y1 - f.y0) / 0.235), way = Math.sign(f.to - f.from), h = f.width / 2, p = (u: number, y: number, v: number): V3 => f.along === 'x' ? [u, y, v] : [v, y, u], put = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, c: number) => { const [a, e] = u0 < u1 ? [u0, u1] : [u1, u0]; if (f.along === 'x') b.box(c, a, e, y0, y1, v0, v1, 0.5); else b.box(c, v0, v1, y0, y1, a, e, 0.5); };
+  for (let i = 1; i < n; i++) { const u = f.from + (f.to - f.from) * i / n, y = f.y0 + (f.y1 - f.y0) * i / n; put(u - way * 0.06, u + way * 0.2, y - 0.035, y, f.mid - h + 0.04, f.mid + h - 0.04, GRATE); put(u - way * 0.06, u - way * 0.035, y - 0.03, y + 0.002, f.mid - h + 0.04, f.mid + h - 0.04, YELLOW); }
+  for (const k of [-1, 1]) {
+    const v = f.mid + k * (h - 0.02), low = p(f.from, f.y0, v), high = p(f.to, f.y1, v); b.bar(GRATE, [low[0], low[1] - 0.05, low[2]], [high[0], high[1] - 0.05, high[2]], 0.24, 0.045);
+    for (const up of [0.5, 0.95]) b.rod(rails, [low[0], low[1] + up, low[2]], [high[0], high[1] + up, high[2]], up > 0.8 ? 0.024 : 0.016); const posts = Math.max(2, Math.round((f.y1 - f.y0) / 1.3)); for (let i = 0; i <= posts; i++) { const q = low.map((c, j) => c + (high[j] - c) * i / posts) as V3; b.rod(rails, q, [q[0], q[1] + 0.95, q[2]], 0.02); }
+  }
+}
+/** Rails round a floor, given as lines from corner to corner. */
+export const rails = (b: Build, y: number, lines: [number, number, number, number][]) => { for (const [xa, za, xb, zb] of lines) if (Math.hypot(xb - xa, zb - za) > 0.08) { b.rail([xa, y, za], [xb, y, zb], HANDRAIL); b.bar(YELLOW, [xa, y + 0.06, za], [xb, y + 0.06, zb], 0.11, 0.012); } };
+/** A floor of steel grating with its frame. */
+export function grating(b: Build, lay: (m: THREE.Material, g: THREE.BufferGeometry) => void, r: readonly number[], y: number) {
+  lay(grateSurface(), sheet(r[0], r[1], r[2], r[3], y)); for (const [p, q, s, t] of [[r[0], r[1], r[2], r[2] + 0.04], [r[0], r[1], r[3] - 0.04, r[3]], [r[0], r[0] + 0.04, r[2], r[3]], [r[1] - 0.04, r[1], r[2], r[3]]]) b.box(GRATE, p, q, y - 0.12, y + 0.003, s, t, 0.5); for (let x = r[0] + 1.2; x < r[1] - 0.6; x += 1.2) b.box(GRATE, x - 0.03, x + 0.03, y - 0.1, y - 0.03, r[2], r[3]);
+}
+/** Stairs in two lanes with their landings, between four posts. */
+export function towerStairs(b: Build, lay: (m: THREE.Material, g: THREE.BufferGeometry) => void, t: Tower) {
+  for (const f of flightsOf(t)) stair(b, f); const [x0, x1, z0, z1] = holeOf(t);
+  for (const { k, y } of landingsOf(t)) { const r = landingOf(t, k), far = r[0] < Math.min(t.near, t.far) ? r[0] : r[1], near = far === r[0] ? r[1] : r[0]; grating(b, lay, r, y); rails(b, y, [[far, r[2], far, r[3]], [near, r[2], far, r[2]], [near, r[3], far, r[3]]]); }
+  for (const x of [x0 + 0.02, x1 - 0.02]) for (const z of [z0 + 0.02, z1 - 0.02]) b.rod(STEEL, [x, t.y0, z], [x, t.y1 - 0.1, z], 0.05);
+}
+/** The inside of the ship's side between the frames at `xs` and the heights `ys`; `width` tells how far it is from the middle. */
+export function platingOf(d: number, xs: number[], ys: number[], width: (x: number, y: number) => number) {
+  const pos: number[] = [], idx: number[] = []; for (const y of ys) for (const x of xs) pos.push(x, y, d * width(x, y)); const n = xs.length; for (let j = 1; j < ys.length; j++) for (let i = 1; i < n; i++) { const p = (j - 1) * n + i - 1, q = p + 1, r = p + n, s = r + 1; if (d > 0) idx.push(p, r, q, q, r, s); else idx.push(p, q, r, q, s, r); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals(); flat.setIndex([...Array(flat.attributes.position.count).keys()]); return flat;
+}

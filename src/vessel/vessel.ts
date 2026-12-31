@@ -83,10 +83,18 @@ export function setThrusterCutaway(ship: THREE.Group, side: -1 | 0 | 1) { (ship.
 /** `lift` runs from 0, closed, to 1, when the roof of the wheelhouse is gone. The simple shapes make way for models while the bridge is shown. */
 export function setBridgeRoof(ship: THREE.Group, lift: number, bridgeShown: boolean) {
   const s = ship.userData.twinIsland as Ship, up = lift * lift * ROOF_RISE;
-  s.setLayer('bridge-top', lift < 1, up); s.setLayer('bridge-simple', !bridgeShown && lift < 1, up); s.setLayer('bridge-room', lift > 0);
+  for (const layer of ['bridge-top', 'bridge-walls'] as const) s.setLayer(layer, lift < 1, up); s.setLayer('bridge-simple', !bridgeShown && lift < 1, up); s.setLayer('bridge-room', lift > 0);
 }
 /** Take off the forward house from deck `below` up. What stood above `from` hangs `lift` metres higher, or is gone when `lift` is null. */
 export function setHouse(ship: THREE.Group, below: number, from: number, lift: number | null) { (ship.userData.twinIsland as Ship).setHouse(below, from, lift); }
+/** For somebody who walks through the ship: decks `real` of the forward house have walls with real windows and doors, and so has the engine
+ * casing. `bridge`: the wheelhouse makes way for its room. `outside`: the ship is seen at all, and not only the inside below deck.
+ * With null the ship is whole again. */
+export function setWalkDecks(ship: THREE.Group, walk: { real: number[]; bridge: boolean; outside: boolean } | null) {
+  const s = ship.userData.twinIsland as Ship, bridge = !!walk?.bridge; s.group.visible = !walk || walk.outside;
+  s.setHouse(99, 99, 0); s.openDecks(walk?.real ?? [], !!walk); for (const layer of ['house-slab', 'casing-walls', 'stores'] as const) s.setLayer(layer, !walk); for (const layer of ['walk-slab', 'walk-casing'] as const) s.setLayer(layer, !!walk);
+  s.setLayer('bridge-top', true); s.setLayer('bridge-walls', !bridge); s.setLayer('bridge-simple', !bridge); s.setLayer('bridge-room', false); s.setLayer('wing-doors', !bridge); s.setLayer('bridge-floor', !bridge);
+}
 /** Open the stores on deck, whose rooms then take the place of the closed shapes. */
 export function setStores(ship: THREE.Group, open: boolean) { (ship.userData.twinIsland as Ship).setLayer('stores', !open); }
 /** Metres the roof rises before it is gone. */
@@ -163,7 +171,7 @@ function addArcReliefDuct(parent: THREE.Group, ship: THREE.Group) {
   addDuctPart([.43, .1, .43], [vent.x, deck + .9, vent.z], warnMat, false);
   addDuctPart([.56, .18, .56], [vent.x, deck + 1.15, vent.z], hoodMat);
 
-  parent.add(arcDuct);
+  parent.add(arcDuct); ship.userData.arcDuct = arcDuct;
   ship.userData.arcDuctMaterials = [bodyMat, hoodMat, warnMat];
   ship.userData.arcDuctEdges = arcEdges;
 }

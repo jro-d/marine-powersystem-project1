@@ -180,6 +180,8 @@ export class BridgeView {
     this.now = data; this.selected = selected; this.order = order;
     const box = this.boxes.get(selected); this.helper.visible = !!box && this.group.visible; if (box) this.helper.box.copy(box).expandByScalar(0.02);
   }
+  /** What stands in the wheelhouse and on its wings. */
+  get inside(): THREE.Object3D { return this.room; }
   /** Seen as dusk, so that lights show. */
   get dusk() { return this.group.visible && (this.selected === 'b-lights' || this.selected === 'b-search' || bridge.dusk); }
   tick(dt: number, roof: number, rise: number) {
