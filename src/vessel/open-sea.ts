@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Contact } from '../core/bridge';
-import { DRAUGHT, LENGTH } from './twin-island/frame';
+import { DRAUGHT, LENGTH, uy } from './twin-island/frame';
 import { toScene } from './twin-island/ship';
 
 export const still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,6 +16,10 @@ vec3 skyAt(vec3 d) { return mix(HAZE, vec3(.63, .785, .91), smoothstep(.0, .62, 
 float portHaze(float away, vec2 metres) { return max(1. - exp(-pow(away / 9500., 1.5)), smoothstep(.5, .97, length((metres - vec2(200., -300.)) / vec2(4700., 3950.)))); }
 uniform float dim;
 vec3 dimmed(vec3 c) { return mix(c, vec3(.035, .085, .14) + dot(c, vec3(.3, .5, .2)) * vec3(.12, .20, .27), dim * .94); }`;
+/** From the scene, in which the ship stands still while the sea moves, to the calm world, in which up is up (see sway.ts). `calmEye` is the eye there. */
+export const level = { value: new THREE.Matrix4() };
+export const LEVEL = `uniform mat4 level;
+vec3 calmEye() { return (level * vec4(cameraPosition, 1.)).xyz; }`;
 /** How far the surroundings are dimmed, for the X-ray look of the port: 0 to 1. */
 export const dim = { value: 0 };
 
@@ -113,7 +117,6 @@ export class OpenSea {
   private boats: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private rand = random(Math.floor(Math.random() * 1e6) + 1);
   private time = 0;
-  private static at = new THREE.Vector3();
   /** Height of the water, so that the boats ride on the waves. */
   swell = (_x: number, _z: number) => 0;
   /** Islands are gone in the haze at this distance, and that is where they are exchanged. */
@@ -121,18 +124,18 @@ export class OpenSea {
   constructor() {
     this.group.name = 'OpenSea';
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, uniforms: { dim },
-      vertexShader: `varying vec3 vDir; void main() { vec4 p = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vDir = transpose(mat3(viewMatrix)) * (p.xyz / p.w); gl_Position = vec4(position.xy, 1., 1.); }`,
+      depthTest: false, depthWrite: false, uniforms: { dim, level },
+      vertexShader: `uniform mat4 level; varying vec3 vDir; void main() { vec4 p = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vDir = mat3(level) * transpose(mat3(viewMatrix)) * (p.xyz / p.w); gl_Position = vec4(position.xy, 1., 1.); }`,
       fragmentShader: `${HAZE} varying vec3 vDir; void main() { gl_FragColor = vec4(dimmed(skyAt(normalize(vDir))), 1.); }`
     }));
     sky.name = 'Sky'; sky.renderOrder = -300; sky.frustumCulled = false; sky.raycast = () => {}; this.sky = sky;
 
     const shapes = [3, 17, 29, 41, 58, 73].map(islandGeometry);
     const land = new THREE.ShaderMaterial({
-      uniforms: { shows: { value: 1 }, dim },
-      vertexShader: `varying vec3 vW, vN; varying float vH; void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `${HAZE} uniform float shows; varying vec3 vW, vN; varying float vH;
-        void main() { if (vH < 0.) discard; vec3 to = vW - cameraPosition; float light = .5 + .5 * dot(normalize(vN), normalize(vec3(35., 62., -40.)));
+      uniforms: { shows: { value: 1 }, dim, level },
+      vertexShader: `uniform mat4 level; varying vec3 vW, vN; varying float vH; void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vW = (level * w).xyz; vN = normalize(mat3(level) * mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `${HAZE} ${LEVEL} uniform float shows; varying vec3 vW, vN; varying float vH;
+        void main() { if (vH < 0.) discard; vec3 to = vW - calmEye(); float light = .5 + .5 * dot(normalize(vN), normalize(vec3(35., 62., -40.)));
           vec3 c = mix(vec3(.20, .34, .46), vec3(.46, .60, .64), light); float clear = exp(-length(to) * 4. / 11000.) * shows * mix(.45, 1., smoothstep(0., .035, vH));
           gl_FragColor = vec4(mix(skyAt(normalize(to)), c, clear), 1.); }`
     });
@@ -143,10 +146,10 @@ export class OpenSea {
 
     const trawler = trawlerGeometry(), paints = [0x2f6d8c, 0xb5473a, 0x3f7d5c, 0xd9a441, 0x41618f];
     const wood = new THREE.ShaderMaterial({
-      transparent: true, uniforms: { shows: { value: 1 }, line: { value: 0 }, dim, hull: { value: new THREE.Color() } }, side: THREE.DoubleSide,
-      vertexShader: `attribute vec4 tint; attribute float paint; uniform vec3 hull; varying vec4 vC; varying vec3 vW, vN; void main() { vC = vec4(mix(tint.rgb, hull, paint), tint.a); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `${HAZE} uniform float shows, line; varying vec4 vC; varying vec3 vW, vN;
-        void main() { if (vW.y < line) discard; float light = .62 + .42 * max(0., dot(normalize(vN), normalize(vec3(35., 62., -40.)))); gl_FragColor = vec4(mix(vC.rgb * light, HAZE, hazeAt(length(vW - cameraPosition) * 4.) * .8), vC.a * shows); }`
+      transparent: true, uniforms: { shows: { value: 1 }, line: { value: 0 }, dim, level, hull: { value: new THREE.Color() } }, side: THREE.DoubleSide,
+      vertexShader: `uniform mat4 level; attribute vec4 tint; attribute float paint; uniform vec3 hull; varying vec4 vC; varying vec3 vW, vN; void main() { vC = vec4(mix(tint.rgb, hull, paint), tint.a); vec4 w = modelMatrix * vec4(position, 1.); vW = (level * w).xyz; vN = normalize(mat3(level) * mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `${HAZE} ${LEVEL} uniform float shows, line; varying vec4 vC; varying vec3 vW, vN;
+        void main() { if (vW.y < line) discard; float light = .62 + .42 * max(0., dot(normalize(vN), normalize(vec3(35., 62., -40.)))); gl_FragColor = vec4(mix(vC.rgb * light, HAZE, hazeAt(length(vW - calmEye()) * 4.) * .8), vC.a * shows); }`
     });
     for (let i = 0; i < FishingFleet.MOST; i++) {
       const boat = new THREE.Mesh(trawler, wood.clone()); boat.name = 'FishingBoat'; boat.renderOrder = -94; boat.scale.setScalar([0.78, 1, 0.9, 1.05, 0.84][i]); boat.material.uniforms.hull.value.setHex(paints[i], THREE.LinearSRGBColorSpace);
@@ -177,8 +180,10 @@ export class OpenSea {
     for (const mesh of this.boats) mesh.visible = false;
     for (const b of this.fleet.boats) {
       const mesh = this.boats[b.id], t = this.time + b.id * 5; mesh.visible = true; mesh.material.uniforms.shows.value = still ? 1 : FishingFleet.shows(b);
-      const sea = DRAUGHT + this.swell(b.x + LENGTH / 2, b.z); mesh.material.uniforms.line.value = this.group.localToWorld(OpenSea.at.set(0, sea, 0)).y; // no boat is seen below the water it floats on
-      mesh.position.set(b.x + LENGTH / 2, sea + 0.12 * Math.sin(t * 1.1), b.z); mesh.rotation.set(0.1 * Math.sin(t * 1.2), -b.heading, 0.07 * Math.sin(t * 0.9 + 1), 'YXZ');
+      const sea = DRAUGHT + this.swell(b.x + LENGTH / 2, b.z); mesh.material.uniforms.line.value = uy(sea); // no boat is seen below the water it floats on
+      // They lean with the wave below them, and roll a little of their own accord
+      const c = Math.cos(b.heading), s = Math.sin(b.heading), at = (ahead: number, right: number) => this.swell(b.x + LENGTH / 2 + ahead * c - right * s, b.z + ahead * s + right * c);
+      mesh.position.set(b.x + LENGTH / 2, sea, b.z); mesh.rotation.set(-Math.atan((at(0, 5) - at(0, -5)) / 10) + 0.05 * Math.sin(t * 1.2), -b.heading, Math.atan((at(7, 0) - at(-7, 0)) / 14), 'YXZ');
     }
   }
 }

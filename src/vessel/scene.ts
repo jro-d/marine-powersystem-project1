@@ -26,6 +26,7 @@ import { HOLDS, RUDDERS, shell } from './twin-island/ship';
 import { ux, uy } from './twin-island/frame';
 import { Water } from './surroundings';
 import { OpenSea, dim, still } from './open-sea';
+import { Sway } from './sway';
 import type { PortView } from './port';
 import type { LongBeach } from './long-beach';
 import { PORT_ITEMS, portById, type PortId } from '../core/port';
@@ -165,6 +166,10 @@ export class VesselView {
   private phase = 0;
   private water = new Water();
   private openSea = new OpenSea();
+  readonly sway = new Sway();
+  private calm = new THREE.Group();
+  /** From far off one sees the ship move on the sea; close to it or on board, the sea and the horizon. */
+  private get ashore() { return this.walking || this.inPort ? 0 : THREE.MathUtils.smoothstep(this.camera.position.distanceTo(this.controls.target), 22, 75); }
   /** The port by daylight; loaded the first time the ship is in port. */
   private harbour?: LongBeach;
   /** The dimmed port with its see-through quay, instead of daylight. */
@@ -234,7 +239,8 @@ export class VesselView {
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
-    this.openSea.swell = (x, z) => this.water.heightAt(x, z); this.around.add(this.openSea.group); this.scene.add(this.openSea.sky, this.around, this.water.group);
+    this.openSea.swell = (x, z) => this.water.heightAt(x, z); this.around.add(this.openSea.group); this.calm.add(this.around, this.water.group); this.calm.matrixAutoUpdate = false; this.scene.add(this.openSea.sky, this.calm);
+    const own = this.camera.updateMatrixWorld; this.camera.updateMatrixWorld = (force) => { own.call(this.camera, force); this.sway.seen(this.camera.matrixWorld, this.ashore); this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert(); };
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
@@ -471,7 +477,7 @@ export class VesselView {
   private showFittings(on: boolean) {
     if (this.arcDuct ??= this.hull.getObjectByName('ArcPressureReliefDuct')) this.arcDuct.visible = !this.walking; // the walk has its own, with lamp light on it
     if (this.fittings) this.fittings.visible = on; if (!on || this.fittings !== undefined) return; this.fittings = null;
-    void Promise.all([import('./ship-fit'), import('./rooms'), import('./equipment')]).then(([{ allFittings }, { inScene }, { bodyMaterial }]) => { const m = new THREE.Group(); for (const g of allFittings()) { const part = new THREE.Mesh(g, bodyMaterial); part.raycast = () => {}; m.add(part); } m.name = 'Engine room fittings'; m.applyMatrix4(inScene); this.fittings = m; this.scene.add(m); this.fadeOthers(true); });
+    void Promise.all([import('./ship-fit'), import('./rooms'), import('./equipment'), import('./walk-parts').then((m) => m.loadWalkParts())]).then(([{ allFittings }, { inScene }, { bodyMaterial }]) => { const m = new THREE.Group(); for (const g of allFittings()) { const part = new THREE.Mesh(g, bodyMaterial); part.raycast = () => {}; m.add(part); } m.name = 'Engine room fittings'; m.applyMatrix4(inScene); this.fittings = m; this.scene.add(m); this.fadeOthers(true); });
   }
   /** The cables lie on their trays while somebody walks below. `wires`: whether they did before the walk. */
   private wires = false; private shaftTurn = [0, 0];
@@ -1013,10 +1019,11 @@ export class VesselView {
     for (const r of RUDDERS) r.rotation.y = rudderAngle;
     // True time, also when frames are slow, so that the ship keeps its true speed
     if (this.shipSpeedKn !== undefined) this.water.tick(sea, this.shipSpeedKn * KNOT); if (!this.inPort) this.openSea.tick(sea, this.water.speed); this.hull.userData.waveFlag?.(this.phase);
+    this.sway.tick(sea, (x, z) => this.water.heightAt(x, z, false), this.inPort ? 0 : this.drillShown ? .3 : 1); this.calm.matrix.copy(this.sway.world); this.calm.matrixWorldNeedsUpdate = true; this.water.stern.visible = this.solid && this.hullShown && !this.hold && !this.walking && !this.inPort;
     if (this.inPort) { this.port?.tick(dt); this.harbour?.tick(sea); if (this.harbour) this.port?.follow(this.harbour.works); this.watch(); } const evening = Number(this.bridgeShown && !!this.bridgeView?.dusk), dimTo = this.xray && this.inPort ? 1 : evening * .82; this.toEvening(evening, dt); dim.value += Math.max(-dt * 2, Math.min(dt * 2, dimTo - dim.value));
     // Seen from far off, nothing is close to the lens: starting further out keeps surfaces apart that lie nearly in one plane
     const near = this.walking ? this.camera.near : THREE.MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * .004, this.roomsShown ? .03 : .1, 3); if (Math.abs(near - this.camera.near) > near * .1) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
-    if (!this.walking) this.controls.update(); this.updateLabels();
+    if (!this.walking) this.controls.update(); this.camera.updateMatrixWorld(); this.updateLabels();
     if (showCables && !this.walking && !this.tracing) this.cables!.animate(this.phase); if (this.tracing) this.traceView?.tick(dt);
     // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)
     if (this.state) {

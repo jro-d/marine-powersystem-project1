@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CORE, corridorFrom, DECK_HEIGHT, floorOf, ROOMS, SIDE, X, type Floor, type LevelId, type OpenLevel, type Put, type Room } from '../core/rooms';
 import { BEAM, beamsOf, cabinDoors, levelOf, SAFETY, safetyById, type Spot } from '../core/safety';
 import { bodyGeometry, bodyMaterial, loadParts } from './equipment';
+import { hasWalkParts, railParts, walkPart, type PartName, type RailLine } from './walk-parts';
 import SIZES from './ship-models.json';
 import { M, ux, uy } from './twin-island/frame';
 import { toScene } from './twin-island/ship';
@@ -36,9 +37,23 @@ export class Build {
   pipes?: Piece[];
   /** Round edges, rounder rods, bolts on flanges and feet on rails: for what somebody sees from an arm's length. */
   fine = false;
+  private lines: RailLine[] = [];
+  /** Draws with the parts from Blender? */
+  get parted() { return this.fine && hasWalkParts(); }
+  /** A part from Blender (see walk-parts.ts). */
+  part(name: PartName, color: number, at: THREE.Vector3Tuple, x?: THREE.Vector3Tuple, y?: THREE.Vector3Tuple, scale?: THREE.Vector3Tuple) { this.parts.push(walkPart(name, color, at, x, y, scale)); }
+  /** A pipe along points, with bends at its square corners. */
+  pipe(color: number, r: number, p: THREE.Vector3Tuple[]) {
+    const way = p.slice(1).map((q, i) => { const d = q.map((v, k) => v - p[i][k]) as THREE.Vector3Tuple, l = Math.hypot(...d); return { l, d: d.map((v) => v / l) as THREE.Vector3Tuple }; }), left = way.map((w) => w.l), bends = p.map((_, i) => { const fits = this.parted && i > 0 && i < p.length - 1 && Math.min(left[i - 1], left[i]) > r * 2.02 && Math.abs(way[i - 1].d.reduce((s, v, k) => s + v * way[i].d[k], 0)) < 0.02; if (fits) { left[i - 1] -= r * 2; left[i] -= r * 2; } return fits; }); // each bend takes two radii of the pipes beside it
+    for (const [i, { l, d }] of way.entries()) {
+      const a = p[i], b = p[i + 1], from = bends[i] ? r * 2 : 0, to = bends[i + 1] ? r * 2 : 0, at = (s: number) => a.map((v, k) => v + d[k] * s) as THREE.Vector3Tuple; if (this.pipes) noteRod(this.pipes, color, a, b, r); const notes = this.pipes; this.pipes = undefined; this.rod(color, at(from), at(l - to), r); this.pipes = notes;
+      if (bends[i + 1]) { const u = d.map((v) => -v) as THREE.Vector3Tuple, v = way[i + 1].d; this.part('elbow', color, b, u, [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]], [r, r, r]); } else if (i < way.length - 1) this.add(color, new THREE.SphereGeometry(r * 1.02, 12, 8).translate(...b), 0.5);
+      if (l < 0.5) continue; for (const s of [Math.max(0.16, from + 0.06), l - Math.max(0.16, to + 0.06)]) if (l > from + to + 0.3) this.rod(0x8d999d, at(s - 0.03), at(s + 0.03), r + 0.045);
+    }
+  }
   /** Box by its extents. */
   box(color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough = 0.8) { if (x1 - x0 < 0.002 || z1 - z0 < 0.002 || y1 <= y0) return; this.parts.push(bodyGeometry((this.fine ? bevelled(x1 - x0, y1 - y0, z1 - z0) : new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), color, rough)); }
-  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { if (this.pipes) noteRod(this.pipes, color, a, b, r); const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); if (this.fine && l < 0.09 && r > 0.1 && r < 0.75) this.bolts(A, d.clone().normalize(), l, r); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, this.fine ? r > 0.3 ? 40 : r > 0.06 ? 22 : r > 0.01 ? 12 : 6 : r > 0.3 ? 28 : r > 0.1 ? 14 : 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
+  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { if (this.pipes) noteRod(this.pipes, color, a, b, r); const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); if (this.parted && l > 0.045 && l < 0.09 && r > 0.07 && r < 0.45) { this.part('flange', color, A.clone().addScaledVector(d, 0.5).toArray(), d.toArray(), undefined, [l / 0.06, r / 0.15, r / 0.15]); return; } if (this.fine && l < 0.09 && r > 0.1 && r < 0.75) this.bolts(A, d.clone().normalize(), l, r); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, this.fine ? r > 0.3 ? 40 : r > 0.06 ? 22 : r > 0.01 ? 12 : 6 : r > 0.3 ? 28 : r > 0.1 ? 14 : 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
   /** Bolts round the rim of a flange. */
   private bolts(a: THREE.Vector3, along: THREE.Vector3, l: number, r: number) {
     const q = new THREE.Quaternion().setFromUnitVectors(UP, along), n = Math.max(6, Math.round(r * 34)), s = Math.min(0.02, 0.006 + r * 0.055), ring = r - s * 1.5; for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; this.parts.push(bodyGeometry(new THREE.CylinderGeometry(s, s, l + s * 1.6, 6).translate(Math.cos(t) * ring, l / 2, Math.sin(t) * ring).applyQuaternion(q).translate(a.x, a.y, a.z), 0x6f797c, 0.35)); }
@@ -52,10 +67,11 @@ export class Build {
   }
   /** Rail with three bars along x or z. */
   rail(a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, color = 0xe3b23c) {
+    if (this.parted) { this.lines.push([a, b, color]); return; }
     for (const h of [0.4, 0.75, 1.1]) this.rod(color, [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.025); if (this.fine) for (const p of [a, b]) this.add(color, new THREE.SphereGeometry(0.0255, 10, 6).translate(p[0], p[1] + 1.1, p[2]));
     const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2)); for (let i = 0; i <= n; i++) { const p = a.map((v, k) => v + (b[k] - v) * i / n) as THREE.Vector3Tuple; this.rod(color, p, [p[0], p[1] + 1.1, p[2]], 0.025); if (!this.fine) continue; this.box(color, p[0] - 0.055, p[0] + 0.055, p[1], p[1] + 0.012, p[2] - 0.055, p[2] + 0.055); for (const h of [0.4, 0.75]) this.rod(color, [p[0], p[1] + h - 0.03, p[2]], [p[0], p[1] + h + 0.03, p[2]], 0.029); }
   }
-  ladder(x: number, z: number, y0: number, y1: number) { for (const k of [-0.22, 0.22]) this.rod(0xe3b23c, [x, y0, z + k], [x, y1, z + k], 0.03); for (let y = y0 + 0.3; y < y1; y += 0.3) this.rod(0xe3b23c, [x, y, z - 0.22], [x, y, z + 0.22], 0.016); }
+  ladder(x: number, z: number, y0: number, y1: number) { if (this.parted) for (const k of [-0.22, 0.22]) this.part('foot', 0xe3b23c, [x, y0, z + k]); for (const k of [-0.22, 0.22]) this.rod(0xe3b23c, [x, y0, z + k], [x, y1, z + k], 0.03); for (let y = y0 + 0.3; y < y1; y += 0.3) this.rod(0xe3b23c, [x, y, z - 0.22], [x, y, z + 0.22], 0.016); }
   /** Wall in the plane x = at or z = at from a to b, with openings for doors `[middle, height above the opening]`. */
   wall(along: 'x' | 'z', at: number, a: number, b: number, y: number, doors: number[] = [], { h = H, color = WALL, leaf = DOOR, thick = T } = {}) {
     const put = (c: number, p: number, q: number, y0: number, y1: number, t: number) => along === 'z' ? this.box(c, at - t / 2, at + t / 2, y0, y1, p, q) : this.box(c, p, q, y0, y1, at - t / 2, at + t / 2);
@@ -65,7 +81,7 @@ export class Build {
       for (const k of [-1, 1]) put(STEEL, d + k * 0.44 - 0.025, d + k * 0.44 + 0.025, y, y + 2.1, thick + 0.05); put(leaf, d - 0.42, d + 0.42, y + 0.02, y + 2.07, 0.05); put(DARK, d + 0.28, d + 0.38, y + 1, y + 1.04, 0.16);
     } put(color, from, b, y, y + h, thick);
   }
-  geometry() { return mergeGeometries(this.parts); }
+  geometry() { const lines = this.lines; this.lines = []; if (lines.length) this.parts.push(...railParts(lines, (color, a, b, r) => this.rod(color, a, b, r))); return mergeGeometries(this.parts); }
   mesh() { const m = new THREE.Mesh(this.geometry(), bodyMaterial); m.castShadow = m.receiveShadow = true; return m; }
 }
 interface Level { group: THREE.Group; section: THREE.Group; front: THREE.Object3D; ready: Promise<unknown> }
