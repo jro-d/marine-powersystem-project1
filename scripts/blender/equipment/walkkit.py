@@ -18,6 +18,13 @@ def quarter(c, r, a, b, n=8):
 def plate(x):
     prism(rrect(.13, .13, .018, x, 0, 3), 0, .012, P, 'z', ch=.003); [bolt((x + i * .045, j * .045, .012), 'z', .0065, 'galv') for i in (-1, 1) for j in (-1, 1)]
     lathe([(0, TUBE), (0, TUBE + .009), (.009, TUBE + .001), (.009, TUBE)], P, (x, 0, .012), 'z', 16, ch=0) # the weld
+def dial(p, d, r):
+    """Pressure gauge that looks along d. Its face is modelled, because parts that are placed by the code carry no pictures."""
+    from kit import frame
+    p = V(p); d, up, side = (V(a) for a in frame(d)); lathe([(0, 0), (0, r), (r * .6, r), (r * .6, r * .9), (r * .5, r * .9), (r * .5, 0)], 'stainless', tuple(p), tuple(d), 28, ch=0); o = p + d * r * .5; cyl(o, o + d * r * .02, r * .89, 'cwhite', seg=28, ch=0)
+    way = lambda a: up * math.sin(math.radians(a)) - side * math.cos(math.radians(a))
+    for i in range(11): q = way(225 - 27 * i); cyl(o + d * r * .025 + q * r * (.62 if i % 5 else .5), o + d * r * .025 + q * r * .82, r * (.015 if i % 5 else .03), 'cblack', seg=4, ch=0)
+    q = way(110); cyl(o + d * r * .05 - q * r * .2, o + d * r * .05 + q * r * .7, r * .035, 'cred', r2=r * .012, seg=6, ch=0); cyl(o, o + d * r * .1, r * .08, 'cblack', seg=10, ch=0)
 def joint(x, z): cz(z - .032, z + .032, TUBE + .0035, P, x=x, seg=16, ch=.002)
 
 @fitting('walk_kit', detail=.8, least=.0005, tris=60000, move={n: (n + '$', (x, 0, 0)) for n, x in AT.items()})

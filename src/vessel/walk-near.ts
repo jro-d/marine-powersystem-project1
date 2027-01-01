@@ -25,9 +25,9 @@ export async function buildNear(ship: Ship) {
   for (const g of railParts(rails, rod, put)) { g.computeBoundingBox(); add((g.boundingBox!.min.x + g.boundingBox!.max.x) / 2, g); }
   await new Promise((r) => setTimeout(r));
   for (const { a, b, width, color } of stairs) {
-    const run = new THREE.Vector3(b[0] - a[0], 0, b[2] - a[2]), l = run.length(), rise = b[1] - a[1]; run.divideScalar(l); const up = Math.sign(rise) || 1, n = Math.round(Math.abs(rise) / 0.2), down: V3 = [-run.x * up, 0, -run.z * up];
+    const run = new THREE.Vector3(b[0] - a[0], 0, b[2] - a[2]), l = run.length(), rise = b[1] - a[1]; run.divideScalar(l); const up = Math.sign(rise) || 1, n = Math.round(Math.abs(rise) / 0.2), deep = Math.max(1, (l / n + 0.02) / 0.26) /* no gap between the treads of a stair that is not steep */, down: V3 = [-run.x * up, 0, -run.z * up];
     const on = (t: number, side: number, h: number): V3 => [a[0] + run.x * l * t - run.z * side, a[1] + rise * t + h, a[2] + run.z * l * t + run.x * side];
-    for (let i = 1; i < n; i++) put('tread', color, on(i / n, 0, 0), down, [0, 1, 0], [1, 1, width - 0.06]);
+    for (let i = 1; i < n; i++) put('tread', color, on(i / n, 0, 0), down, [0, 1, 0], [deep, 1, width - 0.06]);
     const slope = Math.atan2(rise, l), long = Math.hypot(l, rise), turn = new THREE.Matrix4().makeBasis(run.clone(), new THREE.Vector3(0, 1, 0), run.clone().cross(new THREE.Vector3(0, 1, 0)));
     for (const s of [-1, 1]) {
       const side = s * width / 2, mid = on(0.5, side, -0.02); for (const [h, t, y] of [[0.24, 0.012, 0], [0.012, 0.06, 0.12], [0.012, 0.06, -0.12]] as const) add(mid[0], bodyGeometry(new THREE.BoxGeometry(long, h, t).translate(0, y, 0).rotateZ(slope).applyMatrix4(turn).translate(...mid), color, 0.5));
