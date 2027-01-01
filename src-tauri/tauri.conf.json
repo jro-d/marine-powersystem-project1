@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Marine Power System Simulator",
+  "version": "1.0.0",
+  "identifier": "io.github.jro-d.marine-power-system-simulator",
+  "build": { "frontendDist": "../dist", "devUrl": "http://localhost:5173", "beforeDevCommand": "npm run dev", "beforeBuildCommand": "npm run build" },
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": { "active": true, "targets": ["nsis"], "icon": ["icons/icon.ico"], "category": "Education", "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" }, "nsis": { "installMode": "currentUser" } } }
+}

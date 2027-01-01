@@ -30,3 +30,5 @@ scripts/blender/vendor/geometry_script/api/shader_nodes.py
 scripts/blender/vendor/geometry_script/api/compositor_nodes.py
 test-results/
 playwright-report/
+# The finished app, built on this computer
+release/
