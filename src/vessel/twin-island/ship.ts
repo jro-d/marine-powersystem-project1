@@ -98,8 +98,9 @@ function buildHull(s: Ship) {
     s.mesh('under', h.skeg(side));
     s.tube('steel', [stockX, headY - 1, z], [stockX, my(GA.steeringGear.flatY), z], 0.45);
     s.tube('steel', [propX + 1.6, shaftY, z], [h.postX + 1.5, shaftY, z], 0.75); // stern tube end
-    // Plummer blocks where the shaft runs inside the hull, and the shaft generator's foundation
-    for (const [x, floor] of [[62.4, Y.shaft], [70, Y.tankTop]]) s.box('dark', x, (floor + shaftY) / 2, z, 1.2, shaftY - floor + 0.9, 1.6);
+    // Plummer blocks where the shaft runs inside the hull, and the shaft generator's foundation. They reach below the floors, down to the hull
+    for (const [x, floor] of [[62.4, Y.shaft - 0.95], [70, Y.tankTop - 0.15]]) s.box('dark', x, (floor + shaftY) / 2, z, 1.2, shaftY - floor + 0.9, 1.6);
+    s.box('dark', genX, base - 0.8, z, gen.sizeM[0] * 0.7, 1.62, 1.2); // down to the plating
     s.box('dark', genX, (base + my(gen.position[1])) / 2, z, gen.sizeM[0] * 0.8, my(gen.position[1]) - base, gen.sizeM[2] * 0.9);
   }
 

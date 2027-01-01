@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './no-mouse';
 
 test.use({ viewport: { width: 1000, height: 560 } });
 async function start(page: Page) {

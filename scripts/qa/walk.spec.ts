@@ -1,6 +1,6 @@
 // A test person walks through the ship: to every room and back, along the open deck and through the engine room, up and down stairs and
 // ladders, in the lift, and at random against everything.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './no-mouse';
 
 async function open(page: Page) {
   const errors: string[] = [];

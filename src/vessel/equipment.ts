@@ -32,11 +32,18 @@ const MOTIONS: Partial<Record<ModelId, Record<string, Motion>>> = {
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material; node: string; flag?: string; }
 interface Template { parts: Part[]; pivots: Map<string, THREE.Vector3>; }
 
+/** Draws a surface a little nearer than it is: `k` times 0.4 mm for each metre between it and the eye. Two surfaces in one plane would flicker otherwise,
+ * as each pixel shows the one that rounding puts in front. Steel decks have 0, floors on them .18, everything else more. The same amount for every
+ * corner, so that a wall which runs past the eye stays flat. */
+export const forward = (k: string) => `#include <logdepthbuf_vertex>
+  if (projectionMatrix[3][3] == 0.) gl_Position.z += (${k}) * projectionMatrix[3][2] * 4e-4;`;
 /** Shared by all machines. `tint` holds the colour (sRGB) and roughness, `metal` the metalness and glow. */
 const body = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
 body.onBeforeCompile = (s) => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tint; attribute vec2 metal; varying vec4 vTint; varying vec2 vMetal;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = tint; vMetal = metal;');
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = tint; vMetal = metal;')
+    // Where two colours lie in one plane, one of them is always in front, as a rule the darker, by less than can be seen: trim on a wall, a frame in an opening
+    .replace('#include <logdepthbuf_vertex>', forward('.35 + 1.3 * max(0., 1. - dot(tint.rgb, vec3(1.2, -.5, .3)))'));
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vTint; varying vec2 vMetal;')
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .62; // the ship is lit more strongly than the viewer')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vTint.a;')

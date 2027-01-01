@@ -227,7 +227,7 @@ export async function buildBelow(machines: { id: string; name: string; object: T
   ];
   const tools = { b, under, signs, lay, solid, thing, lamp }; spaces.push(...shaftTunnels(tools), escapeTrunk(tools));
   for (const d of sides) {
-    const list: Lamp[] = []; for (const [i, c] of ends.entries()) { const a = PASS_BULKHEADS[i].x + 2.2, n = Math.round((c - 2.2 - a) / 6.5); for (let k = 0; k <= n; k++) list.push(lamp(a + (c - 2.2 - a) * k / Math.max(1, n), 29.95, d * (P.z0 + 0.32), py, 6.5, k % 3 === 1, [1.2, 0.18])); for (const l of list) lampArms(b, [l.at[0], 29.95, d * (P.z0 + 0.32)], [1.2, 0.18], { z: d * (P.z0 + 0.05) }); }
+    const list: Lamp[] = []; for (const [i, c] of ends.entries()) { const a = PASS_BULKHEADS[i].x + 2.2, n = Math.round((c - 2.2 - a) / 6.5); for (let k = 0; k <= n; k++) list.push(lamp(a + (c - 2.2 - a) * k / Math.max(1, n), 29.95, d * (P.z0 + 0.32), py, 6.5, k % 3 === 1, [1.2, 0.18])); for (const l of list) lampArms(b, [l.at[0], 29.95, d * (P.z0 + 0.32)], [1.2, 0.18], { z: d * P.z0 }); }
     // The passage is dark or light between two bulkheads, each stretch with its own lamps
     for (const [i, c] of ends.entries()) { const a = PASS_BULKHEADS[i].x; spaces.push({ box: [a + 0.05, c + (c === P.x1 ? 0.1 : 0.05), ...span(d, P.z0, P.z1 + 0.3)], walls: [a + 0.1, c, ...span(d, P.z0, P.z1)], y: py, height: P.roof - py, floor: 0x86968c, lamps: list.filter((l) => l.at[0] > a && l.at[0] < c), plans: [5, 5], ambient: 1.15 }); }
     spaces.push({ box: [P.from - 0.1, P.x1 + 0.1, ...span(d, P.stairs[0] - 0.1, P.z0)], walls: [P.from, P.x1, ...span(d, P.stairs[0], P.z1)], y: py, height: 8.4, floor: 0x86968c, lamps: [...list.filter((l) => l.at[0] > 252), lamp(265, HATCH.y1 - 0.16, d * HATCH.mid, py, 9, true, [0.9, 0.18])], plans: [5, 5], ambient: 1 });
@@ -261,7 +261,7 @@ export async function buildBelow(machines: { id: string; name: string; object: T
   // -------------------------------------------------------------------------------------------------------------------
   // Put it together
   // -------------------------------------------------------------------------------------------------------------------
-  const light = new DeckLight([SHAFT.aft - 0.2, HATCH.x1 + 0.2, -30.6, 30.6], Y.tankTop, spaces, shades, { tops: [Y.grating - 0.06, Y.middle - 0.06, E.flat - 0.06, top + 0.12, Y.upper - 0.06, E.roof + 0.1], cell: 0.1, most: 44, dark: Y.main - 0.3 });
+  const light = new DeckLight([SHAFT.aft - 0.2, HATCH.x1 + 0.2, -30.6, 30.6], Y.tankTop, spaces, shades, { tops: [Y.grating - 0.06, Y.middle - 0.06, E.flat - 0.06, top + 0.12, Y.upper - 0.06, E.roof + 0.08], cell: 0.1, most: 44, dark: Y.main - 0.3 });
   for (const [m, list] of floors) group.add(new THREE.Mesh(mergeGeometries(list), m));
   const air = new Signs(8), navy = { back: '#0f3050', ink: '#ffffff' };
   for (const d of [...CASE_DOORS, ...HATCH_DOORS, TRUNK_TOP]) { const o = d.at + d.into * 0.13; air.put(d.back!, d.along === 'z' ? [o, Y.main + 2.21, d.mid] : [d.mid, Y.main + 2.3, o], d.along === 'z' ? (d.into > 0 ? 1 : 3) : d.into > 0 ? 0 : 2, Math.min(1.5, 0.3 + d.back!.length * 0.05), d.along === 'z' ? 0.16 : 0.2, { ...navy, deep: 0.13 }); }
