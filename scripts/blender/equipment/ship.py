@@ -6,7 +6,7 @@ notice from a few metres away, are left out. Parts that move stay separate: each
 import bpy, bmesh, json, math, os, re, struct
 from mathutils import Matrix, Vector as V
 from mathutils.bvhtree import BVHTree
-import kit
+import kit, brackets
 from kit import S, bx, ball, part
 
 def reefer_lamp():
@@ -44,6 +44,8 @@ tune('earth_switch', tris=9000, move={'blades': ('Blades|Shaft', (0, .085, .2))}
 for n in ('vacuum_breaker', 'sf6_breaker'): tune(n, tris=12000, detail=.6, move={'moving': ('Moving contact|Gas cylinder', (0, 0, 0)), 'arc': ('Arc$', (0, 0, 0))})
 for n, (_, _, group) in kit.MODELS.items():
     if group in ('Bridge and navigation', 'Radio and communication', 'Accommodation and galley', 'Fire safety and lifesaving'): tune(n, tris=7000, detail=.6)
+# Small stems and brackets that hold a gauge, a guard or a pipe are kept here
+for n, least, tris in (('bilge_pump', .008, 24000), ('control_valve', .005, 9000), ('safety_barrier', .005, 8000), ('pressure_transmitter', .005, 12000), ('pressure_gauge', .005, 6000), ('diesel_generator', .02, 32000), ('boiler', .012, 24000), ('main_engine', .035, 56000)): MODELS[n].update(least=least, tris=max(tris, MODELS[n].get('tris', 11500)))
 MODELS['wind_sensor']['move'] = {'cups': ('Hub|First cup|Second cup|Third cup', (-.27, 0, 0)), 'vane': ('Vane$|Counterweight', (.27, 0, 0))}
 MODELS['engine_telegraph']['move'] = {'lever': ('Lever$', (0, 0, .92))}
 MODELS['gyro_compass']['move'] = {'card': ('Compass card', (0, 0, 0)), 'wheels': ('Gyro wheels', (0, 0, .34))}
@@ -73,11 +75,11 @@ def tidy(path):
 RAYS = [V((math.cos(a) * r, math.sin(a) * r, z)) for i in range(72) for z in [1 - 1.3 * (i + .5) / 72] for r in [math.sqrt(1 - z * z)] for a in [i * 2.39996]]
 
 def build(name, fn, out):
-    o = MODELS[name]; kit.begin(); S.M = Matrix.Scale(o.get('enlarge', 1), 4); S.detail = o.get('detail', .42); S.slits = o.get('slits', False); fn()
+    o = MODELS[name]; kit.begin(); S.M = Matrix.Scale(o.get('enlarge', 1), 4); S.detail = o.get('detail', .42); S.slits = o.get('slits', False); fn(); brackets.fit(name)
     if 'extra' in o: o['extra']()
     S.detail = 1; turn = Matrix.Rotation(math.radians(o.get('turn', 0)), 3, 'Z')
     parts = [p for p in S.parts if not ('hide' in o and re.match(o['hide'], p.label))]
-    size = max(max(v[a] for p in parts for v in p.v) - min(v[a] for p in parts for v in p.v) for a in range(3)); least = max(.03, size * .012)
+    size = max(max(v[a] for p in parts for v in p.v) - min(v[a] for p in parts for v in p.v) for a in range(3)); least = o.get('least', max(.03, size * .012))
     # One entry per solid and copy: (node, vertices, faces, materials, pictures?)
     solids = []
     for p in parts:
@@ -117,7 +119,7 @@ def build(name, fn, out):
         for q, m, uv in fs:
             pts = [vs[i] for i in q]; c = sum(pts, V()) / len(pts); far = max((p - c).length for p in pts)
             if uv is not None: n = (pts[1] - pts[0]).cross(pts[2] - pts[1]).normalized(); tests = [c + n * .004]
-            else: tests = [c] + ([p.lerp(c, .12) for p in pts[:: max(1, len(pts) // 8)]] if far > .06 else [])
+            else: tests = [c] + ([p.lerp(c, k) for p in pts[:: max(1, len(pts) // 8)] for k in (.12, .35, .6, .8)] if far > .06 else []) # a long pipe may show only between its fittings
             if node.startswith('flag') or bvh is None or seen(bvh, tests): keep.append((q, m, uv))
         if keep: nodes.setdefault(node, []).append((vs, fs, keep))
     bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene; total = 0; objs = []; radius = {}; lo = V((9e9,) * 3); hi = -lo

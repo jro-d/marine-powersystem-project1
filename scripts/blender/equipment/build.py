@@ -4,7 +4,7 @@ Each model is written twice: public/models/equipment holds every part, for the e
 light version of what can be seen from outside, for the vessel view (--view or --ship builds only one of the two). Deck gear (deck.py) is only drawn for the vessel."""
 import sys, os, traceback
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here); sys.dont_write_bytecode = True
-import kit, propulsion, electrical, auxiliary, instruments, automation, safety, bridge, radio, accommodation, deck, firesafety, furniture, port, ship
+import kit, propulsion, electrical, auxiliary, instruments, automation, safety, bridge, radio, accommodation, deck, firesafety, furniture, port, ship, brackets
 out = os.path.normpath(os.path.join(here, '../../../public/models/equipment')); os.makedirs(out, exist_ok=True)
 light = os.path.normpath(os.path.join(out, '../ship')); os.makedirs(light, exist_ok=True); only_ship = '--ship' in sys.argv; only_view = '--view' in sys.argv
 names = [a for a in sys.argv[sys.argv.index('--') + 1:] if not a.startswith('--')] if '--' in sys.argv else []; bad = 0
@@ -12,7 +12,7 @@ for n in names or [*kit.MODELS, *deck.FITTINGS]:
     try:
         if n in deck.FITTINGS: fn, ship.MODELS[n] = deck.FITTINGS[n]; ship.build(n, fn, light); os.remove(os.path.join(light, n + '.json')); continue
         fn, title, group = kit.MODELS[n]
-        if not only_ship: kit.begin(); fn(); kit.finish(n, title, group, out)
+        if not only_ship: kit.begin(); fn(); brackets.fit(n); kit.finish(n, title, group, out)
         if n in ship.MODELS and not only_view: ship.build(n, fn, light)
     except Exception: bad = 1; print('FAILED', n); traceback.print_exc()
 # The page's list of models, in the order they are declared.

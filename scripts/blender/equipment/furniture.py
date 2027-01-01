@@ -9,11 +9,11 @@ import kit
 kit.MATS.update({
     'oak': ('c69c66', 0, .6, 'plain'), 'walnut': ('7d5636', 0, .6, 'plain'), 'sheet': ('f1efe9', 0, .9, 'fabric'), 'blanket': ('3f6f94', 0, .9, 'fabric'), 'plaid': ('8a4a3c', 0, .9, 'fabric'), 'sofa': ('4f7077', 0, .9, 'fabric'), 'sofab': ('8a6f55', 0, .9, 'fabric'),
     'seatr': ('a8483a', 0, .8, 'fabric'), 'seatb': ('3d5f80', 0, .8, 'fabric'), 'screen': ('16262f', 0, .25, 'plain'), 'tile': ('dfe5e6', 0, .4, 'plain'), 'leafg': ('4f8a48', 0, .9, 'plain'), 'soil': ('4a3a2c', 0, .9, 'plain'), 'card': ('b98f5e', 0, .9, 'plain'), 'mint': ('8fc1ae', 0, .6, 'plain'), 'mat': ('3b6f8f', 0, .9, 'plain'), 'felt': ('2f6b4a', 0, .9, 'fabric')})
-def F(name, tris=1500): # every piece is one part
+def F(name, tris=1500, least=None): # every piece is one part
     def deco(fn):
         def draw():
             with part('Piece'): fn()
-        fitting(name, tris=tris, detail=.42)(draw); return fn
+        fitting(name, tris=tris, detail=.42, **({'least': least} if least else {}))(draw); return fn
     return deco
 
 def legs(x0, x1, y0, y1, h, r=.02, mat='steel'): [bx(x - r, x + r, y - r, y + r, 0, h, mat) for x in (x0, x1) for y in (y0, y1)]
@@ -26,28 +26,28 @@ def chair_(mat='seatb', arms=False):
     bx(-.23, .23, -.23, .23, .42, .5, mat); bx(-.23, .23, .19, .25, .5, .92, mat); legs(-.2, .2, -.2, .2, .42, .016)
     if arms: [bx(s * .25 - .025, s * .25 + .025, -.2, .22, .64, .68, 'dark') for s in (-1, 1)]; [bx(s * .25 - .015, s * .25 + .015, -.02, .02, .44, .64, 'steel') for s in (-1, 1)]
 def desk_chair():
-    [bx(-.28, .28, -.03, .03, .05, .1, 'dark')]; bx(-.03, .03, -.28, .28, .05, .1, 'dark'); cz(.1, .42, .03, 'steel', seg=10); bx(-.24, .24, -.24, .24, .42, .5, 'seatb'); bx(-.22, .22, .2, .26, .55, 1.05, 'seatb')
+    bx(-.28, .28, -.03, .03, .05, .1, 'dark'); bx(-.03, .03, -.28, .28, .05, .1, 'dark'); [bx(x - .025, x + .025, y - .025, y + .025, 0, .055, 'rubber') for x, y in ((-.255, 0), (.255, 0), (0, -.255), (0, .255))]; cz(.1, .42, .03, 'steel', seg=10); bx(-.24, .24, -.24, .24, .42, .5, 'seatb'); bx(-.22, .22, .2, .26, .47, 1.05, 'seatb')
 def desk_(w=1.3, d=.65, top='oak'):
     bx(-w / 2, w / 2, -d, 0, .71, .75, top); bx(w / 2 - .42, w / 2 - .02, -d + .03, 0, 0, .71, top); bx(-w / 2, -w / 2 + .04, -d + .03, 0, 0, .71, top); [bx(w / 2 - .38, w / 2 - .06, -d + .015, -d + .03, z, z + .19, 'sheet') for z in (.06, .28, .5)]
 def monitor(x=0, y=-.2, z=.75): bx(x - .1, x + .1, y - .08, y + .08, z, z + .015, 'dark'); bx(x - .02, x + .02, y, y + .02, z, z + .14, 'dark'); bx(x - .27, x + .27, y - .03, y, z + .1, z + .43, 'dark'); bx(x - .25, x + .25, y - .034, y - .03, z + .12, z + .41, 'screen'); bx(x - .21, x + .21, y - .32, y - .18, z, z + .02, 'dark')
 def wardrobe_(w=1.1, d=.6, h=2.1, mat='oak'): bx(-w / 2, w / 2, -d, 0, 0, h, mat); [bx(-w / 2 + w / 2 * i + .015, -w / 2 + w / 2 * (i + 1) - .015, -d - .015, -d, .08, h - .03, 'sheet' if mat == 'oak' else mat) for i in (0, 1)]; [bx(s * .05 - .008, s * .05 + .008, -d - .04, -d - .015, 1.0, 1.25, 'steel') for s in (-1, 1)]
 def sofa_(w=2.0, mat='sofa'):
-    bx(-w / 2, w / 2, -.82, 0, .06, .26, 'dark'); n = max(2, round(w / .7)); cw = (w - .3) / n
+    bx(-w / 2, w / 2, -.82, 0, .06, .26, 'dark'); legs(-w / 2 + .06, w / 2 - .06, -.76, -.06, .065, .03, 'dark'); n = max(2, round(w / .7)); cw = (w - .3) / n
     [box((-w / 2 + .15 + cw * (i + .5), -.47, .36), (cw - .015, .66, .2), mat, .02) for i in range(n)]; [box((-w / 2 + .15 + cw * (i + .5), -.12, .64), (cw - .015, .2, .42), mat, .02) for i in range(n)]; [bx(s * (w / 2 - .075) - .075, s * (w / 2 - .075) + .075, -.82, 0, .1, .6, mat) for s in (-1, 1)]
 def low_table(w=1.0, d=.55, mat='walnut'): bx(-w / 2, w / 2, -d / 2, d / 2, .4, .44, mat); legs(-w / 2 + .06, w / 2 - .06, -d / 2 + .06, d / 2 - .06, .4, .02, 'dark'); [bx(-w / 2, w / 2, s * d / 2 - .01, s * d / 2 + .01, .4, .47, mat) for s in (-1, 1)]
 def wet_(w=1.7, d=2.1):
     """Bathroom built as one unit: shower, toilet and basin. Open above, like the cabins."""
     h = 2.1; t = .04; bx(-w / 2, w / 2, -d, 0, 0, .06, 'tile'); bx(-w / 2, w / 2, -t, 0, .06, h, 'tile'); bx(-w / 2, -w / 2 + t, -d, 0, .06, h, 'tile'); bx(w / 2 - t, w / 2, -d, -1.25, .06, h, 'tile'); bx(w / 2 - t, w / 2, -.5, 0, .06, h, 'tile'); bx(-w / 2, w / 2, -d, -d + t, .06, h, 'tile')
     bx(w / 2 - t, w / 2 + .01, -1.25, -.5, 1.98, h, 'tile') # above the door
-    bx(-w / 2 + t, -w / 2 + .85, -d + t, -d + .85, .06, .12, 'sheet'); bx(-w / 2 + .85, -w / 2 + .87, -d + t, -d + .85, .12, 1.95, 'mint'); cz(1.0, 1.9, .012, 'steel', -w / 2 + .1, -d + .1, seg=8); box((-w / 2 + .2, -d + .2, 1.9), (.14, .14, .03), 'steel') # shower
+    bx(-w / 2 + t, -w / 2 + .85, -d + t, -d + .85, .06, .12, 'sheet'); bx(-w / 2 + .85, -w / 2 + .87, -d + t, -d + .85, .12, 1.95, 'mint'); cz(1.0, 1.9, .012, 'steel', -w / 2 + .1, -d + .1, seg=8); box((-w / 2 + .2, -d + .2, 1.9), (.22, .22, .03), 'steel'); [bx(-w / 2 + t - .005, -w / 2 + .1, -d + .09, -d + .11, z, z + .02, 'steel') for z in (1.05, 1.8)] # shower
     bx(-w / 2 + .2, -w / 2 + .58, -.25, -t, .06, .8, 'sheet'); box((-w / 2 + .39, -.45, .28), (.36, .46, .4), 'sheet', .03); box((-w / 2 + .39, -.45, .5), (.38, .48, .04), 'mint', .01) # toilet
     box((.3, -.25, .84), (.5, .4, .14), 'sheet', .02); bx(.12, .48, -.34, -.14, .91, .915, 'mint'); cz(.9, 1.02, .012, 'steel', .3, -.09, seg=8); bx(.05, .55, -t - .02, -t, 1.2, 1.8, 'silver') # basin and mirror
 def lamp_(x, y, z): cz(z, z + .02, .07, 'dark', x, y, seg=12); cz(z + .02, z + .25, .01, 'steel', x, y, seg=6); cz(z + .24, z + .4, .1, 'lens_w', x, y, r2=.07, seg=12)
 def plant_(x=0, y=0, s=1):
     cz(0, .3 * s, .13 * s, 'white', x, y, r2=.16 * s, seg=12); cz(.28 * s, .3 * s, .14 * s, 'soil', x, y, seg=12)
-    for i in range(9): a = i * 2.4; r = (.12 + .02 * i) * s; box((x + r * math.cos(a), y + r * math.sin(a), (.5 + .06 * i) * s), (.2 * s, .2 * s, .12 * s), 'leafg')
+    for i in range(9): a = i * 2.4; r = (.12 + .02 * i) * s; box((x + r * math.cos(a), y + r * math.sin(a), (.5 + .06 * i) * s), (.2 * s, .2 * s, .12 * s), 'leafg'); cyl((x, y, .28 * s), (x + r * math.cos(a), y + r * math.sin(a), (.47 + .06 * i) * s), .012 * s, 'leafg', seg=5)
 
-@F('cabin_officer', 6500)
+@F('cabin_officer', 6500, .03)
 def cabin_officer():
     """4.2 m wide, 6.7 m deep. The door is at x = +1.35 in the back wall."""
     with at(-1.2, -.03): wet_()
@@ -59,9 +59,9 @@ def cabin_officer():
     with at(-.95, -6.62, rz=180): sofa_(1.7)
     with at(2.07, -3.1, rz=-90): bx(-.6, .6, -.4, 0, 0, .8, 'oak'); bx(-.5, .5, -.12, -.08, .95, 1.5, 'dark'); bx(-.48, .48, -.125, -.12, .97, 1.48, 'screen'); bx(-.1, .1, -.16, -.04, .8, .95, 'dark')
     bx(-1.7, .2, -5.7, -5.15, .001, .012, 'plaid')
-    with at(2.07, -1.55, rz=-90): bx(-.3, .3, -.3, 0, 1.55, 2.1, 'suit'); [bx(x - .015, x + .015, -.05, 0, 1.5, 1.53, 'steel') for x in (-.4, .4)]; bx(-.75, .75, -.03, 0, 1.5, 1.53, 'oak') # lifejacket locker by the door
+    with at(2.07, -1.55, rz=-90): bx(-.3, .3, -.3, 0, 1.55, 2.1, 'suit'); bx(-.3, .3, -.02, 0, 0, 1.56, 'oak'); [bx(x - .015, x + .015, -.05, 0, 1.5, 1.53, 'steel') for x in (-.4, .4)]; bx(-.75, .75, -.03, 0, 1.5, 1.53, 'oak') # lifejacket locker by the door
     with at(-1.35, -2.1): bx(-.35, .35, -.02, .0, 1.3, 1.31, 'oak')
-@F('cabin_crew', 5000)
+@F('cabin_crew', 5000, .03)
 def cabin_crew():
     """3.2 m wide, 6.7 m deep. The door is at x = +1.0 in the back wall."""
     with at(-.72, -.03): wet_(1.66, 2.0)
@@ -70,7 +70,7 @@ def cabin_crew():
     with at(-1.57, -5.3, rz=90): desk_(1.3); monitor(-.1)
     with at(-.65, -5.35, rz=-80): desk_chair()
     with at(1.57, -3.55, rz=-90): sofa_(1.6)
-    with at(1.57, -1.45, rz=-90): bx(-.3, .3, -.3, 0, 1.55, 2.1, 'suit')
+    with at(1.57, -1.45, rz=-90): bx(-.3, .3, -.3, 0, 1.55, 2.1, 'suit'); bx(-.3, .3, -.02, 0, 0, 1.56, 'oak')
     bx(-.9, .3, -4.4, -2.9, .001, .012, 'blanket')
 @F('double_bed', 1200)
 def double_bed():
@@ -113,7 +113,7 @@ def mess_table():
             cz(.752, .765, .11, 'sheet', -.68 + .68 * i, s * .24, seg=14)
 @F('officers_table', 3200)
 def officers_table():
-    bx(-1.35, 1.35, -.6, .6, .7, .76, 'sheet'); [bx(-1.35, 1.35, s * .6 - .01, s * .6 + .01, .5, .72, 'sheet') for s in (-1, 1)]; [cz(0, .7, .06, 'walnut', x, 0, seg=10) for x in (-.8, .8)]; cz(.76, .95, .05, 'cblue', 0, 0, seg=10); [box((.05 * math.cos(a), .05 * math.sin(a), 1.02), (.07, .07, .08), 'cred') for a in (0, 2, 4)]
+    bx(-1.35, 1.35, -.6, .6, .7, .76, 'sheet'); [bx(-1.35, 1.35, s * .6 - .01, s * .6 + .01, .5, .72, 'sheet') for s in (-1, 1)]; [cz(0, .7, .06, 'walnut', x, 0, seg=10) for x in (-.8, .8)]; cz(.76, .95, .05, 'cblue', 0, 0, seg=10); [box((.05 * math.cos(a), .05 * math.sin(a), .98), (.07, .07, .08), 'cred') for a in (0, 2, 4)]
     for i in range(3):
         for s in (-1, 1):
             with at(-.9 + .9 * i, s * .88, rz=0 if s > 0 else 180): chair_('seatb', True)
@@ -166,7 +166,7 @@ def exercise_bike(): bx(-.25, .25, -.15, -.08, 0, .06, 'dark'); bx(-.25, .25, -1
 @F('weights', 1600)
 def weights():
     [bx(s * .65 - .03, s * .65 + .03, -.5, -.02, 0, .06, 'dark') for s in (-1, 1)]; [bx(s * .65 - .025, s * .65 + .025, -.1, -.04, 0, 1.3, 'dark') for s in (-1, 1)]; cx(-1.0, 1.0, .014, 'steel', y=-.16, z=1.2, seg=8); [cx(s * .8 - .03, s * .8 + .03, .2, 'cred', y=-.16, z=1.2, seg=18) for s in (-1, 1)]; [cx(s * .87 - .02, s * .87 + .02, .13, 'dark', y=-.16, z=1.2, seg=16) for s in (-1, 1)]
-    [bx(-.65, .65, -.4, -.05, z, z + .04, 'dark') for z in (.35, .7)]; [(cx(-.55 + .27 * i - .09, -.55 + .27 * i + .09, .014, 'steel', y=-.24, z=z + .1, seg=6), [cx(-.55 + .27 * i + s * .08 - .03, -.55 + .27 * i + s * .08 + .03, .06, 'rubber', y=-.24, z=z + .1, seg=10) for s in (-1, 1)]) for i in range(5) for z in (.35, .7)]
+    [bx(s * .65 - .025, s * .65 + .025, -.19, -.09, 1.165, 1.19, 'dark') for s in (-1, 1)]; [bx(-.65, .65, -.4, -.05, z, z + .04, 'dark') for z in (.35, .7)]; [(cx(-.55 + .27 * i - .09, -.55 + .27 * i + .09, .014, 'steel', y=-.24, z=z + .1, seg=6), [cx(-.55 + .27 * i + s * .08 - .03, -.55 + .27 * i + s * .08 + .03, .06, 'rubber', y=-.24, z=z + .1, seg=10) for s in (-1, 1)]) for i in range(5) for z in (.35, .7)]
     bx(-.17, .17, -1.75, -.55, .42, .5, 'seatr'); legs(-.12, .12, -1.65, -.65, .42, .02)
 @F('table_tennis')
 def table_tennis(): bx(-1.37, 1.37, -.76, .76, .73, .76, 'mat'); bx(-1.37, 1.37, -.01, .01, .7601, .762, 'white'); [bx(-1.37, 1.37, s * .75 - .012, s * .75 + .012, .7601, .762, 'white') for s in (-1, 1)]; [bx(s * 1.355 - .012, s * 1.355 + .012, -.76, .76, .7601, .762, 'white') for s in (-1, 1)]; bx(-.006, .006, -.85, .85, .76, .91, 'gplastic'); legs(-1.0, 1.0, -.6, .6, .73, .025, 'dark'); cz(.76, .775, .08, 'cred', .9, .3, seg=12)
@@ -188,7 +188,7 @@ def fire_desk():
 def ironing(): prism([(-.7, -.2), (.5, -.2), (.75, -.05), (.75, .05), (.5, .2), (-.7, .2)], .88, .92, 'mint', 'z'); cyl((-.4, 0, 0), (.4, 0, .88), .015, 'steel', seg=8); cyl((.4, 0, 0), (-.4, 0, .88), .015, 'steel', seg=8); box((-.45, 0, .98), (.22, .11, .1), 'cblue')
 @F('work_bench', 2200)
 def work_bench():
-    bx(-1.5, 1.5, -.75, 0, .82, .9, 'walnut'); legs(-1.42, 1.42, -.68, -.07, .82, .035, 'dgreen'); bx(.5, 1.45, -.7, -.05, .25, .8, 'dgreen'); [bx(.54, 1.41, -.715, -.7, .3 + .16 * i, .43 + .16 * i, 'grey') for i in range(3)]; bx(-1.5, 1.5, -.03, 0, 1.0, 1.9, 'lgrey')
+    bx(-1.5, 1.5, -.75, 0, .82, .9, 'walnut'); legs(-1.42, 1.42, -.68, -.07, .82, .035, 'dgreen'); bx(.5, 1.45, -.7, -.05, .25, .8, 'dgreen'); [bx(.54, 1.41, -.715, -.7, .3 + .16 * i, .43 + .16 * i, 'grey') for i in range(3)]; bx(-1.5, 1.5, -.03, 0, .88, 1.9, 'lgrey')
     bx(-1.15, -.95, -.72, -.42, .9, .95, 'castblue'); bx(-1.17, -.93, -.85, -.72, .95, 1.06, 'castblue'); bx(-1.17, -.93, -.6, -.45, .95, 1.06, 'castblue'); cy(-1.0, -.85, .015, 'steel', -1.05, .98, seg=8) # vice
     for i in range(12): x = -1.3 + .23 * i; bx(x - .015, x + .015, -.05, -.03, 1.25 + .02 * (i % 4), 1.7, 'steel'); bx(x - .035, x + .035, -.055, -.03, 1.62, 1.72, ('cred', 'steel', 'cblue')[i % 3])
 @F('lathe_machine', 2200)
@@ -201,7 +201,7 @@ def gas_rack():
     """Oxygen and acetylene for welding, chained and apart from each other."""
     for x, m, n in ((-.8, 'cblue', 3), (.8, 'cred', 3)):
         for i in range(n): c = x - .3 + .3 * i; lathe([(0, 0), (0, .115), (1.25, .115), (1.4, .05), (1.4, 0)], m, (c, -.2, .05), 'z', 16, ch=0); cz(1.45, 1.6, .045, 'brass' if i else 'dark', c, -.2, seg=8)
-        [bx(x - .5, x + .5, -.35, -.33, z, z + .03, 'steel') for z in (.5, 1.1)]; bx(x - .5, x + .5, -.02, 0, .4, 1.3, 'galv')
+        [bx(x - .5, x + .5, -.35, -.33, z, z + .03, 'steel') for z in (.5, 1.1)]; bx(x - .5, x + .5, -.02, 0, 0, 1.3, 'galv'); bx(x - .5, x + .5, -.36, 0, 0, .05, 'galv'); [bx(x + s * .49 - .01, x + s * .49 + .01, -.35, 0, z, z + .03, 'steel') for s in (-1, 1) for z in (.5, 1.1)]
     bx(-.03, .03, -.5, 0, 0, 1.7, 'galv')
 @F('paint_rack', 1800)
 def paint_rack():
@@ -214,7 +214,7 @@ def paint_rack():
 def garbage_bins():
     """Four wheeled bins in a row, one colour for every kind of garbage."""
     for i, m in enumerate(('cblue', 'cgreen', 'cyellow', 'cred')):
-        x = -1.05 + .7 * i; box((x, -.4, .55), (.56, .62, .9), m, .05); box((x, -.42, 1.04), (.62, .7, .08), m, .03); bx(x - .24, x + .24, -.04, -.01, .93, .97, 'dark'); bx(x - .16, x + .16, -.722, -.712, .55, .8, 'sheet')
+        x = -1.05 + .7 * i; box((x, -.4, .55), (.56, .62, .9), m, .05); box((x, -.42, 1.04), (.62, .7, .08), m, .03); bx(x - .24, x + .24, -.04, -.01, .93, .97, 'dark'); [bx(x + s * .22 - .02, x + s * .22 + .02, -.11, -.01, .93, .97, 'dark') for s in (-1, 1)]; bx(x - .16, x + .16, -.722, -.712, .55, .8, 'sheet')
         [cx(x + s * .25 - .03, x + s * .25 + .03, .1, 'dark', y=-.16, z=.1, seg=14) for s in (-1, 1)]
 @F('garbage_press', 1500)
 def garbage_press():

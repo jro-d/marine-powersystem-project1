@@ -160,10 +160,11 @@ def pilot_chair():
     with part('Gas spring', 'Raises and lowers the seat.', (0, 0, .3), 6): cz(.4, .52, .035, 'machined')
     with part('Height lever', 'Lets the spring move.', (0, -.55, .2), 5): cyl((.0, -.05, .5), (.0, -.3, .49), .007, 'stainless', seg=10); ball((0, -.31, .49), .016, 'black', 14)
     with part('Seat frame', 'Turns on a bearing.', (0, 0, .42), 5):
-        bx(-.23, .23, -.23, .23, .52, .56, 'dark', .008); cz(.505, .52, .09, 'machined')
+        bx(-.23, .23, -.23, .23, .52, .56, 'dark', .008); cz(.505, .52, .09, 'machined'); bx(-.2, -.15, -.325, .325, .53, .556, 'dark', .003)
         [bx(s * .19 - .012, s * .19 + .012, -.22, .22, .505, .52, 'dark', .002) for s in (-1, 1)]; [bolt((x, y, .52), '-z', .006) for x in (-.21, .21) for y in (-.21, .21)]
     with part('Seat cushion', 'Firm foam that does not burn easily.', (.1, 0, .62), 4): roundbox((.005, 0, .61), (.262, .257, .05), .045, 'black'); roundbox((-.0, 0, .632), (.2, .155, .046), .04, 'black'); [roundbox((.02, s * .212, .634), (.225, .044, .046), .038, 'black') for s in (-1, 1)]; pipe([(.24, -.24, .612), (.264, -.2, .612), (.264, .2, .612), (.24, .24, .612)], .0045, 'gplastic', .03, 8); [pipe([(-.18, y, .678), (.18, y, .678)], .002, 'gplastic', 0, 6) for y in (-.08, 0, .08)]
     with part('Backrest', 'Bends a little with the back.', (-.55, 0, .35), 4):
+        bx(-.275, -.225, -.09, .09, .53, .74, 'dark', .004)
         with at(x=-.25, y=0, z=.66, ry=-10): roundbox((.0, 0, .35), (.045, .247, .33), .04, 'black'); roundbox((.018, 0, .36), (.042, .15, .29), .036, 'black'); [roundbox((.022, s * .2, .33), (.043, .045, .27), .036, 'black') for s in (-1, 1)]; [pipe([(.0605, -.13, z), (.0605, .13, z)], .002, 'gplastic', 0, 6) for z in (.2, .31, .42, .53)]; prism(rrect(.42, .58, .05, 0, .35), -.05, -.044, 'plastic', 'x', ch=.002)
     with part('Headrest', 'For long watches.', (-.55, 0, .75), 3):
         with at(x=-.25, y=0, z=.66, ry=-10): roundbox((0, 0, .82), (.045, .14, .08), .034, 'black'); pipe([(.046, -.09, .82), (.046, .09, .82)], .002, 'gplastic', 0, 6); [cz(.66, .76, .007, 'stainless', 0, y) for y in (-.07, .07)]
@@ -173,7 +174,7 @@ def pilot_chair():
         decal((.15, -.294, .9005), 'z', .11, .018, 'dark:RADAR'); cz(.9, .903, .011, 'red', .205, -.31, seg=20)
     with part('Footrest', 'Folds away.', (.55, 0, .02), 4):
         pipe([(.1, -.14, .3), (.42, -.14, .24), (.42, .14, .24), (.1, .14, .3)], .013, 'stainless', .04, 12); bx(.36, .46, -.13, .13, .245, .26, 'checker', .002)
-        [cy(y - .02, y + .02, .018, 'black', .1, .3, seg=18) for y in (-.14, .14)]; cy(-.13, .13, .008, 'stainless', .1, .3, seg=14)
+        [cy(y - .02, y + .02, .018, 'black', .1, .3, seg=18) for y in (-.14, .14)]; cy(-.13, .13, .008, 'stainless', .1, .3, seg=14); cx(.055, .1, .014, 'stainless', y=0, z=.3)
     with part('Lap belt', 'Used in heavy seas.', (.35, .3, .35), 2):
         sweep(fillet([(0, -.27, .62), (.06, -.2, .7), (.09, 0, .715), (.06, .2, .7), (0, .27, .62)], .05, 4, False), rect(.004, .045), 'cred'); bx(.085, .1, -.03, .03, .69, .74, 'stainless', .003)
         bx(.1, .104, -.016, .016, .702, .728, 'red', .001); [bx(-.02, .015, s * .272 - .006, s * .272 + .006, .59, .63, 'steel', .002) for s in (-1, 1)]
@@ -233,7 +234,7 @@ def magnetic_compass():
         [cz(z - .03, z + .03, .006, 'brass', -.092, -.25, seg=12) for z in (.34, .61)]; cy(-.259, -.256, .02, 'brass', .06, .48, seg=24)
     with part('Correcting magnets', 'Small bars that cancel the magnetism of the ship itself.', order=6, inst=[(0, 0, .09 * k) for k in range(4)], exi=lambda i: (.38, -.3, .03 * i)):
         cx(-.13, 0, .007, 'red', z=.32, seg=12); cx(0, .13, .007, 'blue', z=.32, seg=12)
-        [bx(s * .06 - .012, s * .06 + .012, -.012, .012, .311, .3135, 'brass', 0) for s in (-1, 1)]
+        [bx(s * .06 - .012, s * .06 + .012, -.012, .012, .311, .3135, 'brass', 0) for s in (-1, 1)]; bx(-.008, .008, -.004, .032, .29, .382, 'brass', 0)
     with part('Soft iron spheres', 'Cancel the pull of steel that changes with the heading.', order=3, inst=[(-.36, 0, 0), (.36, 0, 0)], exi=lambda i: ((-.45, .45)[i], 0, .1)):
         ball((0, 0, .98), .1, 'castgreen', 30)
         cz(.87, .895, .03, 'brass', seg=28); cz(1.07, 1.0795, .014, 'brass', seg=6)

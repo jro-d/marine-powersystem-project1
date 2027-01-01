@@ -5,16 +5,16 @@
   "group": "Propulsion",
   "parts": 41,
   "pieces": 154,
-  "tris": 572914,
+  "tris": 574018,
   "size": [
    14.08,
    13.5,
-   7.7
+   7.72
   ],
   "exact": [
    14.0756,
    13.5033,
-   7.701
+   7.72
   ]
  },
  {
@@ -23,7 +23,7 @@
   "group": "Propulsion",
   "parts": 16,
   "pieces": 19,
-  "tris": 114526,
+  "tris": 114550,
   "size": [
    4.54,
    4.04,
@@ -95,7 +95,7 @@
   "group": "Generation and storage",
   "parts": 37,
   "pieces": 103,
-  "tris": 528300,
+  "tris": 528828,
   "size": [
    8.9,
    3.41,
@@ -113,7 +113,7 @@
   "group": "Generation and storage",
   "parts": 38,
   "pieces": 75,
-  "tris": 116342,
+  "tris": 116378,
   "size": [
    3.97,
    1.84,
@@ -131,7 +131,7 @@
   "group": "Switchboards and power conversion",
   "parts": 26,
   "pieces": 112,
-  "tris": 597544,
+  "tris": 597628,
   "size": [
    3.06,
    2.61,
@@ -185,7 +185,7 @@
   "group": "Switchboards and power conversion",
   "parts": 30,
   "pieces": 60,
-  "tris": 179910,
+  "tris": 179982,
   "size": [
    3.06,
    2.12,
@@ -203,7 +203,7 @@
   "group": "Switchboards and power conversion",
   "parts": 27,
   "pieces": 96,
-  "tris": 200994,
+  "tris": 201282,
   "size": [
    5.26,
    2.37,
@@ -221,7 +221,7 @@
   "group": "Switchboards and power conversion",
   "parts": 20,
   "pieces": 43,
-  "tris": 293004,
+  "tris": 293028,
   "size": [
    2.86,
    2.55,
@@ -239,7 +239,7 @@
   "group": "Switchboards and power conversion",
   "parts": 19,
   "pieces": 116,
-  "tris": 205074,
+  "tris": 205146,
   "size": [
    3.26,
    2.31,
@@ -275,7 +275,7 @@
   "group": "Generation and storage",
   "parts": 13,
   "pieces": 86,
-  "tris": 77584,
+  "tris": 77596,
   "size": [
    1.62,
    1.3,
@@ -293,7 +293,7 @@
   "group": "Generation and storage",
   "parts": 14,
   "pieces": 148,
-  "tris": 290124,
+  "tris": 290160,
   "size": [
    6.26,
    2.62,
@@ -383,7 +383,7 @@
   "group": "Pumps",
   "parts": 24,
   "pieces": 25,
-  "tris": 120632,
+  "tris": 120644,
   "size": [
    1.88,
    2.6,
@@ -491,7 +491,7 @@
   "group": "Engine room auxiliaries",
   "parts": 36,
   "pieces": 39,
-  "tris": 162036,
+  "tris": 162048,
   "size": [
    2.21,
    1.22,
@@ -509,7 +509,7 @@
   "group": "Engine room auxiliaries",
   "parts": 35,
   "pieces": 37,
-  "tris": 219452,
+  "tris": 219464,
   "size": [
    3.72,
    5.0,
@@ -527,7 +527,7 @@
   "group": "Engine room auxiliaries",
   "parts": 31,
   "pieces": 36,
-  "tris": 183784,
+  "tris": 183808,
   "size": [
    3.8,
    2.02,
@@ -563,7 +563,7 @@
   "group": "Bridge, deck and accommodation",
   "parts": 27,
   "pieces": 29,
-  "tris": 81954,
+  "tris": 82002,
   "size": [
    12.23,
    2.59,
@@ -581,7 +581,7 @@
   "group": "Bridge, deck and accommodation",
   "parts": 22,
   "pieces": 46,
-  "tris": 96138,
+  "tris": 96210,
   "size": [
    3.69,
    1.96,
@@ -869,7 +869,7 @@
   "group": "Instruments and signals",
   "parts": 19,
   "pieces": 110,
-  "tris": 74240,
+  "tris": 74252,
   "size": [
    1.06,
    2.14,
@@ -941,7 +941,7 @@
   "group": "Control and starters",
   "parts": 15,
   "pieces": 19,
-  "tris": 30828,
+  "tris": 30852,
   "size": [
    0.31,
    0.79,
@@ -1067,7 +1067,7 @@
   "group": "Control and starters",
   "parts": 24,
   "pieces": 43,
-  "tris": 60542,
+  "tris": 60718,
   "size": [
    4.89,
    1.83,
@@ -1265,7 +1265,7 @@
   "group": "High voltage and safety",
   "parts": 13,
   "pieces": 21,
-  "tris": 28358,
+  "tris": 28466,
   "size": [
    1.28,
    1.7,
@@ -1283,7 +1283,7 @@
   "group": "High voltage and safety",
   "parts": 16,
   "pieces": 24,
-  "tris": 22732,
+  "tris": 22744,
   "size": [
    1.89,
    1.4,
@@ -1337,7 +1337,7 @@
   "group": "High voltage and safety",
   "parts": 20,
   "pieces": 22,
-  "tris": 31242,
+  "tris": 31254,
   "size": [
    1.56,
    2.22,
@@ -1427,7 +1427,7 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 15,
-  "tris": 9914,
+  "tris": 10258,
   "size": [
    0.91,
    1.55,
@@ -1463,7 +1463,7 @@
   "group": "Bridge and navigation",
   "parts": 15,
   "pieces": 19,
-  "tris": 19664,
+  "tris": 19840,
   "size": [
    0.92,
    1.43,
@@ -1517,7 +1517,7 @@
   "group": "Bridge and navigation",
   "parts": 14,
   "pieces": 14,
-  "tris": 13494,
+  "tris": 13506,
   "size": [
    0.76,
    1.37,
@@ -1571,7 +1571,7 @@
   "group": "Bridge and navigation",
   "parts": 13,
   "pieces": 15,
-  "tris": 15160,
+  "tris": 15196,
   "size": [
    0.6,
    0.62,
@@ -1679,7 +1679,7 @@
   "group": "Radio and communication",
   "parts": 15,
   "pieces": 18,
-  "tris": 21024,
+  "tris": 21060,
   "size": [
    1.84,
    1.62,
@@ -2057,7 +2057,7 @@
   "group": "Accommodation and galley",
   "parts": 14,
   "pieces": 26,
-  "tris": 48550,
+  "tris": 48586,
   "size": [
    1.41,
    2.02,
@@ -2075,7 +2075,7 @@
   "group": "Accommodation and galley",
   "parts": 12,
   "pieces": 14,
-  "tris": 28690,
+  "tris": 28702,
   "size": [
    1.89,
    1.01,
@@ -2093,7 +2093,7 @@
   "group": "Accommodation and galley",
   "parts": 17,
   "pieces": 20,
-  "tris": 27532,
+  "tris": 27556,
   "size": [
    0.74,
    1.4,
@@ -2111,7 +2111,7 @@
   "group": "Accommodation and galley",
   "parts": 16,
   "pieces": 16,
-  "tris": 41920,
+  "tris": 41968,
   "size": [
    0.8,
    1.2,
@@ -2119,7 +2119,7 @@
   ],
   "exact": [
    0.8044,
-   1.2,
+   1.202,
    0.9546
   ]
  },
@@ -2129,7 +2129,7 @@
   "group": "Accommodation and galley",
   "parts": 14,
   "pieces": 17,
-  "tris": 54634,
+  "tris": 54682,
   "size": [
    0.8,
    1.24,
@@ -2165,16 +2165,16 @@
   "group": "Accommodation and galley",
   "parts": 19,
   "pieces": 20,
-  "tris": 60800,
+  "tris": 61004,
   "size": [
    4.33,
    1.72,
-   1.47
+   2.48
   ],
   "exact": [
    4.3277,
    1.7156,
-   1.472
+   2.48
   ]
  },
  {
@@ -2291,7 +2291,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 13,
   "pieces": 15,
-  "tris": 15908,
+  "tris": 15956,
   "size": [
    0.93,
    1.12,
@@ -2435,7 +2435,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 17,
   "pieces": 22,
-  "tris": 59368,
+  "tris": 59636,
   "size": [
    10.16,
    5.13,
@@ -2489,7 +2489,7 @@
   "group": "Fire safety and lifesaving",
   "parts": 12,
   "pieces": 12,
-  "tris": 52135,
+  "tris": 52159,
   "size": [
    0.99,
    1.81,

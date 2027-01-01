@@ -18,7 +18,7 @@ import {
 } from 'three.quarks';
 import { byId, connections, equipment, flowsBackwards, shaftLineOf, type ShaftKey, type SimState, type Connection, connectionState } from '../core/network';
 import { createVessel, vesselTanks, setThrusterCutaway, setVesselHullLook, setVesselHullVisible, setWireDuctLook, setBridgeRoof, setHouse, setStores, setWalkDecks, openHold, ROOF_RISE } from './vessel';
-import { animateEquipment, createRadars, rudderAngle, createVesselEquipment } from './equipment';
+import { animateEquipment, createRadars, fadeEquipment, rudderAngle, createVesselEquipment } from './equipment';
 import { TANKS, tankById } from '../core/tanks';
 import { GROUPS, nameOf, type Group, type GroupId } from '../core/groups';
 import { RADARS, FUNNEL_TOPS } from './twin-island/islands';
@@ -322,7 +322,7 @@ export class VesselView {
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
-      const group = createVesselEquipment(e, () => this.applyShadows());
+      const group = createVesselEquipment(e, () => { this.applyShadows(); this.fadeOthers(true); });
       const placement = vesselLayout[e.id];
       const { size } = placement, inContainer = placement.space === 'cargo';
       const radius = inContainer ? .22 : Math.max(.12, Math.max(size[0], size[2]) / 2 + .04);
@@ -554,14 +554,14 @@ export class VesselView {
   private showFittings(on: boolean) {
     if (this.arcDuct ??= this.hull.getObjectByName('ArcPressureReliefDuct')) this.arcDuct.visible = !this.walking; // the walk has its own, with lamp light on it
     if (this.fittings) this.fittings.visible = on; if (!on || this.fittings !== undefined) return; this.fittings = null;
-    void Promise.all([import('./ship-fit'), import('./rooms'), import('./equipment')]).then(([{ allFittings }, { inScene }, { bodyMaterial }]) => { const m = new THREE.Group(); for (const g of allFittings()) { const part = new THREE.Mesh(g, bodyMaterial); part.raycast = () => {}; m.add(part); } m.name = 'Engine room fittings'; m.applyMatrix4(inScene); this.fittings = m; this.scene.add(m); });
+    void Promise.all([import('./ship-fit'), import('./rooms'), import('./equipment')]).then(([{ allFittings }, { inScene }, { bodyMaterial }]) => { const m = new THREE.Group(); for (const g of allFittings()) { const part = new THREE.Mesh(g, bodyMaterial); part.raycast = () => {}; m.add(part); } m.name = 'Engine room fittings'; m.applyMatrix4(inScene); this.fittings = m; this.scene.add(m); this.fadeOthers(true); });
   }
   /** The cables lie on their trays while somebody walks below. `wires`: whether they did before the walk. */
   private wires = false; private shaftTurn = [0, 0];
   private before: { eye: THREE.Vector3; target: THREE.Vector3; fov: number; framed: string[] | 'ship' | null } | null = null;
   /** Start to walk where the last walk ended, or stop and look from outside again. Answers false when it was stopped while the first rooms loaded. */
   async setWalking(on: boolean): Promise<boolean> {
-    if (on === this.walking) return on; this.walking = on;
+    if (on === this.walking) return on; this.walking = on; this.fadeOthers();
     if (!on) {
       this.walkDecks = []; this.walkDrawn = ''; if (this.walk) { this.walk.group.visible = false; for (const n of [...this.dressed]) this.dressDeck(n, false); this.dressCables(0); if (!this.wires) this.setRealWires(false); this.setCables(false); }
       if (this.bridgeView) this.bridgeView.group.visible = this.bridgeShown; setWalkDecks(this.hull, null); this.radars.visible = true; this.liftRoof(0, true); this.liftHouse(0, true);
@@ -769,6 +769,14 @@ export class VesselView {
   setFeederLoadRatios(ratios: Record<string, number>) {
     this.feederLoadRatios = ratios;
   }
+  private fadedFor = '';
+  /** On the see-through ship, the picked machine stays as it is and the others fade. With nothing picked, all are fully seen. */
+  private fadeOthers(again = false) {
+    const run = connections.find((c) => c.id === this.selection), keep = run ? [run.from, run.to] : this.objects.has(this.selection) ? [this.selection] : [];
+    const on = keep.length > 0 && !this.walking && !this.roomsShown && (!this.solid || !this.hullShown), key = on ? keep.join() : ''; if (key === this.fadedFor && !again) return;
+    this.fadedFor = key; for (const [id, machine] of this.objects) fadeEquipment(machine, on && !keep.includes(id));
+    if (this.fittings) fadeEquipment(this.fittings, on);
+  }
   update(state: SimState, live: Set<string>, selection: string) {
     this.state = state; this.live = live; this.selection = selection; this.roomsView?.update(selection);
     this.tellPort(); this.objects.get(this.selectedEquipment() ?? '')?.userData.load(); // it may belong to a mode that was never opened
@@ -776,6 +784,7 @@ export class VesselView {
     this.focusedEdges = focused.edges;
     this.focusedNodes = focused.nodes;
 
+    this.fadeOthers();
     for (const [id, group] of this.objects) {
       const halo = group.children.find(o => o.userData.halo) as THREE.Mesh;
       halo.visible = !this.roomsShown && !this.walking;
@@ -821,7 +830,7 @@ export class VesselView {
         live_ ? Math.max(load > .85 ? .96 : 0, quiet ? (overview ? .85 : .5) : .98) : status === 'open' ? (inFocus ? .3 : .12) : (inFocus ? .34 : .14);
     }
   }
-  setShell(visible: boolean) { this.hullShown = visible; setVesselHullVisible(this.hull, visible); this.water.setSolid(this.solid && visible); this.applyShadows(); }
+  setShell(visible: boolean) { this.hullShown = visible; this.fadeOthers(); setVesselHullVisible(this.hull, visible); this.water.setSolid(this.solid && visible); this.applyShadows(); }
   /** The tank view: tanks and pipes in, power cables out (unless the real wires are on). */
   setTanks(visible: boolean) { this.tanksShown = visible; this.tanks.group.visible = visible || this.instrumentsShown; this.resize(); if (this.state) this.update(this.state, this.live, this.selection); }
   /** `shown` gives a tank's volume in m³, `flow` the m³/h through each pipe. */
@@ -832,7 +841,7 @@ export class VesselView {
   }
   /** Solid: the painted hull with soft grounded shadows & crisp sunlit PBR contrast; otherwise translucent glass look. */
   setHullSolid(solid: boolean) {
-    this.solid = solid;
+    this.solid = solid; this.fadeOthers();
     setVesselHullLook(this.hull, solid ? 'solid' : 'glass');
     this.water.setSolid(solid && this.hullShown && !this.hold);
     this.keyLight.castShadow = solid;

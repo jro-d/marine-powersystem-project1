@@ -101,7 +101,7 @@ def main_engine():
         with part('Crankcase doors, ' + ('front' if s < 0 else 'back'), 'Give access to the crankcase for inspection of the bearings and running gear.', order=1, inst=[(x, 0, 0) for x in X], ex=(0, s * 2.8, 6.9)):
             with at(y=s * 2.2, z=4.78, rx=s * 15.2):
                 q = (lambda a, b: (min(s * a, s * b), max(s * a, s * b)))
-                y = q(-.02, .05); bx(-.52, .52, y[0], y[1], -1.2, 1.2, 'cream', .02)
+                y = q(-.03, .05); bx(-.64, .64, y[0], y[1], -1.2, 1.2, 'cream', .02)
                 y = q(.05, .09); bx(-.44, .44, y[0], y[1], -1.1, 1.1, 'cream', .015)
                 for u in (-.48, .48):
                     for v in (-1.0, -.5, 0, .5, 1.0): bolt((u, s * .05, v), 'y' if s > 0 else '-y', .03)
@@ -173,7 +173,7 @@ def main_engine():
     with part('Cooling water pipes', 'Bring jacket cooling water to the cylinders and take it away again.', (0, -2.4, 11.4), 2):
         for z, r in ((10.05, .1), (10.72, .085)):
             pipe([(x0 - .2, -1.12, z), (x1 + .3, -1.12, z)], r, 'green', 0, 18); flange((x1 + .3, -1.12, z), '-x', r * 1.8, 'green')
-            for x in X: cyl((x, -1.1, z), (x, -.68, z), .045, 'green', seg=12)
+            for x in X: cyl((x, -1.1, z), (x, -.45, z), .045, 'green', seg=12)
         for z, r in ((10.05, .1), (10.72, .085)): [flange((x0 + P * k, -1.12, z), d, r * 1.8, 'green') for k in (3, 6) for d in ('-x', 'x')]
         [thermometer((x + .14, -1.12, 10.8), 'z', .05) for x in X]
     with part('Lubricating oil pipes', 'Feed oil to the main bearings, crossheads and piston cooling.', (0, 4.2, 3.2), 3):
@@ -181,15 +181,16 @@ def main_engine():
         for x in X: pipe([(x + .5, 2.75, 5.6), (x + .5, 2.75, 5.1), (x + .5, 2.2, 5.1)], .045, 'yellow', .1, 10)
         [clip((x0 + P * k, 2.75, 5.6), 'x', .11, .35, (0, -1, 0)) for k in range(1, N)]; [flange((x + .5, 2.2, 5.1), 'y', .085, 'yellow', n=4) for x in X]
     with part('Cylinder oil lubricators', 'Inject a small, metered amount of oil onto the liner wall.', order=1, inst=[(x, -1.62, 8.9) for x in X], ex=(0, -4.0, 7.4)):
-        bx(-.2, .2, -.12, .12, -.2, .2, 'castgrey', .01); [cz(.2, .3, .02, 'brass', -.15 + .1 * k, 0, seg=8) for k in range(4)]; decal((0, -.121, 0), '-y', .2, .12, 'plate')
+        bx(-.2, .2, -.12, .12, -.2, .2, 'castgrey', .01); bx(-.07, .07, .11, .19, -.1, .1, 'castgrey', .005); [cz(.2, .3, .02, 'brass', -.15 + .1 * k, 0, seg=8) for k in range(4)]; decal((0, -.121, 0), '-y', .2, .12, 'plate')
     with part('Local control stand', 'For running the engine from the engine side if the bridge or control room fails.', (6.4, -4.6, 0), 1):
-        with at(x=x1 - 1.2, y=-3.35, z=3.52): bx(-.4, .4, -.25, .25, 0, 1.0, 'lgrey', .01); prism([(-.25, 1.0), (.25, 1.0), (.25, 1.5), (.05, 1.5)], -.4, .4, 'lgrey', 'x'); [gauge((-.27 + .18 * k, -.1, 1.27), (0, -.93, .37), .07) for k in range(4)]; estop((.25, -.2, 1.06), (0, -.93, .37), .035)
+        with at(x=x1 - 1.2, y=-3.35, z=3.52): bx(-.4, .4, -.25, .25, 0, 1.0, 'lgrey', .01); bx(-.45, .45, -.3, .5, -.06, 0, 'lgrey', .01); prism([(-.25, 1.0), (.25, 1.0), (.25, 1.5), (.05, 1.5)], -.4, .4, 'lgrey', 'x'); [gauge((-.27 + .18 * k, -.1, 1.27), (0, -.93, .37), .07) for k in range(4)]; estop((.25, -.2, 1.06), (0, -.93, .37), .035)
         with at(x=x1 - 1.2, y=-3.35, z=3.52): panel(-.36, .36, .06, .92, -.255, 'lgrey', .003, .01); swing(.3, -.255, .5, .16); [hinge((-.37, -.25, z), .06, .008) for z in (.2, .78)]
     # Galleries with railings at three levels
     for lab, z, w, h0 in (('Lower gallery', 5.95, 3.5, 3.5), ('Middle gallery', 8.0, 2.75, 5.95), ('Top gallery', 10.2, 3.0, 8.0)):
         with part(lab, 'Walkway with railings for maintenance along the engine.', (0, -5.2, 5.6 + z * .3), 0):
-            in_ = {5.95: 2.0, 8.0: 1.7, 10.2: 2.2}[z]; grating(x0 - .4, x1 + .4, -w, -in_, z, pitch=.2); railing([(x0 - .4, -w, z), (x1 + .4, -w, z)]); ladder((x0 + .6 if z != 8.0 else x1 - .6, -w - .08, h0), z - h0 + .9)
-            for i in range(5): x = x0 + i * (x1 - x0) / 4; pipe([(x, -w + .1, z - .06), (x, -in_ + .2, z - .8)], .03, 'yellow', 0, 8)
+            in_ = {5.95: 2.0, 8.0: 1.7, 10.2: 2.2}[z]; grating(x0 - .4, x1 + .4, -w, -in_, z, pitch=.2); railing([(x0 - .4, -w, z), (x1 + .4, -w, z)]); ladder((x0 + .6 if z != 8.0 else x1 - .6, -w - .03, h0), z - h0 + .9)
+            bx(x0 - .4, x1 + .4, -w + .07, -w + .13, z - .09, z - .02, 'yellow')
+            for i in range(5): x = x0 + i * (x1 - x0) / 4; pipe([(x, -w + .1, z - .06), (x, -1.33 if z > 10 else -in_ + .2, z - (.85 if z > 10 else .8))], .03, 'yellow', 0, 8)
 
 @model('shaft_generator', 'Shaft generator / motor', 'Propulsion')
 def shaft_generator():
@@ -234,7 +235,7 @@ def shaft_generator():
             nameplate((0, .7505, .28), 'y', .24, .15); plug((.3, -.76, .1), '-y', .02); [bead([(q * .425, -.72, .03), (q * .425, .72, .03)], .006, 'blue') for q in (-1, 1)]
         with part('Main terminal box', 'Connects the 6.6 kV cables from the frequency converter.', (0, 3.4, 1.0), 1):
             bx(-.55, .55, RO + .25, RO + .75, .3, 1.15, 'blue', .012); bx(-.5, .5, RO + .75, RO + .78, .35, 1.1, 'blue', .006); boltgrid((0, RO + .78, .72), 'y', (-.46, 0, .46), (-.33, .33), .018); [gland((-.33 + .22 * k, RO + .5, .3), '-z', .045, 'brass', 'cred', .5) for k in range(4)]; decal((0, RO + .7815, .85), 'y', .3, .2, 'hv')
-        with part('Terminal bushings', 'Insulate the 6.6 kV phases from the housing.', order=2, inst=[(x, RO + .5, .45) for x in (-.3, 0, .3)], ex=(0, 3.4, 1.9)): insulator((0, 0, 0), 'z', .06, .28); cz(.28, .4, .022, 'copper'); bolt((0, 0, .4), 'z', .02, 'brass')
+        with part('Terminal bushings', 'Insulate the 6.6 kV phases from the housing.', order=2, inst=[(x, RO + .5, .3) for x in (-.3, 0, .3)], ex=(0, 3.4, 1.9)): insulator((0, 0, 0), 'z', .06, .28); cz(.28, .4, .022, 'copper'); bolt((0, 0, .4), 'z', .02, 'brass')
         with part('Speed and position sensor', 'Tells the converter the exact rotor position.', (1.5, -2.3, 0), 1): torus((1.35, 0, 0), 'x', .36, .03, 'dsteel', 60, 10, 0, 180); bx(1.28, 1.42, -.55, -.4, -.06, .06, 'dsteel', .005); pipe([(1.35, -.55, 0), (1.35, -.9, 0), (1.35, -.9, -.6)], .014, 'cblack', .08, 8)
 
 def blade(R, r0, skew=28, tmax=.05, pitch=1.0, mat='propbronze', n=22, m=20, cmax=.62, thick0=None):
@@ -424,7 +425,7 @@ def diesel_generator():
             bx(-4.1, 3.95, s * .85 - .012, s * .85 + .012, .13, .7, 'dgreen', .003); [bx(-4.1, 3.95, s * .85 - .13, s * .85 + .13, a, b, 'dgreen', .004) for a, b in ((.12, .145), (.68, .705))]; [bx(x - .008, x + .008, *sorted((s * .862, s * .975)), .145, .68, 'dgreen', .002) for x in [-3.7 + .62 * k for k in range(13)]]
             [bx(a, b, s * .85 - .2, s * .85 + .2, .705, .74, 'dgreen', .004) for a, b in ((-3.95, -1.6), (x0 - .02, x1 + .02))]; bead([(-4.08, s * .865, .147), (3.93, s * .865, .147)], .006, 'dgreen')
         for x in (-4.05, -3.0, -1.9, -.8, .3, 1.5, 2.7, 3.9): bx(x - .01, x + .01, -.84, .84, .16, .68, 'dgreen', .003); [bx(x - .06, x + .06, -.84, .84, a, a + .018, 'dgreen', .003) for a in (.15, .662)]
-        bx(-.7, 3.4, -.75, .75, .16, .22, 'dgreen', .01); [lug((x, s * .985, .5), 'y', .12, .16, .03, 'dgreen') for x in (-3.5, 3.4) for s in (-1, 1)]; plug((3.4, -.4, .19), 'x', .025); cy(-.98, -.86, .05, 'dgreen', 1.9, .42, seg=24); cy(-1.0, -.98, .055, 'brass', 1.9, .42, seg=8)
+        bx(-.7, 3.4, -.75, .75, .16, .22, 'dgreen', .01); [lug((x, s * .985, .5), 'y', .12, .16, .03, 'dgreen') or bx(x - .05, x + .05, *sorted((s * .855, s * .99)), .44, .56, 'dgreen', .004) for x in (-3.5, 3.4) for s in (-1, 1)]; plug((3.4, -.4, .19), 'x', .025); cy(-.98, -.86, .05, 'dgreen', 1.9, .42, seg=24); cy(-1.0, -.98, .055, 'brass', 1.9, .42, seg=8)
     with part('Rubber mounts', 'Keep engine vibration out of the ship structure.', order=1, inst=[(x, s * .85, 0) for x in (-3.8, -2.4, -.9, .7, 2.2, 3.6) for s in (-1, 1)], ex=(0, 0, -1.3)):
         bx(-.13, .13, -.1, .1, 0, .016, 'dsteel', .004); [bolt((x, y, .016), 'z', .012) for x in (-.1, .1) for y in (-.07, .07)]; lathe([(.016, .0), (.016, .095), (.03, .1), (.045, .085), (.06, .092), (.075, .085), (.098, .078), (.098, 0)], 'rubber', (0, 0, 0), 'z', 36, ch=0); cz(.096, .12, .08, 'dsteel', seg=32)
     with part('Engine block', 'One-piece casting that holds the crankshaft, cylinder liners and camshaft.', (0, 0, 0), 9, case=True):
@@ -527,7 +528,7 @@ def diesel_generator():
         with at(z=ZC): prism([(r * math.cos(2 * PI * (i + o) / n), r * math.sin(2 * PI * (i + o) / n)) for i in range(n) for o, r in ((-.27, .56), (-.14, .585), (.14, .585), (.27, .56))], x0 - .36, x0 - .32, 'steel', 'x', [circ(.5, 48)], ch=.002); lathe([(x0 - .36, .1), (x0 - .36, .26), (x0 - .34, .3), (x0 - .34, .46), (x0 - .365, .5), (x0 - .365, .552), (x0 - .302, .552), (x0 - .302, .1)], 'castdark', seg=72, ch=.004); bolts((x0 - .36, 0, 0), '-x', .2, 12, .022); [cx(x0 - .342, x0 - .338, .03, 'black', y=.38 * math.cos(a), z=.38 * math.sin(a), seg=20, ch=0) for a in [2 * PI * k / 8 for k in range(8)]]
     with part('Flywheel guard', 'Covers the flywheel and coupling.', (0, 0, 1.3), 1, case=True):
         lathe([(x0 - .62, .624), (x0 - .62, .63), (x0 - .05, .63), (x0 - .05, .624)], 'yellow', (0, 0, ZC), a0=-90, a1=90, seg=72, ch=0); [lathe([(a, .625), (a, .65), (a + .02, .65), (a + .02, .625)], 'yellow', (0, 0, ZC), a0=-90, a1=90, seg=72, ch=0) for a in (x0 - .62, x0 - .345, x0 - .07)]
-        for s in (-1, 1): bx(x0 - .62, x0 - .05, *sorted((s * .624, s * .63)), ZC - .3, ZC, 'yellow', 0); [bx(a, a + .02, *sorted((s * .625, s * .65)), ZC - .3, ZC, 'yellow', 0) for a in (x0 - .62, x0 - .345, x0 - .07)] # straight sides, so that it lifts off the wheel
+        for s in (-1, 1): bx(x0 - .62, x0 - .05, *sorted((s * .624, s * .63)), ZC - .3, ZC, 'yellow', 0); [bx(a, a + .02, *sorted((s * .625, s * .65)), ZC - .3, ZC, 'yellow', 0) for a in (x0 - .62, x0 - .345, x0 - .07)] ; [(bx(a, a + .05, *sorted((s * .624, s * .65)), .7, ZC - .28, 'yellow', .002), bx(a, a + .05, *sorted((s * .624, s * .8)), .7, .725, 'yellow', .002)) for a in (x0 - .62, x0 - .1)] # straight sides, so that it lifts off the wheel
         for q in range(-7, 8):
             a = math.radians(q * 12); d = V((0, math.sin(a), math.cos(a))); [lathe([(0, 0), (0, .02), (.0012, .02), (.0012, 0)], 'black', V((x0 + b, 0, ZC)) + d * .6295, d, 10, ch=0) for b in (-.55, -.48, -.41, -.27, -.2, -.13)] if S.detail >= 1 else None
         bow((x0 - .42, 0, ZC + .64), (x0 - .26, 0, ZC + .64), 'z', .05, .008, 'steel')
