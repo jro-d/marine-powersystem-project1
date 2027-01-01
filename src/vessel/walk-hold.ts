@@ -9,7 +9,7 @@ import type { Space } from './indoor';
 import { BOX, hatchOf, loaded, rowAt, TIER, tierAt } from './twin-island/holds';
 import { HOLDS, hull } from './twin-island/ship';
 import type { Place } from './walk-ends';
-import { box3, DARK, floorSurface, FRAME, grateSurface, PAINT, rails, RED, sheet, sheetWith, span, STEEL, towerStairs, YELLOW, type Deck } from './walk-kit';
+import { box3, DARK, floorSurface, FRAME, grateSurface, PAINT, rails, RED, sheet, sheetWith, span, STEEL, towerStairs, YELLOW, lampArms, type Deck } from './walk-kit';
 
 const sides = [-1, 1] as const, GREEN = { back: '#12733f', ink: '#ffffff' }, NAVY = { back: '#0f3050', ink: '#ffffff' };
 const COLORS = [0xa8322d, 0x23507f, 0xd9dbd8, 0x2f7f78, 0xc98d2b, 0x7f3a2e, 0x8d9598, 0x243447];
@@ -71,7 +71,7 @@ export function buildHold(p: Place): Deck {
   under.add(PAINT, sheet(hx0, hx1, hz0, hz1, hy, true), 0.8); under.add(PAINT, sheet(top, hx1, hz0, hz1, D, true), 0.8); lay(steel, sheet(top, hx1 + 0.1, hz0, hz1, Y.main)); b.box(FRAME, top - 0.03, top, D - 0.1, Y.main + 0.003, hz0, hz1);
   towerStairs(b, lay, HOLD_TOWER); rails(b, Y.main, [[top, hz0 + 0.05, top, mid - 0.06]]); p.thing('Stairs', 'Fourteen flights, from the floor of the hold to the open deck', box3(HOLD_TOWER.far, HOLD_TOWER.near, F, D, hz0, hz1));
   // The second way out: a ladder with a cage, and a platform to rest on half-way
-  const lx = C.x0 + 0.42, lz = 21.5; b.ladder(lx, lz, F, D); for (let y = 4.8; y < 32; y += 0.95) for (const [z0, z1] of [[lz - 0.36, lz - 0.33], [lz + 0.33, lz + 0.36]]) b.box(YELLOW, lx, lx + 0.4, y, y + 0.05, z0, z1); for (let y = 4.8; y < 32; y += 0.95) b.box(YELLOW, lx + 0.38, lx + 0.41, y, y + 0.05, lz - 0.36, lz + 0.36);
+  const lx = C.x0 + 0.42, lz = 21.5; b.ladder(lx, lz, F, D); for (let y = 4.8; y < 32; y += 0.95) for (const [z0, z1] of [[lz - 0.36, lz - 0.33], [lz + 0.33, lz + 0.36]]) b.box(YELLOW, lx, lx + 0.4, y, y + 0.05, z0, z1); for (let y = 4.8; y < 32; y += 0.95) { b.box(YELLOW, lx + 0.38, lx + 0.41, y, y + 0.05, lz - 0.36, lz + 0.36); for (const d of [-1, 1]) b.box(YELLOW, lx - 0.02, lx + 0.02, y, y + 0.05, Math.min(lz + d * 0.2, lz + d * 0.36), Math.max(lz + d * 0.2, lz + d * 0.36)); } for (const z of [lz - 0.3, lz, lz + 0.3]) b.box(YELLOW, lx + 0.38, lx + 0.4, 4.8, 31.45, z - 0.02, z + 0.02);
   p.thing('Ladder', 'The second way out of the hold', box3(lx - 0.1, lx + 0.42, F, D, lz - 0.4, lz + 0.4)); signs.put('Second way out', [C.x0 + 0.16, F + 1.7, lz - 1.1], 1, 0.9, 0.16, GREEN);
 
   // What keeps a hold safe: bilge wells, fans, smoke detection and carbon dioxide
@@ -81,12 +81,12 @@ export function buildHold(p: Place): Deck {
     p.thing('Air duct', 'A fan on deck changes the air in the hold', box3(C.x1 - 0.9, C.x1 - 0.1, F + 2.4, D, z - 0.6, z + 0.6)); signs.put('Hold fan', [C.x1 - 0.91, F + 4.1, z], 3, 0.8, 0.18, NAVY);
     b.rod(RED, [C.x1 - 0.3, D - 0.5, d * 1.5], [C.x1 - 0.3, D - 0.5, d * 24], 0.05); for (const o of [4, 10.8, 17.6]) b.rod(RED, [C.x1 - 0.3, D - 0.5, d * o], [C.x1 - 0.3, D - 1, d * o], 0.035); p.thing('Fire pipe', 'Carbon dioxide from the CO₂ room comes out here if cargo burns', box3(C.x1 - 0.4, C.x1 - 0.2, D - 1.1, D - 0.4, d * 1.5, d * 24));
   }
-  b.rod(STEEL, [C.x1 - 0.2, F + 1.6, 4.9], [C.x1 - 0.2, D, 4.9], 0.03); b.box(0xd9dcda, C.x1 - 0.3, C.x1 - 0.12, F + 1.35, F + 1.65, 4.77, 5.03); signs.put('Smoke detection', [C.x1 - 0.31, F + 1.86, 4.9], 3, 0.9, 0.16, NAVY); p.thing('Smoke detection', 'A fan draws air from the hold through this pipe to a detector on the bridge', box3(C.x1 - 0.34, C.x1 - 0.1, F + 1.3, D, 4.7, 5.1));
+  b.rod(STEEL, [C.x1 - 0.2, F + 1.6, 4.9], [C.x1 - 0.2, D, 4.9], 0.03); b.box(0xd9dcda, C.x1 - 0.3, C.x1 - 0.12, F + 1.35, F + 1.65, 4.77, 5.03); signs.put('Smoke detection', [C.x1 - 0.235, F + 1.86, 4.9], 3, 0.9, 0.16, NAVY); p.thing('Smoke detection', 'A fan draws air from the hold through this pipe to a detector on the bridge', box3(C.x1 - 0.34, C.x1 - 0.1, F + 1.3, D, 4.7, 5.1));
   signs.put('HOLD 3', [C.x1 - 0.17, F + 4.6, 1.6], 3, 3.2, 0.9); signs.put('HOLD 3', [C.x0 + 0.17, F + 4.6, 12.6], 1, 3.2, 0.9); signs.put('Way out: open deck', [C.x1 - 0.02, F + 2.5, mid], 3, 1.5, 0.24, GREEN); signs.put('Cargo hold 3', [hx1 - 0.015, Y.main + 2.2, mid], 3, 0.8, 0.1, GREEN); signs.put('Watertight bulkhead', [C.x1 - 0.17, F + 1.7, -1.4], 3, 1.5, 0.2);
-  for (let k = 1; k < TIER.n; k++) signs.put(String(k + 1), [C.x1 - 0.16, tierAt(k) + 0.6, 10.2], 3, 0.5, 0.5, { size: 0.8 });
+  for (let k = 1; k < TIER.n; k++) signs.put(String(k + 1), [C.x1 - 0.16, tierAt(k) + 0.6, 10.2], 3, 0.5, 0.5, { size: 0.8, deep: 0.17 });
 
   // Lamps on the bulkheads at four heights, below the deck, and on the stairs
-  const lamps: Space['lamps'] = []; for (const [i, y] of [6.6, 14.4, 22.2, 30.4].entries()) { for (const z of [-15, -2.4, 14.6, 21]) lamps.push(p.lamp([C.x1 - 0.55, y, z], F, i ? 26 : 18, i === 1 && z === 14.6, [0.22, 1.4])); for (const z of [10, 17]) lamps.push(p.lamp([C.x0 + 0.5, y, z], F, i ? 24 : 18, i === 2 && z === 10, [0.22, 1.4])); }
+  const lamps: Space['lamps'] = []; for (const [i, y] of [6.6, 14.4, 22.2, 30.4].entries()) { for (const z of [-15, -2.4, 14.6, 21]) lamps.push(p.lamp([C.x1 - 0.55, y, z], F, i ? 26 : 18, i === 1 && z === 14.6, [0.22, 1.4])); for (const z of [10, 17]) lamps.push(p.lamp([C.x0 + 0.5, y, z], F, i ? 24 : 18, i === 2 && z === 10, [0.22, 1.4])); for (const z of [-15, -2.4, 14.6, 21]) lampArms(b, [C.x1 - 0.55, y, z], [0.22, 1.4], { x: C.x1 }); for (const z of [10, 17]) lampArms(b, [C.x0 + 0.5, y, z], [0.22, 1.4], { x: C.x0 }); }
   const up = [p.lamp([259.4, hy - 0.08, mid], Y.main, 2.6, true, [0.9, 0.18]), p.lamp([261.5, hy - 0.08, mid], Y.main, 2.2, false, [0.9, 0.18])];
   const spaces: Space[] = [{ box: [C.x0 - 0.2, C.x1 + 0.2, -W - 0.1, W + 0.1], walls: [C.x0, C.x1, -W, W], height: cover - F, floor: 0x7d5a50, lamps, plans: [0, 0], ambient: 1.05 }, { box: [H.x0, H.x1 - 0.02, H.z0, H.z1], y: Y.main, height: hy - Y.main, floor: 0x86968c, lamps: up, plans: [1, 1], ambient: 1.3 }, { box: [hatch[0], hatch[1], -open, open], y: F, walls: [C.x0, C.x1, -W, W], height: cover - F, floor: 0x7d5a50, lamps, plans: [1, 1], ambient: 1.05 }];
   p.map(HOLD, F, map); p.landings(HOLD_TOWER);

@@ -191,14 +191,29 @@ export function createRadars(positions: THREE.Vector3[]): THREE.Group {
   return group;
 }
 
-let helmTime = 0, helm = 0;
+/** How much of the other machines is seen while one is picked on the see-through ship. */
+export const FADED = 0.15;
+const ghosts = new WeakMap<THREE.Material, THREE.Material>();
+/** Fade a machine, or bring it back. Machines share their materials, and so do their faded copies. */
+export function fadeEquipment(machine: THREE.Object3D, faded: boolean) {
+  machine.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o.userData.halo || o.material === proxyMaterial) return;
+    if (!faded) { if (o.userData.own) { o.material = o.userData.own; delete o.userData.own; } return; }
+    if (o.userData.own) return; const own = o.userData.own = o.material as THREE.Material;
+    let ghost = ghosts.get(own);
+    if (!ghost) { ghost = own.clone(); ghost.onBeforeCompile = own.onBeforeCompile; ghost.customProgramCacheKey = own.customProgramCacheKey; ghost.transparent = true; ghost.opacity = own.opacity * FADED; ghosts.set(own, ghost); }
+    o.material = ghost;
+  });
+}
+
+let helm = 0;
 /** Rudder angle in radians, as the steering gear holds it. */
 export let rudderAngle = 0;
-/** Turn everything that moves: supplied machines at their display speed, each shaft line at its own engine's speed. The rudder goes from
- * side to side to show the steering gear at work, or follows the autopilot (`pilot`, in radians) while the bridge is shown. */
+/** Turn everything that moves: supplied machines at their display speed, each shaft line at its own engine's speed. The rudder
+ * stays in the middle while the ship sails straight, and follows the autopilot (`pilot`, in radians) when the course is changed. */
 export function animateEquipment(dt: number, live: Set<string>, shaftRpm: Record<ShaftKey, number>, radars: boolean, pilot?: number) {
-  helmTime += dt;
-  const wanted = pilot ?? Math.sin(helmTime * .5) * Math.PI / 9, steering = live.has('steer1') || live.has('eSteer');
+  // On a straight course the autopilot corrects by less than a degree, which is not drawn
+  const wanted = pilot && Math.abs(pilot) > .026 ? pilot : 0, steering = live.has('steer1') || live.has('eSteer');
   if (steering) helm += Math.max(-.21 * dt, Math.min(.21 * dt, wanted - helm));
   if (steering) rudderAngle = helm;
   for (const { id, node, motion } of moving) {

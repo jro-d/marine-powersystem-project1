@@ -426,8 +426,8 @@ def safety_barrier():
         [cy(-.63, -.6, .035, 'steel', x, 0.16, seg=16) for x in (-.05, .05)]; bx(-.105, .105, -.61, -.6, 0.16 - .075, 0.16 - .06, 'white', 0)
     with part('Rail clip', 'Holds the barrier on the rail.', (0, 1.0, -.4), 3): bx(-.09, .09, .48, .54, .84, 1.0, 'dark', .008); bx(-.09, .09, .54, .62, .9, .97, 'dark', .008)
     with part('Earth clip', 'Copper contact to the rail. The barrier only protects if this is sound.', (0, 1.0, .4), 3): bx(-.05, .05, .47, .56, 1.3, 1.42, 'copper', .006)
-    with part('Blue tank wires', 'From the transmitter on the tank.', (0, -.9, 1.7), 0): [pipe([(x, -.48, 2.35), (x, -.48, 2.7), (x, -.2, 3.0)], .03, 'cblue', .15, 10) for x in (-.05, .05)]
-    with part('Cabinet wires', 'To the input card.', (0, -.9, -1.7), 0): [pipe([(x, -.48, -.05), (x, -.48, -.35), (x, -.2, -.6)], .03, 'cblack', .15, 10) for x in (-.05, .05)]
+    with part('Blue tank wires', 'From the transmitter on the tank.', (0, -.9, 1.7), 0): [pipe([(x, -.48, 2.19), (x, -.48, 2.7), (x, -.2, 3.0)], .03, 'cblue', .15, 10) for x in (-.05, .05)]
+    with part('Cabinet wires', 'To the input card.', (0, -.9, -1.7), 0): [pipe([(x, -.48, .09), (x, -.48, -.35), (x, -.2, -.6)], .03, 'cblack', .15, 10) for x in (-.05, .05)]
 
 @instrument('communicator', 'Handheld communicator')
 def communicator():

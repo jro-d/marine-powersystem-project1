@@ -59,18 +59,23 @@ export class Signs {
   private g: CanvasRenderingContext2D; private c = document.createElement('canvas'); private n = 0; private parts: THREE.BufferGeometry[] = [];
   /** `rows`: room for four small signs in each. */
   constructor(private rows = 32) { this.c.width = 1024; this.c.height = rows * 64; this.g = this.c.getContext('2d')!; }
-  /** `at`: its middle; `turn` as for models: 0 faces starboard, 1 the bow, 2 port, 3 the stern. */
-  put(text: string, at: V3, turn: number, w: number, h: number, { back = '#f7f7f2', ink = '#20282c', size = 0.56, rows = 1 } = {}) {
+  /** `at`: its middle; `turn` as for models: 0 faces starboard, 1 the bow, 2 port, 3 the stern. `deep`: how far its box reaches back to the wall. */
+  put(text: string, at: V3, turn: number, w: number, h: number, { back = '#f7f7f2', ink = '#20282c', size = 0.56, rows = 1, deep = 0 } = {}) {
     if (this.n + rows > this.rows * 4 - 8) return; if (this.n % 4) { if (rows > 1) this.n = Math.ceil(this.n / 4) * 4; } const col = this.n % 4, row = Math.floor(this.n / 4), px = col * 256, py = row * 64, H = 64 * rows, g = this.g, wide = rows > 1 ? Math.min(1024, Math.round(H * w / h)) : 256; this.n += rows > 1 ? rows * 4 : 1;
     g.save(); g.beginPath(); g.rect(px, py, wide, H); g.clip(); g.fillStyle = back; g.fillRect(px, py, wide, H); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const lines = text.split('\n'); let f = H * size / lines.length; g.font = `600 ${f}px "IBM Plex Sans", Arial, sans-serif`; f *= Math.min(1, (wide - 18) / Math.max(...lines.map((l) => g.measureText(l).width))); g.font = `600 ${f}px "IBM Plex Sans", Arial, sans-serif`; lines.forEach((l, i) => g.fillText(l, px + wide / 2, py + H / 2 + (i - (lines.length - 1) / 2) * H * 0.82 / lines.length + 1)); g.restore();
     const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (px + 1 + uv.getX(i) * (wide - 2)) / 1024, 1 - (py + 1 + (1 - uv.getY(i)) * (H - 2)) / this.c.height);
     this.parts.push(p.applyMatrix4(turned(...at, turn)));
+    if (deep) { const box = new THREE.BoxGeometry(w, h, deep).translate(0, 0, -deep / 2 - 0.002), c = box.attributes.uv; for (let i = 0; i < c.count; i++) c.setXY(i, (px + 3) / 1024, 1 - (py + 3) / this.c.height); this.parts.push(box.applyMatrix4(turned(...at, turn))); }
   }
   /** Without `light` they stand in the open air. */
   mesh(light?: DeckLight) { const map = new THREE.CanvasTexture(this.c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map, roughness: light ? 0.5 : 0.8, color: light ? 0xc8c8c8 : 0xe8e8e8 }); return new THREE.Mesh(mergeGeometries(this.parts), light ? light.of(m) : m); }
 }
 
 export const lampOn = new THREE.MeshBasicMaterial({ color: 0xfffbf0 }), lampSafe = new THREE.MeshBasicMaterial({ color: 0xfff3d8 }), glass = new THREE.MeshStandardMaterial({ color: 0xcfe6ee, roughness: 0.05, transparent: true, opacity: 0.1, depthWrite: false });
+/** Two arms that hold a lamp at `at` from a wall across the ship at `x`, or along it at `z`. */
+export function lampArms(b: Build, [x, y, z]: V3, size: readonly [number, number], wall: { x: number } | { z: number }) {
+  for (const k of [-0.3, 0.3]) if ('x' in wall) b.box(STEEL, Math.min(x, wall.x), Math.max(x, wall.x), y + 0.06, y + 0.1, z + k * size[1] - 0.02, z + k * size[1] + 0.02); else b.box(STEEL, x + k * size[0] - 0.02, x + k * size[0] + 0.02, y + 0.06, y + 0.1, Math.min(z, wall.z), Math.max(z, wall.z));
+}
 /** The picture on an exit sign shines, also in a blackout. */
 const glow = new Map<THREE.Material, THREE.Material>();
 export function glowing(material: THREE.Material) { if (!(material instanceof THREE.MeshStandardMaterial) || !material.map) return material; let m = glow.get(material); if (!m) { m = material.clone(); const own = m as THREE.MeshStandardMaterial; own.emissiveMap = material.map; own.emissive.set(0xffffff); own.emissiveIntensity = 0.75; glow.set(material, m); } return m; }

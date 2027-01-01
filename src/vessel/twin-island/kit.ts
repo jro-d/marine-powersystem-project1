@@ -122,27 +122,28 @@ const refrigerationUnit = () => canvasTexture(128, 136, (g, w, h) => {
 type Look = [solid: THREE.Material | null, glass: THREE.Material | null];
 /** Claude orange topsides, rust red underbody, forest green decks, cream houses (see brand.ts). Each entry is [solid look, translucent look]. */
 function makeMaterials() {
-  const line = 0x12304a, glass = 0x235fa8;
+  // The see-through ship is light grey all over, so that only the machines inside have colour
+  const line = 0x9aa5ab, glass = 0xd3d9dc;
   return {
-    topsides: [paint(HULL_ORANGE, 0.42, 0.05, { side: THREE.DoubleSide }), xray(glass, 0.05, 0.55)],
-    under: [paint(RUST_RED, 0.62, 0.05, { side: THREE.DoubleSide }), xray(RUST_RED, 0.06, 0.5)],
-    stripe: [paint(COLOR.cream, 0.5), xray(glass, 0.3, 0.5)],
+    topsides: [paint(HULL_ORANGE, 0.42, 0.05, { side: THREE.DoubleSide }), xray(glass, 0.07, 0.3)],
+    under: [paint(RUST_RED, 0.62, 0.05, { side: THREE.DoubleSide }), xray(glass, 0.07, 0.3)],
+    stripe: [paint(COLOR.cream, 0.5), xray(glass, 0.12, 0.3)],
     deck: [paint(0x07503d, 0.85), xray(glass, 0.02, 0.06)],
     platform: [null, xray(line, 0.1, 0.06)],
-    house: [paint(COLOR.white, 0.5), xray(0x33566d, 0.03, 0.09)],
-    accent: [paint(COLOR.blue, 0.5), xray(COLOR.blue, 0.25, 0.35)],
-    green: [paint(COLOR.green, 0.5), xray(COLOR.green, 0.25, 0.35)],
-    clay: [paint(COLOR.terracotta, 0.5), xray(COLOR.terracotta, 0.25, 0.35)],
+    house: [paint(COLOR.white, 0.5), xray(glass, 0.03, 0.09)],
+    accent: [paint(COLOR.blue, 0.5), xray(glass, 0.16, 0.2)],
+    green: [paint(COLOR.green, 0.5), xray(glass, 0.16, 0.2)],
+    clay: [paint(COLOR.terracotta, 0.5), xray(glass, 0.16, 0.2)],
     window: [paint(0x14222c, 0.12, 0.4), xray(line, 0.08, 0.08)],
     steel: [paint(0x8e979c, 0.6, 0.2), xray(line, 0.04, 0.12)],
     dark: [paint(COLOR.charcoal, 0.65, 0.2), xray(line, 0.16, 0.25)],
     rail: [paint(0xe4e8e8, 0.6), xray(line, 0.07, 0)],
     hatch: [paint(COLOR.slate, 0.75), xray(glass, 0.015, 0.04)],
-    boat: [paint(COLOR.rust, 0.45), xray(COLOR.rust, 0.35, 0.5)],
+    boat: [paint(COLOR.rust, 0.45), xray(glass, 0.2, 0.4)],
     shaft: [paint(0xc79a4b, 0.28, 0.85), paint(0xc79a4b, 0.28, 0.85)],
     box: [paint(0xffffff, 0.7, 0.05, { map: corrugation() }), null],
     reeferEnd: [paint(0xffffff, 0.6, 0.05, { map: refrigerationUnit() }), null],
-    reeferGhost: [null, xray(COLOR.cyan, 0.07, 0.2)],
+    reeferGhost: [null, xray(glass, 0.04, 0.12)],
     boxGhost: [null, xray(glass, 0.02, 0.1)],
     holdGhost: [null, xray(glass, 0.012, 0.05)],
     // Inside a cargo hold. Its sides are seen from inside only
@@ -152,18 +153,18 @@ function makeMaterials() {
     guide: [paint(0xd9a441, 0.6, 0.1), null],
     bulkhead: [null, xray(line, 0.12, 0.08)],
     inner: [null, xray(line, 0.03, 0.08)],
-    watertight: [null, xray(0x2fd07f, 0.6, 0.9)],
+    watertight: [null, xray(glass, 0.2, 0.4)],
     tunnel: [paint(0x7c8a90, 0.6, 0.1, { side: THREE.DoubleSide }), xray(line, 0.05, 0.2)],
     // Same in both looks: small things worth seeing in either
     gear: [paint(0xd5dadc, 0.45, 0.3), paint(0xd5dadc, 0.45, 0.3)],
     zinc: [paint(0xb9c0c2, 0.5, 0.4), xray(line, 0.12, 0.2)],
     door: [paint(0xc9d0d2, 0.5), xray(line, 0.05, 0.05)],
-    teak: [paint(0x9a6b41, 0.7), xray(0x9a6b41, 0.12, 0.1)],
+    teak: [paint(0x9a6b41, 0.7), xray(glass, 0.06, 0.08)],
     wood: [paint(0xb07a45, 0.8), paint(0xb07a45, 0.8)],
     rope: [paint(0xd8cba2, 0.9), paint(0xd8cba2, 0.9)],
     screen: [paint(0xbfdbe6, 0.08, 0, { transparent: true, opacity: 0.3, depthWrite: false }), xray(line, 0.05, 0.05)],
     bore: [paint(0x07090a, 1), xray(line, 0.2, 0.1)],
-    lamp: [paint(0xfff6dd, 0.4, 0, { emissive: 0xfff0c8, emissiveIntensity: 0.5 }), xray(0xd9a53a, 0.35, 0.3)],
+    lamp: [paint(0xfff6dd, 0.4, 0, { emissive: 0xfff0c8, emissiveIntensity: 0.5 }), xray(glass, 0.14, 0.2)],
     redLight: [paint(0xe01b1b, 0.3, 0, { emissive: 0xe01b1b, emissiveIntensity: 0.9 }), paint(0xe01b1b, 0.3, 0, { emissive: 0xe01b1b, emissiveIntensity: 0.9 })],
     greenLight: [paint(0x0fae5a, 0.3, 0, { emissive: 0x0fae5a, emissiveIntensity: 0.9 }), paint(0x0fae5a, 0.3, 0, { emissive: 0x0fae5a, emissiveIntensity: 0.9 })],
     room: [paint(0x566268, 0.85, 0, { side: THREE.DoubleSide }), null]
@@ -318,7 +319,7 @@ export class Ship {
     this.group.add(m); return m;
   }
   /** Line work shown only in the translucent view. */
-  lines(geometry: THREE.BufferGeometry, opacity: number, color = 0x12304a) {
+  lines(geometry: THREE.BufferGeometry, opacity: number, color = 0x87939a) {
     const l = new THREE.LineSegments(geometry, lineMat(color, opacity));
     l.userData.look = 'glass'; l.renderOrder = 6; l.raycast = () => {}; this.group.add(l); return l;
   }

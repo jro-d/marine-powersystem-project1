@@ -159,7 +159,7 @@ export function forwardIsland(s: Ship) {
   }
   s.deck = 0;
   // Air conditioning units on the deck beside the aft wall
-  for (const z of [-19, -15.8]) { s.box('house', x0 - 3.2, D + 1, z, 1.7, 1.8, 2.6); s.box('dark', x0 - 4.07, D + 1.05, z, 0.05, 1.3, 2.1); for (const k of [-0.6, 0.6]) s.tube('dark', [x0 - 3.2, D + 1.9, z + k], [x0 - 3.2, D + 1.98, z + k], 0.45); }
+  for (const z of [-19, -15.8]) { s.box('dark', x0 - 3.2, D + 0.05, z, 1.5, 0.12, 2.4); s.box('house', x0 - 3.2, D + 1, z, 1.7, 1.8, 2.6); s.box('dark', x0 - 4.07, D + 1.05, z, 0.05, 1.3, 2.1); for (const k of [-0.6, 0.6]) s.tube('dark', [x0 - 3.2, D + 1.9, z + k], [x0 - 3.2, D + 1.98, z + k], 0.45); }
 
   s.deck = 9;
   // Navigation bridge: wheelhouse across the middle, open lookout wings out to the ship's sides
@@ -346,7 +346,7 @@ export function aftIsland(s: Ship) {
     cagedLadder(s, f.x0, low, y0, stage, -1); cagedLadder(s, f.x0, high, stage, top, -1); door(s, f.x1, y0, 0, 'x', 1);
     s.box('steel', f.x0 - 0.75, stage - 0.06, -0.85, 1.5, 0.12, 3.5); s.box('steel', f.x0 - 0.75, stage - 0.06, 2.2, 1.5, 0.12, 0.4); s.box('steel', f.x0 - 1.32, stage - 0.06, 1.45, 0.36, 0.12, 1.1); s.rail([[f.x0, band[1] - 0.54, -2.4], [f.x0 - 1.45, band[1] - 0.54, -2.4], [f.x0 - 1.45, band[1] - 0.54, 2.4], [f.x0, band[1] - 0.54, 2.4]], 1.1, 1.6);
     { const a = f.x0 + 0.3, b = f.x1 - 0.5, h = wall - 0.5; s.rail([[a, top, high - 0.45], [a, top, -h + 0.9], [a + 0.9, top, -h], [b, top, -h], [b, top, h], [a + 0.9, top, h], [a, top, h - 0.9], [a, top, high + 0.45]]); }
-    s.tube('shaft', [f.x1 + 0.1, top - 1, 1.6], [f.x1 + 0.9, top - 1, 1.6], 0.14); s.tube('shaft', [f.x1 + 0.8, top - 1, 1.6], [f.x1 + 1.05, top - 1, 1.6], 0.3); // whistle
+    s.tube('shaft', [f.x1 - 0.2, top - 1, 1.6], [f.x1 + 0.9, top - 1, 1.6], 0.14); s.tube('shaft', [f.x1 + 0.8, top - 1, 1.6], [f.x1 + 1.05, top - 1, 1.6], 0.3); // whistle
     paintDecal(s, new THREE.PlaneGeometry(5.2, 5.2).rotateY(out > 0 ? 0 : Math.PI).translate((f.x0 + f.x1) / 2, (band[0] + band[1]) / 2, z + out * (wall + 0.03)), 256, 256, (g, W) => drawLogo(g, W / 2, W / 2, W * 0.49), 0.6);
   });
 }

@@ -365,7 +365,23 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     await page.locator('#toggleSolid').click(); await expect.poll(layers).toEqual(shut); expect(errors).toEqual([]);
   });
 
-  test('the ship sails through open water at its true speed, with crew, flag and working rudders', async ({ page }) => {
+  test('the see-through ship is light grey, and a picked machine stands out from the others', async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.waitForFunction(() => (window as any).app?.vessel?.hull?.userData?.hullRoot);
+    /** How much of a machine is seen: the most solid of its parts, because a base plate may be a little clear from the start. */
+    const seen = (...ids: string[]) => page.evaluate((ids) => ids.map((id) => { let most = 0; (window as any).app.vessel.objects.get(id).traverse((o: any) => { if (o.isMesh && !o.userData.halo && o.material.visible !== false) most = Math.max(most, o.material.opacity); }); return +most.toFixed(2); }), ids);
+    await page.evaluate(() => (window as any).app.setMode('power')); await expect(page.locator('#toggleSolid')).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForFunction(() => ['dg1', 'mainEngine', 'busA'].every((id) => { let n = 0; (window as any).app.vessel.objects.get(id).traverse((o: any) => { if (o.isMesh && !o.userData.halo) n += o.geometry.attributes.position.count; }); return n > 1000; }), null, { timeout: 30_000 });
+    // No colour in the hull, and never more than a fifth of it in the way of the view
+    const hull = await page.evaluate(() => { const out: number[][] = []; (window as any).app.vessel.hull.userData.twinIsland.group.traverse((o: any) => { const u = o.isMesh && o.visible && o.material.uniforms; if (u?.base && u.rim) out.push([u.color.value.r, u.color.value.g, u.color.value.b, u.base.value]); }); return out; });
+    expect(hull.length).toBeGreaterThan(10); for (const [r, g, b, a] of hull) { expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(.12); expect(a).toBeLessThanOrEqual(.2); }
+    await page.evaluate(() => (window as any).app.select('')); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([1, 1, 1]);
+    await page.evaluate(() => (window as any).app.select('dg1')); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([1, .15, .15]);
+    await page.evaluate(() => (window as any).app.select('mainEngine')); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([.15, 1, .15]);
+    // On the painted ship nothing fades
+    await page.locator('#toggleSolid').click(); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([1, 1, 1]); expect(errors).toEqual([]);
+  });
+
+  test('the ship sails through open water at its true speed, with crew, flag and rudders that stay still on a straight course', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
@@ -379,7 +395,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     });
     await page.waitForFunction(() => { const o = (window as any).app.vessel.scene.getObjectByName('Seafarers'); return o.visible && o.geometry.attributes.position.count > 3; /* three points stand in until the model has loaded */ }, null, { timeout: 25_000 });
     const before = await read(); await expect.poll(async () => (await read()).water, { timeout: 30_000 }).toBeGreaterThan(before.water + 0.1); const after = await read();
-    expect(after.flag).toBeGreaterThan(before.flag); expect(after.rudder).not.toBe(before.rudder);
+    expect(after.flag).toBeGreaterThan(before.flag); expect([before.rudder, after.rudder]).toEqual([0, 0]);
     expect(after.inside).toBe(0); // no water inside the hull
     // Switching the hull off and on again in the solid look must bring back the ship's own shadow, not only that of the deck gear
     const shadows = await page.evaluate(() => {
@@ -390,7 +406,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     expect(after.crew[0]).toBeLessThan(5); expect(after.crew[1]).toBeGreaterThan(390);
     // Under way from the start: metres sailed are knots x 0.5144 x seconds, the islands pass at the same speed, and the count of metres starts again unseen
     expect(after.near).toBe(false); expect(after.boats).toBeGreaterThanOrEqual(3); expect(after.kn).toBeGreaterThan(17);
-    const from = await read(); await page.waitForTimeout(3000); const to = await read(), way = (to.sailed - from.sailed) / (to.now - from.now);
+    const from = await read(); await page.waitForTimeout(3000); const to = await read(); expect(to.rudder).toBe(0); const way = (to.sailed - from.sailed) / (to.now - from.now);
     expect(way / (to.kn * 0.5144)).toBeGreaterThan(0.93); expect(way / (to.kn * 0.5144)).toBeLessThan(1.07); expect(from.island - to.island).toBeCloseTo(to.sailed - from.sailed, 1);
     const jump = await page.evaluate(() => {
       const v = (window as any).app.vessel, w = v.water, g = v.renderer.getContext(), W = g.drawingBufferWidth, H = g.drawingBufferHeight;
@@ -733,6 +749,7 @@ test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA
     // A new course turns the rudder, then the ship, and the rudder comes back
     const ship = () => page.evaluate(() => { const { bridge } = (window as any).app; return { heading: bridge.heading, rudder: bridge.rudder }; });
     await page.evaluate(() => { (window as any).app.bridge.course = 283; }); await expect.poll(async () => (await ship()).rudder, { timeout: 15_000 }).toBeGreaterThan(8);
+    await expect.poll(() => page.evaluate(() => (window as any).app.vessel.scene.getObjectByName('Rudder').rotation.y * 180 / Math.PI), { timeout: 10_000 }).toBeGreaterThan(6); // the real rudder turns with it
     await expect.poll(async () => Math.abs((await ship()).heading - 283), { timeout: 45_000 }).toBeLessThan(0.6); expect(Math.abs((await ship()).rudder)).toBeLessThan(5);
     // In a blackout the battery keeps the chart, not the radar
     await page.evaluate(() => { const { app } = window as any; app.startScene('blackout'); }); await page.waitForFunction(() => { const { player } = (window as any).app; if (player.index === 2) player.paused = true; else player.hold = 0; return player.paused; }, null, { polling: 20, timeout: 30_000 });

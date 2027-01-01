@@ -322,7 +322,7 @@ def earth_switch():
 def portable_earths():
     P3 = (-.35, 0, .35); C = [(p, 0, 0) for p in P3]
     with part('Stand', 'Stands in for the busbar room of a panel.', (0, .5, 0), 7):
-        [bx(x - .025, x + .025, .1, .15, 0, 1.5, 'dark', .005) for x in (-.6, .6)]; bx(-.62, .62, .1, .15, 1.45, 1.5, 'dark', .005); [bx(x - .04, x + .04, -.25, .35, 0, .03, 'dark', .006) for x in (-.6, .6)]; bx(-.62, .62, .1, .13, .9, .95, 'dark', .005)
+        [bx(x - .025, x + .025, .1, .15, 0, 1.5, 'dark', .005) for x in (-.6, .6)]; bx(-.62, .62, .1, .15, 1.45, 1.5, 'dark', .005); [bx(x - .04, x + .04, -.25, .35, 0, .03, 'dark', .006) for x in (-.6, .6)]; bx(-.62, .62, .1, .13, .9, .95, 'dark', .005); bx(-.62, .62, .1, .15, 1.255, 1.305, 'dark', .005)
         stand_feet((-.6, .6), -.25, .35); [prism([(x, 1.45), (x + s * .1, 1.45), (x, 1.35)], .121, .129, 'dark', 'y', ch=0) for x, s in ((-.575, 1), (.575, -1))]
     with part('Insulators', 'Carry the bars.', order=6, inst=[(p, .1, 1.28) for p in P3], ex=(0, .25, 0)):
         insulator((0, 0, 0), '-y', .05, .16)
