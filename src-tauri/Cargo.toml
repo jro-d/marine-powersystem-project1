@@ -1,7 +1,7 @@
 [package]
-name = "marine-power-system-simulator"
+name = "keel-to-bridge"
 version = "1.0.0"
-description = "Marine Power System Simulator as an app of its own"
+description = "Keel to Bridge as an app of its own"
 license = "GPL-3.0-or-later"
 edition = "2021"
 

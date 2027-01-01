@@ -43,7 +43,7 @@ fn main() {
         .setup(|app| {
             let place = remembered(app.handle());
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Marine Power System Simulator").inner_size(place.width, place.height).min_inner_size(900.0, 600.0).center().maximized(place.maximized)
+                .title("Keel to Bridge").inner_size(place.width, place.height).min_inner_size(900.0, 600.0).center().maximized(place.maximized)
                 .background_color(tauri::window::Color(11, 38, 52, 255))
                 // The first switches are Tauri's own; the last asks for the strong graphics card on laptops that have two
                 .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu")

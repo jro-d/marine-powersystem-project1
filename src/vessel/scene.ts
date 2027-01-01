@@ -19,7 +19,7 @@ import {
 import { byId, connections, equipment, flowsBackwards, shaftLineOf, type ShaftKey, type SimState, type Connection, connectionState } from '../core/network';
 import { createVessel, vesselTanks, setThrusterCutaway, setVesselHullLook, setVesselHullVisible, setWireDuctLook, setBridgeRoof, setHouse, setStores, setWalkDecks, openHold, ROOF_RISE } from './vessel';
 import { animateEquipment, createRadars, fadeEquipment, rudderAngle, createVesselEquipment } from './equipment';
-import { TANKS, tankById } from '../core/tanks';
+import { CONTENTS, TANKS, tankById } from '../core/tanks';
 import { GROUPS, nameOf, type Group, type GroupId } from '../core/groups';
 import { RADARS, FUNNEL_TOPS } from './twin-island/islands';
 import { HOLDS, RUDDERS, shell } from './twin-island/ship';
@@ -34,7 +34,10 @@ import type { HvView } from './hv';
 import type { BridgeView } from './bridge';
 import type { RoomsView } from './rooms';
 import type { DrillView } from './drills';
-import type { WalkView } from './walk';
+import type { Ask, WalkView } from './walk';
+import type { TraceLine, TraceNode, TraceView } from './trace';
+import { SERVICES, type Piece, type Service } from './pipe-work';
+import { focusedCircuit, hasPower } from '../core/trace';
 import { AUX, CASING, DECK, HOLD, STEERING, THRUSTERS as THRUSTER_ROOM } from '../core/walk-ship';
 import type { Steps } from '../core/walk';
 import { HOUSE_MACHINES, ROOMS, roomById, type OpenLevel } from '../core/rooms';
@@ -66,93 +69,6 @@ const EQUIPMENT_TIER = new Map<string, ConnectionTier>(equipment.map((e) => {
   return [e.id, e.kind === 'bus' && out ? connectionTier(out) : tier];
 }));
 export const getEquipmentTier = (id: string): ConnectionTier => EQUIPMENT_TIER.get(id) ?? 'lv';
-
-/**
- * Traces the active upstream supply chain and downstream branches for a selected equipment or connection.
- */
-function computeFocusedCircuit(selection: string, state: SimState, live: Set<string>): { edges: Set<string>; nodes: Set<string> } {
-  const edges = new Set<string>();
-  const nodes = new Set<string>();
-  if (!selection) return { edges, nodes };
-
-  const TIE_IDS = new Set(['tie', 'lvTie', 'consumerTie']);
-  const BUS_IDS = new Set(equipment.filter(e => ['bus', 'emergency-bus', 'reefer'].includes(e.kind)).map(e => e.id));
-
-  const selConn = connections.find(c => c.id === selection);
-  const startNodes = selConn ? [selConn.from, selConn.to] : [selection];
-  if (selConn) edges.add(selConn.id);
-  for (const n of startNodes) nodes.add(n);
-
-  // 1. Upstream BFS (trace back toward power sources)
-  const upQueue = [...startNodes];
-  const upVisited = new Set<string>(startNodes);
-  while (upQueue.length > 0) {
-    const curr = upQueue.shift()!;
-    const incoming = connections.filter(c => c.to === curr && !TIE_IDS.has(c.id));
-    const liveIncoming = incoming.filter(c => connectionState(c, state, live) === 'live');
-    const chosenIncoming = liveIncoming.length > 0 ? liveIncoming : incoming;
-
-    let fedDirectly = false;
-    for (const c of chosenIncoming) {
-      if (connectionState(c, state, live) === 'live' || !live.has(curr)) {
-        edges.add(c.id);
-        nodes.add(c.from);
-        if (connectionState(c, state, live) === 'live') fedDirectly = true;
-        if (!upVisited.has(c.from)) {
-          upVisited.add(c.from);
-          upQueue.push(c.from);
-        }
-      }
-    }
-
-    // Cross bus-tie only if this bus is not already directly fed on its own side
-    if (!fedDirectly) {
-      const ties = connections.filter(c => TIE_IDS.has(c.id) && (c.from === curr || c.to === curr));
-      for (const t of ties) {
-        if (connectionState(t, state, live) === 'live') {
-          const other = t.from === curr ? t.to : t.from;
-          edges.add(t.id);
-          nodes.add(other);
-          if (!upVisited.has(other)) {
-            upVisited.add(other);
-            upQueue.push(other);
-          }
-        }
-      }
-    }
-  }
-
-  // 2. Downstream trace
-  if (BUS_IDS.has(selection)) {
-    // For a switchboard busbar, highlight its direct outgoing feeders and bus-tie
-    for (const c of connections) {
-      if (c.from === selection || (TIE_IDS.has(c.id) && c.to === selection)) {
-        edges.add(c.id);
-        nodes.add(c.from);
-        nodes.add(c.to);
-      }
-    }
-  } else {
-    // For generators, transformers, drives, and loads, trace downstream chain
-    const downQueue = selConn ? [selConn.to] : [selection];
-    const downVisited = new Set<string>(downQueue);
-    while (downQueue.length > 0) {
-      const curr = downQueue.shift()!;
-      for (const c of connections) {
-        if (c.from === curr && !TIE_IDS.has(c.id)) {
-          edges.add(c.id);
-          nodes.add(c.to);
-          if (!BUS_IDS.has(c.to) && !downVisited.has(c.to)) {
-            downVisited.add(c.to);
-            downQueue.push(c.to);
-          }
-        }
-      }
-    }
-  }
-
-  return { edges, nodes };
-}
 
 function renderer(host: HTMLElement): THREE.WebGLRenderer {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
@@ -230,7 +146,7 @@ export class VesselView {
   private groupLabels = new Map<GroupId, HTMLButtonElement>();
   private boxes = new Map<string, THREE.Box3>();
   private hovered = '';
-  private flight: { from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3]; t: number } | null = null;
+  private flight: { from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3]; t: number; fov?: [number, number] } | null = null;
   /** What the camera frames until someone moves it: some machines, or the whole ship. A change of size frames it again. */
   private framed: string[] | 'ship' | null = 'ship';
   private solid = false;
@@ -401,7 +317,7 @@ export class VesselView {
     const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
     this.camera.aspect = w / h;
     // The list of tanks or instruments covers the left of a wide stage and the bottom of a narrow one: centre the ship in what is left.
-    this.covered = !this.tanksShown && !((this.instrumentsShown || this.hvShown || this.bridgeShown || this.roomsShown || this.hold) && !this.caption) ? { x: 0, y: Math.min(this.caption, h * .45) } : w > 620 ? { x: 262, y: 0 } : { x: 0, y: h * .42 };
+    this.covered = !this.tanksShown && !((this.instrumentsShown || this.hvShown || this.bridgeShown || this.roomsShown || this.hold || this.tracing) && !this.caption) ? { x: 0, y: Math.min(this.caption, h * .45) } : w > 620 ? { x: 262, y: 0 } : { x: 0, y: h * .42 };
     if (this.covered.x || this.covered.y) this.camera.setViewOffset(w, h, -this.covered.x / 2, this.covered.y / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
     if (this.framed && this.boxes) {
@@ -457,6 +373,7 @@ export class VesselView {
   /** Whether a machine is part of what is shown now. */
   private inView(id: string) {
     if (this.roomsShown && this.openLevel && IN_HOUSE.has(id)) return this.openLevel === 'all' || !!HOUSE_MACHINES[this.openLevel]?.includes(id);
+    if (this.tracing) return !this.interior.has(id) || this.tracing.keep.has(id);
     if (this.walking) return true; if (this.roomsShown && this.openLevel === 'below') return vesselLayout[id].space === 'hull' || !this.interior.has(id);
     return !this.interior.has(id) || this.bridgeShown && ON_BRIDGE.has(id) || !!this.shown?.has(id) || id === this.selectedEquipment();
   }
@@ -565,8 +482,7 @@ export class VesselView {
     if (!on) {
       this.walkDecks = []; this.walkDrawn = ''; if (this.walk) { this.walk.group.visible = false; for (const n of [...this.dressed]) this.dressDeck(n, false); this.dressCables(0); if (!this.wires) this.setRealWires(false); this.setCables(false); }
       if (this.bridgeView) this.bridgeView.group.visible = this.bridgeShown; setWalkDecks(this.hull, null); this.radars.visible = true; this.liftRoof(0, true); this.liftHouse(0, true);
-      const b = this.before; if (b) { this.camera.fov = b.fov; this.camera.near = 0.1; this.camera.position.copy(b.eye); this.controls.target.copy(b.target); this.framed = b.framed; this.before = null; }
-      this.controls.enabled = true; this.camera.updateProjectionMatrix(); this.resize(); this.controls.update(); this.renderer.shadowMap.needsUpdate = true; if (this.state) this.update(this.state, this.live, this.selection); return false;
+      this.viewBefore(); this.controls.enabled = true; this.camera.updateProjectionMatrix(); this.resize(); this.controls.update(); this.renderer.shadowMap.needsUpdate = true; if (this.state) this.update(this.state, this.live, this.selection); return false;
     }
     this.watchWork(null); this.flight = null; this.controls.enabled = false; this.hovered = ''; this.renderer.domElement.style.cursor = ''; this.steps = { ahead: 0, right: 0 };
     if (!this.before) this.before = { eye: this.camera.position.clone(), target: this.controls.target.clone(), fov: this.camera.fov, framed: this.framed }; this.framed = null;
@@ -576,11 +492,65 @@ export class VesselView {
       const named = (id: string) => ({ id, name: nameOf(id), object: this.objects.get(id)! }), hull = this.hull.userData;
       this.walk = new WalkView((n) => [...machinesOn(n)].filter((id) => !LAMPS.has(id)).map(named),
         () => ({ group: this.bridgeView!.inside, things: BRIDGE.filter((d) => d.id !== 'b-windows' && this.bridgeView!.boxes.has(d.id) && d.place !== 'outside' && d.place !== 'keel' && d.place !== 'inside').map((d) => ({ id: d.id, name: d.short, box: this.bridgeView!.boxes.get(d.id)! })) }),
-        () => ({ ship: hull.twinIsland, onDeck: ['bess', 'shore'].map(named), vent: hull.arcDuct, trays: hull.wireDucts.children }));
+        () => ({ ship: hull.twinIsland, onDeck: ['bess', 'shore'].map(named), vent: hull.arcDuct, trays: hull.wireDucts.children }), () => this.metreBoxes());
       this.walk.group.visible = false; this.scene.add(this.walk.group);
     }
     this.wires = this.realWires; this.setRealWires(true); await this.walk.prepareNear(); if (!this.walking) return false;
     this.walk.group.visible = true; this.camera.fov = 62; this.camera.near = 0.028; this.camera.updateProjectionMatrix(); this.resize(); this.lightWalk(0); if (this.state) this.update(this.state, this.live, this.selection); void this.walk.prepareAll(); return true;
+  }
+  /** Back to the view from outside that there was before the walk. */
+  private viewBefore() { const b = this.before; if (!b) return; this.camera.fov = b.fov; this.camera.near = 0.1; this.camera.position.copy(b.eye); this.controls.target.copy(b.target); this.framed = b.framed; this.before = null; }
+  // -------------------------------------------------------------------------------------------------------------------
+  // What a thing is connected to: its cables or its pipes on the see-through ship, in the middle of a walk
+  // -------------------------------------------------------------------------------------------------------------------
+  private tracing: { ask: Ask; side: 'power' | 'pipes'; keep: Set<string>; before: VesselView['before']; filter: FlowFilterMode; cable: THREE.Vector3[] | null; pieces: Piece[]; drawn: string | null } | null = null;
+  private traceView?: TraceView; private traceLabels: HTMLDivElement[] = []; private pipeFlow: Record<string, number> = {};
+  private metreBoxes() { const back = new THREE.Matrix4().copy(this.walk!.group.matrixWorld).invert(); return [...equipment.filter((e) => !LAMPS.has(e.id) && vesselLayout[e.id].space !== 'cargo').map((e) => e.id), ...TANKS.map((t) => t.id)].map((id) => ({ id, box: this.box(id).clone().applyMatrix4(back) })); }
+  /** What can be shown of a thing. */
+  sidesOf(ask: Ask): ('power' | 'pipes')[] { if (!this.walk) return []; const sides: ('power' | 'pipes')[] = []; if (ask.id && hasPower(ask.id)) sides.push('power'); if (ask.pipes?.length || ask.id && !ask.lamp && this.walk.pipes.of(ask.id).length) sides.push('pipes'); return sides; }
+  /** Leave the rooms, but not the walk, and look at the connections of a thing from outside. */
+  async startTrace(ask: Ask, side: 'power' | 'pipes'): Promise<{ services: Service[]; nodes: TraceNode[]; flows: boolean }> {
+    const walk = this.walk!, { TraceView, lampCable } = await import('./trace'), first = !this.tracing, place = walk.group.matrixWorld;
+    if (!this.traceView) { this.traceView = new TraceView(); this.scene.add(this.traceView.group); }
+    if (first) {
+      const eye = this.camera.position.clone(), look = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(eye), before = this.before, fov = this.camera.fov;
+      this.before = null; this.tracing = { ask, side, keep: new Set(), before, filter: this.flowFilter, cable: null, pieces: [], drawn: null }; if (this.walking) void this.setWalking(false); this.framed = null;
+      this.camera.fov = fov; this.camera.position.copy(eye); this.controls.target.copy(look); this.camera.updateProjectionMatrix();
+    }
+    const t = this.tracing!; t.ask = ask; t.side = side; t.drawn = null; t.cable = null; t.pieces = []; const nodes: TraceNode[] = [];
+    const named = (id: string): TraceNode => { const tank = tankById[id]; return { id, name: tank?.name ?? nameOf(id), box: this.box(id), chosen: id === ask.id, ...(tank ? { mark: CONTENTS[tank.contents].color } : {}) }; };
+    if (side === 'power') {
+      if (ask.lamp) { const c = this.box(ask.id!), end = c.getCenter(new THREE.Vector3()); end.y = c.max.y; t.cable = lampCable(end.applyMatrix4(place.clone().invert()), ask.lamp).map((p) => p.applyMatrix4(place)); nodes.push({ name: ask.name, box: ask.lamp.clone().applyMatrix4(place).expandByScalar(0.02), mark: 0xffb300, chosen: true }); }
+      const { nodes: ids } = focusedCircuit(ask.id!, this.state, this.live); t.keep = new Set(ids); nodes.push(...[...ids].map(named).map((n) => !ask.lamp ? n : { ...n, chosen: false, ...(n.id === ask.id ? { name: ask.id === 'eLights' ? 'Emergency lighting panel' : 'Lighting panel' } : {}) }));
+    } else {
+      const found = walk.pipes.follow(ask.pipes ?? walk.pipes.of(ask.id!)); t.pieces = found.pieces; const ids = new Set(found.ids); if (ask.id) ids.add(ask.id); t.keep = new Set([...ids].filter((id) => this.objects.has(id)));
+      nodes.push(...[...ids].map(named), ...found.fixtures.map((f) => ({ name: f.name, box: f.box.clone().applyMatrix4(place), mark: 0x3b5566, chosen: !!ask.box?.equals(f.box) })));
+      if (ask.box && !nodes.some((n) => n.chosen)) nodes.push({ name: ask.name, box: ask.box.clone().applyMatrix4(place), mark: 0x3b5566, chosen: true });
+    }
+    nodes.sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen)); this.traceView.nodes = nodes; this.traceView.group.visible = true;
+    for (const l of this.traceLabels) l.remove(); this.traceLabels = nodes.map((n) => { const l = document.createElement('div'); l.className = 'vessel-label trace-label'; l.textContent = n.name; this.host.appendChild(l); return l; });
+    for (const id of t.keep) void this.objects.get(id)!.userData.load();
+    this.flowFilter = 'focus'; this.setCables(true); this.drawTrace(); const fov = this.camera.fov; this.camera.fov = 43; const to = this.viewOf(this.traceView.bounds.clone().expandByScalar(.25)); this.camera.fov = fov;
+    this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to, t: still ? 1 : 0, fov: [fov, 43] };
+    return { services: [...new Set(t.pieces.map((s) => s.service))], nodes, flows: t.pieces.some((s) => !!s.line) };
+  }
+  /** Stop showing connections. The walk goes on with `setWalking(true)`; without it, the view from before the walk comes back. */
+  endTrace(walkOn: boolean) {
+    const t = this.tracing; if (!t) return; this.tracing = null; this.flight = null; this.traceView!.clear(); this.traceView!.group.visible = false; for (const l of this.traceLabels) l.remove(); this.traceLabels = [];
+    this.flowFilter = t.filter; this.setCables(false); this.before = t.before; if (!walkOn) { this.viewBefore(); this.camera.updateProjectionMatrix(); this.resize(); this.controls.update(); } if (this.state) this.update(this.state, this.live, this.selection);
+  }
+  /** Fly to one of the things that the traced one is connected to, or back to all of it. */
+  lookAtNode(k: number | null) { const v = this.traceView, n = k === null ? null : v?.nodes[k]; if (!v || !this.tracing) return; this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: this.viewOf((n?.box ?? v.bounds).clone().expandByScalar(n ? .9 : .25)), t: still ? 1 : 0 }; }
+  /** m³/h through each pipe between the tanks. */
+  setPipeFlow(flow: Record<string, number>) { this.pipeFlow = flow; if (this.tracing?.side === 'pipes') this.drawTrace(); }
+  /** Draw the lines again when something was switched on or off. */
+  private drawTrace() {
+    const t = this.tracing; if (!t || !this.cables) return; const lines: TraceLine[] = [], dead = CABLE_COLOR.dead;
+    if (t.side === 'power') {
+      for (const id of focusedCircuit(t.ask.id!, this.state, this.live).edges) { const run = this.cables.runs.get(id); if (!run) continue; const on = connectionState(run.connection, this.state, this.live) === 'live', points = run.curve.curves.flatMap((c, i) => { const l = c as THREE.LineCurve3; return i ? [l.v2] : [l.v1, l.v2]; }); lines.push({ points, color: on ? TIER_STYLE[run.tier].live : dead, flow: !on ? 0 : flowsBackwards(run.connection, this.state) ? -1 : 1 }); }
+      if (t.cable) { const on = this.live.has(t.ask.id!); lines.push({ points: t.cable, color: on ? TIER_STYLE[t.ask.id === 'eLights' ? 'emergency' : 'consumer'].live : dead, flow: on ? 1 : 0 }); }
+    } else for (const s of t.pieces) lines.push({ points: [s.a, s.b].map((p) => new THREE.Vector3(...p).applyMatrix4(this.walk!.group.matrixWorld)), color: SERVICES[s.service].color, flow: s.line ? Math.sign(Math.round(this.pipeFlow[s.line] ?? 0)) as -1 | 0 | 1 : 0, from: (s.from ?? 0) / GA.hull.metresPerUnit });
+    const now = lines.map((l) => `${l.color}${l.flow}`).join(); if (now === t.drawn) return; t.drawn = now; this.traceView!.draw(lines, this.traceView!.nodes);
   }
   private dressed = new Set<number>();
   /** The machines and devices of a deck stand in the light of its rooms. */
@@ -772,22 +742,23 @@ export class VesselView {
   private fadedFor = '';
   /** On the see-through ship, the picked machine stays as it is and the others fade. With nothing picked, all are fully seen. */
   private fadeOthers(again = false) {
-    const run = connections.find((c) => c.id === this.selection), keep = run ? [run.from, run.to] : this.objects.has(this.selection) ? [this.selection] : [];
-    const on = keep.length > 0 && !this.walking && !this.roomsShown && (!this.solid || !this.hullShown), key = on ? keep.join() : ''; if (key === this.fadedFor && !again) return;
+    const run = connections.find((c) => c.id === this.selection), keep = this.tracing ? [...this.tracing.keep] : run ? [run.from, run.to] : this.objects.has(this.selection) ? [this.selection] : [];
+    const on = (keep.length > 0 || !!this.tracing) && !this.walking && !this.roomsShown && (!this.solid || !this.hullShown), key = on ? `:${keep.join()}` : ''; if (key === this.fadedFor && !again) return;
     this.fadedFor = key; for (const [id, machine] of this.objects) fadeEquipment(machine, on && !keep.includes(id));
-    if (this.fittings) fadeEquipment(this.fittings, on);
+    if (this.fittings) fadeEquipment(this.fittings, on); const quiet = on && !!this.tracing; for (const o of [this.hull.userData.wireDucts, this.hull.userData.arcDuct]) if (o && quiet !== !!o.userData.quiet) { o.userData.quiet = quiet; fadeEquipment(o, quiet); }
   }
   update(state: SimState, live: Set<string>, selection: string) {
+    if (this.tracing) selection = this.tracing.side === 'power' ? this.tracing.ask.id! : '';
     this.state = state; this.live = live; this.selection = selection; this.roomsView?.update(selection);
     this.tellPort(); this.objects.get(this.selectedEquipment() ?? '')?.userData.load(); // it may belong to a mode that was never opened
-    const focused = computeFocusedCircuit(portById[selection] ? 'shore' : selection, state, live);
+    const focused = focusedCircuit(portById[selection] ? 'shore' : selection, state, live);
     this.focusedEdges = focused.edges;
     this.focusedNodes = focused.nodes;
 
-    this.fadeOthers();
+    this.fadeOthers(); this.drawTrace();
     for (const [id, group] of this.objects) {
       const halo = group.children.find(o => o.userData.halo) as THREE.Mesh;
-      halo.visible = !this.roomsShown && !this.walking;
+      halo.visible = !this.roomsShown && !this.walking && !this.tracing;
       const eqTier = getEquipmentTier(id);
       const tierColor = TIER_STYLE[eqTier].live;
       const inFocus = this.focusedNodes.has(id);
@@ -938,7 +909,7 @@ export class VesselView {
     this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: this.framedView(), t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 };
   }
   private updateLabels() {
-    const shown = this.labelsVisible && !this.hold;
+    const shown = this.labelsVisible && !this.hold && !this.tracing;
     const occupied: { x: number; y: number; halfW: number; gap: number }[] = [];
     const entries = [...this.labels.entries()].sort(([a], [b]) =>
       (Number(b === this.selection) * 4 + Number(this.focusedNodes.has(b)) * 2 + Number(this.live.has(b))) -
@@ -958,6 +929,7 @@ export class VesselView {
       label.style.left = `${x}px`; label.style.top = `${y}px`;
       label.classList.toggle('is-selected', chosen);
     };
+    if (this.tracing) this.traceView!.nodes.forEach((n, i) => { const p = n.box.getCenter(new THREE.Vector3()); p.y = n.box.max.y + .12; place(this.traceLabels[i], p, !!n.chosen); });
     // Tanks first: in the tank view they matter more than the machines
     const eye = this.camera.position;
     for (const [id, label] of [...this.tankLabels].sort(([a], [b]) => Number(b === this.selection) - Number(a === this.selection))) {
@@ -994,6 +966,7 @@ export class VesselView {
   private fly(dt: number) {
     const f = this.flight!; f.t = Math.min(1, f.t + dt / .9); const k = f.t * f.t * (3 - 2 * f.t);
     this.camera.position.lerpVectors(f.from[0], f.to[0], k); this.controls.target.lerpVectors(f.from[1], f.to[1], k);
+    if (f.fov) { this.camera.fov = f.fov[0] + (f.fov[1] - f.fov[0]) * k; this.camera.updateProjectionMatrix(); }
     if (f.t === 1) this.flight = null;
   }
   private sharp = 1; private slowFor = 0; private quickFor = 0; private patience = 4;
@@ -1040,7 +1013,7 @@ export class VesselView {
     // Seen from far off, nothing is close to the lens: starting further out keeps surfaces apart that lie nearly in one plane
     const near = this.walking ? this.camera.near : THREE.MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * .004, this.roomsShown ? .03 : .1, 3); if (Math.abs(near - this.camera.near) > near * .1) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     if (!this.walking) this.controls.update(); this.updateLabels();
-    if (showCables && !this.walking) this.cables!.animate(this.phase);
+    if (showCables && !this.walking && !this.tracing) this.cables!.animate(this.phase); if (this.tracing) this.traceView?.tick(dt);
     // Update batched three.quarks VFX (funnel exhaust when main DGs are running + transient arc-flash bursts)
     if (this.state) {
       const anyDgRunning = ['mainEngine', 'mainEngine2', 'dg1', 'dg2', 'dg3', 'dg4'].some(id => !!this.state.running[id]);

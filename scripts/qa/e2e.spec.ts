@@ -10,7 +10,7 @@ async function snap(cdp: any, filename: string) {
   fs.writeFileSync(path.join(ARTIFACT_DIR, filename), Buffer.from(data, 'base64'));
 }
 
-test.describe('Marine Power System Simulator — E2E, Wire Ducts & Protection QA', () => {
+test.describe('Keel to Bridge — E2E, Wire Ducts & Protection QA', () => {
   test('loads the 3D twin-island hull with 4 segregated wire-duct tiers, bulkhead transits, Hybrid BESS, and zero runtime errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));

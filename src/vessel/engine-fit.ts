@@ -3,6 +3,7 @@
 // are drawn in the see-through ship and for somebody who walks through the engine room. Metres.
 import * as THREE from 'three';
 import { CASE, Y } from '../core/walk-ship';
+import { record } from './pipe-work';
 import { Build } from './rooms';
 import { TANK_SHAPES } from './twin-island/tank-plan';
 import { BLUE, box3, BROWN, DARK, PIPE, RED, SEA, STEEL, YELLOW, type V3 } from './walk-kit';
@@ -12,7 +13,7 @@ const sides = [-1, 1] as const, TEAL = 0x4f8f86, GREY = 0x8d999d, LAG = 0xd4d7d3
 
 /** The tools with which machines and pipes are drawn; `list` tells what each thing is. */
 export function kit(b: Build) {
-  const list: Fitting[] = [], note = (name: string, text: string, ...box: [number, number, number, number, number, number]) => { list.push({ name, note: text, box: box3(...box) }); };
+  const list: Fitting[] = [], note = (name: string, text: string, ...box: [number, number, number, number, number, number]) => { list.push({ name, note: text, box: box3(...box) }); }; record(b, list);
   /** A round vessel along one axis, with domed ends. */
   const vessel = (color: number, at: V3, l: number, r: number, axis: 'x' | 'y' | 'z', rough = 0.45) => {
     const p: THREE.Vector2[] = [], h = l / 2 - r * 0.45; for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; p.push(new THREE.Vector2(Math.sin(a) * r, -h - Math.cos(a) * r * 0.45)); } for (let i = 8; i >= 0; i--) { const a = i / 8 * Math.PI / 2; p.push(new THREE.Vector2(Math.sin(a) * r, h + Math.cos(a) * r * 0.45)); }
@@ -55,7 +56,7 @@ export function engineFittings(b: Build): Fitting[] {
   // ------------------------------------------------------------------------------------------------------------------- Second floor
   let y: number = Y.grating;
   for (const [i, x] of [110, 116].entries()) { cooler(x, y, 19.2, 3.4, 2.5, 1.2); note(`Central cooler ${i + 1}`, 'Sea water cools the fresh water that goes round the engines', x - 2.2, x + 1.9, y, y + 2.6, 18.5, 19.9); run(SEA, 0.16, [x - 2.1, y + 0.45, 19.52], [x - 2.1, y - 0.5, 19.52], [x - 2.1, y - 0.5, 20.7]); run(SEA, 0.16, [x - 2.1, y + 2.1, 19.52], [x - 2.1, y + 2.1, 20.9], [x - 2.1, y - 0.5, 20.9]); run(BLUE, 0.16, [x - 2.1, y + 2.1, 18.88], [x - 2.1, y + 4.6, 18.88], [x - 2.1, y + 4.6, 16], [x - 2.1, Y.middle - 0.1, 16]); run(BLUE, 0.16, [x - 2.1, y + 0.45, 18.88], [x - 2.1, y - 0.35, 18.88], [x - 2.1, y - 0.35, 16]); wheel(x - 2.4, y + 3.2, 18.88, 'x', RED, 0.2); }
-  for (const d of sides) { cooler(106.2, y, d * 8.4, 1.8, 1.9, 0.85, OIL, BLUE); note('Oil cooler', 'Cools the oil that comes back from the bearings of the main engine', 104.9, 107.3, y, y + 2, d * 7.9, d * 8.9); vessel(TEAL, [109, y + 1.05, d * 8.4], 1.7, 0.42, 'y'); b.rod(BED, [109, y, d * 8.4], [109, y + 0.35, d * 8.4], 0.36); b.box(DARK, 108.7, 109.3, y + 1.9, y + 2.2, d * 8.4 - 0.25, d * 8.4 + 0.25); gauge(108.56, y + 1.3, d * 8.4, 'x'); note('Oil filter', 'Cleans itself again and again while the oil flows', 108.5, 109.5, y, y + 2.2, d * 7.9, d * 8.9); run(OIL, 0.1, [107.3, y + 1.5, d * 8.4], [108.6, y + 1.5, d * 8.4]); run(OIL, 0.1, [104.88, y + 1.5, d * 8.17], [104.3, y + 1.5, d * 8.17], [104.3, y - 0.6, d * 8.17], [103.4, y - 0.6, d * 8.17], [103.4, Y.tankTop, d * 8.17]); }
+  for (const d of sides) { cooler(106.2, y, d * 8.4, 1.8, 1.9, 0.85, OIL, BLUE); note('Oil cooler', 'Cools the oil that comes back from the bearings of the main engine', 104.9, 107.3, y, y + 2, d * 7.9, d * 8.9); vessel(TEAL, [109, y + 1.05, d * 8.4], 1.7, 0.42, 'y'); b.rod(BED, [109, y, d * 8.4], [109, y + 0.35, d * 8.4], 0.36); b.box(DARK, 108.7, 109.3, y + 1.9, y + 2.2, d * 8.4 - 0.25, d * 8.4 + 0.25); gauge(108.56, y + 1.3, d * 8.4, 'x'); note('Oil filter', 'Cleans itself again and again while the oil flows', 108.5, 109.5, y, y + 2.2, d * 7.9, d * 8.9); run(OIL, 0.1, [107.3, y + 1.5, d * 8.4], [108.6, y + 1.5, d * 8.4]); run(OIL, 0.1, [104.88, y + 1.5, d * 8.4 - 0.23], [104.3, y + 1.5, d * 8.4 - 0.23], [104.3, y - 0.6, d * 8.4 - 0.23], [103.4, y - 0.6, d * 8.4 - 0.23], [103.4, Y.tankTop, d * 8.4 - 0.23]); }
   // Starting air: two large bottles for the main engines
   for (const d of sides) { vessel(CREAM, [111, y + 1.5, d * 2.1], 6.4, 1.05, 'x'); for (const x of [109, 113]) b.box(BED, x - 0.14, x + 0.14, y, y + 0.75, d * 2.1 - 0.75, d * 2.1 + 0.75); b.rod(STEEL, [107.9, y + 1.5, d * 2.1], [107.4, y + 1.5, d * 2.1], 0.09); wheel(107.38, y + 1.5, d * 2.1, 'x'); b.rod(STEEL, [107.5, y + 1.5, d * 2.1], [107.5, y + 1.86, d * 2.1], 0.02); gauge(107.5, y + 1.9, d * 2.1, 'x'); run(0x9fb7c4, 0.09, [111, y + 2.5, d * 2.1], [111, y + 3.4, d * 2.1], [103.9, y + 3.4, d * 2.1], [103.9, Y.middle - 0.1, d * 2.1]); note('Starting air bottle', 'Air at 30 bar pushes the pistons of the main engine until the fuel burns', 107.6, 114.3, y, y + 2.6, d * 1.05, d * 3.15); }
   // Fresh water maker

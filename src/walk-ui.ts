@@ -1,6 +1,6 @@
 // Keyboard, mouse and the few words on the screen while somebody walks through the ship.
 import type { VesselView } from './vessel/scene';
-import type { Seen } from './vessel/walk';
+import type { Ask, Seen } from './vessel/walk';
 import { TOUR } from './core/walk-guide';
 import { drawnAs } from './core/walk-ship';
 import { WalkPlan } from './walk-plan';
@@ -23,7 +23,13 @@ export class WalkUi {
   drive: { way: [number, number][]; look: [number, number, number]; at: number; until: number; moved: number } | null = null;
   /** Something with details was clicked. */
   onThing: (id: string) => void = () => {};
+  /** Something with cables or pipes was clicked. `place`: where it is. */
+  onAsk: (ask: Ask, place: string) => void = () => {};
+  /** They want to walk on. */
+  onBack: () => void = () => {};
   onEnd: () => void = () => {};
+  /** The card of what is traced, while the walk waits. */
+  readonly trace = document.createElement('section'); private waits = false;
 
   constructor(private vessel: VesselView, stage: HTMLElement) {
     this.hud.className = 'walk-hud hidden'; this.hud.id = 'walkHud';
@@ -35,6 +41,7 @@ export class WalkUi {
     q('.walk-end').addEventListener('click', () => this.onEnd()); this.decks.addEventListener('click', (e) => { const n = (e.target as HTMLElement).dataset.deck; if (n) this.ride(Number(n)); });
     this.card = q('.walk-card'); this.fade = q('.walk-fade'); q('.walk-open-plan').addEventListener('click', () => this.setPlan(true)); q('.walk-open-tour').addEventListener('click', () => { this.tour(0); void this.take(); }); this.card.addEventListener('click', (e) => { const way = (e.target as HTMLElement).closest<HTMLElement>('[data-tour]')?.dataset.tour; if (way) this.tour(way === 'end' ? -1 : this.stopAt + (way === 'next' ? 1 : -1)); });
     this.plan = new WalkPlan(() => vessel.walk?.walker); this.hud.append(this.plan.small, this.plan.large); this.plan.onOpen = () => this.setPlan(true); this.plan.onClose = () => { this.setPlan(false); void this.take(); }; this.plan.onGo = (n, x, z, yaw, pitch) => { this.tour(-1); this.setPlan(false); this.stand(n, x, z, yaw, pitch); void this.take(); };
+    this.trace.className = 'trace-card'; this.trace.id = 'traceCard'; this.trace.setAttribute('aria-label', 'Connections'); this.hud.append(this.trace);
     this.canvas = stage.querySelector('canvas')!;
     this.canvas.addEventListener('pointerdown', (e) => { if (this.on && e.button === 0) this.pressed = { x: e.clientX, y: e.clientY, moved: 0 }; });
     addEventListener('pointerup', () => { const p = this.pressed; this.pressed = null; if (!this.on || !p || p.moved > 6) return; if (this.locked) this.use(); else this.take().then((taken) => { if (!taken) this.use(); }); });
@@ -53,10 +60,14 @@ export class WalkUi {
     this.on = true; this.free = false; this.keys.clear(); this.hud.classList.remove('hidden'); this.noteFor = 0; this.note.classList.add('hidden'); this.tell(); (document.activeElement as HTMLElement | null)?.blur(); void this.take();
     this.vessel.walk!.walker.onShut = () => this.say('This door stays shut');
   }
-  stop() { this.on = false; this.tour(-1); if (this.plan.open) this.plan.toggle(false); this.keys.clear(); this.pressed = null; this.hud.classList.add('hidden'); if (this.locked) document.exitPointerLock(); }
+  /** The walk waits while the ship is looked at from outside, and goes on at the same spot. */
+  pause() { if (this.waits) return; this.waits = true; this.on = false; this.halt(); this.keys.clear(); this.pressed = null; this.vessel.steps = { ahead: 0, right: 0 }; this.hud.classList.add('traces'); if (this.locked) document.exitPointerLock(); }
+  resume() { if (!this.waits) return; this.waits = false; this.hud.classList.remove('traces'); this.trace.innerHTML = ''; this.on = true; this.free = false; this.keys.clear(); this.tell(); (document.activeElement as HTMLElement | null)?.blur(); void this.take(); }
+  stop() { this.waits = false; this.hud.classList.remove('traces'); this.trace.innerHTML = ''; this.on = false; this.tour(-1); if (this.plan.open) this.plan.toggle(false); this.keys.clear(); this.pressed = null; this.hud.classList.add('hidden'); if (this.locked) document.exitPointerLock(); }
   private tell() { this.hint.innerHTML = this.locked ? '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk <kbd>Shift</kbd> faster <kbd>M</kbd> deck plan <kbd>T</kbd> guided tour <kbd>Esc</kbd> end' : 'Click the picture to look around with the mouse, or drag it. <kbd>Esc</kbd> ends the walk'; this.hud.classList.toggle('looks', this.locked); }
   private say(text: string) { this.note.textContent = text; this.note.classList.remove('hidden'); this.noteFor = performance.now() + 2600; }
   private key(e: KeyboardEvent, down: boolean) {
+    if (this.waits && down && e.key === 'Escape' && document.querySelector('#assemblyModal')!.classList.contains('hidden')) { this.onBack(); return; }
     if (!this.on || !document.querySelector('#assemblyModal')!.classList.contains('hidden')) return; if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName)) return;
     if (down && e.key === 'Escape') { if (this.plan.open) this.setPlan(false); else this.onEnd(); return; } if (this.plan.open && e.code !== 'KeyM') return;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || KEYS[e.code]) { if (e.ctrlKey || e.metaKey || e.altKey) return; if (KEYS[e.code]) e.preventDefault(); if (down) this.keys.add(e.code); else this.keys.delete(e.code); this.go(); return; }
@@ -93,6 +104,7 @@ export class WalkUi {
   /** Open the door, or the details of what is in the middle of the view. */
   private use() {
     const s = this.now, w = this.vessel.walk?.walker; if (!s || !w) return; if (s.door) { if (s.door.kind === 'sliding' && s.door.open > 0.4 && s.door.want) w.pull(s.door); else w.push(s.door); return; }
+    if (s.ask) { this.onAsk(s.ask, this.place.textContent ?? ''); return; }
     if (s.id) { this.free = true; if (this.locked) document.exitPointerLock(); this.onThing(s.id); }
   }
   private show() {

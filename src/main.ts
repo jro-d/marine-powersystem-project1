@@ -6,6 +6,8 @@ import { loadedIn } from './vessel/twin-island/holds';
 import { HOLDS } from './vessel/twin-island/ship';
 import { SOUNDINGS } from './vessel/twin-island/tank-plan';
 import { VesselView, type FlowFilterMode } from './vessel/scene';
+import { traceCard, type Traced } from './trace-card';
+import type { Ask } from './vessel/walk';
 import { WalkUi } from './walk-ui';
 import { TOUR } from './core/walk-guide';
 import { moveDoor, sliding } from './core/walk';
@@ -115,7 +117,7 @@ app.innerHTML=`
       </button>
       <div class="brand">
         <span class="brand-symbol">${icon('mark')}</span>
-        <h1>Marine Power System <span>Simulator</span></h1>
+        <h1>Keel to Bridge</h1>
       </div>
     </div>
     <div class="ship-state-slot" id="shipStateSlot">${berthSwitch('')}</div>
@@ -266,11 +268,11 @@ app.innerHTML=`
   </div>`;
 
 const vessel=new VesselView(document.querySelector('#vesselHost')!);
-vessel.onSelect=id=>select(id);
+vessel.onSelect=id=>{if(!traced)select(id);else if(byId[id]||tankById[id])void openTrace({name:tankById[id]?.name??nameOf(id),id},(byId[id]?.zone??''));};
 
 vessel.onOpenGroup=id=>setOpenGroup(id===openGroup?null:id);
 const walkUi=new WalkUi(vessel,document.querySelector('#visualStage')!);
-walkUi.onThing=id=>select(id);walkUi.onEnd=()=>endWalk();
+walkUi.onThing=id=>select(id);walkUi.onEnd=()=>endWalk();walkUi.onAsk=(ask,place)=>void openTrace(ask,place);walkUi.onBack=()=>void closeTrace();
 
 function setMessage(text:string){const el=document.querySelector('#statusMessage');if(el&&el.textContent!==text)el.textContent=text;}
 function toggleBreaker(id:string){
@@ -1464,8 +1466,29 @@ async function startWalk(){
   const timer=setTimeout(()=>show('#loadingNote',true),150);
   try{if(await vessel.setWalking(true)&&walkBefore===before)walkUi.start();}catch(e){console.error(e);endWalk();setMessage('The rooms did not load. Try again');}finally{clearTimeout(timer);show('#loadingNote',false);}
 }
+/** Where a thing on the walk is connected: the walk waits, and its cables or pipes light up on the see-through ship. */
+let traced:Traced|null=null,traceAsked=0;
+async function openTrace(ask:Ask,place:string,wanted?:'power'|'pipes'){
+  const sides=vessel.sidesOf(ask);if(!walkBefore||!sides.length)return;const asked=++traceAsked,side=wanted&&sides.includes(wanted)?wanted:sides[0];
+  walkUi.pause();if(rightPanelOpen)setRightPanel(false);
+  const found=await vessel.startTrace(ask,side);if(asked!==traceAsked||!walkBefore)return;
+  if(!traced){setSolid(false);document.querySelector('#workspace')!.classList.add('tracing');}
+  traced={ask,place,side,sides,...found};traceShown='';renderTrace();
+}
+let traceShown='';
+function renderTrace(){if(!traced)return;const html=traceCard(traced,state,live);if(html!==traceShown)walkUi.trace.innerHTML=traceShown=html;}
+/** Put the see-through ship away. `on`: and walk on from the same spot. */
+async function closeTrace(on=true){
+  traceAsked++;const was=traced;traced=null;if(was){if(on)select('');vessel.endTrace(on);setSolid(true);setRightPanel(false);document.querySelector('#workspace')!.classList.remove('tracing');}
+  if(on&&walkBefore&&await vessel.setWalking(true))walkUi.resume();
+}
+walkUi.trace.addEventListener('click',e=>{
+  const b=(e.target as HTMLElement).closest('button');if(!b||!traced)return;const d=b.dataset;
+  if(d.traceSide)void openTrace(traced.ask,traced.place,d.traceSide as 'power'|'pipes');else if(d.traceNode)vessel.lookAtNode(d.traceNode==='all'?null:Number(d.traceNode));
+  else if('traceBack' in d)void closeTrace();else if('traceDetails' in d)select(traced.ask.id!);
+});
 function endWalk(){
-  const before=walkBefore;if(!before)return;walkBefore=null;walkUi.stop();void vessel.setWalking(false);document.querySelector('#workspace')!.classList.remove('walking');
+  const before=walkBefore;if(!before)return;if(traced)void closeTrace(false);walkBefore=null;walkUi.stop();void vessel.setWalking(false);document.querySelector('#workspace')!.classList.remove('walking');
   setShell(before.shell);setSolid(before.solid);if(before.cables)setCables(true);if(mode)setLeftPanel(before.left);layoutStage();
 }
 /** Look into one of the nine cargo holds from outside. */
@@ -1695,7 +1718,7 @@ function renderTankCard(){
 }
 /** Levels in the 3D view, the tank list and the inspector. */
 function updateTanks(){
-  vessel.updateTanks(id=>tanks.shown(id),id=>tanks.percent(id),tanks.flow);
+  vessel.updateTanks(id=>tanks.shown(id),id=>tanks.percent(id),tanks.flow);vessel.setPipeFlow(tanks.flow);renderTrace();
   const put=(id:string,text:string)=>{const el=document.getElementById(id);if(el&&el.textContent!==text)el.textContent=text;};
   if(showTanks){
     const days=tanks.enduranceDays;put('tankEndurance',days===null?'No fuel is being used.':`${days<3?`${Math.round(days*24)} hours`:`${Math.round(days)} days`} of ${tanks.fuelInUse==='fuel'?'fuel oil':'diesel'} left at this power.`);

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Marine Power System Simulator — stylesheet
+   Keel to Bridge — stylesheet
 
    Visual rules (loosely after ISA-101 high-performance HMI practice):
    - Chrome is neutral grey. Colour is reserved for process state and alarms,
@@ -339,11 +339,6 @@ input[type=range] {
   font: 600 14px/1.2 var(--font-sans);
   color: var(--text-inv);
   white-space: nowrap;
-}
-
-.brand h1 span {
-  font-weight: 400;
-  color: var(--text-inv-2);
 }
 
 /* Live readouts in the top bar */
@@ -1844,7 +1839,6 @@ body.has-assembly-modal {
   body {
     overflow: auto;
   }
-  .brand h1 span,
   .drawer-toggle-text,
   .top-actions .button-label {
     display: none;
@@ -2053,7 +2047,6 @@ input[type="range"]:focus-visible {
 
 @media (max-width: 1200px) {
   .top-actions .button-label { display: none; }
-  .brand h1 span { display: none; }
 }
 @container stage (max-width: 860px) {
   .visual-stage #schematicTools { right: 10px; left: auto; }
@@ -2404,4 +2397,30 @@ input[type="range"]:focus-visible {
 .walk-decks { position: absolute; left: 50%; bottom: 54px; display: flex; gap: 4px; transform: translateX(-50%); pointer-events: auto; }
 .walk-decks button { width: 36px; height: 36px; border: 1px solid rgba(255, 255, 255, .45); border-radius: 50%; background: rgba(20, 28, 33, .8); color: #fff; font: 600 14px/1 var(--font-sans); cursor: pointer; }
 .walk-decks button.active { background: #f3d27a; border-color: #f3d27a; color: #20282c; }
+/* What a thing on the walk is connected to, beside the see-through ship */
+.walk-hud.traces > :not(.trace-card) { display: none; }
+.trace-card { display: none; }
+.walk-hud.traces .trace-card:not(:empty) { position: absolute; left: 12px; top: 12px; bottom: 12px; width: 268px; height: fit-content; max-height: calc(100% - 24px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--text); pointer-events: auto; }
+.trace-card header { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.trace-card h2 { margin: 0; font: 600 17px/1.25 var(--font-sans); }
+.trace-card p { color: var(--text-2); font-weight: 400; font-size: 13px; }
+.trace-card header div { display: flex; gap: 4px; margin-top: 10px; }
+.trace-card header div button { flex: 1; padding: 6px; border: 1px solid var(--line); border-radius: var(--r); background: none; color: var(--text); font: 500 13px/1.3 var(--font-sans); cursor: pointer; }
+.trace-card header div button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.trace-way { padding: 4px 14px 12px; overflow-y: auto; }
+.trace-way h3 { margin: 10px 0 4px; color: var(--text-2); font: 600 12.5px/1.3 var(--font-sans); }
+.trace-way p { margin-top: 10px; }
+.trace-way :is(ol, ul) { margin: 0; padding: 0; list-style: none; }
+.trace-way li { position: relative; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 28px; }
+.trace-way li i { z-index: 1; width: 10px; height: 10px; border-radius: 50%; }
+.trace-way ol li + li::before { content: ''; position: absolute; left: 4px; top: -14px; width: 2px; height: 28px; background: var(--line); }
+.trace-way li button { padding: 4px 0; border: 0; background: none; color: var(--text); font: 500 13.5px/1.3 var(--font-sans); text-align: left; cursor: pointer; }
+.trace-way li button:hover { text-decoration: underline; }
+.trace-way li.here button { font-weight: 700; }
+.trace-way li span { color: var(--text-2); font-size: 12.5px; font-weight: 400; }
+.trace-card footer { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+.trace-card footer .button { flex: 1 0 auto; justify-content: center; }
+.trace-card footer kbd { margin: 0 0 0 4px; color: var(--text); background: var(--surface); }
+.trace-card :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (max-width: 620px) { .walk-hud.traces .trace-card:not(:empty) { top: auto; right: 12px; width: auto; max-height: 42%; } }
 @media (prefers-reduced-motion: reduce) { .walk-dot { transition: none; } }
