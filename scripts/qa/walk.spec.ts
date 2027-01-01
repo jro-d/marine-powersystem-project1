@@ -289,3 +289,41 @@ for (const part of [0, 1, 2]) test(`the guided tour walks to its stops and stand
   await page.keyboard.press('KeyB'); await page.waitForTimeout(300); await page.keyboard.down('KeyS'); await page.waitForTimeout(400); await page.keyboard.up('KeyS'); expect(await page.evaluate(() => (window as any).app.walkUi.drive)).toBeNull(); await expect(card).toBeVisible();
   await page.keyboard.press('KeyT'); await expect(card).toBeHidden(); expect(await page.evaluate(() => (window as any).app.vessel.walking)).toBe(true); await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden(); expect(errors).toEqual([]);
 });
+
+/** Stand at a place on board and look at a point, all in metres. */
+const aim = (page: Page, deck: number, x: number, z: number, to: [number, number, number]) => page.evaluate(([deck, x, z, to]) => { const w = (window as any).app.vessel.walk.walker; w.place(deck, x, z, 0, 0); w.yaw = Math.atan2(to[2] - w.z, to[0] - w.x); w.pitch = Math.atan2(to[1] - w.y - 1.64, Math.hypot(to[0] - w.x, to[2] - w.z)); }, [deck, x, z, to] as const);
+const stance = (page: Page) => page.evaluate(() => { const v = (window as any).app.vessel, w = v.walk.walker; return { walking: v.walking, solid: v.solid, tracing: !!v.tracing, fov: Math.round(v.camera.fov), mouse: !!document.pointerLockElement, at: [w.level, +w.x.toFixed(2), +w.z.toFixed(2), +w.yaw.toFixed(3), +w.pitch.toFixed(3)] }; });
+
+test('a click on a lamp, a machine or a pipe shows its connections through the ship, and Escape goes on with the walk at the same spot', async ({ page }) => {
+  const errors = await open(page), seen = page.locator('.walk-seen'), card = page.locator('#traceCard');
+  const ask = async (name: string | RegExp, ...place: [number, number, number, [number, number, number]]) => { await aim(page, ...place); await expect(seen.locator('strong')).toHaveText(name); await expect(seen).toContainText('Click to see'); const before = await stance(page); await page.keyboard.press('KeyE'); await expect(card.locator('h2')).toHaveText(name); return before; };
+  const lit = () => page.evaluate(() => { const v = (window as any).app.vessel, t = v.traceView; return { lines: t.group.children.filter((o: any) => o.isLineSegments2).length, reach: +(t.bounds.max.x - t.bounds.min.x).toFixed(1), solid: v.solid, walking: v.walking, rooms: v.walk.group.visible }; });
+
+  // An emergency lamp in a corridor, all the way from the engine room
+  let before = await ask('Emergency lamp', 4, 277.45, -15, [277.45, 47.55, -19.6]); await expect(card).toContainText('Deck 4, corridor');
+  const way = await card.locator('ol li button').allTextContents(); expect(way.slice(-5)).toEqual(['440 V board A', 'Emergency board', 'Emergency transformer', 'Emergency lighting panel', 'This lamp']); expect(way[0]).toBe('Port main engine'); expect(way.indexOf('Shaft generator 1 converter')).toBe(way.indexOf('Shaft generator 1') + 1);
+  const view = await lit(); expect(view).toMatchObject({ solid: false, walking: false }); expect(view.lines).toBeGreaterThan(2); expect(view.reach, 'from the engine room to the house, 4 m each').toBeGreaterThan(30);
+  await page.keyboard.press('Escape'); await expect(card).toBeHidden(); await expect.poll(() => stance(page)).toEqual(before);
+
+  // An ordinary lamp at the bow hangs on the other circuit
+  before = await ask('Lamp', 20, 343, -5, [338.6, 13.1, -8]); expect((await card.locator('ol li button').allTextContents()).slice(-4)).toEqual(['220 V transformer A', '220 V board A', 'Lighting panel', 'This lamp']); await page.keyboard.press('Escape'); await expect.poll(() => stance(page)).toEqual(before);
+
+  // A machine has cables and pipes. The button on the card works like Escape.
+  before = await ask('Ballast pump', 14, 112.8, 16.5, [112.8, 3.4, 19.5]); await expect(card).toContainText('440 V board B'); await expect(card).toContainText('Breaker open'); await card.getByRole('button', { name: 'Pipes' }).click(); await expect(card).toContainText('Sea water'); await expect(card).toContainText('Fore peak ballast tank'); await expect(card).toContainText('Aft peak ballast tank');
+  await card.getByRole('button', { name: 'Fore peak ballast tank' }).click(); await card.locator('[data-trace-back]').click(); await expect.poll(() => stance(page)).toEqual(before);
+
+  // A single pipe leads to the coolers and to all engines
+  before = await ask('Fresh water pipe', 13, 107.9, 15, [107.9, 13.9, 17]); for (const end of ['Central cooler 1', 'Port main engine', 'Starboard main engine', 'Diesel generator 1', 'Diesel generator 2', 'Diesel generator 3', 'Diesel generator 4']) await expect(card.getByRole('button', { name: end, exact: true })).toHaveCount(1);
+  expect((await card.locator('.trace-way li button').allTextContents()).filter((n, i, all) => all.indexOf(n) !== i), 'no name twice').toEqual([]); await page.keyboard.press('Escape'); await expect.poll(() => stance(page)).toEqual(before);
+
+  // Another Escape ends the walk, and the whole ship is as it was
+  await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden(); const end = await stance(page); expect(end).toMatchObject({ walking: false, tracing: false, fov: 43 }); expect(await page.evaluate(() => (window as any).app.vessel.traceView.group.visible)).toBe(false); expect(errors).toEqual([]);
+});
+
+test('the connections follow what happens on board: in a blackout a lamp is dark, and the walk can end from there', async ({ page }) => {
+  const errors = await open(page), card = page.locator('#traceCard');
+  await aim(page, 20, 343, -5, [338.6, 13.1, -8]); await expect(page.locator('.walk-seen strong')).toHaveText('Lamp'); await page.keyboard.press('KeyE'); await expect(card.locator('li.here')).toHaveText('This lamp');
+  await page.evaluate(() => { const { app } = window as any; app.simEngine.triggerBlackout(app.getState(), () => app.refresh()); app.refresh(); }); await expect(card.locator('li.here')).toContainText('Dark');
+  await page.keyboard.press('Escape'); await expect(card).toBeHidden(); await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden();
+  expect(await page.evaluate(() => { const v = (window as any).app.vessel; return { filter: v.flowFilter, wires: v.realWires }; }), 'the ship as before the walk').toEqual({ filter: 'all', wires: false }); expect(errors).toEqual([]);
+});

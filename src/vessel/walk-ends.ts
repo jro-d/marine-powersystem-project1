@@ -7,6 +7,7 @@ import { FloorMap, stampFlight, type Door } from '../core/walk';
 import { AUX, BOW_DOOR, BOW_LOBBY, BOW_ROOM, BOW_TOWER, deckAt, flightsAt, HOLD, landingOf, landingsOf, holeOf, LOBBY_DOOR, ROPES, STEER, STEER_DOOR, STEER_TOWER, STEERING, THRUSTERS, TO_BOW, TO_TUNNELS, TUNNELS, Y, type Tower } from '../core/walk-ship';
 import { bodyMaterial } from './equipment';
 import { DeckLight, type Lamp, type Plans, type Space } from './indoor';
+import { record } from './pipe-work';
 import { Build, inScene, placeOf, turned } from './rooms';
 import { steeringFittings } from './ship-fit';
 import { hull } from './twin-island/ship';
@@ -27,7 +28,7 @@ export class Place {
   /** What belongs to it in the open air: the door of its covered stairs. */
   readonly outer = new THREE.Group(); readonly outside: Deck['doors'] = []; readonly leaves: Leaf[] = []; readonly outLeaves: Leaf[] = [];
   private floors = new Map<THREE.Material, THREE.BufferGeometry[]>(); private lamps: { at: V3; size: V3; safe: boolean }[] = []; private levels = new Map<number, number>();
-  constructor(readonly n: number, private machines: Machine[], readonly models: Models) {}
+  constructor(readonly n: number, private machines: Machine[], readonly models: Models) { record(this.b); }
   readonly lay = (m: THREE.Material, g: THREE.BufferGeometry) => { this.floors.set(m, [...this.floors.get(m) ?? [], g]); };
   readonly solid = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color = PAINT) => { this.b.box(color, x0, x1, y0, y1, z0, z1, 0.7); this.walls.push(box3(x0, x1, y0, y1, z0, z1)); };
   thing(name: string, note: string, box: THREE.Box3, id = '') { this.things.push({ id, name, note, box, kind: 'item' }); }

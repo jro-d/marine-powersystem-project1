@@ -1,6 +1,6 @@
 # Looking around the ship
 
-A short guide to the [Marine Power System Simulator](https://jro-d.github.io/marine-powersystem-project1/). The same guide opens in the simulator with the **Guide** button. Nothing can break: **Reset** puts everything back to how it started.
+A short guide to [Keel to Bridge](https://jro-d.github.io/marine-powersystem-project1/). The same guide opens in the simulator with the **Guide** button. Nothing can break: **Reset** puts everything back to how it started.
 
 ## Start with the whole ship
 
@@ -98,6 +98,12 @@ The **Rooms** button shows the inside of the ship. Choose a deck, and everything
 The **Safety** button lists the fire safety and lifesaving equipment. Click a device to see where it hangs, how it works and the rule behind it. **See its parts** takes it apart.
 
 Two scenes play here: **Fire in the engine room** and **Leaving the ship**.
+
+## Walk through the ship
+
+![The lines from the engine room to one emergency lamp in the house, drawn over the see-through ship](../public/tutorial/guide_connections.jpg)
+
+The **Walk** button puts you on board. Click a lamp, a machine or a pipe to see what it is connected to. The ship turns see-through, and the lines show where the power comes from or where the pipe runs. **Power** and **Pipes** on the card change between the two. Press **Esc** to go on walking from the same spot, and **Esc** again to end the walk.
 
 ## What the colours mean
 

@@ -11,6 +11,7 @@ import cableTrays from './cable-trays.json';
 import { fittings } from './engine-fit';
 import { bodyMaterial } from './equipment';
 import { DeckLight, type Lamp, type Space } from './indoor';
+import { record } from './pipe-work';
 import { Build, FLOORS, inScene, placeOf, turned } from './rooms';
 import SIZES from './ship-models.json';
 import { hull } from './twin-island/ship';
@@ -24,7 +25,7 @@ const lining = (x: number, y: number) => { const h = hull.halfBreadth(x, y) - 0.
 
 interface Made { decks: Deck[]; maps: Map<number, FloorMap>; turns: THREE.Object3D[]; /** What stands in the stores on deck. */ puts: Put[]; models: Map<string, Awaited<ReturnType<typeof parts>>> }
 export async function buildBelow(machines: { id: string; name: string; object: THREE.Object3D }[], trays: THREE.Object3D[]): Promise<Made> {
-  const b = new Build(), group = new THREE.Group(), outer = new THREE.Group(), stores = new THREE.Group(), things: Thing[] = [], walls: THREE.Box3[] = [], floors = new Map<THREE.Material, THREE.BufferGeometry[]>(), lay = (m: THREE.Material, g: THREE.BufferGeometry) => { floors.set(m, [...floors.get(m) ?? [], g]); };
+  const b = new Build(); record(b); const group = new THREE.Group(), outer = new THREE.Group(), stores = new THREE.Group(), things: Thing[] = [], walls: THREE.Box3[] = [], floors = new Map<THREE.Material, THREE.BufferGeometry[]>(), lay = (m: THREE.Material, g: THREE.BufferGeometry) => { floors.set(m, [...floors.get(m) ?? [], g]); };
   const solid = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color = PAINT, rough = 0.7) => { b.box(color, x0, x1, y0, y1, z0, z1, rough); walls.push(box3(x0, x1, y0, y1, z0, z1)); };
   const thing = (name: string, note: string, box: THREE.Box3, id = '') => things.push({ id, name, note, box, kind: 'item' });
 

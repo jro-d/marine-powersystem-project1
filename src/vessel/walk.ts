@@ -17,12 +17,18 @@ import { toScene } from './twin-island/ship';
 import { buildBelow } from './walk-below';
 import { buildEnds } from './walk-ends';
 import { deckEquipment, deckMaps, deckThings, Facade, GEAR, openTo, ShipParts, stampPuts } from './walk-deck';
+import { tankById } from '../core/tanks';
+import { hasPower } from '../core/trace';
+import { PipeWork, SERVICES, type Piece } from './pipe-work';
+import { pipeWork } from './trace';
 import { ceilingSurface, DARK, doorLeaf, fill, floorSurface, glass, HEAD, lampOn, lampSafe, LEAF, OUTSIDE, PANEL, parts, RAIL, SHAFT, sheet, sheets, Signs, SILL, sizeOf, SKIRT, split, stamp, STEEL, WALL, type Deck, type Leaf, type Put, type Thing, type V3 } from './walk-kit';
 
 /** Devices of the bridge that stand there twice, one on each side of the middle. */
 const TWINS = new Set(['b-radar', 'b-ecdis', 'b-chair', 'b-repeater', 'b-search']);
-/** What somebody looks at, and what a click does. */
-export interface Seen { name: string; note: string; id?: string; door?: Door }
+/** What is connected to something: a lamp of a lighting circuit, a machine, or the pipes at a place. Its box is in metres. */
+export interface Ask { name: string; id?: string; lamp?: THREE.Box3; pipes?: Piece[]; box?: THREE.Box3 }
+/** What somebody looks at, and what a click does. `ask`: a click shows what it is connected to. */
+export interface Seen { name: string; note: string; id?: string; door?: Door; ask?: Ask }
 export type Machines = (n: number) => { id: string; name: string; object: THREE.Object3D }[];
 /** The ship round the house: her hull and deck, the machines on the open deck, and the cable trays below it. */
 export interface Yard { ship: Ship; onDeck: { id: string; name: string; object: THREE.Object3D }[]; vent: THREE.Object3D; trays: THREE.Object3D[] }
@@ -36,7 +42,7 @@ export class WalkView {
   private shown: number[] = []; private turning: THREE.Object3D[] = []; private parts?: ShipParts;
 
   /** `machines`: those that stand on a deck, loaded. `devices`: what the bridge shows. */
-  constructor(private machines: Machines, private devices: () => { group: THREE.Object3D; things: { id: string; name: string; box: THREE.Box3 }[] }, private yard: () => Yard) {
+  constructor(private machines: Machines, private devices: () => { group: THREE.Object3D; things: { id: string; name: string; box: THREE.Box3 }[] }, private yard: () => Yard, /** Every machine and tank with its box, in metres. */ private boxes: () => { id: string; box: THREE.Box3 }[]) {
     this.group.name = 'Inside the ship'; toScene(this.group); this.group.add(this.car);
     this.carLight = new DeckLight([274.4, 276.75, 3.1, 5.6], 0, [{ box: [274.4, 276.75, 3.1, 5.6], height: 2.12, floor: 0x9fb4c4, lamps: [{ kind: 'emergency', at: [CAR.x, 2.08, CAR.z], half: [0.4, 0.2], power: 2.6 }] }]);
   }
@@ -288,9 +294,25 @@ export class WalkView {
     // The nearest thing, or the smallest one that belongs to it: a screen before the console it sits in
     const all = decks.flatMap((k) => k.things).map((t) => ({ t, d: far(t.box) })).filter(({ d }) => d < first + (best?.door ? 0 : 0.25)).sort((a, b) => a.d - b.d);
     // Somebody who leans over a chair looks past it, at what is in front
-    const past = all.filter(({ t }) => !t.box.containsPoint(ray.origin)), hits = past.length ? past : all, front = hits[0]; if (!front) return best;
-    for (const { t, d } of hits) { if (d > front.d + 0.25 && !front.t.box.containsPoint(t.box.getCenter(at))) continue; const s = t.box.getSize(new THREE.Vector3()), volume = s.x * s.y * s.z; if (volume < size || best?.door) { size = volume; best = { name: t.name, id: t.id || undefined, note: t.id ? 'Click for details' : t.note ?? '' }; } }
-    return best;
+    const past = all.filter(({ t }) => !t.box.containsPoint(ray.origin)), hits = past.length ? past : all, front = hits[0]; if (!front) return decks.some((d) => d.n > DECK) ? this.pipeAt(ray, first, best) ?? best : best;
+    for (const { t, d } of hits) { if (d > front.d + 0.25 && !front.t.box.containsPoint(t.box.getCenter(at))) continue; const s = t.box.getSize(new THREE.Vector3()), volume = s.x * s.y * s.z; if (volume < size || best?.door) { size = volume; best = { name: t.name, id: t.id || undefined, note: t.id ? 'Click for details' : t.note ?? '', ...this.asks(t) }; } }
+    // A pipe counts only when nothing stands before it, because machines are wrapped in pipes
+    const pipe = decks.some((d) => d.n > DECK) ? this.pipeAt(ray, front.d, best) : null; return pipe ?? best;
+  }
+  /** The pipes of the ship; made when somebody first looks at one, and again when more rooms have been built. */
+  private work?: PipeWork; private workSize = 0; private pipeBoxes: { piece: Piece; box: THREE.Box3 }[] = []; private known = new Map<Thing, Ask | null>();
+  get pipes() { if (!this.work || this.workSize !== PipeWork.size) { this.work = pipeWork(this.boxes()); this.workSize = PipeWork.size; this.known.clear(); this.pipeBoxes = this.work.pieces.filter((s) => !s.line).map((piece) => ({ piece, box: new THREE.Box3().setFromPoints([new THREE.Vector3(...piece.a), new THREE.Vector3(...piece.b)]).expandByScalar(piece.r + 0.02) })); } return this.work; }
+  private pipeAt(ray: THREE.Ray, nearest: number, best: Seen | null): Seen | null {
+    if (best?.door) return null; const work = this.pipes, at = new THREE.Vector3(); let hit: Piece | null = null, d = nearest;
+    for (const { piece, box } of this.pipeBoxes) if (ray.intersectBox(box, at) && at.distanceTo(ray.origin) < d) { d = at.distanceTo(ray.origin); hit = piece; }
+    if (!hit || !work) return null; const name = `${SERVICES[hit.service].name} pipe`; return { name, note: 'Click to see where it runs', ask: { name, pipes: [hit] } };
+  }
+  /** What a click on a thing can follow, if it has cables or pipes. */
+  private asks(t: Thing): { name?: string; note?: string; ask?: Ask } {
+    if (t.kind === 'room' || t.id && !hasPower(t.id)) return {};
+    if (t.id === 'lightsA' || t.id === 'eLights') { const name = t.id === 'eLights' ? 'Emergency lamp' : 'Lamp'; return { name, note: 'Click to see its wiring', ask: { name, id: t.id, lamp: t.box } }; }
+    if (t.id) return { note: 'Click to see its connections', ask: { name: t.name, id: t.id } };
+    let ask = this.known.get(t); if (ask === undefined) { const mid = t.box.getCenter(new THREE.Vector3()), tank = this.pipes.machines.find((m) => tankById[m.id] && m.box.getCenter(new THREE.Vector3()).distanceTo(mid) < 1.2); if (tank) { this.known.set(t, ask = { name: t.name, id: tank.id }); return { note: `${t.note}. Click to see its pipes`, ask }; } const own = this.pipes.at(t.box), pipes = own.length ? own : this.pipes.through(t.box); this.known.set(t, ask = pipes.length ? { name: t.name, box: t.box, pipes } : null); } return ask ? { note: `${t.note}. Click to see its pipes`, ask } : {};
   }
   /** Name of the place where somebody stands. */
   get place(): { deck: string; room: string; id?: string } {

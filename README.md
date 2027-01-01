@@ -1,4 +1,4 @@
-# Marine Power System Simulator · V1
+# Keel to Bridge
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2ea44f?style=flat&logo=github)](https://jro-d.github.io/marine-powersystem-project1/)
 [![Vite](https://img.shields.io/badge/Vite-8.x-646CFF?style=flat&logo=vite&logoColor=white)](https://vitejs.dev/)
@@ -16,12 +16,13 @@ An interactive, browser-based 3D digital twin and marine electrical power simula
 
 ## ⚓ Project Overview
 
-The **Marine Power System Simulator** is a full-featured educational platform engineered for marine engineers, Electro-Technical Officers (ETOs), naval architects, and maritime simulator instructors. It bridges the gap between abstract 2D single-line diagrams and physical shipboard equipment layouts by combining:
+**Keel to Bridge** is a full-featured educational platform engineered for marine engineers, Electro-Technical Officers (ETOs), naval architects, and maritime simulator instructors. It bridges the gap between abstract 2D single-line diagrams and physical shipboard equipment layouts by combining:
 
 1. **Interactive 3D Vessel Machinery Spaces**: A spatial 3D model of the container vessel's hull, compartments, foundation chocks, equipment placement, and real-time animated electric power flow tracing.
-2. **Equipment Viewer with 143 Detailed Models**: Pull any major machine or instrument on board, or a crane of the port, apart into its named parts, or focus on one part with the rest translucent.
-3. **Synchronized Dynamic Single-Line Diagram (SLD)**: A zoomable, pan-enabled vector schematic displaying real-time busbar energization, circuit breaker contact positions, load currents, voltage drops, and bus frequency.
-4. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of load sharing, automatic synchronizing, ANSI 32/40/50/51/67N/87T protection, High-Resistance Earthing (NER 381 Ω) and a five-stage blackout recovery.
+2. **Walking Tour with Connection View**: Walk through the ship, click a lamp, a machine or a pipe, and see where its power comes from or where the pipe runs, through the see-through hull.
+3. **Equipment Viewer with 143 Detailed Models**: Pull any major machine or instrument on board, or a crane of the port, apart into its named parts, or focus on one part with the rest translucent.
+4. **Synchronized Dynamic Single-Line Diagram (SLD)**: A zoomable, pan-enabled vector schematic displaying real-time busbar energization, circuit breaker contact positions, load currents, voltage drops, and bus frequency.
+5. **Quasi-Steady-State PMS & Numerical Relaying Engine**: Real-time modeling of load sharing, automatic synchronizing, ANSI 32/40/50/51/67N/87T protection, High-Resistance Earthing (NER 381 Ω) and a five-stage blackout recovery.
 
 > [!NOTE]
 > All electrical topologies, safety interlocks, and equipment ratings comply with **IEC 60092** (*Electrical installations in ships*), **SOLAS Chapter II-1** (*Construction – Structure, subdivision and stability, machinery and electrical installations*), and classification society guidelines (DNV, Bureau Veritas, Lloyd's Register).

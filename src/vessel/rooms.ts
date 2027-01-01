@@ -1,6 +1,7 @@
 // The rooms inside the ship and the safety equipment on board. Each deck is built the first time it is opened. Walls are cut at the height
 // of a door, so that the rooms can be seen from above like those of a doll's house. Equal pieces are drawn together.
 import * as THREE from 'three';
+import { noteRod, type Piece } from './pipe-work';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CORE, corridorFrom, DECK_HEIGHT, floorOf, ROOMS, SIDE, X, type Floor, type LevelId, type OpenLevel, type Put, type Room } from '../core/rooms';
 import { BEAM, beamsOf, cabinDoors, levelOf, SAFETY, safetyById, type Spot } from '../core/safety';
@@ -19,9 +20,11 @@ export const inScene = new THREE.Matrix4().makeScale(1 / M, 1 / M, 1 / M).setPos
 /** Collects boxes and draws them as one mesh. */
 export class Build {
   private parts: THREE.BufferGeometry[] = [];
+  /** The pipes among its rods, once somebody asks for them (see pipe-work.ts). */
+  pipes?: Piece[];
   /** Box by its extents. */
   box(color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough = 0.8) { if (x1 - x0 < 0.002 || z1 - z0 < 0.002 || y1 <= y0) return; this.parts.push(bodyGeometry(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), color, rough)); }
-  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, r > 0.3 ? 28 : r > 0.1 ? 14 : 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
+  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { if (this.pipes) noteRod(this.pipes, color, a, b, r); const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, r > 0.3 ? 28 : r > 0.1 ? 14 : 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
   /** Any shape, painted in one colour. */
   add(color: number, g: THREE.BufferGeometry, rough = 0.6) { this.parts.push(bodyGeometry(g, color, rough)); }
   /** Bar from a to b, `w` wide towards `side` and `t` thick. */
