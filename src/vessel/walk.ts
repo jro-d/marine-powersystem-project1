@@ -152,7 +152,7 @@ export class WalkView {
     }
     // In the stairs: the number of the deck, and where up and down lead
     signs.put(String(n), [275.95, y + 1.5, STAIRS.z1 - THIN / 2 - 0.004], 2, 0.55, 0.55, { back: '#1d5d96', ink: '#ffffff', size: 0.8, rows: 4 });
-    signs.put(LEVELS.find((l) => l.id === id)!.about, [ca + THIN / 2 + 0.02, y + 1.72, 3.5], 1, 0.62, 0.2, { size: 0.5, back: '#e4e8e6', deep: 0.016 }); signs.put([n < 8 ? `Up: deck ${n + 1}` : 'Up: bridge', n > 1 ? `Down: deck ${n - 1}` : ''].filter(Boolean).join('\n'), [275.95, y + 1.5, THIN / 2 + 0.004], 0, 0.7, 0.3, { back: '#12733f', ink: '#ffffff', size: 0.72, rows: 3 });
+    signs.put(`Deck ${n}\n${LEVELS.find((l) => l.id === id)!.about.replace(/\.$/, '')}`, [ca + THIN / 2 + 0.02, y + 1.72, 3.5], 1, 0.62, 0.24, { size: 0.62, back: '#e4e8e6', deep: 0.016, rows: 2 }); signs.put([n < 8 ? `Up: deck ${n + 1}` : 'Up: bridge', n > 1 ? `Down: deck ${n - 1}` : ''].filter(Boolean).join('\n'), [275.95, y + 1.5, THIN / 2 + 0.004], 0, 0.7, 0.3, { back: '#12733f', ink: '#ffffff', size: 0.72, rows: 3 });
     group.add(signs.mesh(light));
 
     puts.push(['stairs', turned(270.35, y, 1.55, 1)]); fill(group, puts, models); group.add(new THREE.Mesh(b.geometry(), bodyMaterial)); if (panes.length) { const m = new THREE.Mesh(mergeGeometries(panes), glass); m.renderOrder = 4; group.add(m); }
