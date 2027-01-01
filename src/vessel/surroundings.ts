@@ -16,15 +16,24 @@ const FULL = 9.5;
 const LAP = 8000;
 /** Seconds in which most of a change of speed has reached the ship: it is heavy, and glides on. */
 const GLIDE = 14;
-/** Crossing wave trains: direction, length, slope, and their own speed in radians a second. */
-const TRAINS: [number, number, number, number, number][] = [[0.98, -0.2, 131, 0.03, 0.42], [0.8, 0.6, 78, 0.04, 0.55], [0.92, 0.39, 46, 0.05, 0.7], [-0.36, 0.93, 27, 0.055, 1], [0.6, -0.8, 15, 0.065, 1.35], [-0.95, -0.31, 8.3, 0.07, 1.8], [0.2, 0.98, 4.4, 0.06, 2.4], [0.77, -0.64, 2.1, 0.05, 3.3], [-0.7, -0.71, 1.2, 0.035, 4.2]];
+/** The swell, which really lifts the water: direction it comes from, length and height in metres (from the middle), and how it bends sideways. */
+const SWELLS: [x: number, z: number, length: number, height: number, bend: number][] = [[0.94, -0.34, 142, 2.5, 0.9], [0.8, 0.6, 87, 1.7, 1], [0.99, 0.12, 53, 1.1, 1.1], [0.55, -0.84, 33, 0.64, 1.2], [0.72, 0.69, 20, 0.33, 1.3]];
+/** Ripples on top of it, only painted: direction, length, slope, and their own speed in radians a second. */
+const TRAINS: [number, number, number, number, number][] = [[-0.36, 0.93, 27, 0.045, 1], [0.6, -0.8, 15, 0.065, 1.35], [-0.95, -0.31, 8.3, 0.07, 1.8], [0.2, 0.98, 4.4, 0.06, 2.4], [0.77, -0.64, 2.1, 0.05, 3.3], [-0.7, -0.71, 1.2, 0.035, 4.2]];
+/** Rings of the water from the ship to the horizon. They lie closer together near the ship. */
+const ROWS = 240, POWER = 3;
+/** Distance between two rings, `gap` metres from the hull. A swell that is too short for them is only painted there. */
+const cellAt = (gap: number) => POWER * Math.max(gap, 1) ** (1 - 1 / POWER) * HORIZON ** (1 / POWER) / ROWS;
+/** Share of the swell beside the hull, which shelters the water, and in port. */
+const LEE = 0.5, HARBOUR = 0.05;
+const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Half-breadth of the waterline every 5 m abaft the stem, for the bow wave. */
 const STEM = hull.xEnd(T), BOW_LINE = Array.from({ length: 32 }, (_, i) => Math.max(0, hull.halfBreadth(STEM - i * 5, T)));
 
 /** Rings from the ship's waterline out to a circle, so that no water is drawn inside the hull. */
 function waterGeometry(radius: number, rows: number, power: number) {
-  const a = hull.xStart(T), b = hull.xEnd(T), side: [number, number][] = [], n = 100;
+  const a = hull.xStart(T), b = hull.xEnd(T), side: [number, number][] = [], n = 150;
   for (let i = 0; i <= n; i++) { const x = a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * i / n)); side.push([x, Math.max(0, hull.halfBreadth(x, T) - 0.3)]); }
   const stern = side[0][1], edge: [number, number][] = [...side, ...side.slice(0, -1).reverse().map(([x, z]): [number, number] => [x, -z])];
   if (stern > 0.5) for (let i = 1; i < 8; i++) edge.push([a, -stern + 2 * stern * i / 8]);
@@ -36,6 +45,16 @@ function waterGeometry(radius: number, rows: number, power: number) {
   for (let j = 0; j < rows; j++) for (let i = 0; i < m; i++) { const p = j * m + i, q = j * m + (i + 1) % m; idx.push(p, p + m, q, q, p + m, q + m); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gap', new THREE.Float32BufferAttribute(gap, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx); return g;
 }
+
+/** The swell, for everything that floats: its height in metres, and its slope in x and z. `cell`: what is too fine for it is left out. */
+const SWELL = `uniform vec2 roll[${SWELLS.length}]; uniform float port;
+vec3 swellAt(vec2 p, float gap, float cell) {
+  vec3 sum = vec3(0.);
+  ${SWELLS.map(([x, z, len, high, bend], i) => `{ float k = ${(Math.PI * 2 / len).toFixed(6)}, w = ${(high * 1.58).toFixed(4)} * smoothstep(${(len * 0.45).toFixed(2)}, ${(len * 0.2).toFixed(2)}, cell); vec2 d = vec2(${x.toFixed(2)}, ${z.toFixed(2)}), e = vec2(-d.y, d.x);
+    float side = dot(e, p) * k * .4 + roll[${i}].y, a = dot(d, p) * k + roll[${i}].x + ${bend.toFixed(2)} * sin(side), h = exp(sin(a) - 1.); sum += w * vec3(h - .466, h * cos(a) * k * (d + e * ${(bend * 0.4).toFixed(3)} * cos(side))); }`).join('\n  ')}
+  return sum * mix(mix(${LEE.toFixed(2)}, 1., smoothstep(0., 90., gap)), ${HARBOUR.toFixed(2)}, port);
+}
+float cellAt(float gap) { return ${(POWER * HORIZON ** (1 / POWER) / ROWS).toFixed(5)} * pow(max(gap, 1.), ${(1 - 1 / POWER).toFixed(5)}); }`;
 
 /** Shared by the water, the crest and the spray. `front`: how far the breaking edge stands off the hull, `a` metres abaft the stem. */
 const COMMON = `uniform float time, body, drift, way, bowLine[32];
@@ -71,6 +90,7 @@ function createSpray(uniforms: Record<string, THREE.IUniform>) {
   const pixels = { value: 1 }, spray = new THREE.Points(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { ...uniforms, pixels },
     vertexShader: `${COMMON}
+      ${SWELL}
       uniform float pixels; attribute vec4 seed; varying float vA;
       void main() {
         float rate = .45 + .4 * seed.y, turn = time * rate + seed.x * 17., t = fract(turn), age = t / rate, k = floor(turn), side = seed.w < .5 ? -1. : 1.;
@@ -78,7 +98,7 @@ function createSpray(uniforms: Record<string, THREE.IUniform>) {
         float s = -3. + 62. * r1 * r1, a = max(s, 0.), burst = smoothstep(.3, .75, noise(vec2(s * .12 + side * 9., time * .8), 1.)), power = way * exp(-a / 38.) * (.35 + .65 * burst);
         vec2 p = vec2(${STEM.toFixed(2)} - s, side * (halfBreadth(a) + (s < 0. ? 1. + 3. * r2 : front(a) * (.25 + .6 * r2)))); float h = lift(p);
         float up = (4. + 8. * r3) * power * mix(1., .7, mist), out_ = (1. + 4. * r2) * power, y = h + up * age - mix(4.9, 2.2, mist) * age * age;
-        vec3 at = vec3(p.x - 3.5 * age * way + (s < 6. ? 2.5 * power * age : 0.), ${T.toFixed(1)} + y, p.y + side * out_ * age);
+        vec3 at = vec3(p.x - 3.5 * age * way + (s < 6. ? 2.5 * power * age : 0.), ${T.toFixed(1)} + y + swellAt(p, 4., 0.).x, p.y + side * out_ * age);
         vA = power * smoothstep(0., .06, t) * smoothstep(1., .45, t) * smoothstep(-.4, .3, y) * mix(.9, .1, mist);
         vec4 e = modelViewMatrix * vec4(at, 1.); gl_Position = projectionMatrix * e;
         float size = mix(.1 + .32 * r2 * r2, 2. + 3.5 * t, mist); gl_PointSize = clamp(size * .25 * pixels * projectionMatrix[1][1] / gl_Position.w, 1., 160.); if (vA < .01) gl_Position = vec4(2., 2., 2., 1.);
@@ -100,9 +120,9 @@ export class Water {
   private way = { value: 0 };
   /** 1 in port, where the haze is that of the map. */
   private port = { value: 0 };
-  /** Where each wave train is, and the swell that lifts the water near the ship. */
+  /** Where each ripple and each swell is. */
   private phase = { value: TRAINS.map(() => new THREE.Vector2()) };
-  private swell = { value: new THREE.Vector2() };
+  private roll = { value: SWELLS.map(() => new THREE.Vector2()) };
   /** Speed of the ship through the water, m/s. It follows the engines slowly. */
   speed = 0;
   /** Metres sailed since the ship put to sea. */
@@ -111,16 +131,17 @@ export class Water {
   /** No water is drawn beyond this line on the port side. */
   private edge = { value: -1e5 };
   private crest: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private surface: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   constructor() {
-    const geometry = waterGeometry(HORIZON, 52, 4), uniforms = { port: this.port, dim, phase: this.phase, swell: this.swell, time: this.time, body: this.body, drift: this.drift, way: this.way, edge: this.edge, bowLine: { value: BOW_LINE } };
+    const geometry = waterGeometry(HORIZON, ROWS, POWER), uniforms = { port: this.port, dim, phase: this.phase, roll: this.roll, time: this.time, body: this.body, drift: this.drift, way: this.way, edge: this.edge, bowLine: { value: BOW_LINE } };
     /** `raised`: the crest, lifted out of the flat sea and fading into it at its edges. */
     const sea = (raised: boolean) => new THREE.ShaderMaterial({
       defines: raised ? { RAISED: 1 } : {},
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms,
       vertexShader: `${COMMON}
-        uniform vec2 swell; attribute float gap; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
-        void main() { vGap = gap; vec3 p = position; float near = smoothstep(260., 40., length(vec2(max(abs(p.x - ${MID.toFixed(1)}) - 180., 0.), p.z)));
-          p.y += near * (.16 * sin(p.x * .11 + p.z * .07 + swell.x) + .1 * sin(p.x * -.19 + p.z * .23 + swell.y));
+        ${SWELL}
+        attribute float gap; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
+        void main() { vGap = gap; vec3 p = position; p.y += swellAt(p.xz, gap, cellAt(gap)).x;
           vRise = vec3(0.);
           #ifdef RAISED
             float h = lift(p.xz); vRise = vec3((lift(p.xz + vec2(.7, 0.)) - h) / .7, h, (lift(p.xz + vec2(0., .7)) - h) / .7); p.y += h;
@@ -128,10 +149,11 @@ export class Water {
           vP = p; vec4 w = modelMatrix * vec4(p, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       // The slope of the crossing wave trains, worked out per pixel; trains too fine for the distance fade out, so nothing shimmers
       fragmentShader: `${COMMON}
+        ${SWELL}
         ${HAZE_GLSL}
-        uniform float edge, port; uniform vec2 phase[${TRAINS.length}]; float churn = 1.; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
+        uniform float edge; uniform vec2 phase[${TRAINS.length}]; float churn = 1.; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
         vec2 slope = vec2(0.); float crest = 0., bend = 0.;
-        void train(vec2 d, float len, float amp, vec2 at, float px) { float w = amp * smoothstep(len * .5, len * .14, px); if (w <= 0.) return; float k = 6.2831853 / len, a = dot(d, vP.xz) * k + at.x + bend + .6 * sin(dot(vec2(-d.y, d.x), vP.xz) * k * .7 + at.y); slope += d * cos(a) * w; crest += sin(a) * w; }
+        void train(vec2 d, float len, float amp, vec2 at, float px) { float w = amp * smoothstep(len * .5, len * .14, px); if (w <= 0.) return; float k = 6.2831853 / len, a = dot(d, vP.xz) * k + at.x + bend * (.5 + 1.9 * fract(len * .618)) + .6 * sin(dot(vec2(-d.y, d.x), vP.xz) * k * .7 + at.y); slope += d * cos(a) * w; crest += sin(a) * w; }
         /** Round bubbles, one to a cell, that grow and burst. */
         float bubbles(vec2 p, float px, float scale) { vec2 i = floor(p), f = fract(p) - .5; i.x = mod(i.x, floor(scale * ${LAP}. + .5)); float h = hash(i), life = fract(h * 7. + time * .35), r = (.12 + .26 * h) * life; vec2 o = (vec2(hash(i + 7.1), hash(i + 3.7)) - .5) * .4; float d = length(f - o); return (smoothstep(r + px, r, d) - .55 * smoothstep(r * .78 + px, r * .78, d)) * (1. - life * life) * step(.35, h); }
         /** The bow wave: a breaking crest that wraps round the stem and peels away from the hull on both sides, ragged in front, with torn foam and darker water behind it. */
@@ -161,9 +183,14 @@ export class Water {
         }
         void main() {
           float px = length(fwidth(vP.xz)); if (vP.z < edge && abs(vP.x - 190.) < 420.) discard;
-          float gust = noise(vec2(vP.x + drift, vP.z) * .0045, .0045), slick = 0.; bend = 9. * noise(vec2(vP.x + drift, vP.z) * .012, .012); // so that the crests are not ruler-straight
+          float gust = noise(vec2(vP.x + drift, vP.z) * .0045, .0045), slick = 0.; bend = 9. * noise(vec2(vP.x + drift, vP.z) * .012, .012) + 3.5 * noise(vec2(vP.x + drift, vP.z) * .045 + 5., .045); // so that the crests are not ruler-straight
           ${TRAINS.map(([x, z, len, amp], i) => `train(vec2(${x.toFixed(2)}, ${z.toFixed(2)}), ${len.toFixed(1)}, ${amp.toFixed(3)}, phase[${i}], px);`).join(' ')}
           slope *= .65 + .7 * gust;
+          vec3 wave = swellAt(vP.xz, vGap, px * 1.6); slope += wave.yz;
+          // White horses: where a steep crest tips over, in patches that come and go with the gusts
+          float horses = 0.; { vec2 q = vec2(vP.x + drift, vP.z); float steep = smoothstep(2.35, 4.1, wave.x + gust * .9 + 2.6 * (noise(q * .09 + vec2(0., time * .1), .09) - .5)); if (steep > 0. && port < .5) {
+            vec2 r = q + vec2(noise(q * .5 + time * .2, .5), noise(q * .5 + 7., .5)) * 2.2; float threads = 1. - abs(2. * noise(r * .4, .4) - 1.), small = 1. - abs(2. * noise(r * 1.5 + 3., 1.5) - 1.);
+            horses = steep * mix(.3, smoothstep(1.02 - .5 * steep, 1.16 - .36 * steep, mix(threads, small, .4)), smoothstep(4., .8, px)) * .8; } }
           // The smoothed track that a big ship leaves for kilometres
           { float s = 4. - vP.x; if (s > 0. && s < 9000.) { slick = way * smoothstep(0., 60., s) * exp(-s / 2100.) * smoothstep(34. + s * .035, 16. + s * .02, abs(vP.z)); slope *= 1. - .6 * slick; } }
           // The smooth waves that run out from the bow at a narrow angle, beyond the foam
@@ -174,11 +201,12 @@ export class Water {
           vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), v = normalize(cameraPosition - vW); float up = sign(v.y); v.y = abs(v.y);
           float f = pow(1. - max(dot(n, v), 0.), 4.);
           vec3 sun = normalize(vec3(35., 62., -40.)), h = normalize(sun + v);
-          vec3 c = mix(vec3(.02, .13, .30), vec3(.10, .34, .56), clamp(.33 + crest * 2.4 + gust * .24, 0., 1.)); c = mix(c, vec3(.27, .50, .68), slick * .5);
-          c = mix(c, vec3(.62, .77, .90), f * .8) + (up > 0. ? .55 * pow(max(dot(n, h), 0.), 220.) : 0.);
+          vec3 c = mix(vec3(.02, .13, .30), vec3(.10, .34, .56), clamp(.28 + crest * 1.7 + gust * .2 + wave.x * .13 - dot(wave.yz, vec2(.49, -.56)) * 1.5, 0., 1.)); c += vec3(.01, .07, .075) * smoothstep(.9, 3.6, wave.x); // light shines through the crests
+          c = mix(c, vec3(.27, .50, .68), slick * .5);
+          c = mix(c, vec3(.62, .77, .90), f * .8) + (up > 0. ? .42 * (.35 + .65 * noise(vec2(vP.x + drift, vP.z) * .11 + time * .15, .11)) * pow(max(dot(n, h), 0.), 260.) : 0.);
           float fade = 1.;
           
-          float foam = wake(px), bow = bowWave(px) * way; c = mix(c, vec3(.95, .98, 1.), foam); c = mix(c, mix(vec3(.50, .74, .82), vec3(.98, 1., 1.), clamp(churn, 0., 1.)), bow); foam = max(foam, bow);
+          float foam = wake(px), bow = bowWave(px) * way; c = mix(c, vec3(.95, .98, 1.), foam); c = mix(c, mix(vec3(.50, .74, .82), vec3(.98, 1., 1.), clamp(churn, 0., 1.)), bow); foam = max(foam, bow); c = mix(c, vec3(.93, .97, .99), horses); foam = max(foam, horses);
           #ifdef RAISED
             c *= mix(vec3(1.), mix(vec3(.74, .86, .93), vec3(1.06), clamp(dot(normalize(vec3(-vRise.x, 1., -vRise.z)), sun) * 1.25, 0., 1.)), foam); // light and shade on the heaped foam
           #endif
@@ -190,21 +218,32 @@ export class Water {
           gl_FragColor = vec4(c, mix(clamp(a, .12, .98), 1., mist) * fade);
         }`
     });
-    const surface = new THREE.Mesh(geometry, sea(false));
+    const surface = this.surface = new THREE.Mesh(geometry, sea(false));
     this.crest = new THREE.Mesh(crestGeometry(), sea(true)); this.crest.name = 'BowWave'; this.crest.renderOrder = -85; this.crest.frustumCulled = false; this.crest.raycast = () => {};
     surface.name = 'Water'; surface.renderOrder = -100; surface.frustumCulled = false; surface.raycast = () => {};
-    this.shadow = new THREE.Mesh(waterGeometry(320, 16, 2), new THREE.ShadowMaterial({ color: 0x12303f, opacity: 0.2, depthWrite: false }));
-    this.shadow.receiveShadow = true; this.shadow.visible = false; this.shadow.renderOrder = -90; this.shadow.raycast = () => {};
+    // It lies on the same waves, a little nearer to the eye
+    const shade = new THREE.ShadowMaterial({ color: 0x12303f, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -40 });
+    shade.onBeforeCompile = (q) => { Object.assign(q.uniforms, { roll: this.roll, port: this.port }); q.vertexShader = q.vertexShader.replace('#include <common>', `#include <common>\n${SWELL}\nattribute float gap;`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += swellAt(position.xz, gap, cellAt(gap)).x;'); };
+    this.shadow = new THREE.Mesh(geometry, shade);
+    this.shadow.receiveShadow = true; this.shadow.visible = false; this.shadow.renderOrder = -90; this.shadow.raycast = () => {}; this.shadow.frustumCulled = false;
     this.group.add(surface, this.shadow, this.crest, createSpray(uniforms)); toScene(this.group);
   }
   private solid = false;
   private cut = false;
   /** Alongside the quay, on the port side, or in open water. */
-  setAlongside(on: boolean) { this.port.value = on ? 1 : 0; this.settled = false; }
+  setAlongside(on: boolean) { this.port.value = on ? 1 : 0; this.settled = false; this.solidify(); }
+  /** Near waves hide the ones behind them, except where one should see through the water. */
+  private solidify() { this.surface.material.depthWrite = this.solid && !this.cut && !this.port.value; }
+  /** Height of the swell in metres at a place in ship metres, as the water is drawn there. */
+  heightAt(x: number, z: number) {
+    const gap = Math.hypot(Math.max(0, Math.abs(x - MID) - MID), Math.max(0, Math.abs(z) - BEAM / 2)), cell = cellAt(gap); let h = 0;
+    SWELLS.forEach(([dx, dz, len, high, bend], i) => { const k = Math.PI * 2 / len, { x: a, y: b } = this.roll.value[i]; h += high * 1.58 * smooth(len * 0.45, len * 0.2, cell) * (Math.exp(Math.sin((dx * x + dz * z) * k + a + bend * Math.sin((dx * z - dz * x) * k * 0.4 + b)) - 1) - 0.466); });
+    const open = LEE + (1 - LEE) * smooth(0, 90, gap); return h * (open + (HARBOUR - open) * this.port.value);
+  }
   /** The X-ray look: no water is drawn behind the quay, so that one can see under it. */
-  setCut(on: boolean) { this.edge.value = on ? QUAY_EDGE : -1e5; this.cut = on; this.shadow.visible = this.solid && !on; }
+  setCut(on: boolean) { this.edge.value = on ? QUAY_EDGE : -1e5; this.cut = on; this.shadow.visible = this.solid && !on; this.solidify(); }
   /** Fuller water round the painted ship; thinner round the translucent one, where machinery lies below the waterline. */
-  setSolid(solid: boolean) { this.solid = solid; this.body.value = solid ? 1 : 0; this.shadow.visible = solid && !this.cut; this.crest.material.depthWrite = solid; }
+  setSolid(solid: boolean) { this.solid = solid; this.body.value = solid ? 1 : 0; this.shadow.visible = solid && !this.cut; this.crest.material.depthWrite = solid; this.solidify(); }
   /** `target`: speed that the engines give the ship, m/s. One metre sailed moves the water one metre aft. */
   tick(dt: number, target: number) {
     this.speed = this.settled && !still ? this.speed + (target - this.speed) * (1 - Math.exp(-dt / GLIDE)) : target; if (this.speed < 0.02) this.speed = 0;
@@ -214,6 +253,7 @@ export class Water {
     // The phases are worked out here, in double precision, and only what is left over from whole waves is sent on
     const turn = (a: number) => a % (Math.PI * 2);
     TRAINS.forEach(([x, z, len, , own], i) => { const k = Math.PI * 2 / len; this.phase.value[i].set(turn(x * k * this.sailed + t * own), turn(-z * k * 0.7 * this.sailed + t * 0.31)); });
-    this.swell.value.set(turn(0.11 * this.sailed + t * 0.9), turn(-0.19 * this.sailed + t * 1.3));
+// Long waves run faster than short ones, as they do on deep water
+    SWELLS.forEach(([x, z, len], i) => { const k = Math.PI * 2 / len; this.roll.value[i].set(turn(x * k * this.sailed + t * Math.sqrt(9.81 * k)), turn(-z * k * 0.4 * this.sailed + t * 0.05 * (i + 1))); });
   }
 }

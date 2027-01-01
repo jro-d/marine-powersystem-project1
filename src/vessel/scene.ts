@@ -318,7 +318,7 @@ export class VesselView {
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
-    this.around.add(this.openSea.group); this.scene.add(this.openSea.sky, this.around, this.water.group);
+    this.openSea.swell = (x, z) => this.water.heightAt(x, z); this.around.add(this.openSea.group); this.scene.add(this.openSea.sky, this.around, this.water.group);
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
     for (const e of equipment) {
