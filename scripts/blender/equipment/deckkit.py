@@ -5,8 +5,9 @@ All are in deck_kit.glb, each as its own node. Brackets, feet and sockets look t
 -y outboard. What is 'white' takes the colour of the place (src/vessel/walk-parts.ts). Metres, z up, standing on z = 0."""
 import math
 from mathutils import Vector as V
-from kit import add, bx, cx, cy, cz, cyl, lathe, prism, sweep, circ, torus, rrect, bolt, bolts, pipe, part, handwheel, gauge, gland, box, rect
+from kit import add, bx, cx, cy, cz, cyl, lathe, prism, sweep, circ, torus, rrect, bolt, bolts, pipe, part, handwheel, gland, box, rect
 from deck import fitting
+from walkkit import dial
 
 P = 'white'
 NAMES = ['stay', 'cleat', 'shoe', 'ring', 'socket', 'bunker', 'acunit', 'ladderwinch']
@@ -52,7 +53,7 @@ def deck_kit():
         for v in (-.27, .27): [cyl((x + .092, v, h), (x + .097, v, h), .009, 'galv', seg=8, ch=0) for h in (-.155, .155)]
         for s in (-1, 1):
             o = V((x + .09, s * .15, -.05)); d = V((1, 0, -.35)).normalized(); cyl(o - d * .01, o + d * .075, .062, 'cblack', seg=28, ch=.004); cyl(o + d * .075, o + d * .088, .07, 'cred', seg=28, ch=.004); torus(tuple(o + d * .05), tuple(d), .064, .006, 'cred', 28, 6)
-            bx(x + .1, x + .17, s * .15 - .02, s * .15 + .02, .0, .02, 'cblack', .002); cyl((x + .09, s * .15, .1), (x + .115, s * .15, .1), .035, 'cblack', seg=20, ch=.003); bx(x + .115, x + .132, s * .15 - .009, s * .15 + .009, .07, .13, 'cred', .003); cyl((x + .09, s * .15 + .07, .1), (x + .1, s * .15 + .07, .1), .012, 'lens_g', seg=12)
+            bx(x + .1, x + .17, s * .15 - .02, s * .15 + .02, .0, .02, 'cblack', .002); cyl((x + .09, s * .15, .1), (x + .115, s * .15, .1), .035, 'cblack', seg=20, ch=.003); bx(x + .115, x + .132, s * .15 - .009, s * .15 + .009, .07, .13, 'cred', .003); cyl((x + .09, s * .15 + .07, .1), (x + .1, s * .15 + .07, .1), .012, 'cgreen', seg=12)
             cz(-.27, -.21, .024, 'brass', x=x, y=s * .15, seg=14); cz(-.62, -.27, .016, 'cblack', x=x, y=s * .15, seg=12, ch=0)
         bx(x + .092, x + .094, -.07, .07, .135, .17, 'cwhite', 0)
     x = AT['bunker']
@@ -76,7 +77,7 @@ def deck_kit():
             for s in (-1, 1): sweep([V((X + s * .06, 0, top + .14)), V((X + s * .055, 0, top + .28)), V((X + s * .02, 0, top + .34))], rect(.022, .03), 'castgrey')
             cz(top + .33, top + .37, .035, 'brass', x=X, seg=16); cz(top + .1, top + .5, .013, 'stainless', x=X, seg=12); handwheel((X, 0, top + .39), 'z', .15, 'red')
             cy(-.64, -.6, r + .03, 'lgrey', x=X, z=.95, seg=28, ch=.008); blind(X, -.64, .95, r)
-            cz(.95 + r - .01, .95 + r + .09, .009, 'stainless', x=X, y=-.36, seg=10); gauge((X, -.36, .95 + r + .15), (0, 1, 0), .055)
+            cz(.95 + r - .01, .95 + r + .09, .009, 'stainless', x=X, y=-.36, seg=10); dial((X, -.36, .95 + r + .15), (0, 1, 0), .055)
             cz(.95 - r - .07, .95 - r, .012, 'brass', x=X, y=-.4, seg=10); cy(-.43, -.37, .011, 'brass', x=X, z=.95 - r - .07, seg=8); cz(.95 - r - .13, .95 - r - .07, .008, 'brass', x=X, y=-.4, seg=8)
         # A small davit lifts the hose over the side
         cz(.0, .025, .2, 'lgrey', x=x - 1.7, y=-.35, seg=28); bolts((x - 1.7, -.35, .025), 'z', .165, 6, .014, 'galv'); cz(.025, .9, .1, 'lgrey', x=x - 1.7, y=-.35, seg=24); cz(.9, .96, .125, 'lgrey', x=x - 1.7, y=-.35, seg=24)
