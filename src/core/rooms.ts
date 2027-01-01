@@ -87,7 +87,7 @@ aft('5', 'crew-day', 'Crew day room', 12, SIDE, 'sand', 'Close to the cabins, fo
 fore('4', 'cadets', 'Cadets’ cabins', -SIDE, -10.243, 'green', 'Future officers live here during their months at sea.', [], { cabins: 4 });
 fore('4', 'crew-4', 'Crew cabins', -10.243, SIDE, 'green', 'Each member of the crew has a cabin of their own, with a bathroom.', [], { cabins: 10 });
 aft('4', 'crew-4-aft', 'Crew cabins, aft', -SIDE, CORE.from, 'green', 'The same cabin again, looking aft.', [], { cabins: 7 });
-aft('4', 'laundry', 'Laundry', CORE.lift, 16.5, 'tile', 'Washing machines and dryers that work while the ship rolls. Oily boiler suits have a machine of their own.', [...row('washing_machine', 'a', 1.2, 0.95, 5), ...row('tumble_dryer', 'a', 6.4, 0.95, 4), ['ironing', 'c', 3.4, 4.2, 1], ['ironing', 'c', 3.4, 7, 1], ['galley_bench', 's', 2.6]], { models: ['washing_machine', 'tumble_dryer'] });
+aft('4', 'laundry', 'Laundry', CORE.lift, 16.5, 'tile', 'Washing machines and dryers that work while the ship rolls. Oily boiler suits have a machine of their own.', [...row('washing_machine', 'a', 1.2, 0.95, 5), ...row('tumble_dryer', 'a', 6.4, 0.95, 4), ['ironing', 'c', 3.4, 4.2, 1], ['ironing', 'c', 3.4, 7, 1], ['laundry_bench', 's', 2.6]], { models: ['washing_machine', 'tumble_dryer'] });
 aft('4', 'drying', 'Drying and linen room', 16.5, SIDE, 'grey', 'Warm air dries work clothes. Clean linen lies on the shelves.', [['store_rack', 'a', 1.4], ['store_rack', 'a', 3.7], ['store_rack', 'a', 6], ['lockers', 's', 3.2], ['ironing', 'c', 3, 3, 0]]);
 
 // Deck 3: free time, and the 220 V boards
