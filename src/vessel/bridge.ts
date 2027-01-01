@@ -6,6 +6,8 @@ import type { P3 } from '../core/instruments';
 import { drawScreen, drawn, screenOf } from '../bridge-screens';
 import { LOOKS, STEERING_FLOOR, ENGINE_FLOOR } from '../core/radio';
 import { loadModel } from './equipment';
+import { Build } from './rooms';
+import { loadBridgeParts } from './walk-parts';
 import { RadioSignals } from './radio';
 import SIZES from './ship-models.json';
 import { still } from './open-sea';
@@ -71,7 +73,7 @@ export class BridgeView {
     const chairs = bridgeById['b-chair']!, second: BridgeDevice = { ...chairs, id: 'chair-2', at: [chairs.at![0], chairs.at![1], -chairs.at![2]] };
     this.ready = Promise.all([...BRIDGE.filter((d) => d.at), second,
       again('b-vhf', 'vhf-2', [281.2, 65.3 + 1.32, 5.75]), again('b-phone', 'phone-2', [281.2, 65.3 + 1.1, 7.7]), again('b-voice', 'voice-2', [281.16, 65.3 + 1.1, 9.6]), again('b-survival', 'survival-2', [281.12, 65.3 + 1.3, -14.2]), again('b-survival', 'survival-3', [281.12, 65.3 + 1.3, -14.5]),
-      again('b-uhf', 'uhf-2', [281.0, 65.3 + 1.32, 8.85]), again('b-sart', 'sart-2', [281.14, 65.3 + 1.25, 10.3])].map(async (d) => {
+      again('b-uhf', 'uhf-2', [281.0, 65.3 + 1.32, 8.85]), again('b-sart', 'sart-2', [281.14, 65.3 + 1.25, 10.3]), ...['b-repeater', 'b-search'].map((id) => again(id, `${id.slice(2)}-2`, [bridgeById[id]!.at![0], bridgeById[id]!.at![1], -bridgeById[id]!.at![2]]))].map(async (d) => {
       const { content, nodes } = await loadModel(d.model as 'steering_stand', d.id); content.applyMatrix4(this.place(d)); this.groupOf(d).add(content); this.nodes.set(d.id, nodes);
       if (d.id === 'b-steering') {
         const desk = new THREE.Group(), face = new THREE.Group(); desk.position.set(-0.2, 1.06, 0.02); desk.rotation.x = 20.32 * RAD; face.position.set(0, 0.034, -0.02); face.rotation.x = -Math.PI / 2; face.add(this.screen('pilot', 0.3, 0.17)); desk.add(face); content.add(desk);
@@ -79,7 +81,7 @@ export class BridgeView {
         plate.scale.setScalar(1); plate.position.set(0, 1.24, -0.114); hand.position.y = -0.04; needle.position.set(0, 1.265, -0.111); needle.add(hand); needle.name = 'rudder-needle'; content.add(plate, needle);
       }
     }));
-    this.console(); this.desk(); this.receiverPost(); this.boards();
+    this.console(); this.receiverPost(); this.boards(); this.ready = Promise.all([this.ready, loadBridgeParts().then(() => this.furniture())]);
     this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb9ee }), 220); this.dots.frustumCulled = false; this.headings(); this.lights(); this.horn(); this.searchlight(); this.underwater(); this.anchorChain();
     this.group.name = 'Bridge'; this.group.add(this.room, this.top, this.low, this.data, this.sectors.sail, this.sectors.anchor, this.seabed, this.chain, this.signals.group); toScene(this.group);
     this.group.traverse((o) => { o.raycast = () => {}; }); this.helper.raycast = () => {}; this.helper.visible = false;
@@ -97,23 +99,33 @@ export class BridgeView {
     (['radarS', 'chart', 'conning', 'chart', 'radar'] as ScreenId[]).forEach((id, i) => { const m = this.screen(id, 0.62, 0.413); m.position.set((i - 2) * 0.72, 1.283, -0.141); m.rotation.x = -22 * RAD; at.add(m); });
     this.room.add(at);
   }
-  /** A plain desk for the small devices. */
-  private desk() {
-    const grey = new THREE.MeshStandardMaterial({ color: 0x8b969c, roughness: 0.6, metalness: 0.2 }), dark = new THREE.MeshStandardMaterial({ color: 0x2b3338, roughness: 0.6 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.88, 2.5), grey), top = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 2.6), dark); body.position.set(281.0, 65.3 + 0.44, -5.95); top.position.set(281.0, 65.3 + 0.905, -5.95); this.room.add(body, top);
-    const low = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.4), grey); low.position.set(276.2, 65.3 - 0.2, 3.6); this.room.add(low);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 1.1), grey); board.position.set(281.3, 65.3 + 1.2, -6.6); this.room.add(board); // behind the lamp of the watch alarm
+  /** The desk for the small devices, and the boards on either side with the radios, telephones and alarms: plates that look aft, on two feet,
+   * with an edge all round, and shelves in front of them. */
+  private furniture() {
+    const b = new Build(), GREY = 0x8b969c, PALE = 0xd5dad9, DARK = 0x3c464c, ALU = 0xb9c2c6, F = 65.3, AFT: [number, number, number] = [-1, 0, 0]; b.fine = true;
+    b.part('sidedesk', GREY, [281.0, F, -5.95], AFT);
+    b.box(0x6d777c, 275.5, 276.9, F - 0.45, F + 0.05, 2.9, 4.3, 0.5); b.box(ALU, 275.52, 276.88, F + 0.05, F + 0.054, 2.92, 4.28, 0.4); // under the gyro compass
+    b.box(GREY, 281.275, 281.325, F + 0.89, F + 1.51, -7.15, -6.05, 0.5); for (const z of [-7.1, -6.1]) b.box(ALU, 281.268, 281.276, F + 0.93, F + 1.47, z - 0.012, z + 0.012, 0.4); // behind the lamp of the watch alarm
+    const x = 281.3; for (const [z0, z1, h] of [[-14.9, -12.6, 2], [5.4, 12.15, 2]]) {
+      const n = Math.round((z1 - z0) / 1.15), at = (i: number) => z0 + (z1 - z0) * i / n; for (let i = 0; i < n; i++) b.box(PALE, x, x + 0.06, F + 0.5, F + h, at(i) + 0.003, at(i + 1) - 0.003, 0.5);
+      b.box(GREY, x - 0.008, x + 0.068, F + h, F + h + 0.018, z0 - 0.012, z1 + 0.012, 0.45); b.box(GREY, x - 0.008, x + 0.068, F + 0.482, F + 0.5, z0 - 0.012, z1 + 0.012, 0.45); for (const z of [z0 - 0.006, z1 + 0.006]) b.box(GREY, x - 0.008, x + 0.068, F + 0.5, F + h, z - 0.006, z + 0.006, 0.45);
+      for (let i = 0; i <= n; i++) for (const y of [0.56, 1.3, h - 0.06]) for (const d of i === 0 ? [1] : i === n ? [-1] : [-1, 1]) b.part('winscrew', GREY, [x, F + y, at(i) + d * 0.03], AFT);
+      for (const z of [z0 + 0.08, z1 - 0.08]) { b.box(GREY, x + 0.06, x + 0.14, F + 0.012, F + h, z - 0.04, z + 0.04, 0.5); b.part('standfoot', GREY, [x + 0.05, F, z]); }
+      // Cables to the devices come up behind and run along the lower edge in a duct
+      b.box(DARK, x - 0.05, x, F + 0.52, F + 0.6, z0 + 0.15, z1 - 0.15, 0.5); for (let z = z0 + 0.3; z < z1 - 0.3; z += 0.5) b.box(0x2b3338, x - 0.053, x - 0.049, F + 0.53, F + 0.59, z - 0.002, z + 0.002, 0.5);
+    }
+    for (const [a, e, y] of [[-14.75, -13.65, 1.2], [5.5, 6.25, 1.27], [8.3, 9.1, 1.22]]) { b.box(GREY, x - 0.4, x, F + y - 0.02, F + y + 0.02, a, e, 0.5); b.box(DARK, x - 0.404, x - 0.398, F + y - 0.014, F + y + 0.014, a + 0.01, e - 0.01, 0.8); for (const z of [a + 0.08, e - 0.08]) { b.box(GREY, x - 0.3, x, F + y - 0.05, F + y - 0.02, z - 0.012, z + 0.012, 0.5); b.box(GREY, x - 0.03, x, F + y - 0.2, F + y - 0.02, z - 0.012, z + 0.012, 0.5); } }
+    const m = b.mesh(); m.raycast = () => {}; this.room.add(m);
   }
-  /** Walls and posts that carry the radios, telephones and alarms. */
+  /** Plates for devices in other rooms, the panel of the watertight doors, and posts on the roof. */
   private boards() {
     const grey = new THREE.MeshStandardMaterial({ color: 0x8b969c, roughness: 0.6, metalness: 0.2 }), pale = new THREE.MeshStandardMaterial({ color: 0xd5dad9, roughness: 0.7 }), white = new THREE.MeshStandardMaterial({ color: 0xe9ecec, roughness: 0.5 });
-    /** A plate that looks aft, on two feet, and a shelf in front of it. */
+    /** A plate that looks aft, on two feet. */
     const plate = (x: number, floor: number, h: number, z0: number, z1: number, to = this.room) => {
       const put = (w: number, up: number, d: number, px: number, py: number, pz: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, up, d), m); o.position.set(px, py, pz); to.add(o); };
       put(0.06, h - 0.5, z1 - z0, x + 0.03, floor + 0.5 + (h - 0.5) / 2, (z0 + z1) / 2, pale); for (const z of [z0 + 0.08, z1 - 0.08]) { put(0.1, h, 0.1, x + 0.1, floor + h / 2, z, grey); put(0.7, 0.05, 0.14, x, floor + 0.025, z, grey); }
-      return (za: number, zb: number, y: number, deep = 0.4) => put(deep, 0.04, zb - za, x - deep / 2, floor + y, (za + zb) / 2, grey);
     };
-    const F = 65.3, left = plate(281.3, F, 2.0, -14.9, -12.6), right = plate(281.3, F, 2.0, 5.4, 12.15); left(-14.75, -13.65, 1.2); right(5.5, 6.25, 1.27); right(8.3, 9.1, 1.22);
+    const F = 65.3;
     plate(104.6, ENGINE_FLOOR, 2.9, -1.55, 1.4); plate(16, STEERING_FLOOR, 2.0, -0.5, 0.5); plate(276.05, 61.3, 2.0, -5.0, -3.75);
     // The panel of the watertight doors: a screen, and below it a red button under a clear cover, and a switch
     const red = new THREE.MeshStandardMaterial({ color: 0xc2281f, roughness: 0.45 }), dark = new THREE.MeshStandardMaterial({ color: 0x20282c, roughness: 0.5 }), clear = new THREE.MeshStandardMaterial({ color: 0xdfeaf0, roughness: 0.1, transparent: true, opacity: 0.25, depthWrite: false });
@@ -201,6 +213,7 @@ export class BridgeView {
     // Cards of the compasses stand still while the ship turns under them. Their north lies along the length of the model
     const yaw = bridge.heading * RAD, node = (id: string, name: string) => this.nodes.get(id)?.get(name);
     for (const id of ['b-gyro', 'b-magnetic', 'b-repeater']) { const card = node(id, 'card'); if (card && (id === 'b-magnetic' || d.works(id))) card.rotation.y = -bridgeById[id]!.turn! * Math.PI / 2 + yaw; }
+    const other = node('repeater-2', 'card'); if (other && d.works('b-repeater')) other.rotation.y = -bridgeById['b-repeater']!.turn! * Math.PI / 2 + yaw;
     const wheels = node('b-gyro', 'wheels'); if (wheels && d.works('b-gyro')) wheels.rotation.x += dt * 26;
     const lever = node('b-telegraph', 'lever'); if (lever) lever.rotation.x += (0.25 - this.order * 0.75 - lever.rotation.x) * Math.min(1, dt * 4);
     const stand = this.room.getObjectByName('rudder-needle'); if (stand) stand.rotation.z = -bridge.rudder * RAD;

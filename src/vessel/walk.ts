@@ -12,7 +12,8 @@ import { bodyMaterial } from './equipment';
 import { DeckLight, levels, type Lamp, type Space } from './indoor';
 import { corridorDetail } from './walk-detail';
 import { buildNear } from './walk-near';
-import { loadWalkParts } from './walk-parts';
+import { loadBridgeParts, loadWalkParts } from './walk-parts';
+import { wheelhouse, type Opening } from './walk-bridge';
 import { Build, cabinKind, FLOORS, inScene, placeOf, turned } from './rooms';
 import SIZES from './ship-models.json';
 import type { Ship } from './twin-island/kit';
@@ -226,27 +227,28 @@ export class WalkView {
   // The bridge
   // -------------------------------------------------------------------------------------------------------------------
   private async bridge() {
-    await this.gear();
+    await Promise.all([this.gear(), loadWalkParts(), loadBridgeParts()]);
     const y = BRIDGE_FLOOR, group = new THREE.Group(), b = new Build(), doors = this.walker.doors.get(BRIDGE_LEVEL)!, machines = this.machines(BRIDGE_LEVEL); await Promise.all(machines.map((m) => m.object.userData.load()));
     const map = deckMap(BRIDGE_LEVEL, doors), under = new FloorMap(269.8, 287, -31, 31), maps: [FloorMap, number, number][] = [[map, y + 0.3, y + 1.78], [under, y + 0.004, y + 0.6]], toShip = inScene.clone().invert(), { group: devices, things } = this.devices();
     for (const object of [devices, ...machines.map((m) => m.object)]) { object.updateWorldMatrix(true, true); object.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && !o.userData.halo && o.geometry.attributes.position && !((o.material as THREE.Material).opacity <= 0.75) && !(o.material instanceof THREE.ShaderMaterial)) stamp(maps, o.geometry, toShip.clone().multiply(o.matrixWorld)); }); }
     this.outside(BRIDGE_LEVEL, map); map.finish(); under.finish();
-    const top = y + 2.94, sill = y + 1.17, solid: THREE.Box3[] = [], panes: THREE.BufferGeometry[] = [], hole = [270, STAIRS.x1, STAIRS.z0, STAIRS.z1];
+    const top = y + 2.94, sill = y + 1.17, solid: THREE.Box3[] = [], panes: THREE.BufferGeometry[] = [], hole = [270, STAIRS.x1, STAIRS.z0, STAIRS.z1], openings: Opening[] = []; b.fine = true;
     const put = (color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough = 0.6) => b.box(color, x0, x1, y0, y1, z0, z1, rough);
-    // Windows: posts every two metres, a head over them, and glass
-    const row = (along: 'x' | 'z', at: number, from: number, to: number, face: number, pitch = 2) => { const n = Math.max(1, Math.round((to - from) / pitch)), at0 = at - 0.07, at1 = at + 0.07, place = (c: number, a: number, e: number, y0: number, y1: number) => along === 'z' ? put(c, at0, at1, y0, y1, a, e) : put(c, a, e, y0, y1, at0, at1);
-      place(OUTSIDE, from, to, y, sill); place(OUTSIDE, from, to, y + 2.5, top); for (let i = 0; i <= n; i++) { const p = from + (to - from) * i / n; place(OUTSIDE, Math.max(from, p - 0.05), Math.min(to, p + 0.05), sill, y + 2.5); } place(DARK, from, to, sill - 0.01, sill + 0.03); panes.push(new THREE.PlaneGeometry(to - from, y + 2.5 - sill).applyMatrix4(turned(along === 'z' ? at : (from + to) / 2, (y + 2.5 + sill) / 2, along === 'z' ? (from + to) / 2 : at, face))); };
+    // Windows: posts every two metres, a head over them, and glass. `corners`: how far another wall reaches into this one at either end
+    const row = (along: 'x' | 'z', at: number, from: number, to: number, face: number, pitch = 2, corners = [0, 0]) => { const n = Math.max(1, Math.round((to - from) / pitch)), at0 = at - 0.07, at1 = at + 0.07, place = (c: number, a: number, e: number, y0: number, y1: number) => along === 'z' ? put(c, at0, at1, y0, y1, a, e) : put(c, a, e, y0, y1, at0, at1);
+      place(OUTSIDE, from, to, y, sill); place(OUTSIDE, from, to, y + 2.5, top); const edge = (i: number, d: number) => from + (to - from) * i / n + d * (0.05 + (i === 0 ? corners[0] : i === n ? corners[1] : 0)); for (let i = 0; i <= n; i++) place(OUTSIDE, Math.max(from, edge(i, -1)), Math.min(to, edge(i, 1)), sill, y + 2.5); for (let i = 0; i < n; i++) openings.push({ along, at, from: edge(i, 1), to: edge(i + 1, -1), face }); panes.push(new THREE.PlaneGeometry(to - from, y + 2.5 - sill).applyMatrix4(turned(along === 'z' ? at : (from + to) / 2, (y + 2.5 + sill) / 2, along === 'z' ? (from + to) / 2 : at, face))); };
     const face = new Facade(), roofAt = y + 3.06, sheer = (along: 'x' | 'z', at: number, out: number, from: number, to: number) => { face.wall(along, at, out, from, to, y - 0.09, sill); face.wall(along, at, out, from, to, y + 2.5, roofAt); };
     const wall = (x0: number, x1: number, z0: number, z1: number, y0 = y, y1 = top) => { put(WALL, x0, x1, y0, y1, z0, z1); solid.push(new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1))); };
-    row('z', W.fore - 0.07, -W.wide, W.wide, 3); sheer('z', W.fore, 1, -W.wide, W.wide);
+    const C = 0.15; row('z', W.fore - 0.07, -W.wide, W.wide, 3, 2, [C, C]); sheer('z', W.fore, 1, -W.wide, W.wide);
     for (const d of [-1, 1]) {
-      const z = d * (W.wide - 0.07); row('x', z, W.step, W.door - 0.6, d > 0 ? 2 : 0); row('x', z, W.door + 0.6, W.fore, d > 0 ? 2 : 0); put(OUTSIDE, W.door - 0.6, W.door + 0.6, y + 2.1, top, z - 0.07, z + 0.07);
-      row('z', W.step + 0.07, Math.min(d * W.narrow, d * W.wide), Math.max(d * W.narrow, d * W.wide), 1); row('x', d * W.narrow, 277.4, W.step, d > 0 ? 2 : 0);
+      const z = d * (W.wide - 0.07); row('x', z, W.step, W.door - 0.6, d > 0 ? 2 : 0, 2, [C, 0]); row('x', z, W.door + 0.6, W.fore, d > 0 ? 2 : 0, 2, [0, C]); put(OUTSIDE, W.door - 0.6, W.door + 0.6, y + 2.1, top, z - 0.07, z + 0.07);
+      row('z', W.step + 0.07, Math.min(d * W.narrow, d * W.wide), Math.max(d * W.narrow, d * W.wide), 1, 2, [C, C]); row('x', d * W.narrow, 277.4, W.step, d > 0 ? 2 : 0, 2, [0, C]);
       wall(W.aft, 277.4, Math.min(d * W.narrow, d * (W.narrow - 0.12)), Math.max(d * W.narrow, d * (W.narrow - 0.12)));
       // After wall: windows between solid parts, and the door to the outside stairs
       const ways: [number, number, boolean][] = [[4.2, 7.4, true], [8.2, 11.4, true], [W.back - 0.46, W.back + 0.46, false], [13.6, 16.8, true]], holes: [number, number, number, number][] = []; let from = 0;
       for (const [p, q, glazed] of ways) { const [a, e] = d > 0 ? [p, q] : [-q, -p]; if (glazed) { row('z', W.aft + 0.06, a, e, 1, 1.6); holes.push([a, e, sill, y + 2.5]); } else { wall(W.aft, W.aft + 0.12, a, e, y + 2.09, top); holes.push([a, e, y - 0.05, y + 2.09]); for (const [s, t, u, v] of [[a, a + 0.05, y, y + 2.09], [e - 0.05, e, y, y + 2.09], [a, e, y + 2.04, y + 2.09]]) put(STEEL, W.aft - 0.05, W.aft + 0.17, u, v, s, t); } const [f, g] = d > 0 ? [from, p] : [-p, -from]; wall(W.aft, W.aft + 0.12, f, g); from = q; } wall(W.aft, W.aft + 0.12, d > 0 ? from : -W.narrow, d > 0 ? W.narrow : -from);
-      face.wall('z', W.aft - 0.025, -1, d > 0 ? 0 : -W.narrow - 0.012, d > 0 ? W.narrow + 0.012 : 0, y - 0.09, roofAt, holes); face.wall('x', d * W.narrow, d, W.aft - 0.036, 277.4, y - 0.09, roofAt); sheer('x', d * W.narrow, d, 277.4, W.step); sheer('z', W.step, -1, d > 0 ? W.narrow : -W.wide - 0.012, d > 0 ? W.wide + 0.012 : -W.narrow); sheer('x', d * W.wide, d, W.step - 0.012, W.door - 0.6); sheer('x', d * W.wide, d, W.door + 0.6, W.fore);
+      face.wall('z', W.aft - 0.025, -1, d > 0 ? 0 : -W.narrow - 0.012, d > 0 ? W.narrow + 0.012 : 0, y - 0.09, roofAt, holes); face.wall('x', d * W.narrow, d, W.aft - 0.036, 277.4, y - 0.09, roofAt); sheer('x', d * W.narrow, d, 277.4, W.step); sheer('z', W.step, -1, d > 0 ? W.narrow : -W.wide - 0.012, d > 0 ? W.wide + 0.012 : -W.narrow); sheer('x', d * W.wide, d, W.step - 0.012, W.door - 0.6); sheer('x', d * W.wide, d, W.door + 0.6, W.fore); face.wall('x', d * W.wide, d, W.door - 0.6, W.door + 0.6, y + 2.1, roofAt); for (const [p, q] of [[W.step - 0.012, W.step + 0.16], [W.fore - 0.16, W.fore]]) face.wall('x', d * W.wide, d, p, q, sill, y + 2.5);
+      for (const [at, out, p, q] of [[W.fore, 1, W.wide - 0.16, W.wide], [W.step, -1, W.wide - 0.16, W.wide + 0.012], [W.step, -1, W.narrow, W.narrow + 0.16]]) face.wall('z', at, out, d > 0 ? p : -q, d > 0 ? q : -p, sill, y + 2.5); // the posts at the corners
       put(STEEL, W.door - 0.6, W.door - 0.5, y, y + 2.1, z - 0.1, z + 0.1); put(STEEL, W.door + 0.5, W.door + 0.6, y, y + 2.1, z - 0.1, z + 0.1); put(STEEL, W.door - 0.6, W.door + 0.6, y + 2.05, y + 2.12, z - 0.1, z + 0.1);
     }
     put(OUTSIDE, W.aft, W.step - 0.2, y + 3.02, y + 3.9, -W.narrow, W.narrow);
@@ -255,17 +257,18 @@ export class WalkView {
     // The stairs reach a little further aft than the wheelhouse, under a low cover
     b.box(OUTSIDE, 269.96, 271.12, y - 0.02, y + 0.08, -0.05, 3.15); solid.push(new THREE.Box3(new THREE.Vector3(269.96, y - 0.02, -0.05), new THREE.Vector3(271.12, y + 0.08, 3.15)));
 
+    const open = new Build(); open.fine = true; wheelhouse(b, open, openings, sill, y + 2.5, top);
     const lamps: [number, number, boolean][] = [], list: Lamp[] = []; for (const z of [-15, -9, -3, 3, 9, 15]) for (const x of [274.5, 283.2]) { const safe = x > 280 && Math.abs(z) === 3; lamps.push([x, z, safe]); list.push({ kind: safe ? 'emergency' : 'main', at: [x, 2.92, z], half: [0.3, 0.3], power: 7 }); }
     for (const z of [-13, 0, 13]) list.push({ kind: 'day', at: [W.fore - 0.1, 1.85, z], half: [0, 6], power: 26, face: ['x', -1] }); list.push({ kind: 'day', at: [283.5, 1.85, W.wide], half: [2.5, 0], power: 14, face: ['z', -1] });
     const light = new DeckLight([269.8, 287, -31, 31], y, [{ box: [W.aft, W.fore, -W.wide, W.wide], height: 2.94, floor: 0x5f7a86, lamps: list, ambient: 1.7 }], [under]);
     const carpet = floorSurface('blue', 0x5f7a86), roof = ceilingSurface(); group.add(new THREE.Mesh(mergeGeometries([sheets(W.aft, W.step + 0.2, -W.narrow, W.narrow, y + 0.004, false, hole), sheet(W.step + 0.2, W.fore - 0.07, -W.wide, W.wide, y + 0.004)]), carpet), new THREE.Mesh(sheet(W.aft, W.fore, -W.wide, W.wide, top, true), roof));
-    for (const safe of [false, true]) { const own = lamps.filter((l) => l[2] === safe), m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.02, 0.6), safe ? lampSafe : lampOn, own.length); own.forEach(([x, z], i) => { m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, top - 0.012, z)); b.box(0xd9dcda, x - 0.34, x + 0.34, top - 0.008, top, z - 0.34, z + 0.34); }); group.add(m); }
+    for (const safe of [false, true]) { const own = lamps.filter((l) => l[2] === safe), m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.02, 0.6), safe ? lampSafe : lampOn, own.length); own.forEach(([x, z], i) => { m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, top - 0.012, z)); }); group.add(m); }
     const signs = new Signs(), air = new Signs(8), leaves: Leaf[] = [], targets: Deck['doors'] = [], paint = light.of(bodyMaterial);
     for (const d of doors) {
-      leaves.push(doorLeaf(d, y, group, paint, map)); const aft = d.along === 'z', h = d.width / 2; targets.push({ door: d, box: aft ? new THREE.Box3(new THREE.Vector3(d.at - 0.12, y, d.mid - h), new THREE.Vector3(d.at + 0.12, y + 2.1, d.mid + h)) : new THREE.Box3(new THREE.Vector3(d.mid - h, y, d.at - 0.12), new THREE.Vector3(d.mid + h, y + 2.1, d.at + 0.12)) });
+      leaves.push(doorLeaf(d, y, group, paint, map, true)); const aft = d.along === 'z', h = d.width / 2; targets.push({ door: d, box: aft ? new THREE.Box3(new THREE.Vector3(d.at - 0.12, y, d.mid - h), new THREE.Vector3(d.at + 0.12, y + 2.1, d.mid + h)) : new THREE.Box3(new THREE.Vector3(d.mid - h, y, d.at - 0.12), new THREE.Vector3(d.mid + h, y + 2.1, d.at + 0.12)) });
       if (aft) { signs.put(d.name, [d.at + 0.075, y + 2.25, d.mid], 1, 0.8, 0.14, { back: '#12733f', ink: '#ffffff' }); air.put('Bridge', [d.at - 0.13, y + 2.25, d.mid], 3, 0.6, 0.16, { back: '#0f3050', ink: '#ffffff' }); } else signs.put(d.name, [d.mid, y + 2.25, d.at - Math.sign(d.at) * 0.08], d.at > 0 ? 2 : 0, 0.8, 0.14);
     }
-    signs.put('Down: deck 8', [272.2, y - 0.6, 0.06], 0, 0.7, 0.16, { back: '#12733f', ink: '#ffffff' }); group.add(signs.mesh(light)); const pane = new THREE.Mesh(mergeGeometries(panes), glass); pane.renderOrder = 4; group.add(new THREE.Mesh(b.geometry(), bodyMaterial), pane); light.dress(group, true); group.add(face.finish().outer, air.mesh());
+    signs.put('Down: deck 8', [272.2, y - 0.6, 0.06], 0, 0.7, 0.16, { back: '#12733f', ink: '#ffffff' }); group.add(signs.mesh(light)); const pane = new THREE.Mesh(mergeGeometries(panes), glass); pane.renderOrder = 4; group.add(new THREE.Mesh(b.geometry(), bodyMaterial), pane); light.dress(group, true); group.add(face.finish().outer, air.mesh(), open.mesh());
     const items: Thing[] = things.map((t) => ({ ...t, kind: 'item', box: t.box.clone().applyMatrix4(toShip) }));
     for (const t of items.filter((i) => TWINS.has(i.id))) items.push({ ...t, box: new THREE.Box3(new THREE.Vector3(t.box.min.x, t.box.min.y, -t.box.max.z), new THREE.Vector3(t.box.max.x, t.box.max.y, -t.box.min.z)) });
     for (const m of machines) items.push({ id: m.id, name: m.name, kind: 'item', box: sizeOf(m.object).applyMatrix4(toShip) });

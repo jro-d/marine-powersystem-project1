@@ -8,7 +8,7 @@ test('on the walk the open deck is drawn in detail, and the plain ship comes bac
       bad: of('near').filter((o: any) => { const a = (o.instanceMatrix ?? o.geometry.attributes.position).array as Float32Array; return !a.every(Number.isFinite); }).length };
   });
   const before = await shown(); expect(before.near).toBe(0); expect(before.plain).toBeGreaterThan(0); expect(before.rails).toBeGreaterThan(100);
-  expect(before.parts).toEqual(['acunit', 'bunker', 'cleat', 'ladderwinch', 'ring', 'shoe', 'socket', 'stay']);
+  expect(before.parts).toEqual(['acunit', 'bunker', 'cleat', 'deckbox', 'ladderwinch', 'rib', 'ring', 'screenpost', 'shoe', 'socket', 'stay', 'wingdesk']);
   await page.evaluate(() => { void (window as any).app.startWalk(); });
   await expect.poll(async () => (await shown()).near, { timeout: 60_000 }).toBeGreaterThan(20); const walking = await shown(); expect(walking.plain).toBe(0); expect(walking.bad).toBe(0);
   await page.evaluate(() => (window as any).app.endWalk?.()); if ((await shown()).near) await page.keyboard.press('Escape');
