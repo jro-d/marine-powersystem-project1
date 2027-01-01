@@ -15,7 +15,7 @@ import { BOW, hull } from './twin-island/ship';
 import { DARK, fill, GREEN, parts, stamp, type Put, type Thing, type V3 } from './walk-kit';
 
 /** What is there while somebody walks: the painted walls of the house and the casing have made way. */
-const AWAY = new Set<Layer>(['bridge-walls', 'bridge-simple', 'bridge-room', 'wing-doors', 'bridge-floor', 'house-walls', 'house-slab', 'casing-walls', 'stores']);
+const AWAY = new Set<Layer>(['bridge-walls', 'bridge-simple', 'bridge-room', 'wing-doors', 'bridge-floor', 'house-walls', 'house-slab', 'casing-walls', 'stores', 'near']);
 export const GEAR = ['Forecastle', 'AftMooringDeck', 'Lifeboats', 'RescueBoat', 'Seafarers', 'Lookout'];
 const ROPE = [0xd8, 0xcb, 0xa2].map((v) => v / 255);
 

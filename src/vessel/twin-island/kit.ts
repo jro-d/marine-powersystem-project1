@@ -1,6 +1,7 @@
 // Shipbuilding kit: batches thousands of parts into a few instanced meshes, and gives every
 // material a solid look and a translucent look so one toggle switches the whole ship consistently.
 import * as THREE from 'three';
+import type { PartName } from '../walk-parts';
 import { COLOR, HULL_ORANGE, RUST_RED } from './brand';
 
 const FRESNEL = {
@@ -194,7 +195,8 @@ interface PartLook { solid: THREE.Material | null; glass: THREE.Material | null;
  * detailed models when the bridge is shown, and what is only seen once the roof is off. While somebody walks through the ship, the doors to
  * the bridge wings, part of its floor, the walls and slabs of the house and the closed engine casing make way for doors that open and for
  * rooms, and the two `walk-` layers take their place. A cargo hold has three layers: what is in it, its hatch covers, and the containers on top. */
-export type Layer = '' | 'bridge-top' | 'bridge-walls' | 'bridge-simple' | 'bridge-room' | 'stores' | 'wing-doors' | 'bridge-floor' | 'house-walls' | 'house-slab' | 'casing-walls' | 'walk-slab' | 'walk-casing' | `hold-${number}` | `on-hold-${number}` | `hatch-${number}`;
+/** `plain`: shapes that make way for detailed ones, `near`, while somebody walks. */
+export type Layer = '' | 'plain' | 'near' | 'bridge-top' | 'bridge-walls' | 'bridge-simple' | 'bridge-room' | 'stores' | 'wing-doors' | 'bridge-floor' | 'house-walls' | 'house-slab' | 'casing-walls' | 'walk-slab' | 'walk-casing' | `hold-${number}` | `on-hold-${number}` | `hatch-${number}`;
 /** Where the deck is open below the engine casing and the covered stairs: to the passages, the steering gear, the escape trunk, the bow thrusters and cargo hold 3. As [x0, x1, z0, z1]. */
 const DECK_HOLES = [[82.04, 108.96, -16.96, 16.96], [262.75, 268.15, 24.4, 26], [262.75, 268.15, -26, -24.4], [7.6, 13.3, -1.01, 1.01], [75.6, 81.3, 21.3, 23.3], [365.45, 367.05, -0.65, 4.75], [258.3, 262.25, 6.55, 8.57], [262.67, 268.37, -1.01, 1.01], [380.45, 386.15, -1.01, 1.01]];
 /** Seen from close by, painted steel has welds, a grain and faint stains. `on` is 1 while somebody walks there. The deck also opens over the engine room. */
@@ -243,12 +245,25 @@ export class Ship {
   private batches = new Map<string, { kind: Kind; key: Paint; layer: Layer; items: { m: THREE.Matrix4; color?: number; deck: number }[] }>();
   private edgePts = new Map<string, { layer: Layer; deck: number; pts: number[] }>();
   private layer: Layer = '';
-  private hidden = new Set<Layer>(['bridge-room', 'walk-slab', 'walk-casing', ...Array.from({ length: 9 }, (_, i): Layer => `hold-${i + 1}`)]);
+  private hidden = new Set<Layer>(['near', 'bridge-room', 'walk-slab', 'walk-casing', ...Array.from({ length: 9 }, (_, i): Layer => `hold-${i + 1}`)]);
   /** Deck of the forward house that parts made now belong to: 1 to 8, 9 for the bridge, 0 for the rest of the ship. */
   deck = 0;
   private house = { below: 99, from: 99, lift: 0, shown: false };
   /** Parts made in `fn` can be hidden or lifted together. */
   in(layer: Layer, fn: () => void) { const keep = [this.layer, this.deck] as const; this.layer = layer; if (layer.startsWith('bridge') || layer === 'wing-doors') this.deck = 9; fn(); [this.layer, this.deck] = keep; }
+  /** What is drawn in detail for somebody who walks there (see walk-near.ts). */
+  readonly fine = { rails: [] as [V3, V3, number][], stairs: [] as { a: V3; b: V3; width: number; color: number }[], parts: [] as { name: PartName; color: number; at: V3; x: V3; scale?: V3 }[], boxes: [] as { color: number; at: V3; size: V3 }[] };
+  private colorOf(key: Paint) { return (this.mats[key][0] as THREE.MeshStandardMaterial).color.getHex(); }
+  private inFrame([x, y, z]: V3): V3 { return new THREE.Vector3(x, y, z).applyMatrix4(this.frame).toArray(); }
+  /** Parts made in `fn` are replaced while somebody walks. False if they belong to another layer and stay. */
+  plain(fn: () => void): boolean { const own = this.layer === ''; if (own) this.in('plain', fn); else fn(); return own || this.layer === 'plain'; }
+  detail(name: PartName, key: Paint, at: V3, x: V3, scale?: V3) { this.fine.parts.push({ name, color: this.colorOf(key), at: this.inFrame(at), x, scale }); }
+  /** A bar that is only there from close by. */
+  trim(key: Paint, at: V3, size: V3) { this.fine.boxes.push({ color: this.colorOf(key), at: this.inFrame(at), size }); }
+  stairs(key: Paint, a: V3, b: V3, width: number, draw: () => void) { if (this.plain(draw)) this.fine.stairs.push({ a: this.inFrame(a), b: this.inFrame(b), width, color: this.colorOf(key) }); }
+  addNear(meshes: THREE.Mesh[]) { this.in('near', () => { for (const m of meshes) { m.raycast = () => {}; m.userData = { look: { solid: m.material as THREE.Material, glass: this.mats.rail[1], shadow: true, order: 0 } satisfies PartLook, layer: this.layer, deck: 0 }; this.group.add(m); } }); this.nearby = true; this.swap(); this.refresh(); }
+  private nearby = false;
+  private swap() { const on = this.nearby && this.walkOn.value > 0; this.setLayer('plain', !on); this.setLayer('near', on); }
   /** Show or hide a layer, or lift it by some metres. */
   setLayer(layer: Layer, shown: boolean, lift = 0) {
     for (const o of this.group.children) if (o.userData.layer === layer) o.position.y = lift;
@@ -274,7 +289,7 @@ export class Ship {
   private opened = '';
   /** Decks of the house whose painted walls make way for real ones, with windows and doors; and whether the deck is open over the engine room. */
   openDecks(list: number[], deck: boolean) {
-    this.walkOn.value = Number(deck); if (list.join() === this.opened) return; this.opened = list.join(); const none = new THREE.Matrix4().makeScale(0, 0, 0), m = new THREE.Matrix4();
+    this.walkOn.value = Number(deck); this.swap(); if (list.join() === this.opened) return; this.opened = list.join(); const none = new THREE.Matrix4().makeScale(0, 0, 0), m = new THREE.Matrix4();
     for (const o of this.group.children) {
       const cuts = o.userData.cuts as number[] | undefined; if (o.userData.layer !== 'house-walls' || !cuts || !(o instanceof THREE.InstancedMesh)) continue; const whole = (o.userData.whole ??= (o.instanceMatrix.array as Float32Array).slice()) as Float32Array;
       for (let d = 1; d <= 9; d++) for (let i = cuts[d]; i < (cuts[d + 1] ?? o.instanceMatrix.count); i++) o.setMatrixAt(i, list.includes(d) ? none : m.fromArray(whole, i * 16)); o.instanceMatrix.needsUpdate = true;
@@ -323,8 +338,9 @@ export class Ship {
     const l = new THREE.LineSegments(geometry, lineMat(color, opacity));
     l.userData.look = 'glass'; l.renderOrder = 6; l.raycast = () => {}; this.group.add(l); return l;
   }
-  // Three-bar rail along a path of [x, y, z] points.
-  rail(pts: V3[], h = 1.15, step = 2.4, key: Paint = 'rail') {
+  /** Three-bar rail along a path of [x, y, z] points. `far`: nobody comes near it. */
+  rail(pts: V3[], h = 1.15, step = 2.4, key: Paint = 'rail', far = false) {
+    if (!far && this.plain(() => this.rail(pts, h, step, key, true))) { for (let i = 1; i < pts.length; i++) if (Math.hypot(...pts[i].map((v, c) => v - pts[i - 1][c])) >= 0.05) this.fine.rails.push([this.inFrame(pts[i - 1]), this.inFrame(pts[i]), this.colorOf(key)]); return; } else if (!far) return;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       if (len < 0.05) continue;

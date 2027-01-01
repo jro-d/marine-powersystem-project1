@@ -62,7 +62,8 @@ export function accommodationLadder(s: Ship) {
       s.tube('gear', [x, D, side * (wall - 0.9)], [x, D + 2.5, side * (wall - 0.9)], 0.11); s.beam('gear', [x, D + 2.45, side * (wall - 0.95)], [x, D + 2.7, side * (wall + reach)], 0.2, 0.14); s.beam('gear', [x, D + 1.5, side * (wall - 0.9)], [x, D + 2.55, side * (wall + 0.1)], 0.12, 0.1);
       const t = (x - fx) / (LADDER.x - fx), y = down ? bottom + (top - bottom) * t : top; for (const k of [-0.45, 0.45]) s.tube('dark', [x, D + 2.68, z + k * 0.3], [x, y + 0.05, z + k], 0.022);
     }
-    s.box('dark', fx + 5.6, D + 0.06, side * (wall - 1.6), 1, 0.12, 0.7); s.box('gear', fx + 5.6, D + 0.55, side * (wall - 1.6), 1.2, 0.9, 0.9); s.tube('dark', [fx + 4.6, D + 0.6, side * (wall - 1.6)], [fx + 6.5, D + 0.6, side * (wall - 1.6)], 0.3);
+    s.detail('ladderwinch', 'gear', [fx + 5.6, D, side * (wall - 1.6)], [1, 0, 0], [1, 1, side]);
+    s.plain(() => { s.box('dark', fx + 5.6, D + 0.06, side * (wall - 1.6), 1, 0.12, 0.7); s.box('gear', fx + 5.6, D + 0.55, side * (wall - 1.6), 1.2, 0.9, 0.9); s.tube('dark', [fx + 4.6, D + 0.6, side * (wall - 1.6)], [fx + 6.5, D + 0.6, side * (wall - 1.6)], 0.3); });
     s.tube('gear', [LADDER.x + 2.3, D, side * (wall - 0.5)], [LADDER.x + 2.3, D + 2.4, side * (wall - 0.5)], 0.05); s.box('lamp', LADDER.x + 2.3, D + 2.4, side * (wall - 0.3), 0.3, 0.14, 0.4);
   }
 }

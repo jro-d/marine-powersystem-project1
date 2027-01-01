@@ -205,21 +205,26 @@ function cargo(s: Ship) {
   /** Lashing bridge across the ship; `sockets`: with outlets for refrigerated containers. */
   const lashingBridge = (lx: number, w: number, lash: number, sockets: boolean) => {
     const top = STACK_Y + lash * BOX_H, posts = Math.round(w / (ROW * 2));
-    for (let i = 0; i <= posts; i++) s.box('steel', lx, (D + top) / 2, (i / posts - 0.5) * w, 0.7, top - D, 0.32);
-    for (let l = 1; l <= lash; l++) { const y = STACK_Y + l * BOX_H; s.box('steel', lx, y, 0, 1.3, 0.22, w); s.rail([[lx + 0.6, y, -w / 2], [lx + 0.6, y, w / 2]], 1.1, 5); }
-    if (sockets) for (let l = 0; l < lash; l++) for (let z = -w / 2 + ROW * 2; z < w / 2 - ROW; z += ROW * 2) s.box('accent', lx + 0.42, STACK_Y + l * BOX_H + 1.5, z, 0.16, 0.42, 0.7);
+    for (let i = 0; i <= posts; i++) { const z = (i / posts - 0.5) * w; s.box('steel', lx, (D + top) / 2, z, 0.7, top - D, 0.32); s.detail('shoe', 'steel', [lx, D, z], [1, 0, 0]); }
+    for (let l = 1; l <= lash; l++) { const y = STACK_Y + l * BOX_H; s.box('steel', lx, y, 0, 1.3, 0.22, w); s.rail([[lx + 0.6, y, -w / 2], [lx + 0.6, y, w / 2]], 1.1, 5, 'rail', true); }
+    if (sockets) for (let l = 0; l < lash; l++) for (let z = -w / 2 + ROW * 2; z < w / 2 - ROW; z += ROW * 2) { const y = STACK_Y + l * BOX_H + 1.5; s.plain(() => s.box('accent', lx + 0.42, y, z, 0.16, 0.42, 0.7)); s.detail('socket', 'accent', [lx + 0.44, y, z], [1, 0, 0]); }
   };
   GA.cargo.bays.forEach((bx, b) => {
     const { x, rows, hold, cover, open } = hatchway(b), tiers = GA.cargo.tiers[b], lash = Math.min(3, tiers - 2), w = rows * ROW, hw = cover * 2; // leaves a passage along both sides
     const a = x - BOX_L / 2 - 0.6, c = x + BOX_L / 2 + 0.6, over = (what: 'hatch' | 'on-hold', fn: () => void) => hold ? s.in(`${what}-${hold.no}`, fn) : fn();
     // The coaming: a steel wall round the hatch, which carries the covers. Where no hold lies below, it is a closed box
     if (!hold) s.block('steel', a, c, D, D + 1.5, hw); else { for (const [q, r] of [[a, a + 0.15], [c - 0.15, c]]) s.block('steel', q, r, D, D + 1.5, hw); for (const z of [-1, 1]) s.box('steel', x, D + 0.75, z * (open + cover) / 2, c - a, 1.5, cover - open); }
+    // Seen from the passages: brackets that hold up the coaming, the bar along its top, and the clamps of the covers
+    for (const z of [-1, 1]) {
+      const wall = z * hw / 2, n = Math.round((c - a - 0.8) / 1.5); for (let i = 0; i <= n; i++) { const px = a + 0.4 + (c - a - 0.8) * i / n; s.detail('stay', 'steel', [px, D, wall], [0, 0, z]); if (i < n) s.detail('cleat', 'steel', [px + 0.75, D + 1.53, wall], [0, 0, z]); }
+      s.trim('steel', [x, D + 1.45, wall + z * 0.05], [c - a, 0.03, 0.16]); s.trim('steel', [x, D + 0.75, wall + z * 0.035], [c - a, 0.1, 0.07]); s.trim('hatch', [x, D + 1.6, wall - z * 0.07], [BOX_L + 1, 0.2, 0.15]);
+    }
     const covers = Math.max(2, Math.round(hw / 14));
     over('hatch', () => { for (let i = 0; i < covers; i++) s.box('hatch', x, D + 1.87, (i - (covers - 1) / 2) * hw / covers, BOX_L + 1, 0.7, hw / covers - 0.25); });
     over('on-hold', () => {
     for (let r = 0; r < rows; r++) {
       const z = (r - (rows - 1) / 2) * ROW, cold = REEFER_BAYS.includes(b) ? REEFER_TIERS : 0, height = Math.max(1, tiers - (rand() > 0.8 ? 1 : 0) - (rand() > 0.94 ? 1 : 0));
-      if (Math.abs(z) > hw / 2) for (const d of [-5.8, 5.8]) s.tube('steel', [x + d, D, z], [x + d, STACK_Y, z], 0.22);
+      if (Math.abs(z) > hw / 2) for (const d of [-5.8, 5.8]) { s.tube('steel', [x + d, D, z], [x + d, STACK_Y, z], 0.22); s.detail('ring', 'steel', [x + d, D, z], [1, 0, 0]); }
       let color = CARGO_COLORS[Math.floor(rand() * CARGO_COLORS.length)];
       for (let k = 0; k < height; k++) {
         if (rand() > 0.45) color = CARGO_COLORS[Math.floor(rand() * CARGO_COLORS.length)];

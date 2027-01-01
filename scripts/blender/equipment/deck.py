@@ -58,14 +58,15 @@ def bed(y0, y1):
 def stand(x, y):
     bx(x - .1, x + .1, y - .1, y + .1, 0, .95, 'lgrey'); bx(x - .2, x + .2, y - .26, y + .26, .95, 1.2, 'lgrey'); cyl((x, y - .1, 1.2), (x + .1, y - .1, 1.5), .02, 'steel'); ball((x + .1, y - .1, 1.52), .05, 'red', 10)
 
-@fitting('mooring_winch', tris=9000)
+# The gear of the mooring decks is seen from an arm's length on the walk: round parts are round
+@fitting('mooring_winch', tris=26000, detail=.85)
 def mooring_winch():
     with part('Winch'):
         bed(-3.0, 3.0); cy(-3.1, 3.1, .13, 'steel', z=H); rope_drum(-2.72); rope_drum(.77); drive(-.55, .55)
         for y in (-2.92, -.66, .66, 2.92): bearing(y)
         brake(-2.72, -1); brake(2.72, 1); warping(-3.0, -1); warping(3.0, 1); stand(1.75, 0)
 
-@fitting('windlass', tris=17000)
+@fitting('windlass', tris=40000, detail=.85)
 def windlass():
     with part('Windlass'):
         bed(-3.6, 4.5); cy(-3.7, 4.6, .15, 'steel', z=H); rope_drum(-3.3); rope_drum(2.35); drive(1.0, 2.05)
@@ -87,30 +88,30 @@ def windlass():
         cy(-.4, .4, .2, 'steel', x=4.75, z=.38)
         lathe([(0, .5), (0, .86), (.18, .82), (.3, .68), (.3, .5)], 'dgreen', (6.35, 0, 0), 'z', 32, ch=0); lathe([(0, 0), (0, .52), (.02, .52), (.02, 0)], 'black', (6.35, 0, .02), 'z', 24, ch=0)
 
-@fitting('bitts', tris=1600)
+@fitting('bitts', tris=5000, detail=1)
 def bitts():
     with part('Bitts'):
         bx(-1.35, 1.35, -.5, .5, 0, .1, 'bitt')
         for s in (-1, 1):
             cz(.1, 1.12, .3, 'bitt', x=s * .75, seg=30); lathe([(0, 0), (0, .3), (.05, .37), (.12, .37), (.17, .3), (.17, 0)], 'tapew', (s * .75, 0, 1.1), 'z', 30, ch=0); cy(-.42, .42, .05, 'bitt', x=s * .75, z=.62)
 
-@fitting('chock', tris=1400, detail=.6)
+@fitting('chock', tris=4000, detail=1)
 def chock():
     """Closed fairlead: rounded all round so the rope never meets an edge. The rope leaves along -y."""
     with part('Fairlead'):
-        o = [(.5 * math.copysign(abs(math.cos(t)) ** .75, math.cos(t)), .36 * math.copysign(abs(math.sin(t)) ** .75, math.sin(t))) for t in [2 * PI * i / 28 for i in range(28)]]
-        sec = [(.17 * math.cos(2 * PI * i / 10), .36 * math.sin(2 * PI * i / 10)) for i in range(10)]
-        vs = [((x + math.copysign(abs(x / .5), x) * u), v, .66 + z + (z / .36) * u) for x, z in o for u, v in sec]; n = 28; k = 10
+        o = [(.5 * math.copysign(abs(math.cos(t)) ** .75, math.cos(t)), .36 * math.copysign(abs(math.sin(t)) ** .75, math.sin(t))) for t in [2 * PI * i / 56 for i in range(56)]]
+        sec = [(.17 * math.cos(2 * PI * i / 20), .36 * math.sin(2 * PI * i / 20)) for i in range(20)]
+        vs = [((x + math.copysign(abs(x / .5), x) * u), v, .66 + z + (z / .36) * u) for x, z in o for u, v in sec]; n = 56; k = 20
         add(vs, [[i * k + a, i * k + (a + 1) % k, ((i + 1) % n) * k + (a + 1) % k, ((i + 1) % n) * k + a] for i in range(n) for a in range(k)], 'grey')
 
-@fitting('roller', tris=1200)
+@fitting('roller', tris=5000, detail=1)
 def roller():
     """Pedestal roller that turns the rope between winch and fairlead."""
     with part('Pedestal roller'):
-        lathe([(0, 0), (0, .55), (.08, .55), (.1, .36), (.62, .27), (.62, 0)], 'green', (0, 0, 0), 'z', 28, ch=0)
-        lathe([(0, 0), (0, .42), (.06, .42), (.14, .27), (.36, .27), (.44, .42), (.5, .42), (.5, 0)], 'steel', (0, 0, .64), 'z', 28, ch=0); cz(1.14, 1.24, .13, 'green')
+        lathe([(0, 0), (0, .55), (.08, .55), (.1, .36), (.62, .27), (.62, 0)], 'green', (0, 0, 0), 'z', 52, ch=0)
+        lathe([(0, 0), (0, .42), (.06, .42), (.14, .27), (.36, .27), (.44, .42), (.5, .42), (.5, 0)], 'steel', (0, 0, .64), 'z', 52, ch=0); cz(1.14, 1.24, .13, 'green')
 
-@fitting('rope_coil', tris=2600)
+@fitting('rope_coil', tris=9000, detail=.9)
 def rope_coil():
     with part('Spare mooring line'):
         for j in range(4):

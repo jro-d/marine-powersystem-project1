@@ -35,6 +35,9 @@ function windowsOn(s: Ship, x0: number, x1: number, w: number, y: number, { ends
 }
 /** Outside stair with treads, sloping sides and handrails, from a to b (both at the centre of the stair). */
 export function stair(s: Ship, a: [number, number, number], b: [number, number, number], width = 0.8, key: 'rail' | 'gear' = 'rail') {
+  s.stairs(key, a, b, width, () => plainStair(s, a, b, width, key));
+}
+function plainStair(s: Ship, a: [number, number, number], b: [number, number, number], width: number, key: 'rail' | 'gear') {
   const run = new THREE.Vector3(b[0] - a[0], 0, b[2] - a[2]).normalize(), nx = -run.z * width / 2, nz = run.x * width / 2, n = Math.round(Math.abs(b[1] - a[1]) / 0.26), alongX = Math.abs(run.x) > 0.5;
   for (let i = 1; i < n; i++) { const t = i / n; s.box(key, lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), alongX ? 0.27 : width, 0.05, alongX ? width : 0.27); }
   for (const k of [-1, 1]) {
@@ -159,7 +162,8 @@ export function forwardIsland(s: Ship) {
   }
   s.deck = 0;
   // Air conditioning units on the deck beside the aft wall
-  for (const z of [-19, -15.8]) { s.box('dark', x0 - 3.2, D + 0.05, z, 1.5, 0.12, 2.4); s.box('house', x0 - 3.2, D + 1, z, 1.7, 1.8, 2.6); s.box('dark', x0 - 4.07, D + 1.05, z, 0.05, 1.3, 2.1); for (const k of [-0.6, 0.6]) s.tube('dark', [x0 - 3.2, D + 1.9, z + k], [x0 - 3.2, D + 1.98, z + k], 0.45); }
+  for (const z of [-19, -15.8]) s.detail('acunit', 'house', [x0 - 3.2, D, z], [1, 0, 0]);
+  for (const z of [-19, -15.8]) s.plain(() => { s.box('dark', x0 - 3.2, D + 0.05, z, 1.5, 0.12, 2.4); s.box('house', x0 - 3.2, D + 1, z, 1.7, 1.8, 2.6); s.box('dark', x0 - 4.07, D + 1.05, z, 0.05, 1.3, 2.1); for (const k of [-0.6, 0.6]) s.tube('dark', [x0 - 3.2, D + 1.9, z + k], [x0 - 3.2, D + 1.98, z + k], 0.45); });
 
   s.deck = 9;
   // Navigation bridge: wheelhouse across the middle, open lookout wings out to the ship's sides
@@ -270,10 +274,11 @@ export const RESCUE_BOAT = { x: 288.6, y: D, z: 29.05 };
 function deckGear(s: Ship) {
   for (const d of [-1, 1]) {
     // Where the fuel comes on board: a tray that catches drops, and pipe ends with covers that look over the side
-    const z = (v: number) => d * v; s.box('dark', 270.1, D + 0.06, z(29.05), 2.7, 0.08, 1.8); for (const v of [28.11, 29.99]) s.box('accent', 270.1, D + 0.14, z(v), 2.86, 0.28, 0.06); for (const x of [268.7, 271.5]) s.box('accent', x, D + 0.14, z(29.05), 0.06, 0.28, 1.82);
+    s.detail('bunker', 'steel', [270.1, D, d * 29.05], [1, 0, 0], [1, 1, d]);
+    const z = (v: number) => d * v; s.plain(() => { s.box('dark', 270.1, D + 0.06, z(29.05), 2.7, 0.08, 1.8); for (const v of [28.11, 29.99]) s.box('accent', 270.1, D + 0.14, z(v), 2.86, 0.28, 0.06); for (const x of [268.7, 271.5]) s.box('accent', x, D + 0.14, z(29.05), 0.06, 0.28, 1.82);
     s.tube('steel', [268.9, D + 0.95, z(28.6)], [271.3, D + 0.95, z(28.6)], 0.17); for (const x of [269, 271.2]) s.box('steel', x, D + 0.5, z(28.6), 0.14, 0.9, 0.3);
     for (const [x, r] of [[269.3, 0.15], [270.1, 0.15], [270.9, 0.1]] as const) { s.tube('steel', [x, D + 0.95, z(28.6)], [x, D + 0.95, z(29.6)], r); s.tube('dark', [x, D + 0.95, z(29.6)], [x, D + 0.95, z(29.68)], r + 0.12); s.tube('accent', [x, D + 0.95, z(29.69)], [x, D + 0.95, z(29.74)], r + 0.1); s.tube('dark', [x, D + 0.95, z(29.1)], [x, D + 1.4, z(29.1)], 0.04); s.tube('boat', [x, D + 1.4, z(29.1)], [x, D + 1.44, z(29.1)], 0.16); }
-    s.tube('house', [268.4, D, z(29.4)], [268.4, D + 3.4, z(29.4)], 0.1); s.beam('house', [268.4, D + 3.3, z(29.4)], [270.2, D + 3.7, z(29.4)], 0.16, 0.12); s.tube('dark', [270.1, D + 3.6, z(29.4)], [270.1, D + 2.7, z(29.4)], 0.02); s.box('dark', 270.1, D + 2.6, z(29.4), 0.16, 0.24, 0.16);
+    s.tube('house', [268.4, D, z(29.4)], [268.4, D + 3.4, z(29.4)], 0.1); s.beam('house', [268.4, D + 3.3, z(29.4)], [270.2, D + 3.7, z(29.4)], 0.16, 0.12); s.tube('dark', [270.1, D + 3.6, z(29.4)], [270.1, D + 2.7, z(29.4)], 0.02); s.box('dark', 270.1, D + 2.6, z(29.4), 0.16, 0.24, 0.16); });
   }
   // Provision crane, laid down to port across the ship
   const [x, z, top] = [266.2, -8, 46.4]; s.tube('house', [x, D, z], [x, D + 0.5, z], 0.95); s.tube('house', [x, D + 0.5, z], [x, top, z], 0.55); s.tube('steel', [x, top, z], [x, top + 0.3, z], 0.8); s.box('house', x, top + 1.2, z, 1.6, 1.8, 1.8, { edge: true }); s.box('window', x, top + 1.5, z - 0.92, 1.1, 0.8, 0.05); s.box('dark', x, top + 1, z + 1.3, 1.3, 1, 0.8);

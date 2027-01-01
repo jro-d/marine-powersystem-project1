@@ -11,6 +11,7 @@ import { AUX, AUX_DOOR, BOW_DOOR, BOW_LOBBY, CASING, CASE_DOORS, DECK, drawnAs, 
 import { bodyMaterial } from './equipment';
 import { DeckLight, levels, type Lamp, type Space } from './indoor';
 import { corridorDetail } from './walk-detail';
+import { buildNear } from './walk-near';
 import { loadWalkParts } from './walk-parts';
 import { Build, cabinKind, FLOORS, inScene, placeOf, turned } from './rooms';
 import SIZES from './ship-models.json';
@@ -183,7 +184,7 @@ export class WalkView {
     const { onDeck, trays } = this.yard(), [below, ends, gear] = await Promise.all([buildBelow(this.machines(CASING), trays), buildEnds(this.machines(STEERING), this.machines(THRUSTERS), this.machines(AUX)), deckEquipment(), this.gear()]), deck = below.decks[0], { things, walls } = deckThings(), toShip = inScene.clone().invert();
     for (const m of onDeck) things.push({ id: m.id, name: m.name, kind: 'item', box: sizeOf(m.object).applyMatrix4(toShip) }); const maps = deckMaps(this.ship, (map) => { stampPuts(map, 33.55, 34.98, [...below.puts, ...gear.puts], new Map([...below.models, ...gear.models])); });
     openTo(maps.get(DECK)!, this.walker.doors.get(1)!.filter((d) => d.kind === 'outside')); deck.group.add(gear.group, ...ends.outer); deck.leaves.push(...ends.leaves); deck.doors.push(...ends.doors); deck.things.push(...things, ...gear.things); deck.walls.push(...walls); this.turning = below.turns;
-    for (const map of maps.values()) { map.finish(); await new Promise((r) => setTimeout(r)); } await this.finish([...below.decks, ...ends.decks], new Map([...maps, ...below.maps, ...ends.maps]));
+    for (const map of maps.values()) { map.finish(); await new Promise((r) => setTimeout(r)); } await buildNear(this.yard().ship); await this.finish([...below.decks, ...ends.decks], new Map([...maps, ...below.maps, ...ends.maps]));
   }
   /** The doors to these decks open from now on, because their maps are there. */
   private async finish(decks: Deck[], maps: Map<number, FloorMap>) {
