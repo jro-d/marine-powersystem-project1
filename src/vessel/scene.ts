@@ -494,6 +494,10 @@ export class VesselView {
         () => ({ group: this.bridgeView!.inside, things: BRIDGE.filter((d) => d.id !== 'b-windows' && this.bridgeView!.boxes.has(d.id) && d.place !== 'outside' && d.place !== 'keel' && d.place !== 'inside').map((d) => ({ id: d.id, name: d.short, box: this.bridgeView!.boxes.get(d.id)! })) }),
         () => ({ ship: hull.twinIsland, onDeck: ['bess', 'shore'].map(named), vent: hull.arcDuct, trays: hull.wireDucts.children }), () => this.metreBoxes());
       this.walk.group.visible = false; this.scene.add(this.walk.group);
+      this.walk.warm = ({ n, group, light }) => {
+        const own: THREE.Object3D[] = [...machinesOn(n)].map((id) => this.objects.get(id)!); if (n === 9) own.push(this.bridgeView!.inside); if (BELOW.includes(n) && !this.cablesAt) own.push(this.cables!.group, this.hull.userData.wireDucts, this.hull.userData.arcDuct);
+        for (const o of own) light.dress(o, true); const done = [group, ...own].map((o) => this.renderer.compileAsync(o, this.camera, this.scene)); for (const o of own) light.dress(o, false); return Promise.all(done);
+      };
     }
     this.wires = this.realWires; this.setRealWires(true); await this.walk.prepareNear(); if (!this.walking) return false;
     this.walk.group.visible = true; this.camera.fov = 62; this.camera.near = 0.028; this.camera.updateProjectionMatrix(); this.resize(); this.lightWalk(0); if (this.state) this.update(this.state, this.live, this.selection); void this.walk.prepareAll(); return true;

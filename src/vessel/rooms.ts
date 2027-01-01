@@ -17,14 +17,32 @@ export const FLOORS: Record<Floor, number> = { oak: 0xc49a6a, blue: 0x7f9db3, gr
 const H = BEAM, SILL = 0.9, T = 0.09;
 export const inScene = new THREE.Matrix4().makeScale(1 / M, 1 / M, 1 / M).setPosition(ux(0), uy(0), 0);
 
+/** A box whose edges are cut off a little and shaded as if they were round, so that they catch the light. Large and thin ones stay sharp: they are walls and sheets. */
+function bevelled(x: number, y: number, z: number) {
+  const least = Math.min(x, y, z), c = Math.min(0.012, least * 0.22); if (least < 0.015 || Math.max(x, y, z) > 9 || [x, y, z].filter((v) => v > 2.2).length > 1) return new THREE.BoxGeometry(x, y, z);
+  const h = [x / 2, y / 2, z / 2], pos: number[] = [], nor: number[] = [], idx: number[] = [], id = (axis: number, s: number[]) => axis * 8 + (s[0] > 0 ? 1 : 0) + (s[1] > 0 ? 2 : 0) + (s[2] > 0 ? 4 : 0);
+  for (let axis = 0; axis < 3; axis++) for (let k = 0; k < 8; k++) { const s = [k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1]; for (let i = 0; i < 3; i++) { pos.push(s[i] * (i === axis ? h[i] : h[i] - c)); nor.push(i === axis ? s[i] : 0); } }
+  const face = (q: number[], out: number[]) => { const p = (i: number) => new THREE.Vector3().fromArray(pos, q[i] * 3), turn = p(1).sub(p(0)).cross(p(2).sub(p(0))).dot(new THREE.Vector3(...out)) > 0; for (let i = 2; i < q.length; i++) idx.push(q[0], ...(turn ? [q[i - 1], q[i]] : [q[i], q[i - 1]])); };
+  const at = (a: number, u: number, b: number, v: number, c2: number, w: number) => { const s = [0, 0, 0]; s[a] = u; s[b] = v; s[c2] = w; return s; };
+  for (let a = 0; a < 3; a++) { const b = (a + 1) % 3, d = (a + 2) % 3; for (const u of [-1, 1]) { face([at(a, u, b, -1, d, -1), at(a, u, b, 1, d, -1), at(a, u, b, 1, d, 1), at(a, u, b, -1, d, 1)].map((s) => id(a, s)), at(a, u, b, 0, d, 0)); for (const v of [-1, 1]) { const p = at(a, u, b, v, d, -1), q = at(a, u, b, v, d, 1); face([id(a, p), id(b, p), id(b, q), id(a, q)], at(a, u, b, v, d, 0)); } } }
+  for (const u of [-1, 1]) for (const v of [-1, 1]) for (const w of [-1, 1]) { const s = [u, v, w]; face([id(0, s), id(1, s), id(2, s)], s); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+}
+
 /** Collects boxes and draws them as one mesh. */
 export class Build {
   private parts: THREE.BufferGeometry[] = [];
   /** The pipes among its rods, once somebody asks for them (see pipe-work.ts). */
   pipes?: Piece[];
+  /** Round edges, rounder rods, bolts on flanges and feet on rails: for what somebody sees from an arm's length. */
+  fine = false;
   /** Box by its extents. */
-  box(color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough = 0.8) { if (x1 - x0 < 0.002 || z1 - z0 < 0.002 || y1 <= y0) return; this.parts.push(bodyGeometry(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), color, rough)); }
-  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { if (this.pipes) noteRod(this.pipes, color, a, b, r); const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, r > 0.3 ? 28 : r > 0.1 ? 14 : 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
+  box(color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough = 0.8) { if (x1 - x0 < 0.002 || z1 - z0 < 0.002 || y1 <= y0) return; this.parts.push(bodyGeometry((this.fine ? bevelled(x1 - x0, y1 - y0, z1 - z0) : new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), color, rough)); }
+  rod(color: number, a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, r: number) { if (this.pipes) noteRod(this.pipes, color, a, b, r); const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); if (this.fine && l < 0.09 && r > 0.1 && r < 0.75) this.bolts(A, d.clone().normalize(), l, r); this.parts.push(bodyGeometry(new THREE.CylinderGeometry(r, r, l, this.fine ? r > 0.3 ? 40 : r > 0.06 ? 22 : r > 0.01 ? 12 : 6 : r > 0.3 ? 28 : r > 0.1 ? 14 : 8).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a), color, 0.5)); }
+  /** Bolts round the rim of a flange. */
+  private bolts(a: THREE.Vector3, along: THREE.Vector3, l: number, r: number) {
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, along), n = Math.max(6, Math.round(r * 34)), s = Math.min(0.02, 0.006 + r * 0.055), ring = r - s * 1.5; for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; this.parts.push(bodyGeometry(new THREE.CylinderGeometry(s, s, l + s * 1.6, 6).translate(Math.cos(t) * ring, l / 2, Math.sin(t) * ring).applyQuaternion(q).translate(a.x, a.y, a.z), 0x6f797c, 0.35)); }
+  }
   /** Any shape, painted in one colour. */
   add(color: number, g: THREE.BufferGeometry, rough = 0.6) { this.parts.push(bodyGeometry(g, color, rough)); }
   /** Bar from a to b, `w` wide towards `side` and `t` thick. */
@@ -34,8 +52,8 @@ export class Build {
   }
   /** Rail with three bars along x or z. */
   rail(a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, color = 0xe3b23c) {
-    for (const h of [0.4, 0.75, 1.1]) this.rod(color, [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.025);
-    const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2)); for (let i = 0; i <= n; i++) { const p = a.map((v, k) => v + (b[k] - v) * i / n) as THREE.Vector3Tuple; this.rod(color, p, [p[0], p[1] + 1.1, p[2]], 0.025); }
+    for (const h of [0.4, 0.75, 1.1]) this.rod(color, [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], 0.025); if (this.fine) for (const p of [a, b]) this.add(color, new THREE.SphereGeometry(0.0255, 10, 6).translate(p[0], p[1] + 1.1, p[2]));
+    const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2)); for (let i = 0; i <= n; i++) { const p = a.map((v, k) => v + (b[k] - v) * i / n) as THREE.Vector3Tuple; this.rod(color, p, [p[0], p[1] + 1.1, p[2]], 0.025); if (!this.fine) continue; this.box(color, p[0] - 0.055, p[0] + 0.055, p[1], p[1] + 0.012, p[2] - 0.055, p[2] + 0.055); for (const h of [0.4, 0.75]) this.rod(color, [p[0], p[1] + h - 0.03, p[2]], [p[0], p[1] + h + 0.03, p[2]], 0.029); }
   }
   ladder(x: number, z: number, y0: number, y1: number) { for (const k of [-0.22, 0.22]) this.rod(0xe3b23c, [x, y0, z + k], [x, y1, z + k], 0.03); for (let y = y0 + 0.3; y < y1; y += 0.3) this.rod(0xe3b23c, [x, y, z - 0.22], [x, y, z + 0.22], 0.016); }
   /** Wall in the plane x = at or z = at from a to b, with openings for doors `[middle, height above the opening]`. */

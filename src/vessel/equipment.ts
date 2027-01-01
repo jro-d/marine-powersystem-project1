@@ -50,7 +50,7 @@ body.onBeforeCompile = (s) => {
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMetal.x;')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vMetal.y;');
 };
-body.customProgramCacheKey = () => 'ship-equipment';
+body.customProgramCacheKey = () => 'ship-equipment'; body.userData.kind = 'body';
 
 /** The mesh's geometry in its node's frame. Body parts get their material's look as vertex attributes. */
 function bake(mesh: THREE.Mesh, frame: THREE.Matrix4, look?: THREE.MeshStandardMaterial): THREE.BufferGeometry {

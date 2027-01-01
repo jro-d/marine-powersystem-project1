@@ -46,6 +46,10 @@ for n, (_, _, group) in kit.MODELS.items():
     if group in ('Bridge and navigation', 'Radio and communication', 'Accommodation and galley', 'Fire safety and lifesaving'): tune(n, tris=7000, detail=.6)
 # Small stems and brackets that hold a gauge, a guard or a pipe are kept here
 for n, least, tris in (('bilge_pump', .008, 24000), ('control_valve', .005, 9000), ('safety_barrier', .005, 8000), ('pressure_transmitter', .005, 12000), ('pressure_gauge', .005, 6000), ('diesel_generator', .02, 32000), ('boiler', .012, 24000), ('main_engine', .035, 56000)): MODELS[n].update(least=least, tris=max(tris, MODELS[n].get('tris', 11500)))
+# The machines of the engine room are seen from an arm's length on the walk: round parts are round, and edges have their small bevel
+ENGINE_ROOM = {'main_engine': (1, 150000), 'shaft_generator': (.85, 36000), 'diesel_generator': (.85, 60000), 'boiler': (.85, 45000), **{n: (.85, 26000) for n in (
+    'purifier', 'air_compressor', 'cooling_pump', 'ballast_pump', 'fire_pump', 'bilge_pump', 'fuel_pump', 'lube_oil_pump', 'oily_water_separator', 'engine_room_fan')}}
+for n, (detail, tris) in ENGINE_ROOM.items(): MODELS[n].update(detail=detail, tris=tris)
 MODELS['wind_sensor']['move'] = {'cups': ('Hub|First cup|Second cup|Third cup', (-.27, 0, 0)), 'vane': ('Vane$|Counterweight', (.27, 0, 0))}
 MODELS['engine_telegraph']['move'] = {'lever': ('Lever$', (0, 0, .92))}
 MODELS['gyro_compass']['move'] = {'card': ('Compass card', (0, 0, 0)), 'wheels': ('Gyro wheels', (0, 0, .34))}
