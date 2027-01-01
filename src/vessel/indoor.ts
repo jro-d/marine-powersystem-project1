@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { FloorMap } from '../core/walk';
 import { finishBody, finishHead, kindOf, shine } from './finish';
+import { softHead, softShade, type Region } from './soft-shade';
 
 /** What shines: the ordinary lamps, those on the emergency board, or daylight through a window. */
 export type LampKind = 'main' | 'emergency' | 'day';
@@ -22,8 +23,9 @@ export interface Space {
 /** `tops`: where each plan ends and the next one begins. `cell`: size of the squares. `most`: lamps in one space. `dark`: height below which no
  * daylight comes where no space is given.
  * `wear`: surfaces show what they are made of and shine; from 0, as new, to 1, used every day.
+ * `region`: where the baked soft shadows of things come from.
  */
-export interface Plans { tops?: number[]; cell?: number; most?: number; dark?: number; wear?: number }
+export interface Plans { region?: Region; tops?: number[]; cell?: number; most?: number; dark?: number; wear?: number }
 
 const HEAD = 4;
 /** The lamps' level, the emergency lamps' level and the daylight, for all decks. */
@@ -32,10 +34,10 @@ export const levels = { main: 1, emergency: 1, day: 1 };
 export class DeckLight {
   private readonly uniforms: Record<string, THREE.IUniform>;
   private readonly made = new Map<THREE.Material, THREE.Material>();
-  private readonly tops: number[]; private readonly most: number; private readonly wear?: number;
+  private readonly tops: number[]; private readonly most: number; private readonly wear?: number; private readonly region?: Region;
   /** `rect`: the plan's sides, aft, forward, port and starboard. `under`: what stands on the floor, for each plan. */
-  constructor(rect: [number, number, number, number], floor: number, spaces: Space[], under: (FloorMap | undefined)[] = [], { tops = [], cell: FINE = 0.05, most: MOST = 16, dark = -1e6, wear }: Plans = {}) {
-    this.wear = wear; this.tops = tops; this.most = MOST; const WIDE = HEAD + MOST * 2, levels = tops.length + 1;
+  constructor(rect: [number, number, number, number], floor: number, spaces: Space[], under: (FloorMap | undefined)[] = [], { tops = [], cell: FINE = 0.05, most: MOST = 16, dark = -1e6, wear, region }: Plans = {}) {
+    this.wear = wear; this.region = region; this.tops = tops; this.most = MOST; const WIDE = HEAD + MOST * 2, levels = tops.length + 1;
     const [x0, x1, z0, z1] = rect, nx = Math.ceil((x1 - x0) / FINE), nz = Math.ceil((z1 - z0) / FINE), cells = new Uint8Array(nx * nz * levels), shade = new Uint8Array(nx * nz * levels), rooms = new Float32Array(WIDE * (spaces.length + 1) * 4);
     spaces.forEach((s, k) => {
       const [a, b, c, d] = s.box, at = (k + 1) * WIDE * 4, lamps = s.lamps.slice(0, MOST), area = (b - a) * (d - c), flux = (kind: LampKind) => lamps.filter((l) => l.kind === kind).reduce((sum, l) => sum + l.power, 0) / (area + 8) * 2.75 * (s.ambient ?? 1);
@@ -46,7 +48,7 @@ export class DeckLight {
     under.forEach((map, n) => { if (map) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + 0.5) * FINE, z = z0 + (j + 0.5) * FINE, d = map.covers(x, z) ? map.clear(x, z) : 1; shade[(n * nz + j) * nx + i] = 255 * Math.max(0, 1 - d / 0.42) ** 2; } });
     const plan = (data: Uint8Array, smooth: boolean) => { const t = new THREE.DataTexture(data as Uint8Array<ArrayBuffer>, nx, nz * levels, THREE.RedFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter; t.needsUpdate = true; return t; };
     const table = new THREE.DataTexture(rooms, WIDE, spaces.length + 1, THREE.RGBAFormat, THREE.FloatType); table.needsUpdate = true;
-    this.uniforms = { uCells: { value: plan(cells, false) }, uShade: { value: plan(shade, true) }, uRooms: { value: table }, uPlan: { value: new THREE.Vector4(x0, z0, 1 / (nx * FINE), 1 / (nz * FINE)) }, uDeck: { value: floor }, uDark: { value: dark }, uWear: { value: wear ?? 0 }, uLevels: { value: new THREE.Vector3(1, 1, 1) } }; this.uniforms.uTops = { value: tops.length ? tops : [0] };
+    this.uniforms = { uCells: { value: plan(cells, false) }, uShade: { value: plan(shade, true) }, uRooms: { value: table }, uPlan: { value: new THREE.Vector4(x0, z0, 1 / (nx * FINE), 1 / (nz * FINE)) }, uDeck: { value: floor }, uDark: { value: dark }, uWear: { value: wear ?? 0 }, uLevels: { value: new THREE.Vector3(1, 1, 1) } }; this.uniforms.uTops = { value: tops.length ? tops : [0] }; if (region) Object.assign(this.uniforms, softShade(region).uniforms);
   }
   /** Height of the floor, for the car of the lift. */
   set floor(y: number) { this.uniforms.uDeck.value = y; }
@@ -68,13 +70,13 @@ export class DeckLight {
           q = instanceMatrix * q;
         #endif
         q = modelMatrix * q; vShip = q.xyz * 4. + vec3(200., 15.5, 0.); }`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${lightOf(this.most, this.tops.length)}${rich ? finishHead(kind) + shine(this.most, HEAD) : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${rich ? finishBody(kind, 0xb58a5c, 0xc09a6b) : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${this.region ? softHead(this.region.cell) : ''}${lightOf(this.most, this.tops.length, !!this.region)}${rich ? finishHead(kind) + shine(this.most, HEAD) : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${rich ? finishBody(kind, 0xb58a5c, 0xc09a6b) : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 e = indoor(vShip, inverseTransformDirection(normal, viewMatrix));
           reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.);
           reflectedLight.indirectDiffuse = e * material.diffuseContribution * RECIPROCAL_PI; reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * min(.6, dot(e, vec3(.075))), e * .16 * mix(vec3(1.), material.specularColorBlended * 2.5, metalnessFactor));
           ${rich ? 'reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * smoothstep(.3, .7, metalnessFactor) + shine(vShip, inverseTransformDirection(normal, viewMatrix), inverseTransformDirection(geometryViewDir, viewMatrix), material.roughness, material.specularColorBlended) * roomShade;' : ''} }`);
     };
-    m.customProgramCacheKey = () => `${key}|indoor${this.most}-${this.tops.length}${rich ? `-rich${kind}` : ''}`; m.userData.indoor = true; this.made.set(material, m); return m;
+    m.customProgramCacheKey = () => `${key}|indoor${this.most}-${this.tops.length}${rich ? `-rich${kind}` : ''}${this.region ? `-soft${this.region.cell}` : ''}`; m.userData.indoor = true; this.made.set(material, m); return m;
   }
   /** Put everything in `group` into this light, or back into that of the open air. */
   dress(group: THREE.Object3D, on: boolean) {
@@ -82,7 +84,7 @@ export class DeckLight {
   }
 }
 
-const lightOf = (MOST: number, tops: number) => /* glsl */`
+const lightOf = (MOST: number, tops: number, soft: boolean) => /* glsl */`
 varying vec3 vShip, vOwn; int roomId; float roomBase, roomShade;
 uniform sampler2D uCells, uShade, uRooms; uniform vec4 uPlan; uniform float uDeck, uDark; uniform vec3 uLevels; uniform float uTops[${Math.max(1, tops)}];
 /** Height above the floor of its room. */
@@ -114,5 +116,5 @@ vec3 indoor(vec3 p, vec3 n) {
   ao *= 1. - .3 * (1. - max(n.y, 0.)) * exp(-max(h, 0.) / .28); ao *= 1. - .26 * (1. - max(-n.y, 0.)) * exp(-max(c.y - h, 0.) / .3);
   // Only the floor itself: a bathroom floor is 6 cm up, and a sharp limit there would flicker
   float under = texture2D(uShade, q).r; if (h < 1.2) ao *= 1. - under * (n.y > .5 ? (1. - smoothstep(.02, .045, h)) * .62 : .3 * (1. - h / 1.2));
-  roomShade = ao; return e * ao;
+  ${soft ? 'ao *= soft(p, n);' : ''} roomShade = ao; return e * ao;
 }`;
