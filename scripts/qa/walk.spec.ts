@@ -327,3 +327,22 @@ test('the connections follow what happens on board: in a blackout a lamp is dark
   await page.keyboard.press('Escape'); await expect(card).toBeHidden(); await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden();
   expect(await page.evaluate(() => { const v = (window as any).app.vessel; return { filter: v.flowFilter, wires: v.realWires }; }), 'the ship as before the walk').toEqual({ filter: 'all', wires: false }); expect(errors).toEqual([]);
 });
+
+test('every pipe on board leads somewhere: no end is open, and nothing runs through a machine or a tank', async ({ page }) => {
+  const errors = await open(page); const found = await page.evaluate(async () => {
+    type V = [number, number, number]; type P = { service: string; a: V; b: V; r: number; line?: string };
+    const at = (f: string) => import(/* @vite-ignore */ `/src/vessel/${f}.ts`), { allFittings } = await at('ship-fit'), { PipeWork, blanks, joining, COLD } = await at('pipe-work'), { inScene } = await at('rooms'), { vesselLayout } = await at('vessel-layout'), { TANK_SHAPES, insideTank } = await at('twin-island/tank-plan');
+    allFittings(); const v = (window as any).app.vessel, back = inScene.clone().invert(), machines = [...v.objects.keys()].filter((id: string) => vesselLayout[id] && vesselLayout[id].space !== 'cargo').map((id: string) => ({ id, box: v.box(id).clone().applyMatrix4(back) }));
+    const work = new PipeWork(machines), all: P[] = work.pieces, things = [...machines.map((m: any) => ({ name: m.id, box: m.box })), ...work.fixtures], sub = (a: V, b: V) => a.map((x, i) => x - b[i]) as V, dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const along = (s: P, t: number) => s.a.map((x, i) => x + (s.b[i] - x) * t) as V, dist = (q: V, s: P) => { const d = sub(s.b, s.a); return Math.hypot(...sub(q, along(s, Math.max(0, Math.min(1, dot(sub(q, s.a), d) / dot(d, d)))))); };
+    const inside = (q: V, c: any, m: number) => q[0] > c.min.x - m && q[0] < c.max.x + m && q[1] > c.min.y - m && q[1] < c.max.y + m && q[2] > c.min.z - m && q[2] < c.max.z + m, f = (q: V) => q.map((x) => +x.toFixed(2)).join();
+    // Another pipe closes an end when it touches it and does not merely lie behind it on the same line
+    const closes = (q: V, o: V, s: P, t: P) => dist(q, t) < Math.max(s.r + t.r, 0.1) && ![t.a, t.b].every((e) => { const d = sub(q, o), l = Math.hypot(...d), g = sub(e, q), n = dot(g, d) / l; return n < 0.02 && Math.hypot(...g.map((x, i) => x - d[i] / l * n)) < 0.05; });
+    const shut: V[] = [...blanks().map((b: any) => b.at), ...COLD.z.map((z: number) => [COLD.x, COLD.y, z])], open: string[] = [], through: string[] = [];
+    for (const s of all) if (!s.line) for (const [q, o] of [[s.a, s.b], [s.b, s.a]]) if (!shut.some((c) => Math.hypot(...sub(q, c)) < 0.05) && !all.some((t) => t !== s && t.service === s.service && closes(q, o, s, t)) && !things.some((m) => inside(q, m.box, 0.1))) open.push(`${s.service} at ${f(q)}`);
+    for (const s of joining() as P[]) { const n = Math.ceil(Math.hypot(...sub(s.a, s.b)) / 0.1); for (const m of things) if (!inside(s.a, m.box, 0.15) && !inside(s.b, m.box, 0.15) && Array.from({ length: n + 1 }, (_, i) => along(s, i / n)).some((q) => inside(q, m.box, -0.02))) through.push(`${s.service} ${f(s.a)} > ${f(s.b)} through ${m.name}`);
+      for (const [id, t] of Object.entries(TANK_SHAPES)) if (!(s.service === 'fuel' && id.startsWith('fo')) && id !== 'hotWell' && Array.from({ length: n + 1 }, (_, i) => along(s, i / n)).some((q) => insideTank(t, q))) through.push(`${s.service} ${f(s.a)} > ${f(s.b)} through tank ${id}`); }
+    return { open, through, pieces: all.length, services: new Set(all.map((s) => s.service)).size };
+  });
+  expect(found.pieces).toBeGreaterThan(1100); expect(found.services).toBe(11); expect(found.open).toEqual([]); expect(found.through).toEqual([]); expect(errors).toEqual([]);
+});
