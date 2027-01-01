@@ -42,6 +42,10 @@ export class Build {
   get parted() { return this.fine && hasWalkParts(); }
   /** A part from Blender (see walk-parts.ts). */
   part(name: PartName, color: number, at: THREE.Vector3Tuple, x?: THREE.Vector3Tuple, y?: THREE.Vector3Tuple, scale?: THREE.Vector3Tuple) { this.parts.push(walkPart(name, color, at, x, y, scale)); }
+  /** Draws something from Blender parts where they are there, and from simple shapes elsewhere. The pipes among the simple shapes count in both cases. */
+  swap(simple: () => void, detailed: () => void) {
+    if (!this.parted) { simple(); return; } const keep = this.parts; this.parts = []; simple(); this.parts = keep; const notes = this.pipes; this.pipes = undefined; detailed(); this.pipes = notes;
+  }
   /** A pipe along points, with bends at its square corners. */
   pipe(color: number, r: number, p: THREE.Vector3Tuple[]) {
     const way = p.slice(1).map((q, i) => { const d = q.map((v, k) => v - p[i][k]) as THREE.Vector3Tuple, l = Math.hypot(...d); return { l, d: d.map((v) => v / l) as THREE.Vector3Tuple }; }), left = way.map((w) => w.l), bends = p.map((_, i) => { const fits = this.parted && i > 0 && i < p.length - 1 && Math.min(left[i - 1], left[i]) > r * 2.02 && Math.abs(way[i - 1].d.reduce((s, v, k) => s + v * way[i].d[k], 0)) < 0.02; if (fits) { left[i - 1] -= r * 2; left[i] -= r * 2; } return fits; }); // each bend takes two radii of the pipes beside it

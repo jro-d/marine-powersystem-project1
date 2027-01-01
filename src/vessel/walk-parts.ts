@@ -7,10 +7,11 @@ import { loadNodes } from './equipment';
 /** `elbow` and `corner` join what comes from +x and +z. `flange`, `wheel`, `bonnet` and `gauge` lie along x. The front edge of a `tread` is at +x. */
 export type PartName = 'post' | 'end' | 'corner' | 'foot' | 'elbow' | 'flange' | 'wheel' | 'bonnet' | 'gauge' | 'tread' | 'lever' | 'dog'
   // Of the open deck (deckkit.py). `stay`, `cleat` and `socket` stand on a wall and look to +x
+  | 'pump' | 'vpump' | 'valve' | 'drawer' | 'manway' | 'glasscock' | 'fan' | 'hoist' | 'hook' | 'compressor' | 'incinerator' | 'piston' | 'cover' | 'exvalve' | 'grille' | 'ahudoor' | 'plate' // of the engine room (enginekit.py)
   | 'stay' | 'cleat' | 'shoe' | 'ring' | 'socket' | 'bunker' | 'acunit' | 'ladderwinch';
 type V3 = THREE.Vector3Tuple;
 let set: Map<string, THREE.BufferGeometry> | undefined;
-export const loadWalkParts = () => loadNodes('walk_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
+export const loadWalkParts = () => Promise.all([loadNodes('walk_kit'), loadNodes('engine_kit')]).then((kits) => { set = new Map([...set ?? [], ...kits.flatMap((k) => [...k])]); });
 /** Those of the open deck as well. */
 export const loadDeckParts = () => loadNodes('deck_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
 export const hasWalkParts = () => !!set?.has('post');
