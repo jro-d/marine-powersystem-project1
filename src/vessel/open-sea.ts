@@ -113,6 +113,9 @@ export class OpenSea {
   private boats: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private rand = random(Math.floor(Math.random() * 1e6) + 1);
   private time = 0;
+  private static at = new THREE.Vector3();
+  /** Height of the water, so that the boats ride on the waves. */
+  swell = (_x: number, _z: number) => 0;
   /** Islands are gone in the haze at this distance, and that is where they are exchanged. */
   static readonly GONE = 24000;
   constructor() {
@@ -150,7 +153,7 @@ export class OpenSea {
       this.boats.push(boat); this.group.add(boat);
     }
     this.group.traverse((o) => { o.raycast = () => {}; }); toScene(this.group); this.place();
-    this.group.updateMatrixWorld(true); for (const b of this.boats) b.material.uniforms.line.value = this.group.localToWorld(new THREE.Vector3(0, DRAUGHT, 0)).y;
+    this.group.updateMatrixWorld(true);
   }
   /** Another island, on one side of the track and at the far end of its run. */
   private settle(island: THREE.Mesh, side: number) {
@@ -174,7 +177,8 @@ export class OpenSea {
     for (const mesh of this.boats) mesh.visible = false;
     for (const b of this.fleet.boats) {
       const mesh = this.boats[b.id], t = this.time + b.id * 5; mesh.visible = true; mesh.material.uniforms.shows.value = still ? 1 : FishingFleet.shows(b);
-      mesh.position.set(b.x + LENGTH / 2, DRAUGHT + 0.22 * Math.sin(t * 1.1), b.z); mesh.rotation.set(0.05 * Math.sin(t * 1.4), -b.heading, 0.04 * Math.sin(t * 1.1 + 1), 'YXZ');
+      const sea = DRAUGHT + this.swell(b.x + LENGTH / 2, b.z); mesh.material.uniforms.line.value = this.group.localToWorld(OpenSea.at.set(0, sea, 0)).y; // no boat is seen below the water it floats on
+      mesh.position.set(b.x + LENGTH / 2, sea + 0.12 * Math.sin(t * 1.1), b.z); mesh.rotation.set(0.1 * Math.sin(t * 1.2), -b.heading, 0.07 * Math.sin(t * 0.9 + 1), 'YXZ');
     }
   }
 }
