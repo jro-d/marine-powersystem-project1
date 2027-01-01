@@ -41,9 +41,9 @@ export function wheelhouse(b: Build, open: Build, openings: Opening[], sill: num
   }
   // Ceiling: lamps in frames, air, smoke detectors, loudspeakers, reading lamps, and a rail to hold on to behind the consoles
   for (const z of [-15, -9, -3, 3, 9, 15]) for (const x of [274.5, 283.2]) b.part('louvrelamp', PALE, [x, top, z]);
-  for (const z of [-12, -6, 0, 6, 12]) b.part('diffuser', PALE, [278.9, top, z]); for (const z of [-17, 17]) b.part('diffuser', PALE, [283.2, top, z]);
+  for (const z of [-12, -6, 0, 6, 12]) b.part('airoutlet', PALE, [278.9, top, z]); for (const z of [-17, 17]) b.part('airoutlet', PALE, [283.2, top, z]);
   for (const [x, z] of [[276.4, -9], [276.4, 9], [284.9, -6], [284.9, 6], [284.9, -17.5], [284.9, 17.5]]) b.part('detector', PALE, [x, top, z]);
-  for (const [x, z] of [[277.2, -6], [277.2, 6], [284.9, 0], [284.9, -12], [284.9, 12]]) b.part('speaker', PALE, [x, top, z]);
+  for (const [x, z] of [[277.2, -6], [277.2, 6], [284.9, 0], [284.9, -12], [284.9, 12]]) b.part('loudspeaker', PALE, [x, top, z]);
   for (const [x, z] of [[275.4, -4.9], [275.4, -3.9], [280.1, 3.1], [280.1, 4.5], [280.1, -6], [280.2, -13.7], [280.2, 8.4], [279, -0.95], [279, 0.95]]) b.part('spot', PALE, [x, top, z]);
   for (const [p, q] of [[-7.4, -0.3], [0.3, 7.4]]) { const h = top - 0.09; b.rod(RAIL, [279.7, h, p], [279.7, h, q], 0.0155); for (const z of [p, q]) b.add(RAIL, new THREE.SphereGeometry(0.0156, 12, 8).translate(279.7, h, z), 0.3); for (let i = 0; i <= 4; i++) b.part('railfoot', RAIL, [279.7, top, p + 0.08 + (q - p - 0.16) * i / 4], DOWN, [0, 0, 1]); }
   // Walls behind: joints between the panels, a skirting, a rail, and what an officer keeps at hand

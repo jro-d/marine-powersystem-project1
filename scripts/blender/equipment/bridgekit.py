@@ -10,7 +10,7 @@ from kit import add, at, ball, bx, cx, cy, cz, cyl, lathe, prism, sweep, circ, t
 from deck import fitting
 
 P = 'white'
-NAMES = ['winbar', 'wincorner', 'winscrew', 'wiper', 'clearview', 'railfoot', 'ledge', 'switches', 'dials', 'speaker', 'detector', 'diffuser', 'spot', 'sidedesk', 'binoculars', 'flags', 'hinge', 'standfoot',
+NAMES = ['winbar', 'wincorner', 'winscrew', 'wiper', 'clearview', 'railfoot', 'ledge', 'switches', 'dials', 'loudspeaker', 'detector', 'airoutlet', 'spot', 'sidedesk', 'binoculars', 'flags', 'doorhinge', 'standfoot',
          'wingdesk', 'rib', 'screenpost', 'deckbox', 'closer', 'louvrelamp', 'sidelight', 'papers']
 AT = {n: i * 6. for i, n in enumerate(NAMES)}
 WIDE, SEAL = .05, .012 # of a window frame, and of the rubber inside it
@@ -95,13 +95,13 @@ def bridge_kit():
             dial(.012, -.15, .01, .088, 120, 240, 24, 4, 180, 'cblack', 'cwhite', ((206, 240, 'cred'), (120, 154, 'cgreen')))
             dial(.012, .15, .01, .088, -135, 135, 40, 5, 34); dial(.012, .45, .01, .088, -135, 135, 40, 5, -38)
             [label(.003, y, -.115, .07) for y in (-.45, -.15, .15, .45)]
-    o = AT['speaker']
-    with part('speaker'): # in the ceiling: hangs below z = 0
+    o = AT['loudspeaker']
+    with part('loudspeaker'): # in the ceiling: hangs below z = 0
         lathe([(0, 0), (0, .105), (-.006, .105), (-.012, .096), (-.012, 0)], P, (o, 0, 0), 'z', 36, ch=0); [torus((o, 0, -.0125), 'z', r, .0022, 'cblack', 32, 4) for r in (.016, .03, .044, .058, .072, .084)]; [bx(o - .088 if k else o - .002, o + .088 if k else o + .002, -.002 if k else -.088, .002 if k else .088, -.0155, -.012, P, 0) for k in (0, 1)]
     o = AT['detector']
     with part('detector'): lathe([(0, 0), (0, .055), (-.012, .055), (-.016, .046), (-.030, .044), (-.046, .030), (-.050, 0)], 'wplastic', (o, 0, 0), 'z', 32, ch=0); [cyl((o + .0445 * math.cos(t), .0445 * math.sin(t), -.018), (o + .0445 * math.cos(t), .0445 * math.sin(t), -.029), .0035, 'cblack', seg=6, ch=0) for t in [math.tau * i / 16 for i in range(16)]]; ball((o + .035, 0, -.041), .004, 'cred', 8)
-    o = AT['diffuser']
-    with part('diffuser'): # air comes out round four nested frames
+    o = AT['airoutlet']
+    with part('airoutlet'): # air comes out round four nested frames
         for i, h in enumerate((.20, .155, .11, .065)):
             z = -.004 - .004 * i; loop = [(h, h), (-h, h), (-h, -h), (h, -h)]
             for k in range(4): a, b = loop[k], loop[(k + 1) % 4]; n = V((a[0] + b[0], a[1] + b[1], 0)).normalized(); A, B = V((o + a[0], a[1], z)), V((o + b[0], b[1], z)); q = [A, B, B - (B - V((o, 0, z))) * (.034 / h) + V((0, 0, .004 )), A - (A - V((o, 0, z))) * (.034 / h) + V((0, 0, .004))]; add(q + [p - V((0, 0, .002)) for p in q], [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [2, 6, 7, 3], [1, 5, 6, 2], [3, 7, 4, 0]], P)
@@ -140,8 +140,8 @@ def bridge_kit():
                 y, z = -.52 + .1485 * i, -.375 + .15 * j; c, d = C[(i * 3 + j * 5) % 7], C[(i * 3 + j * 5 + 2 + i % 2) % 7]; q = .05 + .006 * ((i + j) % 3); e = o + .1 + .012 * ((i * j) % 4)
                 lathe([(0, 0), (0, q), (e - o - .02, q * .97), (e - o - .008, q * .9), (e - o - .008, q * .78), (e - o - .018, q * .7), (e - o - .012, q * .6), (e - o - .012, q * .42), (e - o - .02, q * .36), (e - o - .02, 0)], c, (o + .008, y, z - .143 / 2 + q + .002), 'x', 26, ch=0); torus((e - .006, y, z - .143 / 2 + q + .002), 'x', q * .5, q * .1, d, 14, 5)
                 bx(o + .15, o + .1515, y - .03, y + .03, z - .08, z - .07, 'cwhite', 0)
-    o = AT['hinge']
-    with part('hinge'): # barrel along z on a door that looks to +x
+    o = AT['doorhinge']
+    with part('doorhinge'): # barrel along z on a door that looks to +x
         for s in (-1, 1): bx(o, o + .004, s * .022 - .019, s * .022 + .019, -.05, .05, P, .001); [cx(o + .004, o + .006, .0045, 'stainless', y=s * .026, z=z, seg=10, ch=0) for z in (-.034, 0, .034)]
         [cz(z - .0155, z + .0155, .009, P, x=o + .006, seg=14, ch=.001) for z in (-.034, 0, .034)]; [cz(z - .003, z + .003, .007, 'stainless', x=o + .006, seg=12) for z in (-.053, .053)]
     o = AT['standfoot']

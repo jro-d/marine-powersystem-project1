@@ -7,17 +7,22 @@ import { loadNodes } from './equipment';
 /** `elbow` and `corner` join what comes from +x and +z. `flange`, `wheel`, `bonnet` and `gauge` lie along x. The front edge of a `tread` is at +x. */
 export type PartName = 'post' | 'end' | 'corner' | 'foot' | 'elbow' | 'flange' | 'wheel' | 'bonnet' | 'gauge' | 'tread' | 'lever' | 'dog'
   // Of the open deck (deckkit.py). `stay`, `cleat` and `socket` stand on a wall and look to +x
+  | 'pump' | 'vpump' | 'valve' | 'drawer' | 'manway' | 'glasscock' | 'fan' | 'hoist' | 'hook' | 'compressor' | 'incinerator' | 'piston' | 'cover' | 'exvalve' | 'grille' | 'ahudoor' | 'plate' // of the engine room (enginekit.py)
   | 'stay' | 'cleat' | 'shoe' | 'ring' | 'socket' | 'bunker' | 'acunit' | 'ladderwinch'
-  // Of the navigation bridge (bridgekit.py). What hangs on a wall or stands on a floor looks to +x, `speaker` to `louvrelamp` hang below a ceiling
-  | 'winbar' | 'wincorner' | 'winscrew' | 'wiper' | 'clearview' | 'railfoot' | 'ledge' | 'switches' | 'dials' | 'speaker' | 'detector' | 'diffuser' | 'spot' | 'louvrelamp' | 'sidedesk' | 'binoculars' | 'flags' | 'hinge' | 'standfoot' | 'wingdesk' | 'rib' | 'screenpost' | 'deckbox' | 'closer' | 'sidelight' | 'papers';
+  // Of the rooms in the house (cabinkit.py). On a wall they look to +x; those of the ceiling hang down from their place
+  | 'switch' | 'outlet' | 'diffuser' | 'round' | 'nozzle' | 'speaker' | 'curtain' | 'hinge' | 'thermostat' | 'phone' | 'clock' | 'painting' | 'chart' | 'hooks' | 'vent' | 'towels'
+  // Of the navigation bridge (bridgekit.py). What hangs on a wall or stands on a floor looks to +x, `loudspeaker` to `louvrelamp` hang below a ceiling
+  | 'winbar' | 'wincorner' | 'winscrew' | 'wiper' | 'clearview' | 'railfoot' | 'ledge' | 'switches' | 'dials' | 'loudspeaker' | 'detector' | 'airoutlet' | 'spot' | 'louvrelamp' | 'sidedesk' | 'binoculars' | 'flags' | 'doorhinge' | 'standfoot' | 'wingdesk' | 'rib' | 'screenpost' | 'deckbox' | 'closer' | 'sidelight' | 'papers';
 type V3 = THREE.Vector3Tuple;
 let set: Map<string, THREE.BufferGeometry> | undefined;
-export const loadWalkParts = () => loadNodes('walk_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
+export const loadWalkParts = () => Promise.all([loadNodes('walk_kit'), loadNodes('engine_kit')]).then((kits) => { set = new Map([...set ?? [], ...kits.flatMap((k) => [...k])]); });
 /** Those of the open deck as well. */
 export const loadDeckParts = () => loadNodes('deck_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
 /** And those of the navigation bridge. */
 export const loadBridgeParts = () => loadNodes('bridge_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
 export const hasBridgeParts = () => !!set?.has('winbar');
+/** And those of the rooms in the house. */
+export const loadCabinParts = () => loadNodes('cabin_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
 export const hasWalkParts = () => !!set?.has('post');
 
 /** Where a part lies at `at`, turned so that its own x axis points to `x` and its y axis to `y`, as near as it can. */

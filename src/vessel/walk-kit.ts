@@ -118,7 +118,7 @@ export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: TH
   // From close by: the lock, a spy hole, an arm that shuts the door again, and a seal round its edge
   if (fine && !out && d.kind !== 'wing') { for (const s of [-1, 1]) { if (!b.parted) b.rod(0xd5dadc, [w - 0.078, 1.015, s * t], [w - 0.078, 1.015, s * (t + 0.011)], 0.012); if (!b.parted) b.rod(0xd5dadc, [w - 0.078, 1.07, s * t], [w - 0.078, 1.07, s * (t + 0.011)], 0.024); if (d.kind === 'room') b.rod(0xc8cdcf, [w / 2, 1.52, s * t], [w / 2, 1.52, s * (t + 0.004)], 0.013); } const c = -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? 1 : -1; b.box(0xaab2b5, 0.04, 0.28, 1.95, 2.01, c > 0 ? t : -t - 0.045, c > 0 ? t + 0.045 : -t, 0.35); b.rod(0x8d979a, [0.16, 1.98, c * (t + 0.05)], [0.4, 2.005, c * (t + 0.05)], 0.008); b.box(DARK, -0.004, 0.002, 0.02, 2.04, -t + 0.006, t - 0.006); }
   if (fine && d.level === 9 && hasBridgeParts()) { // the doors of the bridge: a frame round the window, hinges, and an arm that shuts the door
-    for (const s of [-1, 1]) { if (d.kind === 'wing') windowFrame(b, [w / 2, 1.475, s * t], [0, 0, s], w - 0.28, 0.85, 0xb4bec1, 0.24); for (const h of [0.3, 1.02, 1.78]) b.part('hinge', 0xb4bec1, [0.012, h, s * t], [0, 0, s]); }
+    for (const s of [-1, 1]) { if (d.kind === 'wing') windowFrame(b, [w / 2, 1.475, s * t], [0, 0, s], w - 0.28, 0.85, 0xb4bec1, 0.24); for (const h of [0.3, 1.02, 1.78]) b.part('doorhinge', 0xb4bec1, [0.012, h, s * t], [0, 0, s]); }
     if (d.kind === 'wing') b.part('closer', DARK, [0.3, 1.985, -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? t : -t], [0, 0, -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? 1 : -1]);
   }
   const mesh = new THREE.Mesh(b.geometry(), material); group.add(mesh);

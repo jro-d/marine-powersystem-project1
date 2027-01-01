@@ -58,6 +58,10 @@ for n, tris in BRIDGE.items():
     if n in MODELS and 'enlarge' not in MODELS[n]: MODELS[n].update(detail=.85, tris=tris, least=.006)
 # The live screens lie a millimetre in front of this model, which is placed by its box: screw heads must not move it
 MODELS['navigation_console']['box'] = {"min": [-1.84, 0.0, -0.435], "max": [1.84, 1.958, 0.576]}
+# So are the machines of the galley and the laundry, and what hangs on the walls of the house
+for n, (_, _, group) in kit.MODELS.items():
+    if group == 'Accommodation and galley': MODELS[n].update(detail=.9, tris=26000, least=.012)
+for n in ('smoke_detector', 'heat_detector', 'manual_call_point', 'fire_extinguisher', 'fire_hydrant', 'escape_breathing_set', 'escape_route_light', 'fire_door', 'fire_alarm_panel'): MODELS[n].update(detail=.9, tris=14000, least=.008)
 MODELS['wind_sensor']['move'] = {'cups': ('Hub|First cup|Second cup|Third cup', (-.27, 0, 0)), 'vane': ('Vane$|Counterweight', (.27, 0, 0))}
 MODELS['engine_telegraph']['move'] = {'lever': ('Lever$', (0, 0, .92))}
 MODELS['gyro_compass']['move'] = {'card': ('Compass card', (0, 0, 0)), 'wheels': ('Gyro wheels', (0, 0, .34))}
