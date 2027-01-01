@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { createServer } from 'vite';
 
@@ -219,6 +220,8 @@ try {
     }
   });
   for (const id of GA.compartments.order) console.log(`  ${GA.compartments.names[id].padEnd(48)} ${(inCompartment[id] ?? []).join(', ') || '-'}`);
+  // The parts for the walk are kept by name: two kits with the same name in them would overwrite each other
+  const owner = new Map(); for (const kit of fs.readdirSync('public/models/ship').filter((f) => f.endsWith('_kit.glb'))) { const d = fs.readFileSync(`public/models/ship/${kit}`); for (const { name } of JSON.parse(d.toString('utf8', 20, 20 + d.readUInt32LE(12))).nodes) { assert(!owner.has(name), `${kit} and ${owner.get(name)} both have a part '${name}'`); owner.set(name, kit); } }
   console.log(`Layout passed against the twin-island hull: ${equipment.length} equipment models and ${Object.keys(TRAYS.routes).length} cable routes checked.`);
 } finally {
   await server.close();
