@@ -1,0 +1,183 @@
+/* ==========================================================================
+   The look of the simulator: a ship's console with the sea behind it.
+
+   - What floats on the sea or frames it is ink, like a bridge console at night.
+   - What one reads (details, lists, menus) is paper, like a sea chart.
+   - A lamp on a key says that it is on. Red, amber and green stay for alarms
+     and process state; the orange of the hull only marks the mode one is in.
+   Loaded after style.css, which holds the structure.
+   ========================================================================== */
+:root {
+  --font-dial: 'IBM Plex Sans Condensed', 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  --bg: #e6edf1; --panel: #f6f9fa; --surface: #ffffff; --surface-2: #ecf2f5;
+  --line: #d9e3e8; --line-strong: #b9c9d2;
+  --text: #122833; --text-2: #425a67; --text-3: #607784; --text-inv: #eef6f9; --text-inv-2: #a5bfcc;
+  --chrome: #0b2634; --chrome-2: #15394b; --chrome-3: #1f4a5f; --chrome-line: #2a5569;
+  --accent: #17638f; --accent-hover: #104d71; --accent-tint: #dfedf4; --focus: #2a8fc7;
+  --hull: #f0824e; --lamp: #8fe3f2; --glass: rgba(11, 38, 52, 0.9);
+  --r-sm: 4px; --r: 7px; --r-lg: 12px;
+  --shadow-pop: 0 1px 2px rgba(6, 26, 37, 0.16), 0 6px 18px rgba(6, 26, 37, 0.16);
+  --shadow-modal: 0 2px 6px rgba(6, 26, 37, 0.2), 0 24px 56px rgba(6, 26, 37, 0.38);
+}
+button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline-width: 2.5px; outline-offset: 2px; }
+.topbar :focus-visible, .view-header :focus-visible, .view-tools :focus-visible, .vessel-flow-bar :focus-visible, .mode-start :focus-visible { outline-color: var(--lamp); }
+.view-tools :focus-visible, .vessel-flow-bar :focus-visible { outline-offset: -3px; }
+
+/* ---------- Buttons ---------- */
+.button { min-height: 34px; padding: 6px 14px; font-size: 13px; }
+.button:hover:not(:disabled) { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-hover); }
+.button:active:not(:disabled), .mini-toggle:active, .tab:active, .mode-start button:active { transform: translateY(1px); }
+.button-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(6, 26, 37, 0.3); }
+.button-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+.button-danger:hover:not(:disabled) { background: var(--alarm); border-color: var(--alarm); color: #fff; }
+
+/* ---------- Top bar ---------- */
+.topbar { height: 54px; padding: 0 16px; border-bottom: 0; background: var(--chrome); }
+.brand { gap: 12px; }
+.brand-symbol { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--hull); color: #38190a; }
+.brand-symbol .icon { width: 22px; height: 22px; stroke-width: 1.9; }
+.brand h1 { font-size: 16px; letter-spacing: -0.005em; }
+.top-actions { gap: 2px; }
+.top-actions .button-quiet, .topbar .drawer-toggle-btn { min-height: 36px; height: 36px; padding: 0 12px; border-color: transparent; background: transparent; color: var(--text-inv); font: 500 13px/1 var(--font-sans); }
+.top-actions .button-quiet .icon, .topbar .drawer-toggle-btn .icon { width: 17px; height: 17px; color: var(--text-inv-2); }
+.top-actions .button-quiet:hover:not(:disabled), .topbar .drawer-toggle-btn:hover { border-color: transparent; background: var(--chrome-2); color: #fff; }
+.top-actions .button-quiet:hover .icon, .topbar .drawer-toggle-btn:hover .icon, .top-actions [aria-expanded="true"] .icon { color: var(--lamp); }
+.top-actions .button-quiet[aria-expanded="true"], .topbar .drawer-toggle-btn.active { background: var(--chrome-3); color: #fff; }
+.top-actions > #toggleRightPanel, .top-actions > #resetAll { position: relative; margin-left: 13px; }
+.top-actions > #toggleRightPanel::before, .top-actions > #resetAll::before { content: ''; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 1px; background: var(--chrome-line); }
+
+/* ---------- Keys: one of several ---------- */
+.tabs { padding: 3px; gap: 2px; border-color: var(--line); border-radius: 9px; }
+.tab { min-height: 28px; padding: 4px 14px; border-radius: 6px; font-size: 13px; }
+.tab.active { background: var(--surface); box-shadow: 0 1px 3px rgba(6, 26, 37, 0.22); }
+.topbar .tabs, .view-header .tabs { border-color: transparent; background: #061b26; }
+.topbar .tab, .view-header .tab { color: var(--text-inv-2); }
+.topbar .tab:hover, .view-header .tab:hover { color: #fff; }
+.topbar .tab.active, .view-header .tab.active { background: #e9f4f8; color: #0b2634; font-weight: 600; box-shadow: none; }
+
+/* ---------- Where one is: the row under the top bar ---------- */
+.view-header { min-height: 50px; padding: 8px 16px; background: var(--chrome-2); color: var(--text-inv); }
+.view-header h2 { font-size: 17px; color: var(--text-inv); }
+.view-header #modeTabs { gap: 4px; padding: 0; background: none; }
+.view-header #modeTabs .tab { position: relative; min-height: 34px; padding: 4px 15px; }
+.view-header #modeTabs .tab:hover { background: rgba(255, 255, 255, 0.07); }
+.view-header #modeTabs .tab.active { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.view-header #modeTabs .tab.active::after { content: ''; position: absolute; left: 13px; right: 13px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--hull); }
+
+/* ---------- The stage: sea from edge to edge ---------- */
+.workspace { height: calc(100vh - 54px - 58px); }
+.visual-stage { margin: 0; border: 0; border-radius: 0; }
+.left-edge-handle { width: 28px; padding: 14px 0; border: 0; border-radius: 0 10px 10px 0; background: var(--glass); color: var(--text-inv); }
+.left-edge-handle:hover { background: var(--chrome-3); color: #fff; }
+.handle-label { font-size: 12.5px; }
+
+/* Keys on the stage: a lamp shows what is switched on */
+.view-tools, .vessel-flow-bar { padding: 4px; gap: 2px; border: 0; border-radius: 11px; background: var(--glass); box-shadow: var(--shadow-pop); backdrop-filter: none; scrollbar-width: none; }
+.view-tools button, .flow-filter-btn, .flow-filter-btn:last-child { min-height: 30px; padding: 5px 10px; border: 0; border-radius: 7px; color: var(--text-inv); font: 500 12.5px/1.2 var(--font-sans); }
+.view-tools button:hover, .flow-filter-btn:hover { background: var(--chrome-3); color: #fff; }
+.view-tools button[aria-pressed="false"] { color: var(--text-inv-2); }
+.view-tools button[aria-pressed="false"]:hover { color: #fff; }
+.view-tools button[aria-pressed]::before, .flow-filter-btn[aria-pressed]::before { content: ''; flex: none; width: 4px; height: 13px; margin-right: 2px; border-radius: 2px; background: #3d6578; }
+.view-tools button[aria-pressed="true"], .diagram-path-bar [aria-current], .flow-filter-btn.active, .flow-filter-btn[aria-pressed="true"] { background: var(--chrome-3); color: #fff; font-weight: 500; }
+.view-tools button[aria-pressed="true"]::before, .flow-filter-btn[aria-pressed="true"]::before { background: var(--lamp); box-shadow: 0 0 6px rgba(143, 227, 242, 0.55); }
+#startWalk { background: #e9f4f8; color: #0b2634; font-weight: 600; }
+#startWalk:hover { background: #fff; color: #0b2634; }
+.flow-dot { width: 9px; height: 9px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75); }
+
+/* Names on the ship */
+.vessel-label { border-color: rgba(18, 40, 51, 0.22); border-radius: 5px; }
+.vessel-label.group-label { padding: 5px 11px 5px 9px; border: 0; border-radius: 7px; font-size: 13px; box-shadow: 0 1px 2px rgba(6, 26, 37, 0.3), 0 4px 10px rgba(6, 26, 37, 0.2); }
+.vessel-label.group-label:hover { background: var(--accent); color: #fff; }
+.group-label::before { width: 9px; height: 9px; border-radius: 50%; }
+
+/* ---------- The three ways into the ship ---------- */
+.mode-start { bottom: 24px; grid-template-columns: repeat(3, minmax(0, 292px)); gap: 12px; }
+.mode-start button { grid-template-columns: 46px 1fr; gap: 3px 14px; padding: 15px 18px 16px 15px; border: 0; border-radius: 14px; background: var(--glass); box-shadow: var(--shadow-modal); }
+.mode-start .mode-sign { grid-row: 1 / 3; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px; background: var(--chrome-3); color: var(--lamp); transition: background-color 0.15s ease, color 0.15s ease; }
+.mode-start .mode-sign .icon { width: 27px; height: 27px; stroke-width: 1.5; }
+.mode-start strong { font-size: 17px; color: #fff; }
+.mode-start span:not(.mode-sign) { font-size: 13px; line-height: 1.42; color: #c3d6df; }
+.mode-start button:hover { background: #0f3244; }
+.mode-start button:hover .mode-sign { background: var(--hull); color: #38190a; }
+
+/* ---------- Instruments along the bottom ---------- */
+.footer { height: 58px; padding: 0 16px 0 0; gap: 20px; border-top: 0; background: var(--chrome); color: var(--text-inv-2); font-size: 13px; }
+.dials { display: flex; align-self: stretch; flex: none; margin: 0; }
+.dials > div { display: grid; align-content: center; gap: 2px; min-width: 118px; padding: 0 18px 0 16px; border-right: 1px solid #1a4053; }
+.dials dt { font: 500 12px/1.2 var(--font-dial); color: var(--text-inv-2); }
+.dials dd { margin: 0; font: 600 19px/1.1 var(--font-dial); font-variant-numeric: tabular-nums; color: #fff; }
+.dials dd small { margin-left: 4px; font: 500 13px/1 var(--font-dial); color: var(--text-inv-2); }
+.dials [data-tone="alarm"] dd { color: #ff9c92; }
+.dials [data-tone="warn"] dd { color: #ffc766; }
+.dials meter { display: none; }
+.dials i { display: block; width: 100%; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--lamp) var(--part, 0%), #234c60 var(--part, 0%)); }
+#statusMessage { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; white-space: normal; text-wrap: pretty; color: #d5e4eb; }
+.footer .keys { flex: none; }
+.footer kbd { border-color: #3a667b; background: var(--chrome-2); color: #fff; }
+
+/* ---------- Paper: panels, menus and cards ---------- */
+.panel-heading { padding: 14px 16px 12px; }
+.panel-heading h2 { font-size: 17px; }
+.panel-collapse-btn { width: 30px; height: 30px; }
+.inspector-header { gap: 5px; padding: 18px 20px 16px; background: linear-gradient(#e3eef3, var(--panel)); }
+.inspector-header h2 { font-size: 20px; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
+.zone { font-size: 13px; color: var(--text-2); }
+.inspector-scroll { padding-inline: 20px; }
+.status-pill { padding: 4px 11px 4px 9px; border-radius: 20px; font: 500 12.5px/1.35 var(--font-sans); }
+.status-pill::before { width: 9px; height: 9px; border-radius: 50%; }
+.group h3 button { grid-template-columns: 10px 1fr; padding: 13px 16px; }
+.group h3 button:hover { background: var(--accent-tint); }
+.group.open { box-shadow: inset 3px 0 0 var(--accent); }
+.group-name { font-size: 14.5px; }
+.group-body { padding: 0 16px 14px 36px; }
+.tone { width: 10px; height: 10px; border-radius: 50%; }
+.mini-toggle { min-height: 30px; padding: 4px 12px; border-radius: 6px; }
+.mini-toggle:hover { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-hover); }
+.switch { width: 40px; height: 22px; border-radius: 11px; padding: 2px; background: #d3dfe5; }
+.switch span { width: 16px; height: 16px; background: #fff; box-shadow: 0 1px 2px rgba(6, 26, 37, 0.35); }
+.switch.on span { transform: translateX(18px); }
+.choices { border-radius: 7px; } .choices button { min-height: 32px; }
+.choices button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.gen-load-bar-track { height: 6px; border-radius: 3px; background: #dbe6eb; } .gen-load-bar-fill { border-radius: 3px; background: var(--accent); }
+
+.menu { top: calc(100% + 11px); width: 384px; padding: 8px; border: 0; border-radius: 14px; }
+.menu > p { padding: 9px 12px 10px; font-size: 13px; }
+.menu > button { grid-template-columns: 30px 1fr; gap: 1px 12px; padding: 9px 12px; border-radius: 9px; }
+.menu > button::before { content: ''; grid-row: 1 / 3; align-self: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-tint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2317638f'%3E%3Cpath d='M9 7v10l8-5z'/%3E%3C/svg%3E") center / 20px no-repeat; }
+.menu > button:hover::before { background-color: #fff; }
+.menu > button strong { font-size: 14px; } .menu > button span { font-size: 13px; }
+.alarms-menu { width: 420px; padding: 16px; }
+.alarm-log-header { margin-bottom: 10px; font-size: 15px; }
+.ack-btn { min-height: 30px; padding: 4px 12px; border-radius: 6px; font-size: 12.5px; }
+.alarm-item { padding: 9px 12px 10px; }
+.alarm-count { background: #ffc766; }
+
+.tank-card { border: 0; border-radius: 14px; box-shadow: var(--shadow-modal); }
+.scene-bar { border: 0; border-radius: 16px; padding: 17px 20px 18px; width: min(740px, calc(100% - 28px)); bottom: 24px; }
+.scene-head { font-size: 13px; } .scene-head strong { font-size: 15px; }
+.scene-bar p { font-size: 18px; }
+.scene-progress { height: 5px; } .scene-progress i { border-radius: 3px; }
+.stage-note { border: 0; background: var(--glass); color: #fff; }
+
+.assembly-modal-dialog { border: 0; border-radius: 14px; overflow: hidden; }
+.assembly-modal-header { background: var(--chrome); }
+
+/* ---------- Narrower windows ---------- */
+.visual-stage #schematicTools { left: auto; right: 10px; } /* never over the keys on the left */
+@container stage (max-width: 1260px) { .vessel-flow-bar:not(.hidden) ~ .view-tools { top: 56px; } .vessel-flow-bar:not(.hidden) ~ .tank-card { top: 102px; } }
+/* All keys stay in sight: in two rows if need be, and what lies below makes room */
+@container stage (max-width: 1040px) and (min-width: 621px) {
+  .visual-stage #viewTools, .vessel-flow-bar { flex-wrap: wrap; overflow: visible; }
+  .visual-stage .tank-card { top: 92px; }
+  .visual-stage .vessel-flow-bar:not(.hidden) ~ .tank-card { top: 138px; }
+}
+@media (max-width: 1320px) { .footer .keys { display: none; } }
+@media (max-width: 1200px) { .top-actions .button-quiet { padding: 0 10px; } .dials > div { min-width: 0; padding-inline: 13px; } .dials .spare { display: none; } }
+@container stage (max-width: 860px) { .mode-start { gap: 8px; } .mode-start button { grid-template-columns: 1fr; padding: 13px 14px; } .mode-start .mode-sign { grid-row: auto; width: 36px; height: 36px; margin-bottom: 4px; } .mode-start .mode-sign .icon { width: 21px; height: 21px; } }
+@container stage (max-width: 620px) {
+  .mode-start { grid-template-columns: 1fr; gap: 7px; bottom: 12px; } .mode-start button { grid-template-columns: 36px 1fr; padding: 9px 12px; } .mode-start .mode-sign { grid-row: 1 / 3; margin: 0; align-self: center; }
+  .vessel-flow-bar:not(.hidden) ~ .tank-card { top: auto; }
+}
+@media (max-width: 920px) { .menu { top: 60px; width: auto; } .alarms-menu { width: auto; } .topbar { padding: 0 10px; } .view-header { padding: 8px 10px; } .dials > div:nth-child(n + 4) { display: none; } }
+@media (max-width: 620px) { .top-actions .button-quiet, .topbar .drawer-toggle-btn { padding: 0 8px; } .top-actions > #toggleRightPanel, .top-actions > #resetAll { margin-left: 0; } .top-actions > #toggleRightPanel::before, .top-actions > #resetAll::before { display: none; } #statusMessage { display: none; } .footer { padding: 0; } .dials { width: 100%; } .dials > div { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { .button:active, .mini-toggle:active, .tab:active, .mode-start button:active { transform: none !important; } }
