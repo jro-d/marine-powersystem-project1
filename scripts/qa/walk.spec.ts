@@ -173,8 +173,9 @@ test('there is a floor to be seen under everybody, wherever they stand', async (
     for (let i = 0; i < 8000; i++) { const p = s.pick(rand()), [x, z] = p.at; if (p.n > 20 && ![33, 34, 45, 46, 56, 70, 71, 72, 73, 74, 75, 82].includes(p.n) || (p.n < 10 && x > 270 && x < 276.7 && z > 0 && z < 5.3)) continue; const g = groups.get(p.n) ?? []; groups.set(p.n, g); if (g.length < 40) g.push(p); }
     for (const [n, list] of groups) {
       w.place(n, ...list[0].at); w.y = list[0].y; await new Promise((r) => setTimeout(r, 400)); const meshes: any[] = []; top.updateMatrixWorld(true); top.traverseVisible((o: any) => { if (o.isMesh && o.geometry.attributes.position) meshes.push(o); });
-      // A foot is longer than the gap between two treads of an open stair
-      for (const p of list) { tries++; if (![[0, 0], [0.07, 0.07], [-0.07, -0.07]].some(([a, b]) => { ray.set(new V((p.at[0] + a - 200) / 4, (p.y + 0.5 - 15.5) / 4, (p.at[1] + b) / 4), new V(0, -1, 0)); ray.near = 0; ray.far = 0.75 / 4; return meshes.some((m) => { const out: any[] = []; Object.getPrototypeOf(m).raycast.call(m, ray, out); return out.length > 0; }); })) holes.push(`level ${n} ${p.at.map((q: number) => q.toFixed(1))} at ${p.y.toFixed(2)}`); }
+      // A foot is longer than the gap between two treads of an open stair, and wider than the holes of a grating: where three rays find nothing, a sole of 8 by 8 cm is looked at closely
+      const sole = [[0, 0], [0.07, 0.07], [-0.07, -0.07], ...Array.from({ length: 20 }, (_, i) => [i * 0.004 - 0.04, i * 0.004 - 0.04])];
+      for (const p of list) { tries++; if (!sole.some(([a, b]) => { ray.set(new V((p.at[0] + a - 200) / 4, (p.y + 0.5 - 15.5) / 4, (p.at[1] + b) / 4), new V(0, -1, 0)); ray.near = 0; ray.far = 0.75 / 4; return meshes.some((m) => { const out: any[] = []; Object.getPrototypeOf(m).raycast.call(m, ray, out); return out.length > 0; }); })) holes.push(`level ${n} ${p.at.map((q: number) => q.toFixed(1))} at ${p.y.toFixed(2)}`); }
     }
     return { holes, tries, levels: groups.size };
   });
@@ -215,17 +216,18 @@ for (const part of [1, 2]) test(`nobody who pushes against everything gets throu
   const result = await page.evaluate((part) => {
     const { w, survey } = (window as any).tour, s = survey(), bad: string[] = [], levels = new Set<number>(); let seed = 11 * part, metres = 0; const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     // Half of the walks begin on the open deck or the wide floors of the engine room, the others on a level that is small
-    const small = Array.from({ length: 4000 }, () => s.pick(rand())).filter((p) => p.n !== 10 && p.n !== 12 && p.n !== 14), deck = s.levels.filter((n: number) => n < 10);
+    const small = Array.from({ length: 4000 }, () => s.pick(rand())).filter((p) => p.n !== 10 && p.n !== 12 && p.n !== 14), deck = s.levels.filter((n: number) => n < 10), wide = [10, 12, 14].map((n) => { let p; do p = s.pick(rand()); while (p.n !== n); return p; });
     for (let run = 0; run < 130 && bad.length < 12; run++) {
-      const from = run % 2 ? s.pick(rand()) : small.filter((p) => p.n === deck[run / 2 % 9])[0] && run % 4 ? small.filter((p) => p.n === deck[(run >> 1) % 9])[Math.floor(rand() * 5)] ?? small[run] : small[Math.floor(rand() * small.length)]; w.place(from.n, ...from.at, rand() * 6.28); w.y = from.y; let turn = 0, side = 0;
+      const from = run < 6 && run % 2 ? wide[run >> 1] : run % 2 ? s.pick(rand()) : small.filter((p) => p.n === deck[run / 2 % 9])[0] && run % 4 ? small.filter((p) => p.n === deck[(run >> 1) % 9])[Math.floor(rand() * 5)] ?? small[run] : small[Math.floor(rand() * small.length)]; w.place(from.n, ...from.at, rand() * 6.28); w.y = from.y; let turn = 0, side = 0;
       for (let t = 0; t < 1200; t++) {
         if (t % 25 === 0) { turn = (rand() - 0.5) * 0.16; side = Math.round(rand() * 2 - 1); } w.yaw += turn; const a = [w.x, w.y, w.z], l = w.level, onLadder = !!w.climbing, dt = run % 4 === 1 ? 0.05 + rand() * 0.2 /* a slow computer */ : 0.005 + rand() * 0.065; w.step(dt, { ahead: rand() < 0.94 ? 1 : -1, right: side, fast: rand() < 0.5 });
         const d = Math.hypot(w.x - a[0], w.z - a[2]), climbs = onLadder || !!w.climbing; metres += d; levels.add(w.level); const where = `${run}/${t} level ${l} to ${w.level} ${w.x.toFixed(2)} ${w.y.toFixed(2)} ${w.z.toFixed(2)}`;
         if (!w.level) { bad.push(`nowhere ${where}`); break; } if (!climbs && d > 4.2 * dt + 0.12) { bad.push(`jump ${where}`); break; } if (w.speed > 4.21) { bad.push(`${w.speed.toFixed(1)} m/s ${where}`); break; } if (!climbs && Math.abs(w.y - a[1]) > 4.2 * dt + 0.1 && !w.riding) { bad.push(`fall ${where}`); break; } if (!w.climbing && !w.free(w.x, w.z, w.y, 0.2)) { bad.push(`in a wall ${where}`); break; }
         if (w.level === 10 && (w.x < -2 || w.x > 403.2 || Math.abs(w.z) > 30.6)) { bad.push(`overboard ${where}`); break; }
       }
-      // Whoever has walked there can still go everywhere
-      if (!w.climbing && !w.riding && !s.known(w.level, w.x, w.z)) bad.push(`caught ${run} level ${w.level} ${w.x.toFixed(2)} ${w.y.toFixed(2)} ${w.z.toFixed(2)}, from ${from.n} ${from.at}`);
+      // Whoever has walked there can still go everywhere. The survey leaves out narrow gaps that one can squeeze into: there, somebody tries to walk out in every direction
+      const out = () => { const [n, x, y, z, yaw] = [w.level, w.x, w.y, w.z, w.yaw]; let free = false; for (let i = 0; i < 72 && !free; i++) { w.place(n, x, z); w.y = y; w.yaw = i * Math.PI / 36; for (let t = 0; t < 150 && !free; t++) { w.step(1 / 30, { ahead: 1, right: 0 }); free = s.known(w.level, w.x, w.z); } } w.place(n, x, z); w.y = y; w.yaw = yaw; return free; };
+      if (!w.climbing && !w.riding && !s.known(w.level, w.x, w.z) && !out()) bad.push(`caught ${run} level ${w.level} ${w.x.toFixed(2)} ${w.y.toFixed(2)} ${w.z.toFixed(2)}, from ${from.n} ${from.at}`);
     }
     return { bad, metres: Math.round(metres), levels: [...levels].sort((a, b) => a - b) };
   }, part);
@@ -251,7 +253,7 @@ test('the walk starts and ends with its keys, opens details, and goes dark in a 
   await page.waitForFunction(() => (window as any).app.vessel.walk.lamps.main < 0.1, null, { timeout: 8000 }); expect((await lamps()).emergency).toBeGreaterThan(0.35);
   await page.evaluate(() => (window as any).app.vessel.walk.walker.place(1, 277.45, 10, -1.57)); await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden(); await expect(page.locator('#viewTools')).toBeVisible(); const end = await view(); expect(end.walking).toBe(false); expect(end.fov).toBe(43);
   // The ship is whole again
-  const whole = await page.evaluate(() => { const s = (window as any).app.vessel.hull.userData.twinIsland; const v = (window as any).app.vessel, moved = s.group.children.filter((o: any) => o.userData.whole && o.userData.whole.some((x: number, i: number) => x !== o.instanceMatrix.array[i])).length; return { house: s.house, hidden: [...s.hidden], moved, shown: s.group.visible, walkOn: s.walkOn.value, wires: v.realWires, dressed: v.dressed.size, cablesAt: v.cablesAt }; }); expect(whole.house.below).toBe(99); expect(whole.hidden).toEqual(['bridge-room', ...Array.from({ length: 9 }, (_, i) => `hold-${i + 1}`), 'walk-slab', 'walk-casing']); expect(whole).toMatchObject({ moved: 0, shown: true, walkOn: 0, wires: false, dressed: 0, cablesAt: 0 }); expect(errors).toEqual([]);
+  const whole = await page.evaluate(() => { const s = (window as any).app.vessel.hull.userData.twinIsland; const v = (window as any).app.vessel, moved = s.group.children.filter((o: any) => o.userData.whole && o.userData.whole.some((x: number, i: number) => x !== o.instanceMatrix.array[i])).length; return { house: s.house, hidden: [...s.hidden], moved, shown: s.group.visible, walkOn: s.walkOn.value, wires: v.realWires, dressed: v.dressed.size, cablesAt: v.cablesAt }; }); expect(whole.house.below).toBe(99); expect(whole.hidden).toEqual(['bridge-room', ...Array.from({ length: 9 }, (_, i) => `hold-${i + 1}`), 'near', 'walk-slab', 'walk-casing']); expect(whole).toMatchObject({ moved: 0, shown: true, walkOn: 0, wires: false, dressed: 0, cablesAt: 0 }); expect(errors).toEqual([]);
 });
 
 test('the deck plan opens from its key and from the corner, and leads to every name on it', async ({ page }) => {

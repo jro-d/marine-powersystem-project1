@@ -5,16 +5,23 @@ import * as THREE from 'three';
 import { loadNodes } from './equipment';
 
 /** `elbow` and `corner` join what comes from +x and +z. `flange`, `wheel`, `bonnet` and `gauge` lie along x. The front edge of a `tread` is at +x. */
-export type PartName = 'post' | 'end' | 'corner' | 'foot' | 'elbow' | 'flange' | 'wheel' | 'bonnet' | 'gauge' | 'tread' | 'lever' | 'dog';
+export type PartName = 'post' | 'end' | 'corner' | 'foot' | 'elbow' | 'flange' | 'wheel' | 'bonnet' | 'gauge' | 'tread' | 'lever' | 'dog'
+  // Of the open deck (deckkit.py). `stay`, `cleat` and `socket` stand on a wall and look to +x
+  | 'stay' | 'cleat' | 'shoe' | 'ring' | 'socket' | 'bunker' | 'acunit' | 'ladderwinch';
 type V3 = THREE.Vector3Tuple;
 let set: Map<string, THREE.BufferGeometry> | undefined;
-export const loadWalkParts = () => loadNodes('walk_kit').then((nodes) => { set = nodes; });
-export const hasWalkParts = () => !!set;
+export const loadWalkParts = () => loadNodes('walk_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
+/** Those of the open deck as well. */
+export const loadDeckParts = () => loadNodes('deck_kit').then((nodes) => { set = new Map([...set ?? [], ...nodes]); });
+export const hasWalkParts = () => !!set?.has('post');
 
-/** One part at `at`, turned so that its own x axis points to `x` and its y axis to `y`, as near as it can. */
-export function walkPart(name: PartName, color: number, at: V3, x: V3 = [1, 0, 0], y: V3 = [0, 1, 0], scale: V3 = [1, 1, 1]): THREE.BufferGeometry {
+/** Where a part lies at `at`, turned so that its own x axis points to `x` and its y axis to `y`, as near as it can. */
+export function partMatrix(at: V3, x: V3 = [1, 0, 0], y: V3 = [0, 1, 0], scale: V3 = [1, 1, 1]): THREE.Matrix4 {
   const X = new THREE.Vector3(...x).normalize(), Y = new THREE.Vector3(...y); if (Y.addScaledVector(X, -Y.dot(X)).lengthSq() < 1e-4) Y.set(0, 0, 1).addScaledVector(X, -X.z); Y.normalize();
-  const g = set!.get(name)!.clone().applyMatrix4(new THREE.Matrix4().makeBasis(X, Y, X.clone().cross(Y)).scale(new THREE.Vector3(...scale)).setPosition(...at)), tint = g.attributes.tint.array as Uint8Array;
+  return new THREE.Matrix4().makeBasis(X, Y, X.clone().cross(Y)).scale(new THREE.Vector3(...scale)).setPosition(...at);
+}
+export function walkPart(name: PartName, color: number, at: V3, x?: V3, y?: V3, scale: V3 = [1, 1, 1]): THREE.BufferGeometry {
+  const g = set!.get(name)!.clone().applyMatrix4(partMatrix(at, x, y, scale)), tint = g.attributes.tint.array as Uint8Array;
   // Mirrored: the other side of each triangle looks outwards
   if (scale[0] * scale[1] * scale[2] < 0) { const i = g.index!.array; for (let k = 0; k < i.length; k += 3) [i[k + 1], i[k + 2]] = [i[k + 2], i[k + 1]]; }
   for (let i = 0; i < tint.length; i += 4) if (Math.abs(tint[i] - 0xee) < 2 && Math.abs(tint[i + 1] - 0xf0) < 2 && Math.abs(tint[i + 2] - 0xef) < 2) { tint[i] = color >> 16; tint[i + 1] = color >> 8 & 255; tint[i + 2] = color & 255; }
@@ -23,8 +30,9 @@ export function walkPart(name: PartName, color: number, at: V3, x: V3 = [1, 0, 0
 
 /** Rails that meet go round the corner; a rail that ends bends down to its last post. Lines are [from, to, colour], all with three bars. */
 export type RailLine = [a: V3, b: V3, color: number];
-export function railParts(lines: RailLine[], rod: (color: number, a: V3, b: V3, r: number) => void): THREE.BufferGeometry[] {
-  const out: THREE.BufferGeometry[] = [], R = 0.0242, BEND = 0.12, same = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.04, done: V3[] = [], post = (p: V3, c: number, way: V3) => { if (done.some((q) => same(p, q))) return; done.push(p); out.push(walkPart('post', c, p, way)); };
+/** `put` takes the posts, if they are to be drawn as copies. */
+export function railParts(lines: RailLine[], rod: (color: number, a: V3, b: V3, r: number) => void, put?: (name: PartName, color: number, at: V3, x: V3) => void): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [], R = 0.0242, BEND = 0.12, same = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.04, done: V3[] = [], post = (p: V3, c: number, way: V3) => { if (done.some((q) => same(p, q))) return; done.push(p); if (put) put('post', c, p, way); else out.push(walkPart('post', c, p, way)); };
   const ends = lines.flatMap(([a, b, color], line) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), way = a.map((v, k) => (b[k] - v) / l) as V3; return [{ line, p: a, way, l, color }, { line, p: b, way: way.map((v) => -v) as V3, l, color }]; });
   /** A point somewhere along another rail: this one only touches it. */
   const onOther = (p: V3, own: number) => lines.some(([a, b], i) => { if (i === own) return false; const d = b.map((v, k) => v - a[k]), t = d.reduce((s, v, k) => s + v * (p[k] - a[k]), 0) / d.reduce((s, v) => s + v * v, 0); return t > 0 && t < 1 && same(p, a.map((v, k) => v + d[k] * t) as V3); });
