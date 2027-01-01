@@ -50,6 +50,14 @@ for n, least, tris in (('bilge_pump', .008, 24000), ('control_valve', .005, 9000
 ENGINE_ROOM = {'main_engine': (1, 150000), 'shaft_generator': (.85, 36000), 'diesel_generator': (.85, 60000), 'boiler': (.85, 45000), **{n: (.85, 26000) for n in (
     'purifier', 'air_compressor', 'cooling_pump', 'ballast_pump', 'fire_pump', 'bilge_pump', 'fuel_pump', 'lube_oil_pump', 'oily_water_separator', 'engine_room_fan')}}
 for n, (detail, tris) in ENGINE_ROOM.items(): MODELS[n].update(detail=detail, tris=tris)
+# So are the devices of the navigation bridge: keys, screws and the rims of dials are kept
+BRIDGE = {'navigation_console': 52000, 'steering_stand': 30000, 'engine_telegraph': 20000, 'pilot_chair': 26000, 'chart_table': 24000, **{n: 15000 for n in (
+    'gyro_compass', 'compass_repeater', 'ais_unit', 'watch_alarm', 'searchlight', 'network_cabinet', 'radio_console', 'vhf_radio', 'uhf_radio', 'satellite_terminal', 'navtex_receiver', 'mfhf_radio', 'survival_radio',
+    'radar_transponder', 'ship_telephone', 'sound_powered_phone', 'talkback_station', 'general_alarm_panel', 'telephone_exchange', 'announcement_rack')}}
+for n, tris in BRIDGE.items():
+    if n in MODELS and 'enlarge' not in MODELS[n]: MODELS[n].update(detail=.85, tris=tris, least=.006)
+# The live screens lie a millimetre in front of this model, which is placed by its box: screw heads must not move it
+MODELS['navigation_console']['box'] = {"min": [-1.84, 0.0, -0.435], "max": [1.84, 1.958, 0.576]}
 # So are the machines of the galley and the laundry, and what hangs on the walls of the house
 for n, (_, _, group) in kit.MODELS.items():
     if group == 'Accommodation and galley': MODELS[n].update(detail=.9, tris=26000, least=.012)
@@ -169,6 +177,7 @@ def build(name, fn, out):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_extras=True, export_animations=False, export_draco_mesh_compression_enable=True,
                               export_draco_mesh_compression_level=7, export_draco_position_quantization=12, export_draco_normal_quantization=7, export_draco_texcoord_quantization=10)
     tidy(path); r = lambda x: round(x, 3); info = {'min': [r(lo.x), r(lo.z), r(-hi.y)], 'max': [r(hi.x), r(hi.z), r(-lo.y)]}
+    if 'box' in o: info = o['box']
     if o.get('centre'): info['origin'] = True
     if 'shaft' in radius: info['radius'] = r(radius['shaft'])
     with open(os.path.join(out, name + '.json'), 'w', encoding='utf8') as f: json.dump(info, f)

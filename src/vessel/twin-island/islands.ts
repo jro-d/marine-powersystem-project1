@@ -104,10 +104,17 @@ function bridgeWing(s: Ship, side: number, x0: number, x1: number, y: number, in
   s.box('house', (x0 + x1) / 2, y + h / 2, side * (outer - 0.06), x1 - x0, h, 0.12, { edge: true });
   // Varnished cap rail, and a clear windscreen above the forward bulwark
   s.box('teak', x0 + 0.06, y + h + 0.04, side * mid, 0.24, 0.07, len); s.box('teak', x1 - 0.06, y + h + 0.04, side * mid, 0.24, 0.07, len); s.box('teak', (x0 + x1) / 2, y + h + 0.04, side * (outer - 0.06), x1 - x0, 0.07, 0.24);
-  s.box('screen', x1 - 0.04, y + h + 0.42, side * mid, 0.05, 0.68, len - 0.2); for (let i = 0; i <= 4; i++) s.box('steel', x1 - 0.04, y + h + 0.42, side * (inner + 0.1 + (len - 0.2) * i / 4), 0.08, 0.72, 0.06); s.box('steel', x1 - 0.04, y + h + 0.79, side * mid, 0.09, 0.05, len - 0.14);
+  s.box('screen', x1 - 0.04, y + h + 0.42, side * mid, 0.05, 0.68, len - 0.2); const post = (i: number) => side * (inner + 0.1 + (len - 0.2) * i / 4); s.plain(() => { for (let i = 0; i <= 4; i++) s.box('steel', x1 - 0.04, y + h + 0.42, post(i), 0.08, 0.72, 0.06); }); for (let i = 0; i <= 4; i++) s.detail('screenpost', 'steel', [x1 - 0.04, y + h + 0.075, post(i)], [1, 0, 0]); s.box('steel', x1 - 0.04, y + h + 0.79, side * mid, 0.09, 0.05, len - 0.14);
   // Control stand, compass repeater on its pedestal, searchlight, engine telegraph lamp
-  s.box('steel', x1 - 0.55, y + 0.55, side * (outer - 2.2), 0.6, 1.1, 1.5); s.box('dark', x1 - 0.6, y + 1.14, side * (outer - 2.2), 0.62, 0.08, 1.4, { tiltZ: 0.28 }); for (const d of [-0.4, 0, 0.4]) s.box('lamp', x1 - 0.68, y + 1.18, side * (outer - 2.2 + d), 0.2, 0.05, 0.24, { tiltZ: 0.28 });
-  s.in(side > 0 ? 'bridge-simple' : '', () => {
+  s.detail('wingdesk', 'steel', [x1 - 0.55, y + 0.04, side * (outer - 2.2)], [-1, 0, 0]);
+  s.plain(() => { s.box('steel', x1 - 0.55, y + 0.55, side * (outer - 2.2), 0.6, 1.1, 1.5); s.box('dark', x1 - 0.6, y + 1.14, side * (outer - 2.2), 0.62, 0.08, 1.4, { tiltZ: 0.28 }); for (const d of [-0.4, 0, 0.4]) s.box('lamp', x1 - 0.68, y + 1.18, side * (outer - 2.2 + d), 0.2, 0.05, 0.24, { tiltZ: 0.28 }); });
+  // The seams between the planks of the deck
+  for (let z = inner + 0.3; z < outer - 0.2; z += 0.15) s.trim('dark', [(x0 + x1) / 2, y + 0.0405, side * z], [x1 - x0 - 0.56, 0.002, 0.007]); for (const d of [-1, 1]) s.trim('dark', [(x0 + x1) / 2 + d * (x1 - x0 - 0.56) / 2, y + 0.0405, side * mid], [0.007, 0.002, len - 0.5]);
+  // Ribs that stiffen the bulwark, and a socket for a hand lamp
+  for (let i = 0; i < 6; i++) for (const d of [-1, 1]) { const z = side * (inner + 0.9 + (len - 1.9) * i / 5), x = d > 0 ? x1 - 0.12 : x0 + 0.12; if (d < 0 || Math.abs(z - side * (outer - 2.2)) > 0.8) s.detail('rib', 'house', [x, y + 0.03, z], [-d, 0, 0]); }
+  for (let i = 0; i < 4; i++) s.detail('rib', 'house', [x0 + 0.85 + (x1 - x0 - 1.7) * i / 3, y + 0.03, side * (outer - 0.12)], [0, 0, -side]);
+  s.detail('deckbox', 'house', [x0 + 0.12, y + 0.82, side * (inner + 1.5)], [1, 0, 0]); s.detail('deckbox', 'house', [x1 - 2.15, y + 0.82, side * (outer - 0.12)], [0, 0, -side]);
+  s.in('bridge-simple', () => {
   s.tube('steel', [x1 - 0.7, y, side * (outer - 0.75)], [x1 - 0.7, y + 1.15, side * (outer - 0.75)], 0.13); s.tube('shaft', [x1 - 0.7, y + 1.15, side * (outer - 0.75)], [x1 - 0.7, y + 1.28, side * (outer - 0.75)], 0.2);
   s.tube('steel', [x0 + 0.6, y, side * (outer - 0.6)], [x0 + 0.6, y + 1.5, side * (outer - 0.6)], 0.06); s.tube('dark', [x0 + 0.45, y + 1.75, side * (outer - 0.6)], [x0 + 0.85, y + 1.75, side * (outer - 0.6)], 0.27); s.tube('lamp', [x0 + 0.85, y + 1.75, side * (outer - 0.6)], [x0 + 0.88, y + 1.75, side * (outer - 0.6)], 0.23);
   });
@@ -170,7 +177,7 @@ export function forwardIsland(s: Ship) {
   const bx0 = x0 + 1, bx1 = x1 + WING.fore, bh = 4, half = 20.6, aft = bx1 - 6.5;
   // The room under the roof: floor, low walls all round, and a clear window ahead
   const hz = w * 0.39, wall = (xa: number, xb: number, za: number, zb: number) => s.box('house', (xa + xb) / 2, y + 0.62, (za + zb) / 2, Math.max(0.14, xb - xa), 1.24, Math.max(0.14, zb - za));
-  s.block('house', x1 + 0.2, bx1, y - 0.2, y, half * 2); s.in('bridge-floor', () => s.block('hatch', bx0, aft, y, y + 0.09, hz * 2)); s.block('hatch', aft, bx1 - 0.05, y, y + 0.09, half * 2 - 0.1);
+  s.block('house', x1 + 0.2, bx1, y - 0.2, y, half * 2); s.in('bridge-floor', () => s.block('hatch', bx0 + 0.03, aft, y, y + 0.09, hz * 2 - 0.06)); s.block('hatch', aft, bx1 - 0.05, y, y + 0.09, half * 2 - 0.1);
   s.in('bridge-room', () => {
     wall(bx0 + 0.07, bx0 + 0.07, -hz, hz);
     for (const d of [-1, 1]) { wall(bx0, aft, d * hz, d * hz); wall(aft + 0.07, aft + 0.07, Math.min(d * hz, d * half), Math.max(d * hz, d * half)); const at = x1 + (WING.aft + WING.fore) / 2; wall(aft, at - 0.55, d * (half - 0.07), d * (half - 0.07)); wall(at + 0.55, bx1, d * (half - 0.07), d * (half - 0.07)); }

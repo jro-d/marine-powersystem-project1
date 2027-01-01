@@ -31,6 +31,7 @@ def steering_stand():
     with part('Desk plate', 'Holds the wheel, the autopilot and the switches.', (0, 0, .32), 4):
         prism([(-.36, .92), (.18, 1.12), (.18, 1.135), (-.365, .934)], -.42, .42, 'dark', 'x', ch=.002)
         [cyl((x, y, .934 + (y + .36) * .37037), (x, y - .0008, .9365 + (y + .36) * .37037), .006, 'steel', seg=12) for x in (-.39, .39) for y in (-.32, .13)]; cx(-.42, .42, .009, 'rubber', y=-.363, z=.926, seg=14)
+        if S.detail < 1: prism([(-.352, .845), (-.3, .795), (-.288, .795), (-.34, .855), (-.34, .922), (-.352, .918)], -.408, .408, 'grey', 'x', ch=0) # closes the gap above the door
     tilt = math.degrees(math.atan2(.2, .54))
     def desk(x, y): return at(x=x, y=y, z=.934 + (y + .36) * .2 / .54, rx=tilt)
     with part('Steering wheel', 'Steers by hand. It is small because hydraulic pumps do the heavy work.', (0, -1.0, .35), 1):
@@ -41,7 +42,8 @@ def steering_stand():
             [cy(.17 + .012 * k, .174 + .012 * k, .0462, 'dark', seg=28, ch=0) for k in range(6)]; [cy(.156, .16, .005, 'steel', .034 * math.cos(q), .034 * math.sin(q), seg=10) for q in (.8, 2.4, 3.9, 5.5)]
     with part('Autopilot', 'Compares the heading with the course that was set, and moves the rudder to bring them together.', (-.12, -.25, .75), 1):
         with desk(-.2, -.02):
-            bx(-.17, .17, -.13, .13, 0, .03, 'plastic', .006); decal((0, .02, .03), 'z', .3, .17, 'hmi'); [button((-.12 + .06 * k, -.1, .03), 'z', .012, 'lgrey') for k in range(5)]
+            bx(-.17, .17, -.13, .13, 0, .03, 'plastic', .006); S.detail >= 1 and decal((0, .02, .03), 'z', .3, .17, 'hmi'); # on the ship a live screen lies here
+            [button((-.12 + .06 * k, -.1, .03), 'z', .012, 'lgrey') for k in range(5)]
             prism(rrect(.31, .18, .008, 0, .02), .0295, .032, 'black', 'z', [rrect(.298, .168, .005, 0, .02)], ch=0); decal((.12, -.1, .0305), 'z', .06, .02, 'dark:AUTO'); [bolt((x, y, .03), 'z', .004) for x in (-.155, .155) for y in (-.118, .118)]
     with part('Course knob', 'Sets the course. Turn it one degree at a time.', (.05, -.25, 1.0), 0):
         with desk(.08, -.08): cz(0, .004, .043, 'alu', seg=36); cz(.004, .035, .032, 'plastic', seg=36); [box((.0325 * math.cos(q), .0325 * math.sin(q), .018), (.005, .005, .026), 'plastic', .001) for q in [PI * k / 10 for k in range(20)]]; [box((.0395 * math.cos(q), .0395 * math.sin(q), .0042), (.002, .002, .0006), 'black', 0) for q in [PI * k / 12 for k in range(24)]]; bx(-.003, .003, 0, .034, .035, .037, 'white', 0)

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bodyGeometry, bodyMaterial } from './equipment';
 import type { Ship } from './twin-island/kit';
-import { loadDeckParts, loadWalkParts, partMatrix, railParts, walkPart, type PartName } from './walk-parts';
+import { loadBridgeParts, loadDeckParts, loadWalkParts, partMatrix, railParts, walkPart, type PartName } from './walk-parts';
 
 type V3 = THREE.Vector3Tuple;
 /** Metres of ship drawn together, so that what lies behind the eye costs nothing. */
@@ -14,7 +14,7 @@ const LENGTH = 40;
 const COPIES = new Set<PartName>(['post', 'tread', 'stay', 'cleat', 'shoe', 'ring', 'socket']);
 
 export async function buildNear(ship: Ship) {
-  await Promise.all([loadWalkParts(), loadDeckParts()]); const { rails, stairs, parts, boxes } = ship.fine;
+  await Promise.all([loadWalkParts(), loadDeckParts(), loadBridgeParts()]); const { rails, stairs, parts, boxes } = ship.fine;
   const merged = new Map<number, THREE.BufferGeometry[]>(), copies = new Map<string, { at: number; name: PartName; color: number; list: THREE.Matrix4[] }>(), place = (x: number) => Math.floor(x / LENGTH);
   const add = (x: number, g: THREE.BufferGeometry) => { const k = place(x); merged.set(k, [...merged.get(k) ?? [], g]); };
   const put = (name: PartName, color: number, at: V3, x: V3, y: V3 = [0, 1, 0], scale: V3 = [1, 1, 1]) => {
