@@ -12,7 +12,8 @@ import { bodyMaterial } from './equipment';
 import { DeckLight, levels, type Lamp, type Space } from './indoor';
 import { corridorDetail } from './walk-detail';
 import { buildNear } from './walk-near';
-import { loadWalkParts } from './walk-parts';
+import { loadCabinParts, loadWalkParts } from './walk-parts';
+import { roomDetail } from './walk-rooms';
 import { Build, cabinKind, FLOORS, inScene, placeOf, turned } from './rooms';
 import SIZES from './ship-models.json';
 import type { Ship } from './twin-island/kit';
@@ -33,8 +34,6 @@ const TWINS = new Set(['b-radar', 'b-ecdis', 'b-chair', 'b-repeater', 'b-search'
 export interface Ask { name: string; id?: string; lamp?: THREE.Box3; pipes?: Piece[]; box?: THREE.Box3 }
 /** What somebody looks at, and what a click does. `ask`: a click shows what it is connected to. */
 export interface Seen { name: string; note: string; id?: string; door?: Door; ask?: Ask }
-/** Decks of the house whose surfaces show what they are made of. */
-const RICH = new Set([4]);
 export type Machines = (n: number) => { id: string; name: string; object: THREE.Object3D }[];
 /** The ship round the house: her hull and deck, the machines on the open deck, and the cable trays below it. */
 export interface Yard { ship: Ship; onDeck: { id: string; name: string; object: THREE.Object3D }[]; vent: THREE.Object3D; trays: THREE.Object3D[] }
@@ -71,7 +70,7 @@ export class WalkView {
   // One deck
   // -------------------------------------------------------------------------------------------------------------------
   private async deck(n: number) {
-    await loadWalkParts();
+    await Promise.all([loadWalkParts(), loadCabinParts()]);
     if (n > 1) await this.gear();
     const id = String(n) as LevelId, y = deckFloor(n), rooms = roomsOn(n), doors = this.walker.doors.get(n)!, walls = deckWalls(n), group = new THREE.Group(), from = corridorFrom(id), { corridorAft: ca, corridorFore: cf } = X, mid = (ca + cf) / 2;
     // Furniture and safety equipment
@@ -86,7 +85,7 @@ export class WalkView {
     this.outside(n, map); map.finish(); under.finish();
 
     // Walls, with openings for doors and windows, a skirting, and joints between the panels
-    const rich = RICH.has(n), b = new Build(), solid: THREE.Box3[] = [], panes: THREE.BufferGeometry[] = [], spaces: Space[] = [], curtains: [number, V3, V3][] = [];
+    const b = new Build(), solid: THREE.Box3[] = [], panes: THREE.BufferGeometry[] = [], spaces: Space[] = [];
     const slab = (color: number, w: { along: 'x' | 'z'; at: number }, a: number, c: number, y0: number, y1: number, t: number, off = 0) => { if (c - a < 0.004) return; const at = w.at + off; if (w.along === 'z') b.box(color, at - t / 2, at + t / 2, y0, y1, a, c, 0.62); else b.box(color, a, c, y0, y1, at - t / 2, at + t / 2, 0.62); if (t > 0.05) solid.push(w.along === 'z' ? new THREE.Box3(new THREE.Vector3(at - t / 2, y0, a), new THREE.Vector3(at + t / 2, y1, c)) : new THREE.Box3(new THREE.Vector3(a, y0, at - t / 2), new THREE.Vector3(c, y1, at + t / 2))); };
     const inShaft = (w: { along: 'x' | 'z'; at: number }, a: number) => (w.along === 'x' && (w.at === CORE.passage || w.at === CORE.stairs) && a < STAIRS.x1);
     const windows = this.windowsOf(rooms, tall);
@@ -106,15 +105,13 @@ export class WalkView {
       const w = { along: q.along, at: q.at }, l = q.mid - q.w / 2, r = q.mid + q.w / 2, s = q.in; for (const [a, c, y0, y1] of [[l - 0.05, r + 0.05, SILL - 0.05, SILL], [l - 0.05, r + 0.05, HEAD, HEAD + 0.05], [l - 0.05, l, SILL, HEAD], [r, r + 0.05, SILL, HEAD]]) slab(0xfbfaf6, w, a, c, y + y0, y + y1, 0.03, s * 0.09);
       for (const [a, c, y0, y1] of [[l, r, SILL, SILL + 0.04], [l, r, HEAD - 0.04, HEAD], [l, l + 0.04, SILL, HEAD], [r - 0.04, r, SILL, HEAD]]) slab(STEEL, w, a, c, y + y0, y + y1, 0.04, -s * 0.03);
       panes.push(new THREE.PlaneGeometry(q.w, HEAD - SILL).applyMatrix4(turned(q.along === 'z' ? q.at - s * 0.03 : q.mid, y + (SILL + HEAD) / 2, q.along === 'z' ? q.mid : q.at - s * 0.03, q.along === 'z' ? (s > 0 ? 1 : 3) : s > 0 ? 0 : 2)));
-      if (q.curtain) for (const d of [-1, 1]) for (let i = 0; i < 4; i++) { const a = q.mid + d * (q.w / 2 + 0.03 + i * 0.045), off = q.at + s * (0.125 + (i % 2) * 0.02); curtains.push([q.curtain, q.along === 'z' ? [off - 0.012, y + 0.92, a - 0.025] : [a - 0.025, y + 0.92, off - 0.012], q.along === 'z' ? [off + 0.012, y + 2.08, a + 0.025] : [a + 0.025, y + 2.08, off + 0.012]]); }
     }
-    for (const [c, p, q] of curtains) b.box(c, p[0], q[0], p[1], q[1], p[2], q[2], 0.95);
 
     // Hand rails along the corridor, between the doors and what hangs on the walls
     for (const [side, at] of [[1, ca + THIN / 2], [-1, cf - THIN / 2]] as const) {
       const taken: [number, number][] = doors.filter((d) => d.along === 'z' && Math.abs(d.at - (side > 0 ? ca : cf)) < 0.05).map((d) => [d.mid - d.width / 2 - 0.12, d.mid + d.width / 2 + 0.12]); if (side > 0) taken.push([CORE.from - 0.02, CORE.passage + 0.02], [0, 2.62], [3.0, 5.65]);
       for (const { spot, model } of spots) if (Math.abs(spot.at[0] - at) < 0.45 && spot.at[1] < y + 1.5) { const s = (SIZES as unknown as Record<string, { min: number[]; max: number[] }>)[model]; taken.push([spot.at[2] - (s.max[0] - s.min[0]) / 2 - 0.12, spot.at[2] + (s.max[0] - s.min[0]) / 2 + 0.12]); }
-      let a = from + 0.15; for (const [p, q] of [...taken.sort((p, r) => p[0] - r[0]), [SIDE - 0.15, SIDE] as [number, number]]) { if (p - a > 0.5) { b.rod(RAIL, [at + side * 0.065, y + 0.92, a], [at + side * 0.065, y + 0.92, p], 0.02); if (rich) for (const e of [a, p]) { b.add(RAIL, new THREE.SphereGeometry(0.0205, 12, 8).translate(at + side * 0.065, y + 0.92, e), 0.4); b.rod(RAIL, [at, y + 0.92, e], [at + side * 0.065, y + 0.92, e], 0.0195); } const k = Math.max(1, Math.round((p - a) / 1.2)); for (let i = 0; i <= k; i++) { const z = a + 0.08 + (p - a - 0.16) * i / k; b.rod(STEEL, [at, y + 0.88, z], [at + side * 0.065, y + 0.915, z], 0.009); } } a = Math.max(a, q); }
+      let a = from + 0.15; for (const [p, q] of [...taken.sort((p, r) => p[0] - r[0]), [SIDE - 0.15, SIDE] as [number, number]]) { if (p - a > 0.5) { b.rod(RAIL, [at + side * 0.065, y + 0.92, a], [at + side * 0.065, y + 0.92, p], 0.02); for (const e of [a, p]) { b.add(RAIL, new THREE.SphereGeometry(0.0205, 12, 8).translate(at + side * 0.065, y + 0.92, e), 0.4); b.rod(RAIL, [at, y + 0.92, e], [at + side * 0.065, y + 0.92, e], 0.0195); } const k = Math.max(1, Math.round((p - a) / 1.2)); for (let i = 0; i <= k; i++) { const z = a + 0.08 + (p - a - 0.16) * i / k; b.rod(STEEL, [at, y + 0.88, z], [at + side * 0.065, y + 0.915, z], 0.009); } } a = Math.max(a, q); }
     }
 
     // Floors and ceilings
@@ -134,30 +131,29 @@ export class WalkView {
     for (const r of rooms) { const w = (r.box[3] - r.box[2]) / (r.cabins ?? 1); for (let i = 0; i < (r.cabins ?? 1); i++) { const box: [number, number, number, number] = r.cabins ? [r.box[0], r.box[1], r.box[2] + i * w, r.box[2] + (i + 1) * w] : r.box, fore = box[0] === cf, zc = (box[2] + box[3]) / 2; const own = r.cabins ? [lamp(fore ? cf + 4.3 : ca - 4.3, zc, 0.3, 0.3, false, 9.5), lamp(fore ? cf + 1 : ca - 1, zc - (fore ? -1 : 1) * (cabinKind(r) === 'cabin_officer' ? 1.35 : 1), 0.12, 0.12, false, 2.2)] : grid(box, r.floor !== 'steel' || w > 6); spaces.push({ box, height: CEILING, floor: FLOORS[r.floor], lamps: [...own, ...day(box)] }); } }
     for (const safe of [false, true]) { const own = lamps.filter((l) => l.safe === safe); if (!own.length) continue; const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.02, 1), safe ? lampSafe : lampOn, own.length); own.forEach(({ box: [p, q, r, s] }, i) => m.setMatrixAt(i, new THREE.Matrix4().makeScale(q - p, 1, s - r).setPosition((p + q) / 2, y + CEILING - 0.012, (r + s) / 2))); group.add(m); }
     for (const { box: [p, q, r, s] } of lamps) for (const [e, f, g, h] of [[p - 0.03, q + 0.03, r - 0.03, r], [p - 0.03, q + 0.03, s, s + 0.03], [p - 0.03, p, r, s], [q, q + 0.03, r, s]]) b.box(0xd9dcda, e, f, y + CEILING - 0.03, y + CEILING, g, h);
-    // Air outlets
-    for (const r of rooms) if (!r.cabins) { const [p, q, s, t] = r.box, x = (p + q) / 2 + 0.9, z = (s + t) / 2 + Math.min(1.5, (t - s) / 4); b.box(0xd9dcda, x - 0.2, x + 0.2, y + CEILING - 0.025, y + CEILING, z - 0.2, z + 0.2); for (let i = 0; i < 5; i++) b.box(DARK, x - 0.16, x + 0.16, y + CEILING - 0.028, y + CEILING - 0.02, z - 0.15 + i * 0.07, z - 0.13 + i * 0.07); }
 
     // Door frames, and the names of the rooms over the doors
-    const signs = new Signs(), air = new Signs(8), light = new DeckLight([269.8, 285.2, -24.2, 24.2], y, spaces, [under], { region: REGIONS.house, ...RICH.has(n) ? { wear: 0.12 } : {} }), leaves: Leaf[] = [], targets: Deck['doors'] = [], paint = light.of(bodyMaterial);
+    const signs = new Signs(), air = new Signs(8), light = new DeckLight([269.8, 285.2, -24.2, 24.2], y, spaces, [under], { region: REGIONS.house, wear: 0.12 }), leaves: Leaf[] = [], targets: Deck['doors'] = [], paint = light.of(bodyMaterial);
     for (const d of doors) {
       const w = { along: d.along, at: d.at }, l = d.mid - d.width / 2, r = d.mid + d.width / 2; const outer = d.kind === 'outside', deep = outer ? 0.22 : 0.13;
       const hit = d.along === 'z' ? new THREE.Box3(new THREE.Vector3(d.at - 0.12, y, l), new THREE.Vector3(d.at + 0.12, y + 2.1, r)) : new THREE.Box3(new THREE.Vector3(l, y, d.at - 0.12), new THREE.Vector3(r, y + 2.1, d.at + 0.12)); targets.push({ door: d, box: hit });
       if (d.kind === 'fire') { leaves.push(this.fireDoor(d, y, group, light, models.get('fire_door')!)); continue; }
       const trim = d.kind === 'lift' ? 0x8f999d : STEEL; slab(trim, w, l - 0.02, l + 0.045, y, y + 2.1, deep); slab(trim, w, r - 0.045, r + 0.02, y, y + 2.1, deep); slab(trim, w, l - 0.02, r + 0.02, y + 2.05, y + 2.1, deep);
       if (d.kind === 'lift') { leaves.push(...this.landingDoors(d, y, group, paint)); b.box(0xcfd4d6, ca + 0.045, ca + 0.06, y + 0.95, y + 1.35, 5.06, 5.2, 0.3); b.box(0xf3d27a, ca + 0.058, ca + 0.068, y + 1.12, y + 1.17, 5.105, 5.155); signs.put(`Deck ${n}`, [ca + 0.07, y + 2.19, 4.35], 1, 0.6, 0.15, { back: '#20282c', ink: '#f3f3ee' }); continue; }
-      leaves.push(doorLeaf(d, y, group, paint, map, rich)); const other = d.along === 'x' ? 0 : 1, face = other ? (d.into > 0 ? 3 : 1) : d.into > 0 ? 2 : 0, off = d.at - d.into * ((outer ? 0.11 : 0.066) + 0.004);
+      leaves.push(doorLeaf(d, y, group, paint, map, true)); const other = d.along === 'x' ? 0 : 1, face = other ? (d.into > 0 ? 3 : 1) : d.into > 0 ? 2 : 0, off = d.at - d.into * ((outer ? 0.11 : 0.066) + 0.004);
       signs.put(d.name, d.along === 'z' ? [off, y + 2.2, d.mid] : [d.mid, y + 2.2, off], face, Math.min(0.9, 0.16 + d.name.length * 0.034), 0.13, outer ? { back: '#12733f', ink: '#ffffff' } : {});
       if (outer) { const o = d.at + d.into * 0.12; air.put(d.back!, d.along === 'z' ? [o, y + 2.3, d.mid] : [d.mid, y + 2.3, o], (face + 2) % 4, Math.min(1.5, 0.3 + d.back!.length * 0.05), 0.2, { back: '#0f3050', ink: '#ffffff' }); }
     }
-    if (rich) {
+    {
       const small = new Build(), notes = new Signs(40); small.fine = true; corridorDetail(small, notes, n, y, CEILING, [ca + THIN / 2, cf - THIN / 2, from, SIDE], doors, spots.filter((s) => s.spot.at[1] < y + 2).map(({ model, spot }) => { const s = (SIZES as unknown as Record<string, { min: number[]; max: number[] }>)[model]; return [spot.at[0], spot.at[2], (s.max[0] - s.min[0]) / 2]; }), corridor.map((l) => l.at[2]));
+      group.userData.level = n; group.userData.small = roomDetail(small, y, CEILING, rooms, doors, windows, [...puts.filter(([p]) => !p.startsWith('cabin')).map(([p, m]) => bounds(p).clone().applyMatrix4(m)), ...machines.map((m) => sizeOf(m.object).applyMatrix4(toShip))]);
       // The exit signs hang free: their back says so too
       for (const { model, spot } of spots) if (model === 'escape_route_light' && spot.at[0] > ca && spot.at[0] < cf) { const back = new THREE.Vector3(0, 0.1, -0.0585).applyMatrix4(turned(...spot.at, spot.turn)); notes.put('Exit', [back.x, back.y, back.z], (spot.turn + 2) % 4, 0.47, 0.17, { back: '#12733f', ink: '#ffffff', size: 0.74 }); }
       group.add(new THREE.Mesh(small.geometry(), bodyMaterial), notes.mesh(light));
     }
     // In the stairs: the number of the deck, and where up and down lead
     signs.put(String(n), [275.95, y + 1.5, STAIRS.z1 - THIN / 2 - 0.004], 2, 0.55, 0.55, { back: '#1d5d96', ink: '#ffffff', size: 0.8, rows: 4 });
-    signs.put(LEVELS.find((l) => l.id === id)!.about, [ca + THIN / 2 + 0.004, y + 1.72, 3.6], 1, 0.62, 0.2, { size: 0.5 }); signs.put([n < 8 ? `Up: deck ${n + 1}` : 'Up: bridge', n > 1 ? `Down: deck ${n - 1}` : ''].filter(Boolean).join('\n'), [275.95, y + 1.5, THIN / 2 + 0.004], 0, 0.7, 0.3, { back: '#12733f', ink: '#ffffff', size: 0.72, rows: 3 });
+    signs.put(`Deck ${n}\n${LEVELS.find((l) => l.id === id)!.about.replace(/\.$/, '')}`, [ca + THIN / 2 + 0.02, y + 1.72, 3.5], 1, 0.62, 0.24, { size: 0.62, back: '#e4e8e6', deep: 0.016, rows: 2 }); signs.put([n < 8 ? `Up: deck ${n + 1}` : 'Up: bridge', n > 1 ? `Down: deck ${n - 1}` : ''].filter(Boolean).join('\n'), [275.95, y + 1.5, THIN / 2 + 0.004], 0, 0.7, 0.3, { back: '#12733f', ink: '#ffffff', size: 0.72, rows: 3 });
     group.add(signs.mesh(light));
 
     puts.push(['stairs', turned(270.35, y, 1.55, 1)]); fill(group, puts, models); group.add(new THREE.Mesh(b.geometry(), bodyMaterial)); if (panes.length) { const m = new THREE.Mesh(mergeGeometries(panes), glass); m.renderOrder = 4; group.add(m); }
