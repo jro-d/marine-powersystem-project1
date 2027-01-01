@@ -1,4 +1,5 @@
 import './style.css';
+import './console.css';
 import { byId, connections, edgeById, equipment, initialState, powered, connectionState, flowsBackwards, voltageTier, allSupplyIds, VOLTAGES, REEFER_KEYS, SHAFT_LINES, shaftLineOf, type ShaftLine, type ShaftGenMode, type SimState, type Equipment, type ModelType, type Connection, type EarthingArchitecture } from './core/network';
 import { CONTENTS, TANKS, TANK_SPEEDS, TankSystem, tankById, type BallastOrder, type TankInfo } from './core/tanks';
 import { loadedIn } from './vessel/twin-island/holds';
@@ -11,7 +12,7 @@ import { moveDoor, sliding } from './core/walk';
 import { closeWatertight, WATERTIGHT } from './core/walk-ship';
 import { resolveAssemblyUrl, resolveEquipmentViewerUrl } from './vessel/assets';
 import { modelForSelection } from './vessel/equipment-models';
-import { GROUPS, MODES, feederOf, groupById, groupOf, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
+import { GROUPS, MODES, dieselsOnline, totalLoad, feederOf, groupById, groupOf, kw, machineStatus, modeById, modeMachines, nameOf, type GroupId, type ModeId } from './core/groups';
 import { SCENES, ScenePlayer, sceneById } from './core/scenes';
 import { portShow } from './core/port-work';
 import { SHORE_PATH, portById } from './core/port';
@@ -33,7 +34,7 @@ import { DIAGRAMS, diagramHtml, diagramsOf, updateDiagrams, type FluidId } from 
 import { DEVICES, DEVICE_TEXT, INSTRUMENTS, InstrumentSystem, STARTERS, TOPICS, deviceById, instrumentById, signalPath, starterById } from './core/instruments';
 import { drawing } from './instrument-drawings';
 import { overviewSvg } from './sld-overview';
-import { simEngine, LOAD_SPECS, MAIN_ENGINE, SHAFT_GEN, REEFER } from './core/sim-engine';
+import { simEngine, LOAD_SPECS, SHORE_KW, MAIN_ENGINE, SHAFT_GEN, REEFER } from './core/sim-engine';
 
 // Stroke icons (24px grid, drawn with currentColor) used in place of unicode glyphs.
 const ICON_PATHS={
@@ -47,6 +48,9 @@ const ICON_PATHS={
   reset:'<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>',
   book:'<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>',
   grid:'<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>',
+  power:'<path d="M13 3L5 13.5h6L10 21l9-11h-6.5z"/>',
+  automation:'<circle cx="12" cy="14" r="5.5"/><path d="M12 8.5V4M8.5 4h7M2.5 14h4M17.5 14h4M12 14l2.6-2.6"/>',
+  bridge:'<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.5v7.7M12 13.8v7.7M2.5 12h7.7M13.8 12h7.7M5.3 5.3l5.4 5.4M13.3 13.3l5.4 5.4M18.7 5.3l-5.4 5.4M10.7 13.3l-5.4 5.4"/>',
   play:'<path d="M7 4.5v15l12-7.5z"/>',
   mark:'<path d="M3 15c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/><path d="M3 19c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/><path d="M12 3v7M8.5 6.5L12 3l3.5 3.5"/>',
 } as const;
@@ -82,6 +86,24 @@ let showRooms:''|'rooms'|'safety'='',roomLevel:OpenLevel|null=null;
 let leftPanelOpen=false;
 let rightPanelOpen=false;
 const openMore=new Set<string>();
+
+/** Instruments along the bottom: what the ship is doing right now. `part` fills the scale, from 0 to 1. */
+const DIALS:{id:string;name:string;unit:string;spare?:boolean;read:()=>{text:string;part:number;tone?:'warn'|'alarm'}}[]=[
+  {id:'speed',name:'Ship speed',unit:'knots',read:()=>({text:simEngine.shipSpeedKn.toFixed(1),part:simEngine.shipSpeedKn/MAIN_ENGINE.serviceSpeedKn})},
+  {id:'shafts',name:'Propellers',unit:'rpm',read:()=>{const {port,stbd}=simEngine.mainEngines,a=Math.round(port.rpm),b=Math.round(stbd.rpm);return {text:a===b?`${a}`:`${a} / ${b}`,part:(port.rpm+stbd.rpm)/2/MAIN_ENGINE.ratedRpm};}},
+  {id:'load',name:'Power in use',unit:'kW',read:()=>{const load=totalLoad().kw,ready=poweredKw();return {text:Math.round(load).toLocaleString('en-US'),part:ready?load/ready:0,tone:live.has('busA')||live.has('busB')?undefined:'alarm'};}},
+  {id:'diesels',name:'Diesels in use',unit:'of 4',read:()=>{const n=dieselsOnline(state);return {text:`${n}`,part:n/4};}},
+  {id:'frequency',name:'Frequency',unit:'Hz',spare:true,read:()=>{const bus=simEngine.buses.busA.live?simEngine.buses.busA:simEngine.buses.busB,hz=bus.live?bus.frequencyHz:0;return {text:hz.toFixed(1),part:(hz-55)/10,tone:!bus.live?'alarm':Math.abs(hz-60)>1.5?'warn':undefined};}},
+];
+/** What the sources on the 6.6 kV boards can give together. */
+const poweredKw=()=>state.closed.shoreBreaker&&state.running.shore?SHORE_KW:Object.values(simEngine.generators).reduce((sum,g)=>sum+(g.running&&g.breakerClosed?g.ratedKw:0),0)+Object.values(simEngine.shaftGens).reduce((sum,g)=>sum+(g.kw>0?g.limitKw:0),0);
+function updateDials(){
+  for(const d of DIALS){
+    const box=document.querySelector<HTMLElement>(`[data-dial="${d.id}"]`);if(!box)continue;
+    const {text,part,tone}=d.read(),b=box.querySelector('b')!;if(b.textContent!==text)b.textContent=text;
+    box.style.setProperty('--part',`${Math.round(Math.min(1,Math.max(0,part))*100)}%`);box.dataset.tone=tone??'';
+  }
+}
 
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`
@@ -178,7 +200,7 @@ app.innerHTML=`
         </div>
         <p class="stage-note hidden" id="loadingNote" role="status">Loading machines</p>
         <div class="mode-start" id="modeStart">
-          ${MODES.map(m=>`<button type="button" data-mode="${m.id}"><strong>${m.name}</strong><span>${m.about}</span></button>`).join('')}
+          ${MODES.map(m=>`<button type="button" data-mode="${m.id}"><span class="mode-sign">${icon(m.id)}</span><strong>${m.name}</strong><span>${m.about}</span></button>`).join('')}
         </div>
         <section class="scene-bar hidden" id="sceneBar" aria-label="Scene">
           <div class="scene-head"><strong id="sceneName"></strong><span id="sceneStep"></span></div>
@@ -218,7 +240,7 @@ app.innerHTML=`
     </section>
     <aside class="right-panel panel" id="inspector" aria-label="Details" inert></aside>
   </main>
-  <footer class="footer"><span id="statusMessage" role="status" title="Simplified model for training, not for operational use"></span><span><kbd>[</kbd> controls <kbd>]</kbd> details <kbd>Esc</kbd> close</span></footer>
+  <footer class="footer"><dl class="dials" id="dials" aria-label="Instruments">${DIALS.map(d=>`<div data-dial="${d.id}"${d.spare?' class="spare"':''}><dt>${d.name}</dt><dd><b></b><small>${d.unit}</small></dd><i></i></div>`).join('')}</dl><span id="statusMessage" role="status" title="Simplified model for training, not for operational use"></span><span class="keys"><kbd>[</kbd> controls <kbd>]</kbd> details <kbd>Esc</kbd> close</span></footer>
   <div id="assemblyModal" class="assembly-modal hidden" role="dialog" aria-modal="true" aria-labelledby="assemblyModalTitle">
     <div class="assembly-modal-backdrop" id="assemblyBackdrop"></div>
     <div class="assembly-modal-dialog">
@@ -1966,7 +1988,7 @@ function updateAlarms(){
 }
 
 function updateLiveTelemetryDOM(){
-  updateLiveTexts();updateAlarms();
+  updateLiveTexts();updateAlarms();updateDials();
   const readings=document.getElementById('propulsionReadings'),line=shaftLineOf(selected);
   if(readings&&line)readings.innerHTML=propulsionReadings(line);
   const pill=document.getElementById('machineStatus');if(pill)putStatus(pill);

@@ -83,7 +83,7 @@ export const MAIN_ENGINE = { mcrKw: 30000, ratedRpm: 73, propellerShare: 0.9, se
 export const SHAFT_GEN = { ratedKw: 3000, ptiKw: 2000, minShaft: 0.5, fullShaft: 0.75, efficiency: 0.95 };
 /** Reefer plugs on board, and the average draw of one container (compressors cycle, so this is well under nameplate). */
 export const REEFER = { plugs: 800, averageKw: 5 };
-const SHORE_KW = 8000;
+export const SHORE_KW = 8000;
 /** Pumps the two main engines share and cannot run without; a list with two entries is a duty/standby pair. */
 const ENGINE_AUX: { label: string; pumps: string[] }[] = [
   { label: 'lube oil pressure', pumps: ['lubePump1', 'lubePump2'] },
