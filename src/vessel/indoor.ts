@@ -3,6 +3,7 @@
 // engine room has several plans, one above the other.
 import * as THREE from 'three';
 import type { FloorMap } from '../core/walk';
+import { finishBody, finishHead, kindOf, shine } from './finish';
 
 /** What shines: the ordinary lamps, those on the emergency board, or daylight through a window. */
 export type LampKind = 'main' | 'emergency' | 'day';
@@ -19,8 +20,10 @@ export interface Space {
   y?: number; plans?: [from: number, to: number]; walls?: [number, number, number, number];
 }
 /** `tops`: where each plan ends and the next one begins. `cell`: size of the squares. `most`: lamps in one space. `dark`: height below which no
- * daylight comes where no space is given. */
-export interface Plans { tops?: number[]; cell?: number; most?: number; dark?: number }
+ * daylight comes where no space is given.
+ * `wear`: surfaces show what they are made of and shine; from 0, as new, to 1, used every day.
+ */
+export interface Plans { tops?: number[]; cell?: number; most?: number; dark?: number; wear?: number }
 
 const HEAD = 4;
 /** The lamps' level, the emergency lamps' level and the daylight, for all decks. */
@@ -29,10 +32,10 @@ export const levels = { main: 1, emergency: 1, day: 1 };
 export class DeckLight {
   private readonly uniforms: Record<string, THREE.IUniform>;
   private readonly made = new Map<THREE.Material, THREE.Material>();
-  private readonly tops: number[]; private readonly most: number;
+  private readonly tops: number[]; private readonly most: number; private readonly wear?: number;
   /** `rect`: the plan's sides, aft, forward, port and starboard. `under`: what stands on the floor, for each plan. */
-  constructor(rect: [number, number, number, number], floor: number, spaces: Space[], under: (FloorMap | undefined)[] = [], { tops = [], cell: FINE = 0.05, most: MOST = 16, dark = -1e6 }: Plans = {}) {
-    this.tops = tops; this.most = MOST; const WIDE = HEAD + MOST * 2, levels = tops.length + 1;
+  constructor(rect: [number, number, number, number], floor: number, spaces: Space[], under: (FloorMap | undefined)[] = [], { tops = [], cell: FINE = 0.05, most: MOST = 16, dark = -1e6, wear }: Plans = {}) {
+    this.wear = wear; this.tops = tops; this.most = MOST; const WIDE = HEAD + MOST * 2, levels = tops.length + 1;
     const [x0, x1, z0, z1] = rect, nx = Math.ceil((x1 - x0) / FINE), nz = Math.ceil((z1 - z0) / FINE), cells = new Uint8Array(nx * nz * levels), shade = new Uint8Array(nx * nz * levels), rooms = new Float32Array(WIDE * (spaces.length + 1) * 4);
     spaces.forEach((s, k) => {
       const [a, b, c, d] = s.box, at = (k + 1) * WIDE * 4, lamps = s.lamps.slice(0, MOST), area = (b - a) * (d - c), flux = (kind: LampKind) => lamps.filter((l) => l.kind === kind).reduce((sum, l) => sum + l.power, 0) / (area + 8) * 2.75 * (s.ambient ?? 1);
@@ -43,7 +46,7 @@ export class DeckLight {
     under.forEach((map, n) => { if (map) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + 0.5) * FINE, z = z0 + (j + 0.5) * FINE, d = map.covers(x, z) ? map.clear(x, z) : 1; shade[(n * nz + j) * nx + i] = 255 * Math.max(0, 1 - d / 0.42) ** 2; } });
     const plan = (data: Uint8Array, smooth: boolean) => { const t = new THREE.DataTexture(data as Uint8Array<ArrayBuffer>, nx, nz * levels, THREE.RedFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter; t.needsUpdate = true; return t; };
     const table = new THREE.DataTexture(rooms, WIDE, spaces.length + 1, THREE.RGBAFormat, THREE.FloatType); table.needsUpdate = true;
-    this.uniforms = { uCells: { value: plan(cells, false) }, uShade: { value: plan(shade, true) }, uRooms: { value: table }, uPlan: { value: new THREE.Vector4(x0, z0, 1 / (nx * FINE), 1 / (nz * FINE)) }, uDeck: { value: floor }, uDark: { value: dark }, uLevels: { value: new THREE.Vector3(1, 1, 1) } }; this.uniforms.uTops = { value: tops.length ? tops : [0] };
+    this.uniforms = { uCells: { value: plan(cells, false) }, uShade: { value: plan(shade, true) }, uRooms: { value: table }, uPlan: { value: new THREE.Vector4(x0, z0, 1 / (nx * FINE), 1 / (nz * FINE)) }, uDeck: { value: floor }, uDark: { value: dark }, uWear: { value: wear ?? 0 }, uLevels: { value: new THREE.Vector3(1, 1, 1) } }; this.uniforms.uTops = { value: tops.length ? tops : [0] };
   }
   /** Height of the floor, for the car of the lift. */
   set floor(y: number) { this.uniforms.uDeck.value = y; }
@@ -56,21 +59,22 @@ export class DeckLight {
   of(material: THREE.Material): THREE.Material {
     if (!(material instanceof THREE.MeshStandardMaterial) || material.userData.indoor) return material;
     let m = this.made.get(material); if (m) return m;
-    m = material.clone(); m.dithering = true; const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+    m = material.clone(); m.dithering = true; const rich = this.wear !== undefined, kind = kindOf(material), before = material.onBeforeCompile, key = material.customProgramCacheKey();
     m.onBeforeCompile = (s, r) => {
       before.call(material, s, r); Object.assign(s.uniforms, this.uniforms);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vShip;').replace('#include <project_vertex>', `#include <project_vertex>
-        { vec4 q = vec4(transformed, 1.);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vShip, vOwn;').replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 q = vec4(transformed, 1.); vOwn = transformed;
         #ifdef USE_INSTANCING
           q = instanceMatrix * q;
         #endif
         q = modelMatrix * q; vShip = q.xyz * 4. + vec3(200., 15.5, 0.); }`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${lightOf(this.most, this.tops.length)}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${lightOf(this.most, this.tops.length)}${rich ? finishHead(kind) + shine(this.most, HEAD) : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${rich ? finishBody(kind, 0xb58a5c, 0xc09a6b) : ''}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 e = indoor(vShip, inverseTransformDirection(normal, viewMatrix));
           reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.);
-          reflectedLight.indirectDiffuse = e * material.diffuseContribution * RECIPROCAL_PI; reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * min(.6, dot(e, vec3(.075))), e * .16 * mix(vec3(1.), material.specularColorBlended * 2.5, metalnessFactor)); }`);
+          reflectedLight.indirectDiffuse = e * material.diffuseContribution * RECIPROCAL_PI; reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * min(.6, dot(e, vec3(.075))), e * .16 * mix(vec3(1.), material.specularColorBlended * 2.5, metalnessFactor));
+          ${rich ? 'reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * smoothstep(.3, .7, metalnessFactor) + shine(vShip, inverseTransformDirection(normal, viewMatrix), inverseTransformDirection(geometryViewDir, viewMatrix), material.roughness, material.specularColorBlended) * roomShade;' : ''} }`);
     };
-    m.customProgramCacheKey = () => `${key}|indoor${this.most}-${this.tops.length}`; m.userData.indoor = true; this.made.set(material, m); return m;
+    m.customProgramCacheKey = () => `${key}|indoor${this.most}-${this.tops.length}${rich ? `-rich${kind}` : ''}`; m.userData.indoor = true; this.made.set(material, m); return m;
   }
   /** Put everything in `group` into this light, or back into that of the open air. */
   dress(group: THREE.Object3D, on: boolean) {
@@ -79,13 +83,18 @@ export class DeckLight {
 }
 
 const lightOf = (MOST: number, tops: number) => /* glsl */`
-varying vec3 vShip;
+varying vec3 vShip, vOwn; int roomId; float roomBase, roomShade;
 uniform sampler2D uCells, uShade, uRooms; uniform vec4 uPlan; uniform float uDeck, uDark; uniform vec3 uLevels; uniform float uTops[${Math.max(1, tops)}];
+/** Height above the floor of its room. */
+float above(vec3 p, vec3 n) {
+  vec2 q = clamp((p.xz + n.xz * .1 - uPlan.xy) * uPlan.zw, 0., 1.); ${tops ? `float plan = 0.; for (int i = 0; i < ${tops}; i++) plan += step(uTops[i], p.y + n.y * .1); q.y = (plan + q.y) / ${tops + 1}.;` : ''}
+  return p.y - uDeck - texelFetch(uRooms, ivec2(3, int(texture2D(uCells, q).r * 255. + .5)), 0).x;
+}
 vec3 indoor(vec3 p, vec3 n) {
   vec2 q = (p.xz + n.xz * .1 - uPlan.xy) * uPlan.zw; bool off = q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.;
   ${tops ? `float plan = 0.; for (int i = 0; i < ${tops}; i++) plan += step(uTops[i], p.y + n.y * .1); q.y = (plan + clamp(q.y, 0., 1.)) / ${tops + 1}.;` : ''}
   int id = off ? 0 : int(texture2D(uCells, q).r * 255. + .5);
-  vec4 b = texelFetch(uRooms, ivec2(0, id), 0), c = texelFetch(uRooms, ivec2(1, id), 0), f = texelFetch(uRooms, ivec2(2, id), 0); float base = uDeck + texelFetch(uRooms, ivec2(3, id), 0).x;
+  vec4 b = texelFetch(uRooms, ivec2(0, id), 0), c = texelFetch(uRooms, ivec2(1, id), 0), f = texelFetch(uRooms, ivec2(2, id), 0); float base = uDeck + texelFetch(uRooms, ivec2(3, id), 0).x; roomId = id; roomBase = base; roomShade = 1.;
   if (id == 0) return p.y < uDark ? vec3(.5 * uLevels.x + .05 * uLevels.y) : vec3(1.2) * uLevels.z;
   float h = p.y - base, up = n.y * .5 + .5;
   const vec3 WARM = vec3(1., .955, .89), DIM = vec3(1., .9, .74), SKY = vec3(.93, .98, 1.06);
@@ -105,5 +114,5 @@ vec3 indoor(vec3 p, vec3 n) {
   ao *= 1. - .3 * (1. - max(n.y, 0.)) * exp(-max(h, 0.) / .28); ao *= 1. - .26 * (1. - max(-n.y, 0.)) * exp(-max(c.y - h, 0.) / .3);
   // Only the floor itself: a bathroom floor is 6 cm up, and a sharp limit there would flicker
   float under = texture2D(uShade, q).r; if (h < 1.2) ao *= 1. - under * (n.y > .5 ? (1. - smoothstep(.02, .045, h)) * .62 : .3 * (1. - h / 1.2));
-  return e * ao;
+  roomShade = ao; return e * ao;
 }`;

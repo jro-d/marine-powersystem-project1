@@ -24,7 +24,7 @@ export function surface(name: string, metres: number, rough: number, draw: Draw,
   let m = surfaces.get(name); if (m) return m;
   const c = document.createElement('canvas'), size = c.width = c.height = 512, g = c.getContext('2d')!; let seed = 7; g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); draw(g, size, () => (seed = seed * 16807 % 2147483647) / 2147483647);
   const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(1 / metres); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  m = new THREE.MeshStandardMaterial({ map, roughness: rough, color: new THREE.Color(color).multiplyScalar(0.72) }); surfaces.set(name, lift(m, 0.18)); return m;
+  m = new THREE.MeshStandardMaterial({ map, roughness: rough, color: new THREE.Color(color).multiplyScalar(0.72) }); m.userData.kind = ['steel', 'oak', 'tile', 'ceiling'].includes(name) ? name : name.startsWith('vinyl') ? 'vinyl' : ['blue', 'green', 'red', 'sand'].includes(name) ? 'carpet' : ''; surfaces.set(name, lift(m, 0.18)); return m;
 }
 export const speckle = (g: CanvasRenderingContext2D, n: number, rand: () => number, dark: string, light: string, r = 1.6) => { for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? dark : light; g.fillRect(rand() * 512, rand() * 512, r, r); } };
 export const floorSurface = (kind: string, color: number) => kind === 'oak' ? surface('oak', 1.8, 0.42, (g, s, rand) => {
@@ -58,13 +58,18 @@ export const sheets = (x0: number, x1: number, z0: number, z1: number, y: number
 
 /** Small signs, drawn on one picture for each deck. */
 export class Signs {
-  private g: CanvasRenderingContext2D; private c = document.createElement('canvas'); private n = 0; private parts: THREE.BufferGeometry[] = [];
+  private g: CanvasRenderingContext2D; private c = document.createElement('canvas'); private n = 0; private parts: THREE.BufferGeometry[] = []; private drawn = new Map<string, [px: number, py: number, wide: number, H: number]>();
   /** `rows`: room for four small signs in each. */
   constructor(private rows = 32) { this.c.width = 1024; this.c.height = rows * 64; this.g = this.c.getContext('2d')!; }
   /** `at`: its middle; `turn` as for models: 0 faces starboard, 1 the bow, 2 port, 3 the stern. `deep`: how far its box reaches back to the wall. */
   put(text: string, at: V3, turn: number, w: number, h: number, { back = '#f7f7f2', ink = '#20282c', size = 0.56, rows = 1, deep = 0 } = {}) {
-    if (this.n + rows > this.rows * 4 - 8) return; if (this.n % 4) { if (rows > 1) this.n = Math.ceil(this.n / 4) * 4; } const col = this.n % 4, row = Math.floor(this.n / 4), px = col * 256, py = row * 64, H = 64 * rows, g = this.g, wide = rows > 1 ? Math.min(1024, Math.round(H * w / h)) : 256; this.n += rows > 1 ? rows * 4 : 1;
+    // A text that hangs in several places is drawn once
+    const key = [text, back, ink, size, rows, rows > 1 ? (w / h).toFixed(2) : ''].join('|'), known = this.drawn.get(key); if (known) { this.hang(known, at, turn, w, h, deep); return; }
+    if (this.n + (rows > 1 ? rows * 4 : 1) > this.rows * 4 - 4) return; if (this.n % 4) { if (rows > 1) this.n = Math.ceil(this.n / 4) * 4; } const col = this.n % 4, row = Math.floor(this.n / 4), px = col * 256, py = row * 64, H = 64 * rows, g = this.g, wide = rows > 1 ? Math.min(1024, Math.round(H * w / h)) : 256; this.n += rows > 1 ? rows * 4 : 1;
     g.save(); g.beginPath(); g.rect(px, py, wide, H); g.clip(); g.fillStyle = back; g.fillRect(px, py, wide, H); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const lines = text.split('\n'); let f = H * size / lines.length; g.font = `600 ${f}px "IBM Plex Sans", Arial, sans-serif`; f *= Math.min(1, (wide - 18) / Math.max(...lines.map((l) => g.measureText(l).width))); g.font = `600 ${f}px "IBM Plex Sans", Arial, sans-serif`; lines.forEach((l, i) => g.fillText(l, px + wide / 2, py + H / 2 + (i - (lines.length - 1) / 2) * H * 0.82 / lines.length + 1)); g.restore();
+    this.drawn.set(key, [px, py, wide, H]); this.hang([px, py, wide, H], at, turn, w, h, deep);
+  }
+  private hang([px, py, wide, H]: [number, number, number, number], at: V3, turn: number, w: number, h: number, deep: number) {
     const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (px + 1 + uv.getX(i) * (wide - 2)) / 1024, 1 - (py + 1 + (1 - uv.getY(i)) * (H - 2)) / this.c.height);
     this.parts.push(p.applyMatrix4(turned(...at, turn)));
     if (deep) { const box = new THREE.BoxGeometry(w, h, deep).translate(0, 0, -deep / 2 - 0.002), c = box.attributes.uv; for (let i = 0; i < c.count; i++) c.setXY(i, (px + 3) / 1024, 1 - (py + 3) / this.c.height); this.parts.push(box.applyMatrix4(turned(...at, turn))); }
@@ -103,11 +108,13 @@ export interface Thing { id: string; name: string; note?: string; box: THREE.Box
 export interface Deck { n: number; /** Fills the windows and doors while the rooms are not drawn. */ blind?: THREE.Group; group: THREE.Group; light: DeckLight; leaves: Leaf[]; walls: THREE.Box3[]; things: Thing[]; doors: { door: Door; box: THREE.Box3 }[] }
 
 /** A door that turns on its hinges. */
-export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: THREE.Material, map: FloorMap): Leaf {
-  const b = new Build(), w = d.width - 0.1, out = d.kind === 'outside', color = out ? GREEN : d.kind === 'wing' ? 0xc9d0d2 : d.kind === 'steel' ? 0x7d98a1 : LEAF, t = out ? 0.03 : 0.021; b.box(color, 0, w, 0.012, 2.045, -t, t, 0.5);
+export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: THREE.Material, map: FloorMap, fine = false): Leaf {
+  const b = new Build(); b.fine = fine; const w = d.width - 0.1, out = d.kind === 'outside', color = out ? GREEN : d.kind === 'wing' ? 0xc9d0d2 : d.kind === 'steel' ? 0x7d98a1 : LEAF, t = out ? 0.03 : 0.021; b.box(color, 0, w, 0.012, 2.045, -t, t, 0.5);
   for (const s of [-1, 1]) { b.box(DARK, w - 0.1, w - 0.055, 0.98, 1.12, s > 0 ? t : -t - 0.008, s > 0 ? t + 0.008 : -t, 0.4); b.rod(0xd5dadc, [w - 0.078, 1.07, s * t], [w - 0.078, 1.07, s * (t + 0.05)], 0.009); b.rod(0xd5dadc, [w - 0.078, 1.07, s * (t + 0.05)], [w - 0.2, 1.07, s * (t + 0.05)], 0.01); if (!out && d.kind !== 'wing') { b.box(d.kind === 'steel' ? 0x5f757d : 0xc3cacc, 0.02, w - 0.02, 0.03, 0.2, s > 0 ? t : -t - 0.003, s > 0 ? t + 0.003 : -t, 0.35); if (d.kind === 'room') for (let i = 0; i < 5; i++) b.box(0x8b6843, 0.24, w - 0.24, 0.3 + i * 0.045, 0.32 + i * 0.045, s > 0 ? t : -t - 0.004, s > 0 ? t + 0.004 : -t); } }
   if (d.kind === 'wing') for (const s of [-1, 1]) b.box(0x24333b, 0.14, w - 0.14, 1.05, 1.9, s > 0 ? t : -t - 0.004, s > 0 ? t + 0.004 : -t, 0.12);
   if (out) for (const s of [-1, 1]) { const r = 0.13, at: V3 = [w / 2, 1.1, s * (t + 0.06)]; for (let i = 0; i < 10; i++) { const [p, q] = [i, i + 1].map((k) => k * Math.PI / 5); b.rod(0xd5dadc, [at[0] + r * Math.cos(p), at[1] + r * Math.sin(p), at[2]], [at[0] + r * Math.cos(q), at[1] + r * Math.sin(q), at[2]], 0.012); } b.rod(0xd5dadc, [at[0], at[1], s * t], at, 0.02); b.rod(0xd5dadc, [at[0] - r, at[1], at[2]], [at[0] + r, at[1], at[2]], 0.01); }
+  // From close by: the lock, a spy hole, an arm that shuts the door again, and a seal round its edge
+  if (fine && !out && d.kind !== 'wing') { for (const s of [-1, 1]) { b.rod(0xd5dadc, [w - 0.078, 1.015, s * t], [w - 0.078, 1.015, s * (t + 0.011)], 0.012); b.rod(0xd5dadc, [w - 0.078, 1.07, s * t], [w - 0.078, 1.07, s * (t + 0.011)], 0.024); if (d.kind === 'room') b.rod(0xc8cdcf, [w / 2, 1.52, s * t], [w / 2, 1.52, s * (t + 0.004)], 0.013); } const c = -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? 1 : -1; b.box(0xaab2b5, 0.04, 0.28, 1.95, 2.01, c > 0 ? t : -t - 0.045, c > 0 ? t + 0.045 : -t, 0.35); b.rod(0x8d979a, [0.16, 1.98, c * (t + 0.05)], [0.4, 2.005, c * (t + 0.05)], 0.008); b.box(DARK, -0.004, 0.002, 0.02, 2.04, -t + 0.006, t - 0.006); }
   const mesh = new THREE.Mesh(b.geometry(), material); group.add(mesh);
   // The hinges are on the side where the open door is out of the way
   const room = (h: 1 | -1) => { let least = 9; for (let r = 0.25; r < w; r += 0.1) { const along = d.mid + h * (d.width / 2 - 0.05), away = d.at + d.into * (0.1 + r); least = Math.min(least, d.along === 'z' ? map.clear(away, along) : map.clear(along, away)); } return least; };
