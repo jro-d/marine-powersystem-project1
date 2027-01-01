@@ -11,6 +11,7 @@ import { AUX, AUX_DOOR, BOW_DOOR, BOW_LOBBY, CASING, CASE_DOORS, DECK, drawnAs, 
 import { bodyMaterial } from './equipment';
 import { DeckLight, levels, type Lamp, type Space } from './indoor';
 import { corridorDetail } from './walk-detail';
+import { loadWalkParts } from './walk-parts';
 import { Build, cabinKind, FLOORS, inScene, placeOf, turned } from './rooms';
 import SIZES from './ship-models.json';
 import type { Ship } from './twin-island/kit';
@@ -68,6 +69,7 @@ export class WalkView {
   // One deck
   // -------------------------------------------------------------------------------------------------------------------
   private async deck(n: number) {
+    await loadWalkParts();
     if (n > 1) await this.gear();
     const id = String(n) as LevelId, y = deckFloor(n), rooms = roomsOn(n), doors = this.walker.doors.get(n)!, walls = deckWalls(n), group = new THREE.Group(), from = corridorFrom(id), { corridorAft: ca, corridorFore: cf } = X, mid = (ca + cf) / 2;
     // Furniture and safety equipment
@@ -177,6 +179,7 @@ export class WalkView {
   private outside(n: number, map: FloorMap) { if (n === 1) { openTo(map, []); return; } this.ship.stamp(map, () => n === BRIDGE_LEVEL ? WING_FLOOR : deckFloor(n)); for (const f of HOUSE_STAIRS) if (f.low === n || f.high === n) stampFlight(map, f, n); for (const d of this.walker.doors.get(n)!) if (d.kind === 'outside') openTo(map, [d]); }
   /** The open deck, the engine casing, the engine room and the passages. */
   private async outdoors() {
+    await loadWalkParts();
     const { onDeck, trays } = this.yard(), [below, ends, gear] = await Promise.all([buildBelow(this.machines(CASING), trays), buildEnds(this.machines(STEERING), this.machines(THRUSTERS), this.machines(AUX)), deckEquipment(), this.gear()]), deck = below.decks[0], { things, walls } = deckThings(), toShip = inScene.clone().invert();
     for (const m of onDeck) things.push({ id: m.id, name: m.name, kind: 'item', box: sizeOf(m.object).applyMatrix4(toShip) }); const maps = deckMaps(this.ship, (map) => { stampPuts(map, 33.55, 34.98, [...below.puts, ...gear.puts], new Map([...below.models, ...gear.models])); });
     openTo(maps.get(DECK)!, this.walker.doors.get(1)!.filter((d) => d.kind === 'outside')); deck.group.add(gear.group, ...ends.outer); deck.leaves.push(...ends.leaves); deck.doors.push(...ends.doors); deck.things.push(...things, ...gear.things); deck.walls.push(...walls); this.turning = below.turns;

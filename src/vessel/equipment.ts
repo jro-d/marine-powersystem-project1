@@ -79,6 +79,9 @@ export const bodyGeometry = (geometry: THREE.BufferGeometry, color: number, roug
 /** A model without moving parts, as one geometry in metres. */
 export const loadBody = (model: string) => load(model).then((t) => t.parts.find((p) => p.material === body)!.geometry);
 
+/** The separate pieces of a model by name, each at its own origin. */
+export const loadNodes = (model: string) => load(model).then((t) => new Map(t.parts.filter((p) => p.node && p.material === body).map((p) => [p.node, p.geometry])));
+
 /** Every part of a model at rest, for drawing many copies at once. */
 export const loadParts = (model: string) => load(model).then((t) => t.parts.map((p) => ({ material: p.material, geometry: p.node ? p.geometry.clone().translate(...t.pivots.get(p.node)!.toArray()) : p.geometry })));
 

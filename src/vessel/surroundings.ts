@@ -1,7 +1,7 @@
 // The water round the ship, which moves past it at true speed. What is further off is in open-sea.ts, and the port in long-beach.ts.
 // Kept light: one mesh, moved by its shader. Metres.
 import * as THREE from 'three';
-import { dim, HAZE as HAZE_GLSL, HORIZON, still } from './open-sea';
+import { dim, HAZE as HAZE_GLSL, HORIZON, still, LEVEL, level } from './open-sea';
 import { BEAM, DRAUGHT, LENGTH } from './twin-island/frame';
 import { hull, toScene } from './twin-island/ship';
 
@@ -17,7 +17,7 @@ const LAP = 8000;
 /** Seconds in which most of a change of speed has reached the ship: it is heavy, and glides on. */
 const GLIDE = 14;
 /** The swell, which really lifts the water: direction it comes from, length and height in metres (from the middle), and how it bends sideways. */
-const SWELLS: [x: number, z: number, length: number, height: number, bend: number][] = [[0.94, -0.34, 142, 2.5, 0.9], [0.8, 0.6, 87, 1.7, 1], [0.99, 0.12, 53, 1.1, 1.1], [0.55, -0.84, 33, 0.64, 1.2], [0.72, 0.69, 20, 0.33, 1.3]];
+const SWELLS: [x: number, z: number, length: number, height: number, bend: number][] = [[0.5, -0.87, 330, 2.9, 0.5], [0.94, -0.34, 142, 2.5, 0.9], [0.8, 0.6, 87, 1.7, 1], [0.99, 0.12, 53, 1.1, 1.1], [0.55, -0.84, 33, 0.64, 1.2], [0.72, 0.69, 20, 0.33, 1.3]];
 /** Ripples on top of it, only painted: direction, length, slope, and their own speed in radians a second. */
 const TRAINS: [number, number, number, number, number][] = [[-0.36, 0.93, 27, 0.045, 1], [0.6, -0.8, 15, 0.065, 1.35], [-0.95, -0.31, 8.3, 0.07, 1.8], [0.2, 0.98, 4.4, 0.06, 2.4], [0.77, -0.64, 2.1, 0.05, 3.3], [-0.7, -0.71, 1.2, 0.035, 4.2]];
 /** Rings of the water from the ship to the horizon. They lie closer together near the ship. */
@@ -44,6 +44,14 @@ function waterGeometry(radius: number, rows: number, power: number) {
   }
   for (let j = 0; j < rows; j++) for (let i = 0; i < m; i++) { const p = j * m + i, q = j * m + (i + 1) % m; idx.push(p, p + m, q, q, p + m, q + m); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gap', new THREE.Float32BufferAttribute(gap, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx); return g;
+}
+
+/** Water below the counter of the stern, which is out of the water when the stern goes up. It lies inside the ship's sides the rest of the time. */
+function sternGeometry() {
+  const a = hull.xStart(T), pos: number[] = [], idx: number[] = [], n = 20;
+  for (let i = 0; i <= n; i++) { const x = a + 0.3 + 50 * i / n, h = Math.max(0, hull.halfBreadth(x, T) - 0.2); for (let j = 0; j <= 8; j++) pos.push(x, T, h * (j / 4 - 1)); }
+  for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const p = i * 9 + j; idx.push(p, p + 1, p + 9, p + 1, p + 10, p + 9); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gap', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1)); g.setIndex(idx); return g;
 }
 
 /** The swell, for everything that floats: its height in metres, and its slope in x and z. `cell`: what is too fine for it is left out. */
@@ -133,24 +141,25 @@ export class Water {
   private crest: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private surface: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   constructor() {
-    const geometry = waterGeometry(HORIZON, ROWS, POWER), uniforms = { port: this.port, dim, phase: this.phase, roll: this.roll, time: this.time, body: this.body, drift: this.drift, way: this.way, edge: this.edge, bowLine: { value: BOW_LINE } };
+    const geometry = waterGeometry(HORIZON, ROWS, POWER), uniforms = { port: this.port, dim, level, phase: this.phase, roll: this.roll, time: this.time, body: this.body, drift: this.drift, way: this.way, edge: this.edge, bowLine: { value: BOW_LINE } };
     /** `raised`: the crest, lifted out of the flat sea and fading into it at its edges. */
     const sea = (raised: boolean) => new THREE.ShaderMaterial({
       defines: raised ? { RAISED: 1 } : {},
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms,
       vertexShader: `${COMMON}
         ${SWELL}
-        attribute float gap; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
+        uniform mat4 level; attribute float gap; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
         void main() { vGap = gap; vec3 p = position; p.y += swellAt(p.xz, gap, cellAt(gap)).x;
           vRise = vec3(0.);
           #ifdef RAISED
             float h = lift(p.xz); vRise = vec3((lift(p.xz + vec2(.7, 0.)) - h) / .7, h, (lift(p.xz + vec2(0., .7)) - h) / .7); p.y += h;
           #endif
-          vP = p; vec4 w = modelMatrix * vec4(p, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+          vP = p; vec4 w = modelMatrix * vec4(p, 1.); vW = (level * w).xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       // The slope of the crossing wave trains, worked out per pixel; trains too fine for the distance fade out, so nothing shimmers
       fragmentShader: `${COMMON}
         ${SWELL}
         ${HAZE_GLSL}
+        ${LEVEL}
         uniform float edge; uniform vec2 phase[${TRAINS.length}]; float churn = 1.; varying vec3 vRise; varying float vGap; varying vec3 vP; varying vec3 vW;
         vec2 slope = vec2(0.); float crest = 0., bend = 0.;
         void train(vec2 d, float len, float amp, vec2 at, float px) { float w = amp * smoothstep(len * .5, len * .14, px); if (w <= 0.) return; float k = 6.2831853 / len, a = dot(d, vP.xz) * k + at.x + bend * (.5 + 1.9 * fract(len * .618)) + .6 * sin(dot(vec2(-d.y, d.x), vP.xz) * k * .7 + at.y); slope += d * cos(a) * w; crest += sin(a) * w; }
@@ -198,7 +207,7 @@ export class Water {
           #ifdef RAISED
             if (vRise.y < .02) discard; slope += vRise.xz;
           #endif
-          vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), v = normalize(cameraPosition - vW); float up = sign(v.y); v.y = abs(v.y);
+          vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), v = normalize(calmEye() - vW); float up = sign(v.y); v.y = abs(v.y);
           float f = pow(1. - max(dot(n, v), 0.), 4.);
           vec3 sun = normalize(vec3(35., 62., -40.)), h = normalize(sun + v);
           vec3 c = mix(vec3(.02, .13, .30), vec3(.10, .34, .56), clamp(.28 + crest * 1.7 + gust * .2 + wave.x * .13 - dot(wave.yz, vec2(.49, -.56)) * 1.5, 0., 1.)); c += vec3(.01, .07, .075) * smoothstep(.9, 3.6, wave.x); // light shines through the crests
@@ -210,7 +219,7 @@ export class Water {
           #ifdef RAISED
             c *= mix(vec3(1.), mix(vec3(.74, .86, .93), vec3(1.06), clamp(dot(normalize(vec3(-vRise.x, 1., -vRise.z)), sun) * 1.25, 0., 1.)), foam); // light and shade on the heaped foam
           #endif
-          float off_ = length(cameraPosition - vW) * 4., mist = port > .5 ? portHaze(off_, vP.xz) : hazeAt(off_); c = dimmed(mix(c, HAZE, mist));
+          float off_ = length(calmEye() - vW) * 4., mist = port > .5 ? portHaze(off_, vP.xz) : hazeAt(off_); c = dimmed(mix(c, HAZE, mist));
           float a = mix(.4, .95, body) + crest * .5 + f * .4 + foam * .7;
           #ifdef RAISED
             fade *= smoothstep(.02, .4, vRise.y);
@@ -226,8 +235,11 @@ export class Water {
     shade.onBeforeCompile = (q) => { Object.assign(q.uniforms, { roll: this.roll, port: this.port }); q.vertexShader = q.vertexShader.replace('#include <common>', `#include <common>\n${SWELL}\nattribute float gap;`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += swellAt(position.xz, gap, cellAt(gap)).x;'); };
     this.shadow = new THREE.Mesh(geometry, shade);
     this.shadow.receiveShadow = true; this.shadow.visible = false; this.shadow.renderOrder = -90; this.shadow.raycast = () => {}; this.shadow.frustumCulled = false;
-    this.group.add(surface, this.shadow, this.crest, createSpray(uniforms)); toScene(this.group);
+    this.stern = new THREE.Mesh(sternGeometry(), surface.material); this.stern.name = 'SternWater'; this.stern.renderOrder = -100; this.stern.frustumCulled = false; this.stern.visible = false; this.stern.raycast = () => {};
+    this.group.add(surface, this.stern, this.shadow, this.crest, createSpray(uniforms)); toScene(this.group);
   }
+  /** Only for somebody who looks at the painted ship from outside. */
+  readonly stern: THREE.Mesh;
   private solid = false;
   private cut = false;
   /** Alongside the quay, on the port side, or in open water. */
@@ -235,10 +247,10 @@ export class Water {
   /** Near waves hide the ones behind them, except where one should see through the water. */
   private solidify() { this.surface.material.depthWrite = this.solid && !this.cut && !this.port.value; }
   /** Height of the swell in metres at a place in ship metres, as the water is drawn there. */
-  heightAt(x: number, z: number) {
+  heightAt(x: number, z: number, lee = true) {
     const gap = Math.hypot(Math.max(0, Math.abs(x - MID) - MID), Math.max(0, Math.abs(z) - BEAM / 2)), cell = cellAt(gap); let h = 0;
     SWELLS.forEach(([dx, dz, len, high, bend], i) => { const k = Math.PI * 2 / len, { x: a, y: b } = this.roll.value[i]; h += high * 1.58 * smooth(len * 0.45, len * 0.2, cell) * (Math.exp(Math.sin((dx * x + dz * z) * k + a + bend * Math.sin((dx * z - dz * x) * k * 0.4 + b)) - 1) - 0.466); });
-    const open = LEE + (1 - LEE) * smooth(0, 90, gap); return h * (open + (HARBOUR - open) * this.port.value);
+    const open = lee ? LEE + (1 - LEE) * smooth(0, 90, gap) : 1; return h * (open + (HARBOUR - open) * this.port.value);
   }
   /** The X-ray look: no water is drawn behind the quay, so that one can see under it. */
   setCut(on: boolean) { this.edge.value = on ? QUAY_EDGE : -1e5; this.cut = on; this.shadow.visible = this.solid && !on; this.solidify(); }
