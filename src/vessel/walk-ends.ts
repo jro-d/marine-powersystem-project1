@@ -93,7 +93,7 @@ function stern(p: Place): Deck {
   for (const m of sides) {
     const z = m * 10.4, r: Rect = [6.9, 12.5, z - 2.9, z + 2.9]; rails(b, F, [[r[0], r[2], r[1], r[2]], [r[0], r[3], r[1], r[3]], [r[0], r[2], r[0], r[3]], [r[1], r[2], r[1], r[3]]]);
     for (const [q, s, t, u] of [[r[0] - 0.35, r[0] - 0.25, r[2] - 0.35, r[3] + 0.35], [r[1] + 0.25, r[1] + 0.35, r[2] - 0.35, r[3] + 0.35], [r[0] - 0.35, r[1] + 0.35, r[2] - 0.35, r[2] - 0.25], [r[0] - 0.35, r[1] + 0.35, r[3] + 0.25, r[3] + 0.35]]) b.box(YELLOW, q, s, F, F + 0.004, t, u);
-    signs.put(m > 0 ? 'Steering gear 1: starboard rudder' : 'Steering gear 2: port rudder', [r[1] + 0.05, F + 0.94, z], 1, 2.3, 0.26, NAVY); signs.put('Moves without warning', [r[1] + 0.05, F + 0.58, z], 1, 1.2, 0.2, WARN);
+    signs.put(m > 0 ? 'Steering gear 1: starboard rudder' : 'Steering gear 2: port rudder', [r[1] + 0.05, F + 0.94, z], 1, 2.3, 0.26, { ...NAVY, deep: 0.05 }); signs.put('Moves without warning', [r[1] + 0.05, F + 0.58, z], 1, 1.2, 0.2, { ...WARN, deep: 0.05 });
     p.thing('Rudder stock', 'The shaft that turns the rudder below', box3(9.2, 10.2, F, F + 0.5, z - 0.5, z + 0.5), m > 0 ? 'steer1' : 'eSteer');
   }
   // The telephone to the bridge on its plate, and what is needed to steer from here
@@ -139,7 +139,7 @@ function bow(p: Place, room: (typeof ROOMS)[number]): Deck {
     for (const d of sides) for (const at of [3.2, 6.4]) b.box(FRAME, x - 0.9, x + 0.9, L, y - 0.95, ...span(d, at, at + 0.12), 0.7); b.add(0x8d9999, new THREE.CylinderGeometry(0.42, 0.42, 0.1, 24).rotateZ(1.05).translate(x - (r + 0.03) * Math.sin(1.05), y - (r + 0.03) * Math.cos(1.05), 1.2), 0.5);
     signs.put(name, [x - r - 0.12, y + 0.1, -2.4], 3, 1.5, 0.26, { ...NAVY, deep: 0.14 }); signs.put(name, [x + r + 0.12, y + 0.1, -2.4], 1, 1.5, 0.26, { ...NAVY, deep: 0.14 }); p.thing(`${name}, tunnel`, 'The propeller turns inside; the sea runs through', box3(x - r, x + r, y - r, y + r, -z, z), i ? 'bow2' : 'bow');
     // Rails round the motor, whose cable comes down from above
-    const [q, s, t, u] = [x - 2.15, x + 1.4, i ? -1.35 : -4.9, i ? 4.9 : 1.35]; rails(b, F, [[q, t, s, t], [q, u, s, u], [q, t, q, u], [s, t, s, u]]); signs.put(name, [q - 0.04, F + 0.94, 0], 3, 1.4, 0.26, NAVY); signs.put('Danger: high voltage', [q - 0.04, F + 0.58, 0], 3, 1.1, 0.2, WARN); signs.put(name, [s + 0.04, F + 0.94, 0], 1, 1.4, 0.26, NAVY); signs.put('Danger: high voltage', [s + 0.04, F + 0.58, 0], 1, 1.1, 0.2, WARN);
+    const [q, s, t, u] = [x - 2.15, x + 1.4, i ? -1.35 : -4.9, i ? 4.9 : 1.35]; rails(b, F, [[q, t, s, t], [q, u, s, u], [q, t, q, u], [s, t, s, u]]); signs.put(name, [q - 0.04, F + 0.94, 0], 3, 1.4, 0.26, { ...NAVY, deep: 0.04 }); signs.put('Danger: high voltage', [q - 0.04, F + 0.58, 0], 3, 1.1, 0.2, { ...WARN, deep: 0.04 }); signs.put(name, [s + 0.04, F + 0.94, 0], 1, 1.4, 0.26, { ...NAVY, deep: 0.04 }); signs.put('Danger: high voltage', [s + 0.04, F + 0.58, 0], 1, 1.1, 0.2, { ...WARN, deep: 0.04 });
   });
   // The stairs in their shaft, from the motors up to the lobby
   for (const d of sides) { solid(shaft[0], 362, B.roof, T.roof, ...span(d, w, w + 0.05)); for (let y = 16; y < T.roof; y += 2.4) b.box(FRAME, shaft[0], B.x1, y - 0.04, y + 0.04, ...span(d, w - 0.05, w), 0.7); } solid(shaft[0] - 0.05, shaft[0], B.roof, T.roof, -w, w); under.add(PAINT, sheet(shaft[0], 362, -w, w, T.roof, true), 0.8);

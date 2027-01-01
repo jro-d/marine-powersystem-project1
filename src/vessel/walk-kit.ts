@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Door, Flight, FloorMap } from '../core/walk';
 import { flightsOf, holeOf, landingOf, landingsOf, type Tower } from '../core/walk-ship';
-import { loadParts } from './equipment';
+import { loadParts, forward } from './equipment';
 import type { DeckLight } from './indoor';
 import { Build, turned } from './rooms';
 
@@ -17,12 +17,14 @@ export type Put = [piece: string, m: THREE.Matrix4];
 // ---------------------------------------------------------------------------------------------------------------------
 export type Draw = (g: CanvasRenderingContext2D, size: number, rand: () => number) => void;
 const surfaces = new Map<string, THREE.MeshStandardMaterial>();
+/** In front of what lies in the same plane: a floor on its deck, a sign on its board. */
+const lift = (m: THREE.MeshStandardMaterial, k: number) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <logdepthbuf_vertex>', forward(k.toFixed(2))); }; m.customProgramCacheKey = () => `lift${k}`; return m; };
 /** A square picture that repeats every `metres`. */
 export function surface(name: string, metres: number, rough: number, draw: Draw, color = 0xffffff) {
   let m = surfaces.get(name); if (m) return m;
   const c = document.createElement('canvas'), size = c.width = c.height = 512, g = c.getContext('2d')!; let seed = 7; g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); draw(g, size, () => (seed = seed * 16807 % 2147483647) / 2147483647);
   const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(1 / metres); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  m = new THREE.MeshStandardMaterial({ map, roughness: rough, color: new THREE.Color(color).multiplyScalar(0.72) }); surfaces.set(name, m); return m;
+  m = new THREE.MeshStandardMaterial({ map, roughness: rough, color: new THREE.Color(color).multiplyScalar(0.72) }); surfaces.set(name, lift(m, 0.18)); return m;
 }
 export const speckle = (g: CanvasRenderingContext2D, n: number, rand: () => number, dark: string, light: string, r = 1.6) => { for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? dark : light; g.fillRect(rand() * 512, rand() * 512, r, r); } };
 export const floorSurface = (kind: string, color: number) => kind === 'oak' ? surface('oak', 1.8, 0.42, (g, s, rand) => {
@@ -37,7 +39,7 @@ export const floorSurface = (kind: string, color: number) => kind === 'oak' ? su
 /** Steel grating: one looks through the gaps between its bars. */
 export function grateSurface() {
   let m = surfaces.get('grate'); if (m) return m; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; g.fillStyle = 'rgb(214,220,222)'; for (let i = 0; i < 8; i++) g.fillRect(i * 32, 0, 12, 256); for (let i = 0; i < 2; i++) g.fillRect(0, i * 128, 256, 18);
-  const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(1 / 0.32); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, color: 0x9aa4a6, alphaTest: 0.38, side: THREE.DoubleSide }); surfaces.set('grate', m); return m;
+  const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(1 / 0.32); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, color: 0x9aa4a6, alphaTest: 0.38, side: THREE.DoubleSide }); surfaces.set('grate', lift(m, 0.18)); return m;
 }
 /** A level floor with holes in it. */
 export function sheetWith(holes: readonly (readonly number[])[], x0: number, x1: number, z0: number, z1: number, y: number, down = false) {
@@ -68,7 +70,7 @@ export class Signs {
     if (deep) { const box = new THREE.BoxGeometry(w, h, deep).translate(0, 0, -deep / 2 - 0.002), c = box.attributes.uv; for (let i = 0; i < c.count; i++) c.setXY(i, (px + 3) / 1024, 1 - (py + 3) / this.c.height); this.parts.push(box.applyMatrix4(turned(...at, turn))); }
   }
   /** Without `light` they stand in the open air. */
-  mesh(light?: DeckLight) { const map = new THREE.CanvasTexture(this.c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map, roughness: light ? 0.5 : 0.8, color: light ? 0xc8c8c8 : 0xe8e8e8 }); return new THREE.Mesh(mergeGeometries(this.parts), light ? light.of(m) : m); }
+  mesh(light?: DeckLight) { const map = new THREE.CanvasTexture(this.c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = lift(new THREE.MeshStandardMaterial({ map, roughness: light ? 0.5 : 0.8, color: light ? 0xc8c8c8 : 0xe8e8e8 }), 1.7); return new THREE.Mesh(mergeGeometries(this.parts), light ? light.of(m) : m); }
 }
 
 export const lampOn = new THREE.MeshBasicMaterial({ color: 0xfffbf0 }), lampSafe = new THREE.MeshBasicMaterial({ color: 0xfff3d8 }), glass = new THREE.MeshStandardMaterial({ color: 0xcfe6ee, roughness: 0.05, transparent: true, opacity: 0.1, depthWrite: false });

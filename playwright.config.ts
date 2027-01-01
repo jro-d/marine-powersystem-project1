@@ -8,7 +8,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5199',
     channel: 'chrome',
-    headless: true,
+    headless: true, // never a window on the desktop; no-mouse.ts also keeps the walk from capturing the real cursor
     viewport: { width: 1500, height: 860 },
     launchOptions: {
       // Software WebGL (SwiftShader) saturates every CPU core, so only CI, which has no GPU, uses it.

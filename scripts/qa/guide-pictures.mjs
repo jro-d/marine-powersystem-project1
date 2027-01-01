@@ -2,7 +2,7 @@
 import { chromium } from '@playwright/test';
 
 const url = process.argv[2] ?? 'http://localhost:5173/', dir = 'public/tutorial';
-const browser = await chromium.launch({ channel: 'chrome', args: process.env.CI ? [] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: process.env.CI ? [] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1360, height: 800 } });
 const shot = (name, wait = 1500) => page.waitForTimeout(wait).then(() => page.screenshot({ path: `${dir}/${name}.jpg`, type: 'jpeg', quality: 82 }));
 

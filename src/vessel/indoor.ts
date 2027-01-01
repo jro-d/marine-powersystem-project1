@@ -103,6 +103,7 @@ vec3 indoor(vec3 p, vec3 n) {
   vec4 w = vec4(p.x - b.x, b.y - p.x, p.z - b.z, b.w - p.z), k = 1. - max(vec4(n.x, -n.x, n.z, -n.z), 0.);
   vec4 o = 1. - .34 * k * exp(-max(w, 0.) / .3); float ao = o.x * o.y * o.z * o.w;
   ao *= 1. - .3 * (1. - max(n.y, 0.)) * exp(-max(h, 0.) / .28); ao *= 1. - .26 * (1. - max(-n.y, 0.)) * exp(-max(c.y - h, 0.) / .3);
-  float under = texture2D(uShade, q).r; if (h < 1.2) ao *= 1. - under * (n.y > .5 ? step(h, .06) * .62 : .3 * (1. - h / 1.2));
+  // Only the floor itself: a bathroom floor is 6 cm up, and a sharp limit there would flicker
+  float under = texture2D(uShade, q).r; if (h < 1.2) ao *= 1. - under * (n.y > .5 ? (1. - smoothstep(.02, .045, h)) * .62 : .3 * (1. - h / 1.2));
   return e * ao;
 }`;

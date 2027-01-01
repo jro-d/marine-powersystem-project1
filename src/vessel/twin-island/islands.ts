@@ -54,10 +54,10 @@ function stairway(s: Ship, levels: number[], edges: number[], z0: number, z1: nu
     if (house) s.deck = i + 1;
     const up = levels[i + 1], [a, b] = i % 2 ? [z1, z0] : [z0, z1], dir = Math.sign(b - a), far = b + dir * 1.25;
     stair(s, [lane(i), levels[i], a], [lane(i), up, b], width);
-    s.box('steel', (edges[i + 1] + outer) / 2, up - 0.06, (b + far) / 2, edges[i + 1] - outer, 0.12, 1.25);
+    s.box('steel', (edges[i + 1] + outer) / 2, up - 0.065, (b + far) / 2, edges[i + 1] - outer, 0.12, 1.25); // a little below the walkway, so that the two do not flicker
     s.rail([[edges[i + 1], up, far], [outer, up, far], [outer, up, b]], 1.1, 1.3);
     if (i === levels.length - 2) s.rail([[lane(i + 1) - width / 2, up, b], [lane(i + 1) + width / 2, up, b]], 1.1, 1); // nothing goes on from the top landing
-    for (const x of [edges[i + 1], outer + 0.1]) s.beam('steel', [x, up - 0.14, b], [x, up - 0.14, far], 0.16, 0.1);
+    for (const x of [edges[i + 1], outer + 0.1]) s.beam('steel', [x, up - 0.15, b], [x, up - 0.15, far], 0.16, 0.1);
     s.beam('steel', [outer + 0.1, up - 0.2, (b + far) / 2], [Math.max(...edges), up - 1.5, (b + far) / 2], 0.14, 0.1);
     gaps.push([Math.min(b, far), Math.max(b, far)]);
   }
@@ -150,7 +150,7 @@ export function forwardIsland(s: Ship) {
       for (const d of [-1, 1]) door(s, CORRIDOR, y, d * w / 2, 'z', d); door(s, x0, y, -0.6, 'x', -1);
     });
     for (const d of [-1, 1]) { lifebuoy(s, x0 - 1.56, y + dh + 0.65, d * 7, 'x'); floodlight(s, x0 - 1.3, y + dh, d * (side - 0.2), -1); }
-    for (const [z, r] of [[1.6, 0.16], [2.1, 0.1], [2.45, 0.1], [-2.2, 0.2]]) s.tube('steel', [x0 - 0.2, y, z], [x0 - 0.2, y + dh, z], r); // pipe and cable runs
+    for (const [z, r] of [[1.6, 0.16], [2.1, 0.1], [2.45, 0.1], [-2.2, 0.2]]) s.tube('steel', [x0 - 0.2, y, z], [x0 - 0.2, y + dh - 0.03, z], r); // pipe and cable runs
     {
       // Walkways round the aft end and along both sides; the lifeboat platform takes the place of the first one's rail, and the top one's stops at the bridge wing
       railWithGap(s, x0 - 1.5, y + dh, side, gaps[i + 1]);

@@ -2,7 +2,7 @@
 // Makes <name>-a.jpg (assembled), -e.jpg (exploded) and -f.jpg (one part in focus), and reports page errors.
 import { chromium } from '@playwright/test';
 const [out, url, ...names] = process.argv.slice(2);
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
 page.on('pageerror', (e) => console.log('ERROR', e.message)); page.on('console', (m) => { if (m.type() === 'error' || /THREE|WebGL/.test(m.text())) console.log(m.type(), m.text().slice(0, 300)); });
 await page.goto(url); await page.waitForFunction(() => document.querySelector('canvas').dataset.ready, null, { timeout: 30000 });
 const all = names.length ? names : await page.$$eval('nav button', (b) => b.map((x) => x.dataset.id));

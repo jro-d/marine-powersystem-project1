@@ -6,7 +6,7 @@
 // scripts/blender/equipment/touch.py then tests the result exactly.
 import { chromium } from '@playwright/test'; import fs from 'node:fs';
 const [url, ...rest] = process.argv.slice(2), out = rest[0]?.endsWith('.json') ? rest.shift() : null, ids = rest.length ? rest : JSON.parse(fs.readFileSync('public/models/equipment/index.json', 'utf8')).map((c) => c.id);
-const browser = await chromium.launch({ channel: 'chrome', args: process.env.CI ? [] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await browser.newPage({ viewport: { width: 500, height: 400 } }); page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: process.env.CI ? [] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await browser.newPage({ viewport: { width: 500, height: 400 } }); page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 await page.goto(`${url}?plain#${ids[0]}`); await page.waitForFunction(() => document.querySelector('canvas').dataset.ready, null, { timeout: 40000 });
 const result = {}, known = JSON.parse(fs.readFileSync('src/equipment-review/moves.json', 'utf8'));
 for (const id of ids) {
