@@ -50,6 +50,10 @@ for n, least, tris in (('bilge_pump', .008, 24000), ('control_valve', .005, 9000
 ENGINE_ROOM = {'main_engine': (1, 150000), 'shaft_generator': (.85, 36000), 'diesel_generator': (.85, 60000), 'boiler': (.85, 45000), **{n: (.85, 26000) for n in (
     'purifier', 'air_compressor', 'cooling_pump', 'ballast_pump', 'fire_pump', 'bilge_pump', 'fuel_pump', 'lube_oil_pump', 'oily_water_separator', 'engine_room_fan')}}
 for n, (detail, tris) in ENGINE_ROOM.items(): MODELS[n].update(detail=detail, tris=tris)
+# So are the machines of the galley and the laundry, and what hangs on the walls of the house
+for n, (_, _, group) in kit.MODELS.items():
+    if group == 'Accommodation and galley': MODELS[n].update(detail=.9, tris=26000, least=.012)
+for n in ('smoke_detector', 'heat_detector', 'manual_call_point', 'fire_extinguisher', 'fire_hydrant', 'escape_breathing_set', 'escape_route_light', 'fire_door', 'fire_alarm_panel'): MODELS[n].update(detail=.9, tris=14000, least=.008)
 MODELS['wind_sensor']['move'] = {'cups': ('Hub|First cup|Second cup|Third cup', (-.27, 0, 0)), 'vane': ('Vane$|Counterweight', (.27, 0, 0))}
 MODELS['engine_telegraph']['move'] = {'lever': ('Lever$', (0, 0, .92))}
 MODELS['gyro_compass']['move'] = {'card': ('Compass card', (0, 0, 0)), 'wheels': ('Gyro wheels', (0, 0, .34))}
