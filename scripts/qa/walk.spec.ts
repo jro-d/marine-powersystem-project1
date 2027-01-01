@@ -225,8 +225,9 @@ for (const part of [1, 2]) test(`nobody who pushes against everything gets throu
         if (!w.level) { bad.push(`nowhere ${where}`); break; } if (!climbs && d > 4.2 * dt + 0.12) { bad.push(`jump ${where}`); break; } if (w.speed > 4.21) { bad.push(`${w.speed.toFixed(1)} m/s ${where}`); break; } if (!climbs && Math.abs(w.y - a[1]) > 4.2 * dt + 0.1 && !w.riding) { bad.push(`fall ${where}`); break; } if (!w.climbing && !w.free(w.x, w.z, w.y, 0.2)) { bad.push(`in a wall ${where}`); break; }
         if (w.level === 10 && (w.x < -2 || w.x > 403.2 || Math.abs(w.z) > 30.6)) { bad.push(`overboard ${where}`); break; }
       }
-      // Whoever has walked there can still go everywhere
-      if (!w.climbing && !w.riding && !s.known(w.level, w.x, w.z)) bad.push(`caught ${run} level ${w.level} ${w.x.toFixed(2)} ${w.y.toFixed(2)} ${w.z.toFixed(2)}, from ${from.n} ${from.at}`);
+      // Whoever has walked there can still go everywhere. The survey leaves out narrow gaps that one can squeeze into: there, somebody tries to walk out in every direction
+      const out = () => { const [n, x, y, z, yaw] = [w.level, w.x, w.y, w.z, w.yaw]; let free = false; for (let i = 0; i < 72 && !free; i++) { w.place(n, x, z); w.y = y; w.yaw = i * Math.PI / 36; for (let t = 0; t < 150 && !free; t++) { w.step(1 / 30, { ahead: 1, right: 0 }); free = s.known(w.level, w.x, w.z); } } w.place(n, x, z); w.y = y; w.yaw = yaw; return free; };
+      if (!w.climbing && !w.riding && !s.known(w.level, w.x, w.z) && !out()) bad.push(`caught ${run} level ${w.level} ${w.x.toFixed(2)} ${w.y.toFixed(2)} ${w.z.toFixed(2)}, from ${from.n} ${from.at}`);
     }
     return { bad, metres: Math.round(metres), levels: [...levels].sort((a, b) => a - b) };
   }, part);
