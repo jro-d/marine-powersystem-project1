@@ -63,6 +63,22 @@ function buildPipe(path: P3[], r: number, line: number, color: THREE.Color) {
   const g = mergeGeometries(parts)!; tint(g, color); tag(g, 'aLine', line); return g;
 }
 
+/** A valve on a pipe: body, stem and hand wheel. Its wheel is green while something flows, and red while it is shut. `aRun` marks the wheel. */
+function buildValve(at: THREE.Vector3, way: THREE.Vector3, r: number, line: number) {
+  const up = Math.abs(way.y) > 0.7 ? new THREE.Vector3(Math.abs(way.x) > 0.5 ? 0 : 1, 0, Math.abs(way.x) > 0.5 ? 1 : 0) : new THREE.Vector3(0, 1, 0), R = Math.max(0.26, r * 2.1), top = r * 1.9 + R * 1.1;
+  const along = way.clone().normalize(), stem = up.clone().addScaledVector(along, -up.dot(along)).normalize(), place = new THREE.Matrix4().makeBasis(along, stem, along.clone().cross(stem)).setPosition(at);
+  const parts: [THREE.BufferGeometry, boolean][] = [
+    [new THREE.SphereGeometry(r * 1.75, 12, 8), false], [new THREE.CylinderGeometry(r * 1.9, r * 1.9, r * 0.6, 12).rotateZ(Math.PI / 2).translate(-r * 1.9, 0, 0), false], [new THREE.CylinderGeometry(r * 1.9, r * 1.9, r * 0.6, 12).rotateZ(Math.PI / 2).translate(r * 1.9, 0, 0), false],
+    [new THREE.CylinderGeometry(r * 0.35, r * 0.6, top, 8).translate(0, top / 2, 0), false], [new THREE.TorusGeometry(R, R * 0.14, 6, 20).rotateX(Math.PI / 2).translate(0, top, 0), true], ...[0, 1].map((k): [THREE.BufferGeometry, boolean] => [new THREE.BoxGeometry(R * 2, R * 0.13, R * 0.16).rotateY(k * Math.PI / 2).translate(0, top, 0), true])];
+  return parts.map(([g, wheel]) => { const flat = g.toNonIndexed(); flat.deleteAttribute('uv'); flat.applyMatrix4(place); tint(flat, new THREE.Color(wheel ? 0xc8332b : 0x8d979d)); tag(flat, 'aRun', wheel ? -1000 : 0); tag(flat, 'aLine', wheel ? line : -1); return flat; });
+}
+/** Where the valves of a pipe stand: near both ends of a long one, and one on a short one, always on a straight piece. */
+export function valvesOn(path: P3[], r: number): { at: THREE.Vector3; way: THREE.Vector3 }[] {
+  const p = path.map((q) => new THREE.Vector3(...q)), room = r * 7 + 0.3, long = p.slice(1).reduce((sum, q, i) => sum + q.distanceTo(p[i]), 0);
+  const first = (pts: THREE.Vector3[]) => { for (let i = 1; i < pts.length; i++) { const way = pts[i].clone().sub(pts[i - 1]), len = way.length(); if (len >= room) return { at: pts[i - 1].clone().addScaledVector(way.normalize(), Math.min(len / 2, room)), way }; } return null; };
+  const ends = [first(p), long > 12 ? first([...p].reverse()) : null].filter((v) => v !== null); return ends.length === 2 && ends[0].at.distanceTo(ends[1].at) < 2 ? [ends[0]] : ends;
+}
+
 export class TankView {
   group = new THREE.Group();
   private steel: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -121,6 +137,7 @@ export class TankView {
       const [x, y, z] = v.path[v.path.length - 1], head = new THREE.CylinderGeometry(0.3, 0.24, 0.42, 12).toNonIndexed().translate(x, y, z); head.deleteAttribute('uv'); tag(head, 'aRun', 0); tag(head, 'aLine', -1); tint(head, vent);
       runs.push(buildPipe(v.path, 0.09, -1, vent), head);
     }
+    PIPES.forEach((p, i) => { for (const v of valvesOn(p.path, p.r)) runs.push(...buildValve(v.at, v.way, p.r, i)); });
     // Sea chests: the grated boxes in the shell that the pumps draw from
     for (const p of PIPES) if (p.id.startsWith('sea')) { const [x, y, z] = p.path[0], s = Math.sign(z), g = new THREE.BoxGeometry(1.7, 1.5, 1).toNonIndexed().translate(x, y, s * (hull.halfBreadth(x, y) - 0.75)); g.deleteAttribute('uv'); tag(g, 'aRun', 0); tag(g, 'aLine', -1); tint(g, new THREE.Color(CONTENTS.ballast.color)); runs.push(g); }
     const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
@@ -128,7 +145,7 @@ export class TankView {
       s.uniforms.uFlow = this.flows; s.uniforms.uTime = this.time;
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float aLine, aRun; uniform float uFlow[${PIPES.length}]; varying float vRun, vFlow;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRun = aRun; vFlow = aLine < -.5 ? 0. : uFlow[int(aLine + .5)];');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRun, vFlow; uniform float uTime;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\nif (abs(vFlow) > .5) { float b = fract(vRun / 3.2 - uTime * .7 * sign(vFlow)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), .72 * smoothstep(.0, .12, b) * smoothstep(.5, .34, b)); }');
+        .replace('#include <color_fragment>', '#include <color_fragment>\nif (vRun < -500.) { if (abs(vFlow) > .5) diffuseColor.rgb = vec3(.07, .47, .2); } else if (abs(vFlow) > .5) { float b = fract(vRun / 3.2 - uTime * .7 * sign(vFlow)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), .72 * smoothstep(.0, .12, b) * smoothstep(.5, .34, b)); }');
     };
     const pipework = new THREE.Mesh(mergeGeometries(runs)!, metal); pipework.name = 'TankPipes';
     this.group.add(liquid, pipework, this.steel, frames);

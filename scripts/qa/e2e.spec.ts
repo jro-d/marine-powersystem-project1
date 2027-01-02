@@ -58,7 +58,9 @@ test.describe('Keel to Bridge — E2E, Wire Ducts & Protection QA', () => {
       'CableTray_LV_Ducts'
     ]));
 
-    // Verify turning off Hull view hides hullShell while keeping wireDucts visible
+    // The cable view shows the way of the power without the ducts. They come with the real wires, and stay when the hull is hidden
+    await page.waitForTimeout(300); expect(await page.evaluate(() => (window as any).app.vessel.hull.userData.wireDucts.visible)).toBe(false);
+    await page.locator('#toggleWires').dispatchEvent('click'); await page.waitForTimeout(300);
     await page.locator('#toggleShell').dispatchEvent('click');
     const hullToggleState = await page.evaluate(() => {
       const hull = (window as any).app.vessel.hull;
@@ -351,6 +353,45 @@ test.describe('Keel to Bridge — E2E, Wire Ducts & Protection QA', () => {
     await page.locator('#toggleTanks').click(); await expect(card).toBeHidden(); expect(errors).toEqual([]);
   });
 
+  test('cables and tanks are two views, each with only what belongs to it', async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.waitForFunction(() => (window as any).app?.vessel?.hull?.userData?.hullRoot);
+    const view = () => page.evaluate(() => { const v = (window as any).app.vessel, d = v.hull.userData; return { machines: [...v.objects].filter(([, o]: any) => o.visible).map(([id]: any) => id).sort(), cables: !!v.cables?.group.visible, tanks: !!v.tanksShown && v.tanks.group.visible, ducts: d.wireDucts.visible, pipes: !!v.fittings?.visible }; });
+    // Without cables the coolers and pipes round the engines are seen; with them they are not
+    await page.evaluate(() => (window as any).app.setMode('power')); await page.locator('#toggleCables').click(); await expect.poll(async () => (await view()).pipes, { timeout: 30_000 }).toBe(true);
+    await page.locator('#toggleCables').click(); await expect.poll(async () => { const { cables, tanks, ducts, pipes } = await view(); return { cables, tanks, ducts, pipes }; }).toEqual({ cables: true, tanks: false, ducts: false, pipes: false }); const before = (await view()).machines; expect(before).toContain('mainEngine');
+    await page.locator('#toggleTanks').click(); await expect.poll(view).toEqual({ machines: ['ballast', 'bilge', 'cooling1', 'cooling2', 'fuelPump', 'fwPump1', 'fwPump2', 'lubePump1', 'lubePump2', 'purifier'], cables: false, tanks: true, ducts: false, pipes: false });
+    await expect(page.locator('#toggleCables')).toHaveAttribute('aria-pressed', 'false');
+    // Back again: the cables and every machine return, also the ones on deck
+    await page.locator('#toggleTanks').click(); await expect.poll(async () => (await view()).machines).toEqual(before); expect((await view()).cables).toBe(true);
+    await page.locator('#toggleTanks').click(); await page.locator('#toggleCables').click(); await expect(page.locator('#toggleTanks')).toHaveAttribute('aria-pressed', 'false'); await expect.poll(async () => (await view()).tanks).toBe(false); expect(errors).toEqual([]);
+  });
+
+  test('a picked machine is let go by a second click, a click on the sea, Escape and the X', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 860 }); await page.goto('/'); await page.waitForFunction(() => (window as any).app?.vessel?.hull?.userData?.hullRoot); const card = page.locator('#details'), name = card.locator('h2');
+    await page.evaluate(() => { const { app } = window as any; app.setMode('power'); app.vessel.flyTo(['mainEngine']); }); await page.waitForFunction(() => { let n = 0; (window as any).app.vessel.objects.get('mainEngine').traverse((o: any) => { if (o.isMesh) n += o.geometry.attributes.position.count; }); return n > 1000 && !(window as any).app.vessel.flight; }, null, { timeout: 30_000 }); await expect(card).toBeHidden(); await expect(page.locator('.topbar')).not.toContainText('Details');
+    const at = await page.evaluate(() => { const v = (window as any).app.vessel, r = v.renderer.domElement.getBoundingClientRect(), p = v.box('mainEngine').getCenter(v.camera.position.clone()).project(v.camera); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; });
+    const pick = async () => { await page.mouse.click(at.x, at.y); await expect(name).toHaveText('Port main engine'); };
+    await pick(); await page.mouse.click(at.x, at.y); await expect(card).toBeHidden();
+    await pick(); await page.keyboard.press('Escape'); await expect(card).toBeHidden();
+    await pick(); await page.locator('#closeDetails').click(); await expect(card).toBeHidden();
+    await pick(); await page.evaluate(() => (window as any).app.vessel.resetCamera()); await page.waitForTimeout(300); const sea = await page.locator('#vesselHost').boundingBox(); await page.mouse.click(sea!.x + 60, sea!.y + sea!.height - 30); await expect(card).toBeHidden();
+    // A menu on top of the card closes before it
+    await page.evaluate(() => (window as any).app.select('mainEngine')); await page.locator('#openScenes').click(); await page.keyboard.press('Escape'); await expect(page.locator('#scenesMenu')).toBeHidden(); await expect(card).toBeVisible(); await page.keyboard.press('Escape'); await expect(card).toBeHidden();
+  });
+
+  test('the search forgives typing mistakes, knows other names, and leads to what is on the ship', async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.waitForFunction(() => (window as any).app?.vessel?.hull?.userData?.hullRoot);
+    await page.locator('#openUniversalCatalog').click(); const viewer = page.frameLocator('#assemblyFrame'), search = viewer.locator('#search'); await expect(search).toBeFocused({ timeout: 30_000 });
+    for (const [typed, model] of [['gennerator', 'diesel_generator'], ['genset', 'diesel_generator'], ['trafo', 'transformer'], ['bow thurster', 'bow_thruster'], ['elevator', 'passenger_lift'], ['life vest', 'lifejacket'], ['megger', 'insulation_tester']]) { await search.fill(typed); await expect(viewer.locator(`#foundModels [data-id="${model}"]`), typed).toBeVisible(); }
+    for (const [typed, id] of [['seperator', 'purifier'], ['day tank', 'foService'], ['kitchen', 'r-galley'], ['black box', 'b-vdr'], ['cold ironing', 'shore'], ['TE-211', 'TE-211'], ['hold 3', 'hold-3']]) { await search.fill(typed); await expect(viewer.locator(`[data-aboard="${id}"]`), typed).toBeVisible(); }
+    await search.fill('zzzz'); await expect(viewer.locator('#none')).toBeVisible();
+    const go = async (typed: string, id: string, name: string) => { if (await page.locator('#assemblyModal').isHidden()) { await page.locator('#openUniversalCatalog').click(); await expect(search).toBeFocused({ timeout: 30_000 }); } await search.fill(typed); await viewer.locator(`[data-aboard="${id}"]`).click(); await expect(page.locator('#assemblyModal')).toBeHidden(); await expect(page.locator('#details h2')).toHaveText(name); };
+    await go('day tank', 'foService', 'Fuel service tank 1'); await expect(page.locator('#toggleTanks')).toHaveAttribute('aria-pressed', 'true');
+    await go('kitchen', 'r-galley', 'Galley'); await go('genset', 'dg2', 'Diesel generator 2');
+    // Escape leads from the list to the parts, and then out of the window
+    await page.locator('#openUniversalCatalog').click(); await expect(search).toBeFocused({ timeout: 30_000 }); await page.keyboard.press('Escape'); await expect(viewer.locator('#library')).toBeHidden(); await page.keyboard.press('Escape'); await expect(page.locator('#assemblyModal')).toBeHidden(); expect(errors).toEqual([]);
+  });
+
   test('a cargo hold opens: its covers come off, its containers reach the bottom, and it closes again', async ({ page }) => {
     const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.waitForFunction(() => (window as any).app?.vessel?.hull?.userData?.hullRoot);
     const card = page.locator('#holdCard'), layers = () => page.evaluate(() => { const on = new Set<string>(); for (const o of (window as any).app.vessel.hull.userData.twinIsland.group.children) if (o.visible && /hold|hatch/.test(o.userData.layer ?? '')) on.add(o.userData.layer); return [...on].sort(); });
@@ -375,10 +416,32 @@ test.describe('Keel to Bridge — E2E, Wire Ducts & Protection QA', () => {
     const hull = await page.evaluate(() => { const out: number[][] = []; (window as any).app.vessel.hull.userData.twinIsland.group.traverse((o: any) => { const u = o.isMesh && o.visible && o.material.uniforms; if (u?.base && u.rim) out.push([u.color.value.r, u.color.value.g, u.color.value.b, u.base.value]); }); return out; });
     expect(hull.length).toBeGreaterThan(10); for (const [r, g, b, a] of hull) { expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(.12); expect(a).toBeLessThanOrEqual(.2); }
     await page.evaluate(() => (window as any).app.select('')); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([1, 1, 1]);
-    await page.evaluate(() => (window as any).app.select('dg1')); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([1, .15, .15]);
+    // Among the cables every machine stays as it is; without them the picked one stands out
+    await page.evaluate(() => (window as any).app.select('dg1')); await page.waitForTimeout(400); expect(await seen('dg1', 'mainEngine', 'busA')).toEqual([1, 1, 1]);
+    await page.locator('#toggleCables').click(); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([1, .15, .15]);
     await page.evaluate(() => (window as any).app.select('mainEngine')); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([.15, 1, .15]);
     // On the painted ship nothing fades
     await page.locator('#toggleSolid').click(); await expect.poll(() => seen('dg1', 'mainEngine', 'busA')).toEqual([1, 1, 1]); expect(errors).toEqual([]);
+  });
+
+  test('the sea climbs the ship\'s sides and foams there, and stays calm in port', async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', (err) => errors.push(err.message)); page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel?.water), null, { timeout: 25_000 });
+    // A minute of sea is worked out at once: the water must answer to the ship, keep within bounds, and move evenly from picture to picture
+    const seen = await page.evaluate(() => {
+      const v = (window as any).app.vessel, w = v.water; window.requestAnimationFrame = () => 0; const step = (dt: number, speed: number) => { w.tick(dt, speed); v.sway.tick(dt, (x: number, z: number) => w.heightAt(x, z, false), 1); w.solve(v.renderer); };
+      for (let i = 0; i < 1800; i++) step(1 / 30, 9.3);
+      const { nx, nz, x0, cell, out } = w.side.read(v.renderer), at = (x: number, z: number) => (Math.round(z / cell + nz / 2) * nx + Math.round((x - x0) / cell)) * 4;
+      let bad = 0, high = 0; out.forEach((n: number, i: number) => { if (!Number.isFinite(n)) bad++; else if (i % 4 === 0) high = Math.max(high, Math.abs(n)); });
+      const row = (z: number, from: number, to: number, k: number) => { let sum = 0, n = 0; for (let x = from; x < to; x += cell) { sum += Math.abs(out[at(x, z) + k]); n++; } return sum / n; };
+      // What is drawn lies between the last two steps: where the picture looks must move on by the same way every time
+      const looks: number[] = []; for (let i = 0; i < 40; i++) { step(1 / 75, 9.3); const u = w.side.uniforms.poolAt.value; looks.push(w.side.base * cell + u.x * nx * cell); } const ways = looks.slice(1).map((n, i) => n - looks[i]);
+      const sea = { bad, high, beside: row(34, 80, 320, 0), away: row(60, 80, 320, 0), ahead: row(0, 404, 420, 0), foam: row(33, 80, 320, 2), wake: row(0, -60, -20, 2), least: Math.min(...ways), most: Math.max(...ways), waves: w.kelvin.value.x };
+      w.setAlongside(true); step(1 / 30, 0); const port = { on: w.side.uniforms.poolAt.value.w, waves: w.kelvin.value.x }; w.setAlongside(false); return { sea, port };
+    });
+    const { sea, port } = seen; expect(sea.bad).toBe(0); expect(sea.high).toBeLessThanOrEqual(3); expect(sea.beside).toBeGreaterThan(0.15); expect(sea.away).toBeGreaterThan(0.05); expect(sea.ahead).toBeLessThan(0.05);
+    expect(sea.foam).toBeGreaterThan(0.2); expect(sea.wake).toBeGreaterThan(0.2); expect(sea.least).toBeGreaterThan(0.11); expect(sea.most).toBeLessThan(0.14); expect(sea.waves).toBeGreaterThan(0.8);
+    expect(port).toEqual({ on: 0, waves: 0 }); expect(errors).toEqual([]);
   });
 
   test('the ship sails through open water at its true speed, with crew, flag and rudders that stay still on a straight course', async ({ page }) => {
@@ -472,7 +535,7 @@ test.describe('Keel to Bridge — E2E, Wire Ducts & Protection QA', () => {
     await page.goto('/'); await page.waitForFunction(() => Boolean((window as any).app?.vessel?.hull?.userData?.hullRoot), null, { timeout: 25_000 });
 
     // At first: the ship, nine names and three buttons. No machinery inside the hull, cables or tanks have been made yet
-    await expect(page.locator('#modeStart button')).toHaveCount(3); await expect(page.locator('#leftPanel')).toHaveCSS('opacity', '0'); await expect(page.locator('#inspector')).toHaveCSS('opacity', '0');
+    await expect(page.locator('#modeStart button')).toHaveCount(3); await expect(page.locator('#leftPanel')).toHaveCSS('opacity', '0'); await expect(page.locator('#details')).toBeHidden();
     await expect(page.locator('.group-label:visible')).toHaveCount(9);
     const made = () => page.evaluate(() => { const v = (window as any).app.vessel; return { cables: Boolean(v.cables), tanks: Boolean(v.hull.userData.tanks), engine: v.objects.get('mainEngine').visible }; });
     expect(await made()).toEqual({ cables: false, tanks: false, engine: false });

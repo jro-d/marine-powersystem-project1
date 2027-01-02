@@ -16,6 +16,7 @@
       <p id="status" role="status"></p>
     </main>
     <section id="side" class="card" aria-label="Machine and its parts">
+      <div id="find"><input id="search" type="search" placeholder="Find a machine" aria-label="Find a machine" autocomplete="off" spellcheck="false" /><button type="button" id="closeLibrary">Back to parts</button></div>
       <div id="machine">
         <button type="button" id="browse" aria-expanded="false" aria-controls="library">All machines</button>
         <h1 id="title"></h1>
@@ -24,9 +25,9 @@
       </div>
       <div id="partList"><h2 id="partsTitle">Parts</h2><ol id="parts"></ol></div>
       <nav id="library" aria-label="Machines" hidden>
-        <div id="find"><input id="search" type="search" placeholder="Find a machine" aria-label="Find a machine" autocomplete="off" /><button type="button" id="closeLibrary">Back to parts</button></div>
         <div id="models"></div>
-        <p id="none" hidden>No machine has that name. Try a shorter word, such as "pump".</p>
+        <div id="found" hidden><section id="foundModels"></section><section id="aboard"><h2>On the ship</h2><ul></ul></section></div>
+        <p id="none" hidden>Nothing on the ship fits that. Try one word, such as "pump".</p>
       </nav>
     </section>
     <section id="info" class="card" aria-label="What it does">

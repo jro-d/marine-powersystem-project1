@@ -43,8 +43,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .top-actions .button-quiet:hover:not(:disabled), .topbar .drawer-toggle-btn:hover { border-color: transparent; background: var(--chrome-2); color: #fff; }
 .top-actions .button-quiet:hover .icon, .topbar .drawer-toggle-btn:hover .icon, .top-actions [aria-expanded="true"] .icon { color: var(--lamp); }
 .top-actions .button-quiet[aria-expanded="true"], .topbar .drawer-toggle-btn.active { background: var(--chrome-3); color: #fff; }
-.top-actions > #toggleRightPanel, .top-actions > #resetAll { position: relative; margin-left: 13px; }
-.top-actions > #toggleRightPanel::before, .top-actions > #resetAll::before { content: ''; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 1px; background: var(--chrome-line); }
+.top-actions > #resetAll { position: relative; margin-left: 13px; }
+.top-actions > #resetAll::before { content: ''; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 1px; background: var(--chrome-line); }
 
 /* ---------- Keys: one of several ---------- */
 .tabs { padding: 3px; gap: 2px; border-color: var(--line); border-radius: 9px; }
@@ -179,5 +179,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
   .vessel-flow-bar:not(.hidden) ~ .tank-card { top: auto; }
 }
 @media (max-width: 920px) { .menu { top: 60px; width: auto; } .alarms-menu { width: auto; } .topbar { padding: 0 10px; } .view-header { padding: 8px 10px; } .dials > div:nth-child(n + 4) { display: none; } }
-@media (max-width: 620px) { .top-actions .button-quiet, .topbar .drawer-toggle-btn { padding: 0 8px; } .top-actions > #toggleRightPanel, .top-actions > #resetAll { margin-left: 0; } .top-actions > #toggleRightPanel::before, .top-actions > #resetAll::before { display: none; } #statusMessage { display: none; } .footer { padding: 0; } .dials { width: 100%; } .dials > div { flex: 1; } }
+@media (max-width: 620px) { .top-actions .button-quiet, .topbar .drawer-toggle-btn { padding: 0 8px; } .top-actions > #resetAll { margin-left: 0; } .top-actions > #resetAll::before { display: none; } #statusMessage { display: none; } .footer { padding: 0; } .dials { width: 100%; } .dials > div { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { .button:active, .mini-toggle:active, .tab:active, .mode-start button:active { transform: none !important; } }

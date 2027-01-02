@@ -163,7 +163,7 @@ export const SCENES: Scene[] = [
     { text: 'All instruments on the ship work this way. Click any of them to follow its signal.', signal: '', look: ['LT-301', 'PT-101', 'SC-1', 'FT-411'] }
   ] },
   { id: 'otherShip', name: 'Finding another ship', about: 'Radar, AIS and the chart find a ship that nobody can see yet.', mode: 'bridge', steps: [
-    { text: 'The ship is at sea. Haze hides everything more than a few miles away.', run: () => { bridge.meet(); }, signal: '', show: 'ship' },
+    { text: 'The ship is at sea. Another ship is almost six miles away, still too small to notice by eye.', run: () => { bridge.meet(); }, signal: '', show: 'ship' },
     { text: 'High on the mast, two scanners turn. They send short pulses of radio waves in every direction.', signal: 'b-scanners', look: ['b-scanners'] },
     { text: 'What the pulses hit sends back an echo. The time it takes gives the distance.', signal: 'b-radar', look: ['b-radar'] },
     { text: 'The dots close to the middle are small fishing boats. Far away on the left of our course there is one more echo.', look: ['b-radar'], hold: 8 },

@@ -36,7 +36,7 @@ test('names, sizes and search work on the equipment page', async ({ page }) => {
   await expect(page.locator('#notes .size path').first()).toBeHidden();
   const label = await names.first().textContent(); await names.first().click(); await expect(page.locator('#partName')).toContainText(label!); await expect(page.locator('#parts button[aria-pressed="true"]')).toContainText(label!); await expect(names).toHaveCount(1);
   await page.keyboard.press('Escape'); await page.locator('#labels').click(); await expect(names).toHaveCount(0); await page.locator('#labels').click(); await expect(names.first()).toBeVisible();
-  await expect(page.locator('#search')).toBeHidden(); await page.getByRole('button', { name: 'All machines' }).click(); await expect(page.locator('#search')).toBeFocused();
+  await expect(page.locator('#search')).toBeVisible(); await page.getByRole('button', { name: 'All machines' }).click(); await expect(page.locator('#search')).toBeFocused();
   await page.locator('#search').fill('zzz'); await expect(page.locator('#none')).toBeVisible(); await page.locator('#search').fill('steam'); await expect(page.locator('nav button[data-id]:visible')).toHaveCount(1); await page.keyboard.press('Enter'); await ready(page, 'boiler'); await expect(page.locator('#parts')).toBeVisible();
   const missing = await page.$$eval('nav img', (l) => Promise.all(l.map(async (i) => (await fetch((i as HTMLImageElement).src)).headers.get('content-type')?.startsWith('image') ? '' : (i as HTMLImageElement).src)).then((r) => r.filter(Boolean))); expect(missing).toEqual([]);
   expect(errors).toEqual([]);

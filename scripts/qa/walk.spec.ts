@@ -80,6 +80,20 @@ test('every room, cabin and bridge wing can be walked to and left again', async 
   console.log(`${result.visited} places visited`); expect(result.closed).toEqual([]); expect(result.stuck).toEqual([]); expect(result.wrong).toEqual([]); expect(result.visited).toBeGreaterThan(60); expect(errors).toEqual([]);
 });
 
+test('the lift goes through an open shaft: no floor or ceiling lies in its way', async ({ page }) => {
+  const errors = await open(page); await teach(page);
+  const decks: number[] = []; for (const n of [1, 4, 8]) { await page.evaluate((n) => (window as any).app.vessel.walk.walker.place(n, 277.45, 4.35), n); await page.waitForFunction((n) => (window as any).app.vessel.walk.has(n), n, { timeout: 60_000 }); decks.push(n); }
+  const flat = await page.evaluate(() => {
+    const v = (window as any).app.vessel, walk = v.walk, V = v.camera.position.constructor, found: string[] = []; let ceilings = 0; walk.group.updateMatrixWorld(true); const back = walk.group.matrixWorld.clone().invert(), P = [new V(), new V(), new V()];
+    const over = (x: number, z: number) => { const s = P.map((t, k) => { const u = P[(k + 1) % 3]; return (u.x - t.x) * (z - t.z) - (u.z - t.z) * (x - t.x); }); return s.every((e) => e > 0) || s.every((e) => e < 0); };
+    walk.group.traverse((o: any) => {
+      const at = o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position; if (!at) return; for (let q = o; q; q = q.parent) if (q === walk.car) return; const ix = o.geometry.index, m = back.clone().multiply(o.matrixWorld);
+      for (let i = 0; i < (ix ? ix.count : at.count); i += 3) { for (let k = 0; k < 3; k++) P[k].fromBufferAttribute(at, ix ? ix.getX(i + k) : i + k).applyMatrix4(m); const ys = P.map((t) => t.y); if (Math.max(...ys) - Math.min(...ys) > .05 || ys[0] < 33.5 || ys[0] > 63.4) continue; if (over(277.45, 7.3)) ceilings++; for (const [x, z] of [[275.5, 3.9], [275.95, 4.35], [276.45, 4.85]]) if (over(x, z)) found.push(`${ys[0].toFixed(2)} at ${x}`); }
+    }); return { found, ceilings };
+  });
+  expect(flat.ceilings).toBeGreaterThan(2); expect(flat.found).toEqual([]); expect(errors).toEqual([]);
+});
+
 test('the stairs lead from deck 1 to the bridge and down again, and the lift stops at every deck', async ({ page }) => {
   const errors = await open(page); await teach(page);
   const result = await page.evaluate(() => {
@@ -266,7 +280,7 @@ test('the walk starts and ends with its keys, opens details, and goes dark in a 
   const lamps = () => page.evaluate(() => (window as any).app.vessel.walk.lamps); expect((await lamps()).main).toBeGreaterThan(0.95);
   await page.evaluate(() => { const { app } = window as any; app.vessel.walk.walker.place(4, 277.45, 10, -1.57); app.simEngine.triggerBlackout(app.getState(), () => app.refresh()); app.refresh(); });
   await page.waitForFunction(() => (window as any).app.vessel.walk.lamps.main < 0.1, null, { timeout: 8000 }); expect((await lamps()).emergency).toBeGreaterThan(0.35);
-  await page.evaluate(() => (window as any).app.vessel.walk.walker.place(1, 277.45, 10, -1.57)); await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden(); await expect(page.locator('#viewTools')).toBeVisible(); const end = await view(); expect(end.walking).toBe(false); expect(end.fov).toBe(43);
+  await page.evaluate(() => (window as any).app.vessel.walk.walker.place(1, 277.45, 10, -1.57)); await expect(page.locator('#details')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('#details')).toBeHidden(); await expect(page.locator('#walkHud')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('#walkHud')).toBeHidden(); await expect(page.locator('#viewTools')).toBeVisible(); const end = await view(); expect(end.walking).toBe(false); expect(end.fov).toBe(43);
   // The ship is whole again
   const whole = await page.evaluate(() => { const s = (window as any).app.vessel.hull.userData.twinIsland; const v = (window as any).app.vessel, moved = s.group.children.filter((o: any) => o.userData.whole && o.userData.whole.some((x: number, i: number) => x !== o.instanceMatrix.array[i])).length; return { house: s.house, hidden: [...s.hidden], moved, shown: s.group.visible, walkOn: s.walkOn.value, wires: v.realWires, dressed: v.dressed.size, cablesAt: v.cablesAt }; }); expect(whole.house.below).toBe(99); expect(whole.hidden).toEqual(['bridge-room', ...Array.from({ length: 9 }, (_, i) => `hold-${i + 1}`), 'near', 'walk-slab', 'walk-casing']); expect(whole).toMatchObject({ moved: 0, shown: true, walkOn: 0, wires: false, dressed: 0, cablesAt: 0 }); expect(errors).toEqual([]);
 });

@@ -110,8 +110,8 @@ function lights(scene: THREE.Scene): { key: THREE.DirectionalLight; hemi: THREE.
   scene.add(rim);
   return { key, hemi, rim };
 }
-/** Machines that keep their labels in the tank view: they fill, empty or treat tanks. */
-const TANK_MACHINES = new Set(TANKS.flatMap((t) => t.serves));
+/** The only machines in the tank view: what moves and cleans the liquids in the tanks. */
+const TANK_PUMPS = new Set(['ballast', 'bilge', 'purifier', 'fuelPump', 'lubePump1', 'lubePump2', 'cooling1', 'cooling2', 'fwPump1', 'fwPump2']);
 /** Metres a second in a knot. */
 const KNOT = 0.5144;
 /** Machines that stand on the bridge. */
@@ -244,7 +244,7 @@ export class VesselView {
     this.controls.maxDistance = 260;
     this.controls.maxPolarAngle = Math.PI * .62;
     this.scene.add(this.hull);
-    this.openSea.swell = (x, z) => this.water.heightAt(x, z); this.around.add(this.openSea.group); this.calm.add(this.around, this.water.group); this.calm.matrixAutoUpdate = false; this.scene.add(this.openSea.sky, this.calm);
+    this.openSea.swell = (x, z) => this.water.heightAt(x, z); this.around.add(this.openSea.group); this.calm.add(this.around, this.water.group); this.calm.matrixAutoUpdate = false; this.water.sway = this.calm.matrix; this.scene.add(this.openSea.sky, this.calm);
     const own = this.camera.updateMatrixWorld; this.camera.updateMatrixWorld = (force) => { own.call(this.camera, force); this.sway.seen(this.camera.matrixWorld, this.ashore); this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert(); };
     this.scene.add(this.vfxBatch);
     this.initQuarksVfx();
@@ -329,14 +329,20 @@ export class VesselView {
     this.camera.aspect = w / h;
     // The list of tanks or instruments covers the left of a wide stage and the bottom of a narrow one: centre the ship in what is left.
     this.covered = !this.tanksShown && !((this.instrumentsShown || this.hvShown || this.bridgeShown || this.roomsShown || this.hold || this.tracing) && !this.caption) ? { x: 0, y: Math.min(this.caption, h * .45) } : w > 620 ? { x: 262, y: 0 } : { x: 0, y: h * .42 };
-    if (this.covered.x || this.covered.y) this.camera.setViewOffset(w, h, -this.covered.x / 2, this.covered.y / 2, w, h); else this.camera.clearViewOffset();
-    this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
+    this.centre(); this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
     if (this.framed && this.boxes) {
       const to = this.framedView();
       if (this.flight) this.flight.to = to; else { this.camera.position.copy(to[0]); this.controls.target.copy(to[1]); this.controls.update(); }
     }
     // Resizing clears the canvas after this frame was drawn; draw again so it never shows blank.
     this.renderer.render(this.scene, this.camera);
+  }
+  /** Width of the details card on the right. The ship makes room for it only when the camera flies somewhere, so that nothing moves away under a click. */
+  private aside = { wide: 0, to: 0, now: 0 };
+  setAside(width: number) { this.aside.wide = this.host.clientWidth > 900 ? width : 0; if (!width) this.aside.to = 0; }
+  private centre() {
+    const w = this.host.clientWidth, h = this.host.clientHeight, x = this.covered.x - this.aside.now;
+    if (x || this.covered.y) this.camera.setViewOffset(w, h, -x / 2, this.covered.y / 2, w, h); else this.camera.clearViewOffset();
   }
   private click(event: MouseEvent) {
     if (this.walking || this.pointerDown.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 5) return;
@@ -350,7 +356,7 @@ export class VesselView {
     // Things on the quay are picked by their boxes, unless a machine is in front
     const quay = this.port && this.inPort ? this.port.pick(this.ray.ray) : null;
     if (quay && (!hit || quay.distance < hit.distance)) return this.onSelect(quay.id);
-    if (hit) this.onSelect((hit.object.userData.eqId ?? hit.object.userData.edgeId) as string);
+    this.onSelect(hit ? (hit.object.userData.eqId ?? hit.object.userData.edgeId) as string : ''); // the sea, the sky or the hull: nothing is picked
   }
   private aim(event: MouseEvent) {
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -480,7 +486,7 @@ export class VesselView {
   private fittings?: THREE.Group | null;
   /** The coolers, tanks, pipes and ducts round the engines. Made when they are first seen. */
   private showFittings(on: boolean) {
-    if (this.arcDuct ??= this.hull.getObjectByName('ArcPressureReliefDuct')) this.arcDuct.visible = !this.walking; // the walk has its own, with lamp light on it
+    if (this.arcDuct ??= this.hull.getObjectByName('ArcPressureReliefDuct')) this.arcDuct.visible = !this.walking && !this.cableView && !this.tanksShown; // the walk has its own, with lamp light on it
     if (this.fittings) this.fittings.visible = on; if (!on || this.fittings !== undefined) return; this.fittings = null;
     void Promise.all([import('./ship-fit'), import('./rooms'), import('./equipment'), import('./walk-parts').then((m) => m.loadWalkParts())]).then(([{ allFittings }, { inScene }, { bodyMaterial }]) => { const m = new THREE.Group(); for (const g of allFittings()) { const part = new THREE.Mesh(g, bodyMaterial); part.raycast = () => {}; m.add(part); } m.name = 'Engine room fittings'; m.applyMatrix4(inScene); this.fittings = m; this.scene.add(m); this.fadeOthers(true); });
   }
@@ -796,11 +802,14 @@ export class VesselView {
   setFeederLoadRatios(ratios: Record<string, number>) {
     this.feederLoadRatios = ratios;
   }
-  private fadedFor = '';
-  /** On the see-through ship, the picked machine stays as it is and the others fade. With nothing picked, all are fully seen. */
+  private fadedFor = ''; private sawPumps = false;
+  /** The view of the cables alone: the way of the power, without pipes, coolers and ducts. */
+  private get cableView() { return this.cablesShown && !this.tanksShown && !this.instrumentsShown && !this.hvShown; }
+  private sawCables = false;
+  /** On the see-through ship, the picked machine stays as it is and the others fade. With nothing picked, or among the cables, all are fully seen. */
   private fadeOthers(again = false) {
     const run = connections.find((c) => c.id === this.selection), keep = this.tracing ? [...this.tracing.keep] : run ? [run.from, run.to] : this.objects.has(this.selection) ? [this.selection] : [];
-    const on = (keep.length > 0 || !!this.tracing) && !this.walking && !this.roomsShown && (!this.solid || !this.hullShown), key = on ? `:${keep.join()}` : ''; if (key === this.fadedFor && !again) return;
+    const on = (keep.length > 0 || !!this.tracing) && !this.walking && !this.roomsShown && (!this.solid || !this.hullShown) && (!!this.tracing || !this.cableView), key = on ? `:${keep.join()}` : ''; if (key === this.fadedFor && !again) return;
     this.fadedFor = key; for (const [id, machine] of this.objects) fadeEquipment(machine, on && !keep.includes(id));
     if (this.fittings) fadeEquipment(this.fittings, on); const quiet = on && !!this.tracing; for (const o of [this.hull.userData.wireDucts, this.hull.userData.arcDuct]) if (o && quiet !== !!o.userData.quiet) { o.userData.quiet = quiet; fadeEquipment(o, quiet); }
   }
@@ -859,8 +868,8 @@ export class VesselView {
     }
   }
   setShell(visible: boolean) { this.hullShown = visible; this.fadeOthers(); setVesselHullVisible(this.hull, visible); this.water.setSolid(this.solid && visible); this.applyShadows(); }
-  /** The tank view: tanks and pipes in, power cables out (unless the real wires are on). */
-  setTanks(visible: boolean) { this.tanksShown = visible; this.tanks.group.visible = visible || this.instrumentsShown; this.resize(); if (this.state) this.update(this.state, this.live, this.selection); }
+  /** The tank view: tanks, pipes, valves and their pumps, and nothing else of what is inside or on top of the ship. */
+  setTanks(visible: boolean) { this.tanksShown = visible; if (visible) for (const id of TANK_PUMPS) void this.objects.get(id)!.userData.load(); this.tanks.group.visible = visible || this.instrumentsShown; this.resize(); if (this.state) this.update(this.state, this.live, this.selection); }
   /** `shown` gives a tank's volume in m³, `flow` the m³/h through each pipe. */
   updateTanks(shown: (id: string) => number, percent: (id: string) => number, flow: Record<string, number>) {
     if (!this.tanksShown && !this.instrumentsShown) return;
@@ -927,7 +936,7 @@ export class VesselView {
   /** Camera and target of the closest view that keeps a box in frame, from the port quarter, where the machinery is. */
   private viewOf(box: THREE.Box3, target = box.getCenter(new THREE.Vector3()), from: [number, number, number] = [-.45, .5, -1]): [THREE.Vector3, THREE.Vector3] {
     const direction = new THREE.Vector3(...from).normalize(), right = new THREE.Vector3().crossVectors(UP_AXIS, direction).normalize(), up = new THREE.Vector3().crossVectors(direction, right);
-    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * .93, tanV = half * (1 - this.covered.y / this.host.clientHeight), tanH = half * this.camera.aspect * (1 - this.covered.x / this.host.clientWidth);
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * .93, tanV = half * (1 - this.covered.y / this.host.clientHeight), tanH = half * this.camera.aspect * (1 - (this.covered.x + this.aside.to) / this.host.clientWidth);
     let distance = 0;
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
       const p = new THREE.Vector3(x, y, z).sub(target);
@@ -962,7 +971,7 @@ export class VesselView {
     if (this.walking) return;
     this.watchWork(null);
     ids = ids?.filter((id) => this.objects.has(id) || this.port?.boxes.has(id as PortId) || this.instruments?.boxes.has(id) || this.hv?.boxes.has(id) || this.bridgeView?.boxes.has(id) || this.bridgeView?.frames.has(id) || this.roomsView?.frames.has(id) || this.roomsView?.boxes.has(id) || this.drills?.frames.has(id) || tankById[id] || id.startsWith('hold-')); // the quay may still be loading
-    this.framed = ids?.length ? ids : 'ship';
+    this.framed = ids?.length ? ids : 'ship'; this.aside.to = this.aside.wide;
     this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: this.framedView(), t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 };
   }
   private updateLabels() {
@@ -1016,7 +1025,7 @@ export class VesselView {
     }
     for (const [id, label] of entries) {
       if (id === this.selection && shown) continue;
-      const near = this.hovered === id || !this.overlay && this.openGroup?.members.includes(id) || (this.overlay ? false : this.tanksShown ? TANK_MACHINES.has(id) : eye.distanceTo(this.objects.get(id)!.position) < NEAR);
+      const near = this.hovered === id || !this.overlay && this.openGroup?.members.includes(id) || (this.overlay ? false : this.tanksShown ? TANK_PUMPS.has(id) : eye.distanceTo(this.objects.get(id)!.position) < NEAR);
       if (shown && near && this.objects.get(id)!.visible && (id === this.hovered || this.isEquipmentInFilter(id))) name(id, label); else label.style.display = 'none';
     }
   }
@@ -1035,18 +1044,24 @@ export class VesselView {
     const sea = Math.min(.5, (time - this.lastTime) / 1000), dt = Math.min(.05, sea);
     this.keepPace((time - this.lastTime) / 1000);
     if (this.flight) this.fly(dt);
+    if (this.aside.now !== this.aside.to) { const way = this.aside.to - this.aside.now; this.aside.now = still || Math.abs(way) < 1 ? this.aside.to : this.aside.now + way * (1 - Math.exp(-dt * 7)); if (!this.walking) { this.centre(); this.camera.updateProjectionMatrix(); } }
     this.phase += dt; this.lastTime = time;
     if (!this.host.clientWidth || !this.host.clientHeight) return;
     // Behind solid plating the machinery cannot be seen, so it is neither moved nor drawn (unless the camera is inside).
     const eye = this.camera.position;
     const showInterior = !this.solid || !this.hullShown || (Math.abs(eye.z) < shell.halfBreadth(eye.x, eye.y) && eye.y < SHIP.house.roof);
-    const showCables = this.cablesShown && showInterior && (!this.tanksShown && !this.instrumentsShown && !this.hvShown || this.realWires);
+    const showCables = this.cablesShown && showInterior && !this.tanksShown && (!this.instrumentsShown && !this.hvShown || this.realWires);
+    if (this.cableView !== this.sawCables) { this.sawCables = this.cableView; this.fadeOthers(); }
     const wired = this.walking ? this.walkDecks.some((n) => BELOW.includes(n)) : showCables; if (this.cables) this.cables.group.visible = wired;
-    this.hull.userData.wireDucts.visible = wired;
+    this.hull.userData.wireDucts.visible = wired && (this.walking || this.realWires); // the ducts belong to the real wires
     if (this.walking) this.walkOn(Math.min(.1, sea)); else { this.liftHouse(dt); this.liftRoof(dt); } if (this.bridgeShown && this.bridgeView) this.bridgeView.distance = this.camera.position.distanceTo(this.controls.target) * GA.hull.metresPerUnit; if (this.bridgeShown) this.bridgeView?.tick(dt, this.roof, ROOF_RISE);
-    this.showFittings(!this.walking && showInterior && (!this.roomsShown || this.openLevel === 'below') && !this.tanksShown);
+    this.showFittings(!this.walking && showInterior && (!this.roomsShown || this.openLevel === 'below') && !this.tanksShown && !this.cableView);
     for (const id of this.interior) this.objects.get(id)!.visible = this.walking ? !LAMPS.has(id) && this.walkDecks.some((n) => machinesOn(n).has(id)) && this.walk!.sees(id) : (showInterior || this.roof > 0 && ON_BRIDGE.has(id) || this.roomsShown && !!this.openLevel && IN_HOUSE.has(id)) && this.inView(id);
-    this.tendHold(dt); for (const id of ON_HATCH) { const x = vesselLayout[id].position[0]; this.objects.get(id)!.visible = !this.hold || x < ux(this.hold.x0) || x > ux(this.hold.x1); }
+    const onlyPumps = this.tanksShown && !this.walking;
+    if (onlyPumps) { const picked = this.selectedEquipment(); for (const [id, machine] of this.objects) machine.visible = id === picked || showInterior && TANK_PUMPS.has(id); }
+    else if (this.sawPumps) for (const [id, machine] of this.objects) if (!this.interior.has(id)) machine.visible = true;
+    this.sawPumps = onlyPumps;
+    this.tendHold(dt); if (!onlyPumps) for (const id of ON_HATCH) { const x = vesselLayout[id].position[0]; this.objects.get(id)!.visible = !this.hold || x < ux(this.hold.x0) || x > ux(this.hold.x1); }
     if (this.tanksShown || this.instrumentsShown) this.tanks.tick(dt);
     if (this.drillShown && this.drills) { this.drills.tick(dt); this.lookAtBoats(); }
     if (this.instruments) { this.instruments.group.visible = this.instrumentsShown && showInterior; if (this.instrumentsShown) this.instruments.tick(dt); }
@@ -1057,7 +1072,7 @@ export class VesselView {
     this.around.rotation.y = this.inPort ? 0 : bridge.yaw;
     for (const r of RUDDERS) r.rotation.y = rudderAngle;
     // True time, also when frames are slow, so that the ship keeps its true speed
-    if (this.shipSpeedKn !== undefined) this.water.tick(sea, this.shipSpeedKn * KNOT); if (!this.inPort) this.openSea.tick(sea, this.water.speed); this.hull.userData.waveFlag?.(this.phase);
+    if (this.shipSpeedKn !== undefined) { this.water.tick(sea, this.shipSpeedKn * KNOT); this.water.solve(this.renderer); } if (!this.inPort) this.openSea.tick(sea, this.water.speed); this.hull.userData.waveFlag?.(this.phase);
     this.sway.tick(sea, (x, z) => this.water.heightAt(x, z, false), this.inPort ? 0 : this.drillShown ? .3 : 1); this.calm.matrix.copy(this.sway.world); this.calm.matrixWorldNeedsUpdate = true; this.water.stern.visible = this.solid && this.hullShown && !this.hold && !this.walking && !this.inPort;
     if (this.inPort) { this.port?.tick(dt); this.harbour?.tick(sea); if (this.harbour) this.port?.follow(this.harbour.works); this.watch(); } const evening = Number(this.bridgeShown && !!this.bridgeView?.dusk), dimTo = this.xray && this.inPort ? 1 : evening * .82; this.toEvening(evening, dt); dim.value += Math.max(-dt * 2, Math.min(dt * 2, dimTo - dim.value));
     // Seen from far off, nothing is close to the lens: starting further out keeps surfaces apart that lie nearly in one plane
@@ -1079,7 +1094,7 @@ export class VesselView {
       }
     }
     this.vfxBatch.update(dt);
-    const open = !this.walking || !this.walk?.group.visible || this.walkDecks.includes(DECK); this.calm.visible = this.openSea.sky.visible = open; if (this.port) this.port.group.visible = this.harbour!.group.visible = this.inPort && open; if (this.walking && this.walk?.group.visible) { this.walk.group.updateWorldMatrix(true, false); this.walk.look3d(this.camera); }
+    const open = !this.walking || !this.walk?.group.visible || this.walkDecks.includes(DECK); this.calm.visible = this.openSea.sky.visible = this.water.seen = open; if (this.port) this.port.group.visible = this.harbour!.group.visible = this.inPort && open; if (this.walking && this.walk?.group.visible) { this.walk.group.updateWorldMatrix(true, false); this.walk.look3d(this.camera); }
     if (open) { this.calm.updateMatrixWorld(); this.water.lookFrom(this.camera); }
     if (this.holding) return;
     this.sharpness?.begin(); this.renderer.render(this.scene, this.camera); this.sharpness?.end();
