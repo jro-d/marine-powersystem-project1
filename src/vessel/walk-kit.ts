@@ -121,7 +121,7 @@ export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: TH
     for (const s of [-1, 1]) { if (d.kind === 'wing') windowFrame(b, [w / 2, 1.475, s * t], [0, 0, s], w - 0.28, 0.85, 0xb4bec1, 0.24); for (const h of [0.3, 1.02, 1.78]) b.part('doorhinge', 0xb4bec1, [0.012, h, s * t], [0, 0, s]); }
     if (d.kind === 'wing') b.part('closer', DARK, [0.3, 1.985, -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? t : -t], [0, 0, -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? 1 : -1]);
   }
-  const mesh = new THREE.Mesh(b.geometry(), material); group.add(mesh);
+  const mesh = new THREE.Mesh(b.geometry(), material); mesh.userData.moves = true; group.add(mesh);
   // The hinges are on the side where the open door is out of the way
   const room = (h: 1 | -1) => { let least = 9; for (let r = 0.25; r < w; r += 0.1) { const along = d.mid + h * (d.width / 2 - 0.05), away = d.at + d.into * (0.1 + r); least = Math.min(least, d.along === 'z' ? map.clear(away, along) : map.clear(along, away)); } return least; };
   if (!out && d.kind !== 'wing') d.hinge = room(1) >= room(-1) ? 1 : -1;
@@ -151,7 +151,7 @@ export function slidingLeaf(d: Door, y: number, group: THREE.Object3D, material:
   put(0x8fa6ae, 0.066, 0.1, 0.035, 2.05, -w, w); for (const at of [0.3, 0.75, 1.2, 1.65]) put(0x7f969e, 0.1, 0.135, at, at + 0.07, -w + 0.02, w - 0.02); for (const z of [-w + 0.02, w - 0.08]) put(0x7f969e, 0.1, 0.135, 0.06, 2.03, z, z + 0.06);
   // Black and yellow along the edge that closes
   const edge = -h * (w - 0.035); for (let i = 0; i < 12; i++) for (const [p, q] of [[0.061, 0.066], [0.1351, 0.137]]) put(i % 2 ? 0x24292c : YELLOW, p, q, 0.06 + i * 0.164, 0.06 + (i + 1) * 0.164, edge - 0.03, edge + 0.03);
-  const mesh = new THREE.Mesh(b.geometry(), material), lamps = (['green', 'red', 'amber'] as const).map((name, i) => { const c = -h * (d.width / 2 + 0.21), m = new THREE.Mesh(mergeGeometries([-1, 1].map((k) => new THREE.CylinderGeometry(0.028, 0.028, 0.03, 12).rotateZ(Math.PI / 2).translate(k * 0.11, 1.64 + (i === 1 ? 0.12 : i === 2 ? 0.06 : 0), c))), lampOff); m.position.set(d.at, y, d.mid); group.add(m); return { m, name }; }); group.add(mesh);
+  const mesh = new THREE.Mesh(b.geometry(), material), lamps = (['green', 'red', 'amber'] as const).map((name, i) => { const c = -h * (d.width / 2 + 0.21), m = new THREE.Mesh(mergeGeometries([-1, 1].map((k) => new THREE.CylinderGeometry(0.028, 0.028, 0.03, 12).rotateZ(Math.PI / 2).translate(k * 0.11, 1.64 + (i === 1 ? 0.12 : i === 2 ? 0.06 : 0), c))), lampOff); m.position.set(d.at, y, d.mid); group.add(m); return { m, name }; }); mesh.userData.moves = true; group.add(mesh);
   const light = (name: keyof typeof LAMPS, on: boolean) => { lamps.find((l) => l.name === name)!.m.material = on ? doorLamp[name] : lampOff; };
   const move = (open: number) => { mesh.position.set(d.at, y, d.mid + h * open * (d.width + 0.1)); light('green', open === 0); light('red', open > 0); light('amber', open > 0 && open < 1 && performance.now() % 500 < 260); }; move(0); return { door: d, shown: 0, move };
 }

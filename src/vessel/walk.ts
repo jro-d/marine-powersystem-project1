@@ -26,6 +26,7 @@ import { tankById } from '../core/tanks';
 import { hasPower } from '../core/trace';
 import { PipeWork, SERVICES, type Piece } from './pipe-work';
 import { pipeWork } from './trace';
+import { REGIONS } from './soft-shade';
 import { ceilingSurface, DARK, doorLeaf, fill, floorSurface, glass, HEAD, lampOn, lampSafe, LEAF, OUTSIDE, PANEL, parts, RAIL, SHAFT, sheet, sheets, Signs, SILL, sizeOf, SKIRT, split, stamp, STEEL, WALL, type Deck, type Leaf, type Put, type Thing, type V3 } from './walk-kit';
 
 /** Devices of the bridge that stand there twice, one on each side of the middle. */
@@ -50,7 +51,7 @@ export class WalkView {
 
   /** `machines`: those that stand on a deck, loaded. `devices`: what the bridge shows. */
   constructor(private machines: Machines, private devices: () => { group: THREE.Object3D; things: { id: string; name: string; box: THREE.Box3 }[] }, private yard: () => Yard, /** Every machine and tank with its box, in metres. */ private boxes: () => { id: string; box: THREE.Box3 }[]) {
-    this.group.name = 'Inside the ship'; toScene(this.group); this.group.add(this.car);
+    this.group.name = 'Inside the ship'; this.car.userData.moves = true; toScene(this.group); this.group.add(this.car);
     this.carLight = new DeckLight([274.4, 276.75, 3.1, 5.6], 0, [{ box: [274.4, 276.75, 3.1, 5.6], height: 2.12, floor: 0x9fb4c4, lamps: [{ kind: 'emergency', at: [CAR.x, 2.08, CAR.z], half: [0.4, 0.2], power: 2.6 }] }]);
   }
   /** Build a deck the first time it is needed. */
@@ -133,7 +134,7 @@ export class WalkView {
     for (const { box: [p, q, r, s] } of lamps) for (const [e, f, g, h] of [[p - 0.03, q + 0.03, r - 0.03, r], [p - 0.03, q + 0.03, s, s + 0.03], [p - 0.03, p, r, s], [q, q + 0.03, r, s]]) b.box(0xd9dcda, e, f, y + CEILING - 0.03, y + CEILING, g, h);
 
     // Door frames, and the names of the rooms over the doors
-    const signs = new Signs(), air = new Signs(8), light = new DeckLight([269.8, 285.2, -24.2, 24.2], y, spaces, [under], { wear: 0.12 }), leaves: Leaf[] = [], targets: Deck['doors'] = [], paint = light.of(bodyMaterial);
+    const signs = new Signs(), air = new Signs(8), light = new DeckLight([269.8, 285.2, -24.2, 24.2], y, spaces, [under], { region: REGIONS.house, wear: 0.12 }), leaves: Leaf[] = [], targets: Deck['doors'] = [], paint = light.of(bodyMaterial);
     for (const d of doors) {
       const w = { along: d.along, at: d.at }, l = d.mid - d.width / 2, r = d.mid + d.width / 2; const outer = d.kind === 'outside', deep = outer ? 0.22 : 0.13;
       const hit = d.along === 'z' ? new THREE.Box3(new THREE.Vector3(d.at - 0.12, y, l), new THREE.Vector3(d.at + 0.12, y + 2.1, r)) : new THREE.Box3(new THREE.Vector3(l, y, d.at - 0.12), new THREE.Vector3(r, y + 2.1, d.at + 0.12)); targets.push({ door: d, box: hit });
@@ -256,7 +257,7 @@ export class WalkView {
     const open = new Build(); open.fine = true; wheelhouse(b, open, openings, sill, y + 2.5, top);
     const lamps: [number, number, boolean][] = [], list: Lamp[] = []; for (const z of [-15, -9, -3, 3, 9, 15]) for (const x of [274.5, 283.2]) { const safe = x > 280 && Math.abs(z) === 3; lamps.push([x, z, safe]); list.push({ kind: safe ? 'emergency' : 'main', at: [x, 2.92, z], half: [0.3, 0.3], power: 7 }); }
     for (const z of [-13, 0, 13]) list.push({ kind: 'day', at: [W.fore - 0.1, 1.85, z], half: [0, 6], power: 26, face: ['x', -1] }); list.push({ kind: 'day', at: [283.5, 1.85, W.wide], half: [2.5, 0], power: 14, face: ['z', -1] });
-    const light = new DeckLight([269.8, 287, -31, 31], y, [{ box: [W.aft, W.fore, -W.wide, W.wide], height: 2.94, floor: 0x5f7a86, lamps: list, ambient: 1.7 }], [under]);
+    const light = new DeckLight([269.8, 287, -31, 31], y, [{ box: [W.aft, W.fore, -W.wide, W.wide], height: 2.94, floor: 0x5f7a86, lamps: list, ambient: 1.7 }], [under], { region: REGIONS.house });
     const carpet = floorSurface('blue', 0x5f7a86), roof = ceilingSurface(); group.add(new THREE.Mesh(mergeGeometries([sheets(W.aft, W.step + 0.2, -W.narrow, W.narrow, y + 0.004, false, hole), sheet(W.step + 0.2, W.fore - 0.07, -W.wide, W.wide, y + 0.004)]), carpet), new THREE.Mesh(sheet(W.aft, W.fore, -W.wide, W.wide, top, true), roof));
     for (const safe of [false, true]) { const own = lamps.filter((l) => l[2] === safe), m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.02, 0.6), safe ? lampSafe : lampOn, own.length); own.forEach(([x, z], i) => { m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, top - 0.012, z)); }); group.add(m); }
     const signs = new Signs(), air = new Signs(8), leaves: Leaf[] = [], targets: Deck['doors'] = [], paint = light.of(bodyMaterial);
