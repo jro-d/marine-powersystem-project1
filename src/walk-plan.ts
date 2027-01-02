@@ -1,5 +1,6 @@
 // The deck plan for somebody who walks through the ship: a small one in the corner that turns with them, and a large one of every floor,
 // from which they can go to a place. Both are drawn from the free floor of the walk, so they show what can be walked on and nothing else.
+import { inSteps } from './vessel/lean';
 import { FLOORS, floorOfLevel, freeFloor, placeAt, type Floor, type FreeFloor } from './core/walk-guide';
 import { CAR, STAIRS, type Walker } from './core/walk';
 import { BULKHEADS, PLACES } from './core/walk-ship';
@@ -15,14 +16,18 @@ class Sheets {
   private free = new Map<number, FreeFloor>(); private made = new Map<string, HTMLCanvasElement>();
   constructor(private walker: () => Walker | undefined) {}
   floor(n: number): FreeFloor | null { const w = this.walker(), own = this.free.get(n); if (own || !w) return own ?? null; const f = freeFloor(w, PLACES, n); if (f) this.free.set(n, f); return f; }
-  picture(n: number, look: Look): HTMLCanvasElement | null {
-    const key = `${n}${look.floor}`, old = this.made.get(key); if (old) return old; const f = this.floor(n); if (!f) return null;
+  private making = new Set<string>();
+  /** The picture of a floor, if it is there. Otherwise it is drawn bit by bit, and there a moment later. */
+  soon(n: number, look: Look) { const key = `${n}${look.floor}`, old = this.made.get(key); if (!old && !this.making.has(key)) { this.making.add(key); void inSteps(this.drawing(n, look)).finally(() => this.making.delete(key)); } return old ?? null; }
+  picture(n: number, look: Look): HTMLCanvasElement | null { const key = `${n}${look.floor}`; if (!this.made.has(key)) for (const _ of this.drawing(n, look)) void _; return this.made.get(key) ?? null; }
+  private *drawing(n: number, look: Look): Generator<undefined, void, undefined> {
+    const key = `${n}${look.floor}`, w = this.walker(); let f = this.free.get(n); if (!f) { f = w && freeFloor(w, PLACES, n, true) || undefined; if (!f) return; yield* f.filling(); this.free.set(n, f); } yield;
     const { nx, nz, cell, dist } = f.map, thick = Math.round((cell > 0.09 ? 0.3 : nx * cell > 50 ? 0.25 : 0.14) / cell), mx = nx + 2 * EDGE, c = document.createElement('canvas'), g = c.getContext('2d')!, im = g.createImageData(c.width = mx, c.height = nz + 2 * EDGE), px = im.data, a = rgb(look.floor), b = rgb(look.line);
     const paint = (i: number, j: number, [r, s, t]: number[]) => { const k = (j + EDGE) * mx + i + EDGE; px[k * 4] = r; px[k * 4 + 1] = s; px[k * 4 + 2] = t; px[k * 4 + 3] = 255; };
-    for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) if (f.kind[k]) paint(i, j, a);
+    for (let j = 0, k = 0; j < nz; j++) { for (let i = 0; i < nx; i++, k++) if (f.kind[k]) paint(i, j, a); if (j % 60 === 0) yield; }
     // Whatever stands at the edge of the floor gives the line of a wall or a machine. The edge of the map counts as a wall
-    for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) if (f.kind[k] === 2) for (let r = 1; r <= thick; r++) for (const [u, v] of [[i + r, j], [i - r, j], [i, j + r], [i, j - r]]) if (u <= 0 || v <= 0 || u >= nx - 1 || v >= nz - 1 || dist[v * nx + u] <= 0) paint(u, v, b);
-    g.putImageData(im, 0, 0); this.made.set(key, c); return c;
+    for (let j = 0, k = 0; j < nz; j++) { for (let i = 0; i < nx; i++, k++) if (f.kind[k] === 2) for (let r = 1; r <= thick; r++) for (const [u, v] of [[i + r, j], [i - r, j], [i, j + r], [i, j - r]]) if (u <= 0 || v <= 0 || u >= nx - 1 || v >= nz - 1 || dist[v * nx + u] <= 0) paint(u, v, b); if (j % 30 === 0) yield; }
+    g.putImageData(im, 0, 0); this.made.set(key, c);
   }
   /** Stairs, ladders and the lift. The canvas is in metres. */
   signs(g: CanvasRenderingContext2D, n: number, look: Look, dot: number) {
@@ -37,7 +42,7 @@ class Sheets {
     if (n < 9) { const { x, z, half: h } = CAR; g.fillRect(x - h, z - h, h * 2, h * 2); g.beginPath(); g.rect(x - h, z - h, h * 2, h * 2); g.moveTo(x - h, z - h); g.lineTo(x + h, z + h); g.moveTo(x + h, z - h); g.lineTo(x - h, z + h); g.stroke(); }
     for (const l of PLACES.ladders) if (l.low === n || l.high === n) { g.beginPath(); for (let u = -0.3; u <= 0.31; u += 0.2) { g.moveTo(l.x - 0.25, l.z + u); g.lineTo(l.x + 0.25, l.z + u); } g.rect(l.x - 0.25, l.z - 0.3, 0.5, 0.6); g.stroke(); }
   }
-  draw(g: CanvasRenderingContext2D, n: number, look: Look, dot: number) { const p = this.picture(n, look); if (!p) return false; const m = this.floor(n)!.map; g.imageSmoothingQuality = 'high'; g.drawImage(p, m.x0 - EDGE * m.cell, m.z0 - EDGE * m.cell, p.width * m.cell, p.height * m.cell); this.signs(g, n, look, dot); return true; }
+  draw(g: CanvasRenderingContext2D, n: number, look: Look, dot: number, later = false) { const p = later ? this.soon(n, look) : this.picture(n, look); if (!p) return false; const m = this.floor(n)!.map; g.imageSmoothingQuality = 'high'; g.drawImage(p, m.x0 - EDGE * m.cell, m.z0 - EDGE * m.cell, p.width * m.cell, p.height * m.cell); this.signs(g, n, look, dot); return true; }
 }
 
 const arrow = (g: CanvasRenderingContext2D, s: number, color: string, edge: string) => { g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * 0.72, s * 0.68); g.lineTo(-s * 0.36, 0); g.lineTo(-s * 0.72, -s * 0.68); g.closePath(); g.fillStyle = color; g.strokeStyle = edge; g.lineWidth = s * 0.16; g.lineJoin = 'round'; g.stroke(); g.fill(); };
@@ -88,7 +93,7 @@ export class WalkPlan {
   private last = '';
   private drawSmall(w: Walker) {
     const n = w.level, key = `${n} ${w.x.toFixed(2)} ${w.z.toFixed(2)} ${w.yaw.toFixed(3)}`; if (key === this.last || !n) return; this.last = key; const c = this.mini, g = c.getContext('2d')!, s = (n === 10 ? 4.2 : n === 15 ? 6 : 8.5) * 2;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height * 0.6); g.save(); g.rotate(-Math.PI / 2 - w.yaw); g.scale(s, s); g.translate(-w.x, -w.z); this.sheets.draw(g, n, DIM, 2.4 / s); g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height * 0.6); g.save(); g.rotate(-Math.PI / 2 - w.yaw); g.scale(s, s); g.translate(-w.x, -w.z); if (!this.sheets.draw(g, n, DIM, 2.4 / s, true)) this.last = ''; g.restore();
     // The bow, at the edge of the picture
     const a = -Math.PI / 2 - w.yaw, r = Math.min((c.width / 2 - 34) / Math.max(1e-6, Math.abs(Math.cos(a))), (Math.sin(a) < 0 ? c.height * 0.6 - 22 : c.height * 0.4 - 22) / Math.max(1e-6, Math.abs(Math.sin(a)))); g.font = '600 22px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#1b2429'; g.fillStyle = '#ffffff'; g.strokeText('Bow', Math.cos(a) * r, Math.sin(a) * r); g.fillText('Bow', Math.cos(a) * r, Math.sin(a) * r);
     g.rotate(-Math.PI / 2); arrow(g, 15, '#f3d27a', '#1b2429');

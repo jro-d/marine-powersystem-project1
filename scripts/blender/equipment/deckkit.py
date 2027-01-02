@@ -4,13 +4,15 @@ bridges, sockets for refrigerated containers, the bunker station, air conditioni
 All are in deck_kit.glb, each as its own node. Brackets, feet and sockets look to +x; the bunker station and the machines lie along x with
 -y outboard. What is 'white' takes the colour of the place (src/vessel/walk-parts.ts). Metres, z up, standing on z = 0."""
 import math
+import kit
 from mathutils import Vector as V
-from kit import add, bx, cx, cy, cz, cyl, lathe, prism, sweep, circ, torus, rrect, bolt, bolts, pipe, part, handwheel, gland, box, rect
+from kit import add, ball, bx, cx, cy, cz, cyl, lathe, prism, sweep, circ, torus, rrect, bolt, bolts, pipe, part, handwheel, gland, box, rect
 from deck import fitting
 from walkkit import dial
 
 P = 'white'
-NAMES = ['stay', 'cleat', 'shoe', 'ring', 'socket', 'bunker', 'acunit', 'ladderwinch']
+NAMES = ['stay', 'cleat', 'shoe', 'ring', 'socket', 'bunker', 'acunit', 'ladderwinch', 'reeferon', 'reeferoff', 'reeferfed', 'reeferstowed']
+kit.MATS.update({'plug': ('b8281f', 0, .46, 'paint'), 'lamp_on': ('2fe07f', 0, .2, 'lamp')}) # red: 440 V
 AT = {n: i * 8. for i, n in enumerate(NAMES)}
 
 def blind(x, y, z, r):
@@ -18,6 +20,41 @@ def blind(x, y, z, r):
     cy(y - .03, y, r + .11, P, x=x, z=z, seg=36, ch=.003); cy(y - .034, y - .03, r + .09, 'gasket', x=x, z=z, seg=36, ch=0); cy(y - .062, y - .034, r + .11, 'blue', x=x, z=z, seg=36, ch=.004)
     bolts((x, y - .062, z), (0, -1, 0), r + .075, 8, .012, 'galv', 22.5, 382.5); bolts((x, y, z), (0, 1, 0), r + .075, 8, .012, 'galv', 22.5, 382.5)
     sweep([V((x - .07, y - .06, z)), V((x - .07, y - .1, z)), V((x + .07, y - .1, z)), V((x + .07, y - .06, z))], circ(.009, 10), 'galv')
+
+def reefer_plug(o, d):
+    """Plug for 440 V and 32 A, pushed on at `o`; its cable leaves along `d`. The nose below is the key that lets it in one way only."""
+    o, d = V(o), V(d).normalized(); side = V((0, 1, 0)).cross(d).normalized()
+    cyl(o, o + d * .03, .043, 'cblack', seg=20, ch=0); cyl(o + d * .03, o + d * .115, .035, 'plug', r2=.03, seg=18, ch=0); cyl(o + d * .115, o + d * .165, .025, 'cblack', r2=.019, seg=14, ch=0)
+    bx(*[c for a in range(3) for c in ((o + d * .03 + side * .04)[a] - .009, (o + d * .03 + side * .04)[a] + .009)], 'plug', 0)
+def reefer_outlet(x, on):
+    """One socket outlet on the rail of a lashing bridge: 0 is where the cable would be held, the rail is .2 behind. The plug hangs down, so that water runs off."""
+    for s in (-1, 1): bx(x - .176, x - .162, s * .09 - .02, s * .09 + .02, -.5, .17, 'galv', 0); [bx(x - .225, x - .176, s * .09 - .02, s * .09 + .02, h - .028, h + .028, 'galv', 0) for h in (-.1, -.45)]
+    prism(rrect(.26, .31, .03, 0, .055, 3), x - .162, x + .012, 'plug', 'x', ch=0); prism(rrect(.235, .285, .025, 0, .055, 3), x + .012, x + .02, 'plug', 'x', ch=0)
+    for v in (-.1, .1): [cyl((x + .02, v, h), (x + .025, v, h), .007, 'galv', seg=6, ch=0) for h in (-.07, .18)]
+    # Switch: the handle stands up when it is on and lies across when it is off. A white stroke marks on, a ring marks off
+    cyl((x + .02, 0, .035), (x + .024, 0, .035), .058, 'cyellow', seg=24, ch=0); cyl((x + .024, 0, .035), (x + .036, 0, .035), .034, 'cblack', seg=18, ch=0); w, h = (.011, .046) if on else (.046, .011); bx(x + .036, x + .062, -w, w, .035 - h, .035 + h, 'cblack', 0)
+    w, h = (.003, .012) if on else (.012, .003); bx(x + .062, x + .063, -w, w, .035 + (.028 if on else 0) - h, .035 + (.028 if on else 0) + h, 'cwhite', 0)
+    bx(x + .02, x + .022, -.003, .003, .1, .112, 'cwhite', 0); torus((x + .021, .078, .035), 'x', .007, .0016, 'cwhite', 10, 4)
+    bx(x + .02, x + .0215, -.1, .055, .125, .177, 'cwhite', 0); cyl((x + .02, .086, .15), (x + .028, .086, .15), .019, 'cblack', seg=14, ch=0); ball((x + .028, .086, .15), .014, 'lamp_on' if on else 'black', 10, .6)
+    o = V((x + .005, 0, -.13)); d = V((.22, 0, -.975)).normalized(); cyl(o - d * .06, o, .047, 'cblack', seg=22, ch=0); cyl(o - d * .016, o - d * .004, .053, 'plug', seg=22, ch=0)
+    bx(x - .02, x + .03, .044, .062, -.145, -.128, 'galv', 0) # hinge of the cap
+    if on:
+        reefer_plug(o, d); q = o + d * .056 + V((0, .058, 0)); cyl(q, q + V((0, .014, 0)), .053, 'plug', seg=22, ch=0) # the open cap hangs beside the plug
+        bx(x + .035, x + .05, -.012, .012, -.165, -.09, 'galv', 0) # the bolt that the switch pushes down, which holds the plug
+    else: cyl(o, o + d * .016, .053, 'plug', seg=22, ch=0); bx(x + .045, x + .066, -.014, .014, -.15, -.138, 'plug', 0)
+def reefer_end(x, fed):
+    """Machinery end of a refrigerated container, 0 is the middle of its lower edge: guard of the fan, control panel, covers, and the tray with its cable."""
+    for v, w, a, b in ((.315, .655, .49, .52), (.315, .655, 1.655, 1.685), (-.325, .015, .52, 1.655), (.955, .015, .52, 1.655)): bx(x, x + .03, v - w, v + w, a, b, 'lgrey', 0)
+    for r, n in ((.16, 16), (.32, 20), (.48, 28)): torus((x + .045, .305, 1.06), 'x', r, .006, 'galv', n, 4)
+    for a in (0, 60, 120): c, s = math.cos(math.radians(a)) * .5, math.sin(math.radians(a)) * .5; cyl((x + .04, .305 - c, 1.06 - s), (x + .04, .305 + c, 1.06 + s), .006, 'galv', seg=4, ch=0)
+    cyl((x + .03, .305, 1.06), (x + .052, .305, 1.06), .05, 'dark', seg=14, ch=0)
+    bx(x, x + .05, -1.01, -.44, .9, 1.69, 'lgrey', 0); bx(x + .05, x + .053, -.9, -.55, 1.38, 1.6, 'cblack', 0); bx(x + .053, x + .0545, -.87, -.58, 1.43, 1.57, 'lens_b', 0); [bx(x + .05, x + .056, -.87 + i * .08, -.82 + i * .08, 1.28, 1.32, 'grey', 0) for i in range(4)]; bx(x + .05, x + .075, -.5, -.48, 1.02, 1.14, 'dark', 0)
+    for s in (-.56, .56): bx(x, x + .02, s - .44, s + .44, 1.8, 2.36, 'lgrey', 0); [bx(x + .02, x + .035, s + v - .03, s + v + .03, 1.84, 1.87, 'dark', 0) for v in (-.35, .35)]
+    bx(x, x + .004, -.86, -.28, .3, .82, 'cblack', 0); [bx(x, x + .085, v - .006, v + .006, .3, .82, 'lgrey', 0) for v in (-.866, -.274)]; bx(x, x + .085, -.872, -.268, .288, .3, 'lgrey', 0); bx(x + .077, x + .085, -.86, -.28, .3, .4, 'lgrey', 0)
+    for r, u in ((.15, .03), (.178, .045)) if fed else ((.13, .03), (.158, .032), (.178, .052)): torus((x + u, -.64, .58), 'x', r, .014, 'cyellow', 24, 6)
+    if not fed:
+        bx(x, x + .05, -.44, -.32, .74, .76, 'galv', 0); reefer_plug((x + .05, -.38, .72), (0, 0, -1)); cyl((x + .05, -.38, .72), (x + .05, -.38, .775), .046, 'cblack', seg=18, ch=0)
+        sweep([V((x + .05, -.38, .555)), V((x + .05, -.385, .48)), V((x + .05, -.44, .425)), V((x + .05, -.55, .41))], circ(.014, 6), 'cyellow')
 
 @fitting('deck_kit', detail=.85, least=.002, tris=90000, move={n: (n + '$', (x, 0, 0)) for n, x in AT.items()})
 def deck_kit():
@@ -109,3 +146,7 @@ def deck_kit():
         box((x - .2, 0, .42), (.34, .46, .6), P, .03); cx(x - .03, x + .02, .1, P, z=.5, seg=24); bx(x - .88, x - .42, -.15, .15, .1, .2, P, .004)
         cx(x - .84, x - .37, .155, P, z=.4, seg=32, ch=.01); [cx(x - .92, x - .84, .15, 'dark', z=.4, seg=32, ch=.02)]; [bx(x - .8, x - .42, -.004 + .16 * math.cos(a) * 1.06 - .004, .16 * math.cos(a) * 1.06 + .004, .4 + .16 * math.sin(a) * 1.06 - .006, .4 + .16 * math.sin(a) * 1.06 + .006, P, 0) for a in [math.tau * i / 20 for i in range(20)]]
         box((x - .62, 0, .6), (.16, .15, .1), P, .008); gland((x - .62, -.075, .6), (0, -1, 0), .016); handwheel((x - .2, -.3, .5), (0, -1, 0), .15, 'red'); cy(-.3, -.23, .018, 'steel', x=x - .2, z=.5, seg=12)
+    for n in ('reeferon', 'reeferoff'):
+        with part(n): reefer_outlet(AT[n], n == 'reeferon')
+    for n in ('reeferfed', 'reeferstowed'):
+        with part(n): reefer_end(AT[n], n == 'reeferfed')

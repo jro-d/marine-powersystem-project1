@@ -2,7 +2,7 @@
 // of a door, so that the rooms can be seen from above like those of a doll's house. Equal pieces are drawn together.
 import * as THREE from 'three';
 import { noteRod, type Piece } from './pipe-work';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { atOnce, blocks, join, steps, type ZoneOf } from './lean';
 import { CORE, corridorFrom, DECK_HEIGHT, floorOf, ROOMS, SIDE, X, type Floor, type LevelId, type OpenLevel, type Put, type Room } from '../core/rooms';
 import { BEAM, beamsOf, cabinDoors, levelOf, SAFETY, safetyById, type Spot } from '../core/safety';
 import { bodyGeometry, bodyMaterial, loadParts } from './equipment';
@@ -85,7 +85,15 @@ export class Build {
       for (const k of [-1, 1]) put(STEEL, d + k * 0.44 - 0.025, d + k * 0.44 + 0.025, y, y + 2.1, thick + 0.05); put(leaf, d - 0.42, d + 0.42, y + 0.02, y + 2.07, 0.05); put(DARK, d + 0.28, d + 0.38, y + 1, y + 1.04, 0.16);
     } put(color, from, b, y, y + h, thick);
   }
-  geometry() { const lines = this.lines; this.lines = []; if (lines.length) this.parts.push(...railParts(lines, (color, a, b, r) => this.rod(color, a, b, r))); return mergeGeometries(this.parts); }
+  /** A finished shape in its colour. */
+  put(g: THREE.BufferGeometry) { this.parts.push(g); }
+  /** Draws the rails, which wait until all of them are known. */
+  *pieceSteps(): Generator<unknown, THREE.BufferGeometry[]> { const lines = this.lines; this.lines = []; if (lines.length) this.parts.push(...yield* railParts(lines, (color, a, b, r) => this.rod(color, a, b, r))); return this.parts; }
+  geometry() { return join(this.pieces()); }
+  /** The same in blocks, of which only those in view are drawn. */
+  async blocks(zoneOf?: ZoneOf) { return blocks(await steps(this.pieceSteps()), bodyMaterial, zoneOf); }
+  /** Its parts, before they are joined. */
+  pieces() { return atOnce(this.pieceSteps()); }
   mesh() { const m = new THREE.Mesh(this.geometry(), bodyMaterial); m.castShadow = m.receiveShadow = true; return m; }
 }
 interface Level { group: THREE.Group; section: THREE.Group; front: THREE.Object3D; ready: Promise<unknown> }

@@ -108,7 +108,7 @@ if __name__ == '__main__':
     hc = coords(face); fr = hc[hc[:, 1].argmin()]; mk = only(copy(h, 'l mask'), lambda f: f.calc_center_median().y < fr[1] + .062 and fr[2] - .062 < f.calc_center_median().z < fr[2] + .062); mk.modifiers.new('s', 'SMOOTH').iterations = 25; apply(mk); take(shrink(out_by(mk, .017), 260), 'mask', rule(h)); take(lathe('l valve', [(-.03, 0), (-.03, .024), (.03, .024), (.03, 0)], (0, fr[1] - .03, fr[2] - .045), 'mask'), 'mask', rule(one('eye')))
     P0 = {o.name: coords(o) for o in light}; done = []; hand = lambda s, G: (G[f'finger3-1.{s}'] @ np.append(B.tail(f'finger3-1.{s}'), 1))[:3]
     right = 'L' if B.head('wrist.L')[0] < 0 else 'R'; order = ('R', 'L') if right == 'L' else ('L', 'R')
-    for p in ('stand', 'stepA', 'stepB', 'hose', 'radio', 'wave', 'lookout'):
+    for p in ('stand', 'stepA', 'stepB', 'hose', 'radio', 'wave'):
         arms, feet = limbs(p); arms, feet = (arms, feet) if order[0] == 'L' else (arms[::-1], feet[::-1]); set_pose(B, arms, feet, turn_={'wave': (-8, 0), 'radio': (6, 2), 'hose': (0, 6)}.get(p, (0, 0)))
         if p == 'lookout': # bring the hands to the binoculars
             e = B.posed()[np.unique(np.ravel(B.faces['helper-l-eye']))].mean(0)

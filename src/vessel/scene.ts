@@ -1,3 +1,6 @@
+import { breathe, nearFirst, nextPicture, pace } from './lean';
+import { Sharpness } from './sharpness';
+import type { Ship } from './twin-island/kit';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -79,6 +82,7 @@ function renderer(host: HTMLElement): THREE.WebGLRenderer {
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.04;
   r.shadowMap.enabled = true;
+  r.debug.checkShaderErrors = import.meta.env.DEV; // asking for errors makes the program wait for the graphics card
   r.shadowMap.type = THREE.PCFSoftShadowMap;
   r.shadowMap.autoUpdate = false;
   host.appendChild(r.domElement);
@@ -121,7 +125,8 @@ const ENGINE_ROOM = new Set(Object.entries(vesselLayout).filter(([, p]) => ['hul
 const STEERING_GEAR = new Set(['steer1', 'eSteer']);
 /** Those that stand between the fuel tanks. */
 const FORWARD = new Set(Object.entries(vesselLayout).filter(([, p]) => p.space === 'hull' && p.position[0] > 15.5 && p.position[0] < 22.5).map(([id]) => id));
-const machinesOn = (n: number): Iterable<string> => n === 9 ? ON_BRIDGE : n === CASING ? ENGINE_ROOM : n === STEERING ? STEERING_GEAR : n === THRUSTER_ROOM ? THRUSTERS : n === AUX ? FORWARD : HOUSE_MACHINES[n] ?? [];
+const NOTHING = new Set<string>(), OF_HOUSE = new Map<number, Set<string>>(), ofHouse = (n: number) => { if (!HOUSE_MACHINES[n]) return NOTHING; if (!OF_HOUSE.has(n)) OF_HOUSE.set(n, new Set(HOUSE_MACHINES[n])); return OF_HOUSE.get(n)!; };
+const machinesOn = (n: number): ReadonlySet<string> => n === 9 ? ON_BRIDGE : n === CASING ? ENGINE_ROOM : n === STEERING ? STEERING_GEAR : n === THRUSTER_ROOM ? THRUSTERS : n === AUX ? FORWARD : ofHouse(n);
 /** Below deck, where the cables lie in the light of the rooms. */
 const BELOW = [CASING, STEERING, THRUSTER_ROOM, HOLD, AUX];
 /** Closer than this (36 m), machines show their names. */
@@ -486,7 +491,7 @@ export class VesselView {
   async setWalking(on: boolean): Promise<boolean> {
     if (on === this.walking) return on; this.walking = on; this.fadeOthers();
     if (!on) {
-      this.walkDecks = []; this.walkDrawn = ''; if (this.walk) { this.walk.group.visible = false; for (const n of [...this.dressed]) this.dressDeck(n, false); this.dressCables(0); if (!this.wires) this.setRealWires(false); this.setCables(false); }
+      this.renderer.setOpaqueSort(null!); this.walkDecks = []; this.walkDrawn = ''; if (this.walk) { this.walk.group.visible = false; for (const n of [...this.dressed]) this.dressDeck(n, false); this.dressCables(0); if (!this.wires) this.setRealWires(false); this.setCables(false); }
       if (this.bridgeView) this.bridgeView.group.visible = this.bridgeShown; setWalkDecks(this.hull, null); this.radars.visible = true; this.liftRoof(0, true); this.liftHouse(0, true);
       this.viewBefore(); this.controls.enabled = true; this.camera.updateProjectionMatrix(); this.resize(); this.controls.update(); this.renderer.shadowMap.needsUpdate = true; if (this.state) this.update(this.state, this.live, this.selection); return false;
     }
@@ -500,13 +505,55 @@ export class VesselView {
         () => ({ group: this.bridgeView!.inside, things: BRIDGE.filter((d) => d.id !== 'b-windows' && this.bridgeView!.boxes.has(d.id) && d.place !== 'outside' && d.place !== 'keel' && d.place !== 'inside').map((d) => ({ id: d.id, name: d.short, box: this.bridgeView!.boxes.get(d.id)! })) }),
         () => ({ ship: hull.twinIsland, onDeck: ['bess', 'shore'].map(named), vent: hull.arcDuct, trays: hull.wireDucts.children }), () => this.metreBoxes());
       this.walk.group.visible = false; this.scene.add(this.walk.group);
-      this.walk.warm = ({ n, group, light }) => {
+      this.walk.warmShip = async (ship) => {
+        const near = ship.children.filter((o) => o.userData.layer === 'near'), kinds = new Map(near.filter((o) => o instanceof THREE.Mesh).map((o) => [`${[(o as THREE.Mesh).material].flat()[0].uuid}${o instanceof THREE.InstancedMesh}`, o]));
+        await this.prepareLooks(kinds.values()); await this.handOver(near);
+      };
+      this.walk.warm = async ({ n, group, light }) => {
         const own: THREE.Object3D[] = [...machinesOn(n)].map((id) => this.objects.get(id)!); if (n === 9) own.push(this.bridgeView!.inside); if (BELOW.includes(n) && !this.cablesAt) own.push(this.cables!.group, this.hull.userData.wireDucts, this.hull.userData.arcDuct);
-        for (const o of own) light.dress(o, true); const done = [group, ...own].map((o) => this.renderer.compileAsync(o, this.camera, this.scene)); for (const o of own) light.dress(o, false); return Promise.all(done);
+        const kinds = new Map<string, THREE.Object3D>(), shapes: THREE.Object3D[] = [], note = (o: THREE.Object3D) => o.traverse((m) => { if (m instanceof THREE.Mesh) kinds.set(`${[m.material].flat().map((q) => q.uuid)}${m instanceof THREE.InstancedMesh}`, m); });
+        group.traverse((o) => { if (o instanceof THREE.Mesh) shapes.push(o); }); note(group);
+        await this.prepareLooks(kinds.values());
+        for (const o of own) { await breathe(); light.dress(o, true); const mine = new Map<string, THREE.Object3D>(); o.traverse((m) => { if (m instanceof THREE.Mesh) mine.set([m.material].flat()[0].uuid, m); }); const done = [...mine.values()].map((m) => this.renderer.compileAsync(m, this.camera, this.scene)); light.dress(o, false); await Promise.all(done); }
+        await this.handOver(shapes);
       };
     }
-    this.wires = this.realWires; this.setRealWires(true); await this.walk.prepareNear(); if (!this.walking) return false;
-    this.walk.group.visible = true; this.camera.fov = 62; this.camera.near = 0.028; this.camera.updateProjectionMatrix(); this.resize(); this.lightWalk(0); if (this.state) this.update(this.state, this.live, this.selection); void this.walk.prepareAll(); return true;
+    void this.tanks; this.wires = this.realWires; this.setRealWires(true); pace.gentle = false; await this.walk.prepareNear(); pace.gentle = true; if (!this.walking) return false;
+    this.walk.group.visible = true; this.renderer.setOpaqueSort(nearFirst(this.camera)); this.camera.fov = 62; this.camera.near = 0.028; this.camera.updateProjectionMatrix(); this.resize(); this.lightWalk(0); if (this.state) this.update(this.state, this.live, this.selection); await this.firstLook(); if (!this.walking) return false; void this.walk.prepareAll(); return true;
+  }
+  /** Gets the programs ready that draw these shapes, and waits until the card has them. While somebody walks, each picture starts one new program at most; the card makes several side by side. */
+  private async prepareLooks(list: Iterable<THREE.Object3D>) {
+    const done: Promise<unknown>[] = [], count = () => this.renderer.info.programs?.length ?? 0;
+    for (const o of list) { const before = count(); done.push(this.renderer.compileAsync(o, this.camera, this.scene)); if (pace.gentle) await (count() > before ? nextPicture() : breathe()); }
+    await Promise.all(done);
+  }
+  /** While this is on, everything moves but nothing is drawn: the picture stays as it is until what comes next is ready. */
+  private holding = false;
+  /** Gets ready what somebody sees first, before the walk begins. */
+  private async firstLook() {
+    this.holding = true; try {
+      const picture = () => new Promise<void>((r) => { const late = setTimeout(r, 200); requestAnimationFrame(() => { clearTimeout(late); setTimeout(r); }); }); await picture(); await picture();
+      const kinds = new Map<string, THREE.Object3D>(); this.scene.traverseVisible((o) => { if (o instanceof THREE.Mesh) kinds.set(`${[o.material].flat().map((m) => m.uuid)}${o instanceof THREE.InstancedMesh}${o.receiveShadow}`, o); });
+      await Promise.race([Promise.all([...kinds.values()].map((o) => this.renderer.compileAsync(o, this.camera, this.scene))), new Promise((r) => setTimeout(r, 8000))]);
+      // Draw a few pictures and let the card finish each of them: the first ones are the slowest
+      const gl = this.renderer.getContext() as WebGL2RenderingContext; for (let i = 0; i < 4 && this.walking; i++) {
+        this.renderer.render(this.scene, this.camera); const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now() + 1000; gl.flush();
+        do await picture(); while (mark && performance.now() < end && gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED); if (mark) gl.deleteSync(mark);
+      }
+    } finally { this.holding = false; }
+  }
+  /** Give shapes and pictures to the graphics card before somebody looks at them, a few at a time. They are drawn on a picture of one dot for that. */
+  private readonly dot = new THREE.WebGLRenderTarget(1, 1); private readonly plain = new THREE.MeshBasicMaterial(); // kept: a new one would be compiled again for every deck
+  private async handOver(shapes: THREE.Object3D[]) {
+    const { dot, plain } = this, room = new THREE.Scene(), done = new Set<THREE.Texture>(); room.matrixWorldAutoUpdate = false; room.overrideMaterial = plain;
+    const bytes = (o: THREE.Object3D) => { const g = (o as THREE.Mesh).geometry; return Object.values(g?.attributes ?? {}).reduce((n, a) => n + (a as THREE.BufferAttribute).array.byteLength, g?.index?.array.byteLength ?? 0); };
+    for (let i = 0; i < shapes.length;) {
+      const some = [shapes[i++]]; for (let much = bytes(some[0]); i < shapes.length && some.length < 16 && (much += bytes(shapes[i])) < 1.2e6;) some.push(shapes[i++]);
+      const was = some.map((o) => [o.visible, o.frustumCulled, o.children] as const); for (const o of some) { o.visible = true; o.frustumCulled = false; o.children = []; } room.children = some;
+      const to = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(dot); this.renderer.render(room, this.camera); this.renderer.setRenderTarget(to); some.forEach((o, k) => { [o.visible, o.frustumCulled, o.children] = [was[k][0], was[k][1], was[k][2]]; });
+      for (const o of some) for (const m of [(o as THREE.Mesh).material].flat() as THREE.MeshStandardMaterial[]) if (m.map?.image && !done.has(m.map)) { done.add(m.map); this.renderer.initTexture(m.map); await nextPicture(); } await nextPicture();
+    }
+    room.children = [];
   }
   /** Back to the view from outside that there was before the walk. */
   private viewBefore() { const b = this.before; if (!b) return; this.camera.fov = b.fov; this.camera.near = 0.1; this.camera.position.copy(b.eye); this.controls.target.copy(b.target); this.framed = b.framed; this.before = null; }
@@ -577,7 +624,7 @@ export class VesselView {
     const walk = this.walk; if (!walk?.group.visible) return; walk.walker.step(dt, this.steps); this.lightWalk(dt);
     const near = walk.near, bridge = near.includes(9), outside = near.includes(DECK), drawn = `${walk.built}|${bridge}|${outside}`; this.walkDecks = near;
     if (drawn !== this.walkDrawn) { this.walkDrawn = drawn; setWalkDecks(this.hull, { real: walk.built, bridge, outside }); this.bridgeView!.group.visible = bridge; this.radars.visible = outside; if (outside) this.renderer.shadowMap.needsUpdate = true; }
-    this.shaftTurn = [this.shaftRpm.port, this.shaftRpm.stbd].map((rpm, i) => (this.shaftTurn[i] + dt * rpm * Math.PI / 30) % (Math.PI * 2)); walk.turnShafts(this.shaftTurn);
+    this.shaftTurn = [this.shaftRpm.port, this.shaftRpm.stbd].map((rpm, i) => (this.shaftTurn[i] + dt * rpm * Math.PI / 30) % (Math.PI * 2)); walk.turnShafts(this.shaftTurn); (this.hull.userData.twinIsland as Ship).lookFrom(walk.walker.x);
     for (const n of near) this.dressDeck(n, true); this.dressCables(near.find((n) => BELOW.includes(n)) ?? this.cablesAt); walk.tick(); if (bridge) this.bridgeView!.tick(dt, 1e-4, 0);
     // In the open nothing is close to the lens, which keeps far surfaces apart that lie nearly in one plane
     const { yaw, pitch } = walk.walker, c = Math.cos(pitch), lens = Math.max(.028, Math.min(.06, (walk.walker.clearance - .1) * .12)); if (Math.abs(lens - this.camera.near) > .003) { this.camera.near = lens; this.camera.updateProjectionMatrix(); } walk.eye(this.camera.position); this.camera.lookAt(this.camera.position.x + Math.cos(yaw) * c, this.camera.position.y + Math.sin(pitch), this.camera.position.z + Math.sin(yaw) * c); this.onWalk();
@@ -979,20 +1026,12 @@ export class VesselView {
     if (f.fov) { this.camera.fov = f.fov[0] + (f.fov[1] - f.fov[0]) * k; this.camera.updateProjectionMatrix(); }
     if (f.t === 1) this.flight = null;
   }
-  private sharp = 1; private slowFor = 0; private quickFor = 0; private patience = 4;
-  /** A weak graphics chip draws the picture a little coarser, down to 70 %, rather than fall below 30 frames per second.
-      It returns to full sharpness when there is time to spare, and waits longer each time, so that it does not go back and forth. */
-  private keepPace(dt: number) {
-    if (dt > .25 || document.hidden) return; // loading, or a page in the background
-    this.slowFor = dt > .028 ? this.slowFor + dt : Math.max(0, this.slowFor - dt * 2); this.quickFor = dt < .018 ? this.quickFor + dt : Math.max(0, this.quickFor - dt * 4);
-    const to = this.slowFor > .8 ? Math.max(.7, this.sharp - .15) : this.quickFor > this.patience ? Math.min(1, this.sharp + .15) : this.sharp;
-    if (this.slowFor > .8 || this.quickFor > this.patience) this.slowFor = this.quickFor = 0;
-    if (Math.abs(to - this.sharp) < .01) return;
-    if (to > this.sharp) this.patience = Math.min(60, this.patience * 2);
-    this.sharp = to; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * to);
-  }
+  /** A weak graphics card draws the picture a little coarser rather than fall below 60 a second. */
+  private sharpness!: Sharpness;
+  private keepPace(dt: number) { (this.sharpness ??= new Sharpness(this.renderer)).judge(dt); }
   private animate = (time: number) => {
     requestAnimationFrame(this.animate);
+    if (!document.hasFocus() && time - this.lastTime < 60) return; // another window is in use: 15 pictures a second leave the computer free for it
     const sea = Math.min(.5, (time - this.lastTime) / 1000), dt = Math.min(.05, sea);
     this.keepPace((time - this.lastTime) / 1000);
     if (this.flight) this.fly(dt);
@@ -1006,7 +1045,7 @@ export class VesselView {
     this.hull.userData.wireDucts.visible = wired;
     if (this.walking) this.walkOn(Math.min(.1, sea)); else { this.liftHouse(dt); this.liftRoof(dt); } if (this.bridgeShown && this.bridgeView) this.bridgeView.distance = this.camera.position.distanceTo(this.controls.target) * GA.hull.metresPerUnit; if (this.bridgeShown) this.bridgeView?.tick(dt, this.roof, ROOF_RISE);
     this.showFittings(!this.walking && showInterior && (!this.roomsShown || this.openLevel === 'below') && !this.tanksShown);
-    for (const id of this.interior) this.objects.get(id)!.visible = this.walking ? !LAMPS.has(id) && this.walkDecks.some((n) => [...machinesOn(n)].includes(id)) : (showInterior || this.roof > 0 && ON_BRIDGE.has(id) || this.roomsShown && !!this.openLevel && IN_HOUSE.has(id)) && this.inView(id);
+    for (const id of this.interior) this.objects.get(id)!.visible = this.walking ? !LAMPS.has(id) && this.walkDecks.some((n) => machinesOn(n).has(id)) && this.walk!.sees(id) : (showInterior || this.roof > 0 && ON_BRIDGE.has(id) || this.roomsShown && !!this.openLevel && IN_HOUSE.has(id)) && this.inView(id);
     this.tendHold(dt); for (const id of ON_HATCH) { const x = vesselLayout[id].position[0]; this.objects.get(id)!.visible = !this.hold || x < ux(this.hold.x0) || x > ux(this.hold.x1); }
     if (this.tanksShown || this.instrumentsShown) this.tanks.tick(dt);
     if (this.drillShown && this.drills) { this.drills.tick(dt); this.lookAtBoats(); }
@@ -1040,6 +1079,9 @@ export class VesselView {
       }
     }
     this.vfxBatch.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    const open = !this.walking || !this.walk?.group.visible || this.walkDecks.includes(DECK); this.calm.visible = this.openSea.sky.visible = open; if (this.port) this.port.group.visible = this.harbour!.group.visible = this.inPort && open; if (this.walking && this.walk?.group.visible) { this.walk.group.updateWorldMatrix(true, false); this.walk.look3d(this.camera); }
+    if (open) { this.calm.updateMatrixWorld(); this.water.lookFrom(this.camera); }
+    if (this.holding) return;
+    this.sharpness?.begin(); this.renderer.render(this.scene, this.camera); this.sharpness?.end();
   };
 }

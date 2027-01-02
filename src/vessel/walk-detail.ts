@@ -1,5 +1,6 @@
 // The small things that make a room look used: cable ladders, sprinklers, supports and labels of pipes, feet of posts, drains, marks on the
 // floor, and in a corridor the hinges, closers, skirtings and notices. Nothing here stands in the way or can be clicked. Metres.
+import { breathe } from './lean';
 import * as THREE from 'three';
 import type { Door, FloorMap } from '../core/walk';
 import { ENGINE, ENGINE_FLOORS, FLAT, FLAT_DOORS, GRATING, BOARDS_TO, TANK_TOP, Y } from '../core/walk-ship';
@@ -30,15 +31,17 @@ function nozzles(b: Build, x0: number, x1: number, y: number, z: number, hang: n
 
 const POSTS = [[76.4, 5.6], [76.4, 16.6], [104.3, 9.6], [113.4, 9], [113.4, 15.6], [125.6, 9], [125.6, 17.6]] as const;
 /** Everything small in the engine room. `inner`: half the width between the walls at a place. `free`: the floor of each level, where nothing stands. */
-export function engineRoomDetail(b: Build, signs: Signs, inner: (x: number, y: number) => number, free: (n: number, x: number, z: number) => number) {
+export async function engineRoomDetail(b: Build, signs: Signs, inner: (x: number, y: number) => number, free: (n: number, x: number, z: number) => number) {
   const E = ENGINE, levels = [{ n: TANK_TOP, y: Y.tankTop, holes: [] as Rect[] }, ...ENGINE_FLOORS.map((f) => ({ n: f.id, y: f.y, holes: f.holes as Rect[] }))].sort((p, q) => p.y - q.y), lids = [...levels.slice(1).map((l) => l.y - 0.12), E.roof];
   for (const [i, { n, y }] of levels.entries()) {
     const top = lids[i], above = levels[i + 1]?.holes ?? [[88, 104, -16, 16]], gaps = (z: number) => above.filter((r) => z > r[2] - 0.3 && z < r[3] + 0.3).map((r): [number, number] => [r[0] - 0.2, r[1] + 0.2]);
     for (const d of sides) {
+      await breathe();
       for (const z of [17.35, 9.4, 3.2]) for (const [p, q] of pieces(E.aft + 0.4, E.fore - 0.4, [...gaps(d * z), ...(n === FLAT && z < 9.5 ? [[87, BOARDS_TO + 0.3]] as [number, number][] : [])])) nozzles(b, p, q, top - 0.62, d * z, 0.62);
       // A cable ladder high up along the side, with pipes that lead down to small boxes
       const low = y < Y.flat - 1, from = low ? E.tankFrom + 0.6 : E.aft + 6, z = Math.min(inner(from + 1, top - 1.2), inner(E.fore - 1, top - 1.2)) - 0.55; cableLadder(b, from, E.fore - 0.4, top - 1.25, d * z, 0.42, 1.1);
       if (low) for (let x = from + 2.2, k = 0; x < E.fore - 1; x += 6.4, k++) { const wall = inner(x, y + 2); if (n === TANK_TOP) conduit(b, x, y + 4.0, top - 1.2, d * (wall - 0.02), d); else conduit(b, x, y + 1.55, top - 1.2, d * (wall - 0.02), d, true); if (k % 3 === 1 && n !== TANK_TOP) signs.put(['Hearing protection\nmust be worn', 'Mind your head', 'Keep clear of\nmoving parts'][(k + i) % 3], [x + 0.9, y + 1.75, d * (wall - 0.015)], d > 0 ? 2 : 0, 0.62, 0.3, { back: k % 2 ? '#1d5d96' : '#f1c21b', ink: k % 2 ? '#ffffff' : '#20282c', size: 0.62, rows: 2 }); }
+      await breathe();
       // Small pipes along both bulkheads
       for (const [x, s] of [[E.aft, 1], [E.fore, -1]] as const) for (const [k, c] of [ZINC, ZINC, 0xc9cdd0].entries()) { const h = top - 0.95 - k * 0.09; b.rod(c, [x + s * 0.24, h, d * 3], [x + s * 0.24, h, d * (inner(x + s, h) - 1.2)], 0.02 + k * 0.006); }
       // Feet and bands of the posts, and their numbers
@@ -50,6 +53,7 @@ export function engineRoomDetail(b: Build, signs: Signs, inner: (x: number, y: n
       }
     }
     if (y < Y.middle + 0.1) for (const d of sides) for (const [x, z] of [[86, 16], [94, 16], [102.4, 16], [86, 4.8], [94, 4.8], [102.4, 4.8]]) { if (n !== TANK_TOP && n !== GRATING) continue; b.box(ZINC, x - 0.15, x + 0.15, y, y + 0.016, d * z - 0.15, d * z + 0.15, 0.5); for (const p of [-1, 1]) for (const q of [-1, 1]) bolt(b, [x + p * 0.11, y + 0.016, d * z + q * 0.11], 0.016); if (n === TANK_TOP) for (let s = 0; s < 6; s++) b.rod(s % 2 ? 0x24292c : YELLOW, [x, y + 0.9 + s * 0.08, d * z], [x, y + 0.98 + s * 0.08, d * z], 0.0745); }
+    await breathe();
     marks(b, n, y, free);
   }
   // Long pipes along the tanks: brackets on the wall, and names with the way the water goes

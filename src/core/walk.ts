@@ -114,6 +114,7 @@ export const levelAt = (y: number) => Math.min(BRIDGE_LEVEL, Math.max(1, Math.ro
 // ---------------------------------------------------------------------------------------------------------------------
 // Free floor
 // ---------------------------------------------------------------------------------------------------------------------
+const corners = new Float64Array(24), cornersCut = new Float64Array(24);
 /** The floor of one level as small squares, each with its distance to the nearest obstacle. */
 export class FloorMap {
   readonly nx: number; readonly nz: number; readonly dist: Float32Array;
@@ -126,30 +127,37 @@ export class FloorMap {
     for (let j = j0; j < j1; j++) this.solid.fill(solid ? 1 : 0, j * this.nx + i0, j * this.nx + i1);
   }
   private line(xa: number, za: number, xb: number, zb: number) {
-    const n = Math.ceil(Math.max(Math.abs(xb - xa), Math.abs(zb - za)) / this.cell * 2) || 1;
-    for (let k = 0; k <= n; k++) { const i = Math.floor((xa + (xb - xa) * k / n - this.x0) / this.cell), j = Math.floor((za + (zb - za) * k / n - this.z0) / this.cell); if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.solid[j * this.nx + i] = 1; }
+    const { x0, z0, cell, nx, nz, solid } = this, n = Math.ceil(Math.max(Math.abs(xb - xa), Math.abs(zb - za)) / cell * 2) || 1;
+    for (let k = 0; k <= n; k++) { const i = Math.floor((xa + (xb - xa) * k / n - x0) / cell), j = Math.floor((za + (zb - za) * k / n - z0) / cell); if (i >= 0 && j >= 0 && i < nx && j < nz) solid[j * nx + i] = 1; }
   }
-  /** The part of a triangle between the heights `low` and `high`, as nine numbers x, y, z. */
-  triangle(t: ArrayLike<number>, low: number, high: number) {
-    if (Math.max(t[1], t[4], t[7]) < low || Math.min(t[1], t[4], t[7]) > high) return; const { x0, z0 } = this, x1 = x0 + this.nx * this.cell, z1 = z0 + this.nz * this.cell;
-    if (Math.max(t[0], t[3], t[6]) < x0 || Math.min(t[0], t[3], t[6]) > x1 || Math.max(t[2], t[5], t[8]) < z0 || Math.min(t[2], t[5], t[8]) > z1) return;
-    let p: number[][] = [[t[0], t[1], t[2]], [t[3], t[4], t[5]], [t[6], t[7], t[8]]];
-    for (const [limit, sign] of [[low, 1], [high, -1]]) {
-      const out: number[][] = [];
-      p.forEach((a, k) => { const b = p[(k + 1) % p.length], da = (a[1] - limit) * sign, db = (b[1] - limit) * sign; if (da >= 0) out.push(a); if ((da > 0 && db < 0) || (da < 0 && db > 0)) { const s = da / (da - db); out.push(a.map((v, c) => v + (b[c] - v) * s)); } });
-      p = out; if (!p.length) return;
+  /** The part of a triangle between the heights `low` and `high`. Millions of them pass through here, so it makes no new objects. */
+  triangle(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, low: number, high: number) {
+    const top = Math.max(ay, by, cy), foot = Math.min(ay, by, cy); if (top < low || foot > high) return; const { x0, z0, cell, nx, nz, solid } = this, x1 = x0 + nx * cell, z1 = z0 + nz * cell;
+    if (Math.max(ax, bx, cx) < x0 || Math.min(ax, bx, cx) > x1 || Math.max(az, bz, cz) < z0 || Math.min(az, bz, cz) > z1) return;
+    let p = corners, n = 3; p[0] = ax; p[1] = ay; p[2] = az; p[3] = bx; p[4] = by; p[5] = bz; p[6] = cx; p[7] = cy; p[8] = cz;
+    if (foot >= low && top <= high) { // most are smaller than one square
+      const i = Math.floor((ax - x0) / cell), j = Math.floor((az - z0) / cell); if (i >= 0 && j >= 0 && i < nx && j < nz && i === Math.floor((bx - x0) / cell) && i === Math.floor((cx - x0) / cell) && j === Math.floor((bz - z0) / cell) && j === Math.floor((cz - z0) / cell)) { solid[j * nx + i] = 1; return; }
+    } else for (let side = 0; side < 2; side++) {
+      const limit = side ? high : low, sign = side ? -1 : 1, out = side ? corners : cornersCut; let m = 0;
+      for (let k = 0; k < n; k++) {
+        const a = k * 3, b = (k + 1) % n * 3, da = (p[a + 1] - limit) * sign, db = (p[b + 1] - limit) * sign; if (da >= 0) { out[m++] = p[a]; out[m++] = p[a + 1]; out[m++] = p[a + 2]; }
+        if ((da > 0 && db < 0) || (da < 0 && db > 0)) { const s = da / (da - db); for (let c = 0; c < 3; c++) out[m++] = p[a + c] + (p[b + c] - p[a + c]) * s; }
+      }
+      p = out; n = m / 3; if (!n) return;
     }
-    p.forEach((a, k) => { const b = p[(k + 1) % p.length]; this.line(a[0], a[2], b[0], b[2]); });
+    let zLow = Infinity, zHigh = -Infinity; for (let k = 0; k < n; k++) { const a = k * 3, b = (k + 1) % n * 3; this.line(p[a], p[a + 2], p[b], p[b + 2]); if (p[a + 2] < zLow) zLow = p[a + 2]; if (p[a + 2] > zHigh) zHigh = p[a + 2]; }
     // The inside, row by row
-    const zs = p.map((v) => v[2]), j0 = Math.max(0, Math.floor((Math.min(...zs) - this.z0) / this.cell)), j1 = Math.min(this.nz - 1, Math.floor((Math.max(...zs) - this.z0) / this.cell));
+    const j0 = Math.max(0, Math.floor((zLow - z0) / cell)), j1 = Math.min(nz - 1, Math.floor((zHigh - z0) / cell));
     for (let j = j0; j <= j1; j++) {
-      const z = this.z0 + (j + 0.5) * this.cell; let lo = Infinity, hi = -Infinity;
-      p.forEach((a, k) => { const b = p[(k + 1) % p.length]; if ((a[2] <= z) === (b[2] <= z)) return; const x = a[0] + (b[0] - a[0]) * (z - a[2]) / (b[2] - a[2]); lo = Math.min(lo, x); hi = Math.max(hi, x); });
-      if (hi > lo) this.solid.fill(1, j * this.nx + Math.max(0, Math.round((lo - this.x0) / this.cell)), j * this.nx + Math.min(this.nx, Math.max(0, Math.round((hi - this.x0) / this.cell))));
+      const z = z0 + (j + 0.5) * cell; let lo = Infinity, hi = -Infinity;
+      for (let k = 0; k < n; k++) { const a = k * 3, b = (k + 1) % n * 3; if ((p[a + 2] <= z) === (p[b + 2] <= z)) continue; const x = p[a] + (p[b] - p[a]) * (z - p[a + 2]) / (p[b + 2] - p[a + 2]); if (x < lo) lo = x; if (x > hi) hi = x; }
+      if (hi > lo) solid.fill(1, j * nx + Math.max(0, Math.round((lo - x0) / cell)), j * nx + Math.min(nx, Math.max(0, Math.round((hi - x0) / cell))));
     }
   }
   /** Work out the distances, after everything has been put in. */
-  finish() {
+  finish() { for (const _ of this.finishing()) void _; return this; }
+  /** The same in small steps, for work beside a walk. */
+  *finishing(): Generator<undefined, void, undefined> {
     const { nx, nz, dist, solid } = this, INF = 1e9, size = Math.max(nx, nz), f = new Float64Array(size), d = new Float64Array(size), v = new Int32Array(size), z = new Float64Array(size + 1);
     const pass = (n: number, get: (i: number) => number, put: (i: number, value: number) => void) => {
       for (let i = 0; i < n; i++) f[i] = get(i);
@@ -158,10 +166,9 @@ export class FloorMap {
       k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + f[v[k]]; } for (let i = 0; i < n; i++) put(i, d[i]);
     };
     for (let i = 0; i < dist.length; i++) dist[i] = solid[i] ? 0 : 1e6;
-    for (let j = 0; j < nz; j++) pass(nx, (i) => dist[j * nx + i], (i, s) => { dist[j * nx + i] = s; });
-    for (let i = 0; i < nx; i++) pass(nz, (j) => dist[j * nx + i], (j, s) => { dist[j * nx + i] = s; });
+    for (let j = 0; j < nz; j++) { pass(nx, (i) => dist[j * nx + i], (i, s) => { dist[j * nx + i] = s; }); if (j % 40 === 0) yield; }
+    for (let i = 0; i < nx; i++) { pass(nz, (j) => dist[j * nx + i], (j, s) => { dist[j * nx + i] = s; }); if (i % 40 === 0) yield; }
     for (let i = 0; i < dist.length; i++) dist[i] = Math.sqrt(dist[i]) * this.cell;
-    return this;
   }
   /** Is this place on the map? */
   covers(x: number, z: number) { return x > this.x0 && z > this.z0 && x < this.x0 + this.nx * this.cell && z < this.z0 + this.nz * this.cell; }

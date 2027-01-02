@@ -1,8 +1,9 @@
 // What helps somebody who walks through the ship to find the way: the floors with the names that stand on the deck plan, the free floor
 // of a level, and the eighteen stops of the guided tour. Metres from the stern, the keel and the centre line. walk-ui.ts and walk-plan.ts show it.
+import { REEFER_BRIDGES, REEFER_FLOORS } from './reefer-bays';
 import { CORE, corridorFrom, ROOMS, X } from './rooms';
 import { BRIDGE_LEVEL, deckFloor, HOUSE, levelName, STAIRS, type FloorMap, type Places, type Walker } from './walk';
-import { AUX, AUX_ROOM, BOARDS, BOW_LOBBY, BOW_ROOM, CARGO_HOLD, CASE, CASING, CASING_TOP, DECK, ENGINE, FLAT, GRATING, HOLD, MIDDLE, PASS, PASSAGE, ROPE_ROOM, ROPES, SEWAGE, SHAFT, SHAFT_HIGH, SHAFT_LOW, STEER, STEERING, TANK_TOP, TREATMENT, TRUNK, THRUSTERS, TUNNELS, UPPER, WALK_1, WALK_2, Y } from './walk-ship';
+import { AUX, AUX_ROOM, BOARDS, BOW_LOBBY, BOW_ROOM, CARGO_HOLD, CASE, CASING, CASING_TOP, DECK, ENGINE, FLAT, GRATING, HOLD, LASH, MIDDLE, PASS, PASSAGE, ROPE_ROOM, ROPES, SEWAGE, SHAFT, SHAFT_HIGH, SHAFT_LOW, STEER, STEERING, TANK_TOP, TREATMENT, TRUNK, THRUSTERS, TUNNELS, UPPER, WALK_1, WALK_2, Y } from './walk-ship';
 
 type Point = [x: number, z: number];
 /** A name on the plan. `wide`: metres that the name may take. `stand`: where somebody stands who goes there, if not at the name itself. `box`: the walls of a room. `tilt`: how far they look up, in radians. */
@@ -20,6 +21,7 @@ export const FLOORS: Floor[] = [
   ...[8, 7, 6, 5, 4, 3, 2, 1].map((n): Floor => ({ id: n, name: levelName(n), group: 'House', part: n === 1 ? [269.4, 285.6, -24.6, 24.6] : [265.6, 285.6, n === 2 ? -30 : -25.6, n === 2 ? 30 : 25.6], long: [HOUSE.x0, HOUSE.x1, deckFloor(n), 4], up: true, spots: [...rooms(n), ...(n === 2 ? both('lifeboat', 277.5, 27.6, { stand: [274, 24.9], wide: 7 }) : [])] })),
   { id: DECK, name: 'Open deck', group: 'Outside', part: [-3, 404, -31, 31], long: [0, 402, Y.main - 1.2, 1.2], spots: [{ name: 'Forecastle', x: 389, z: 10, stand: [372, 0] }, ...both('side', 190, 28.6), /* the other names stand beside the ship, with a line to their place */ { name: 'After mooring deck', x: 25, z: -38, stand: [3, 7] }, { name: 'Garbage room', x: 70, z: -38, stand: [98.8, -19.5] }, { name: 'Shore connection', x: 103, z: -50, stand: [103, -28.6] }, { name: 'CO₂ room', x: 128, z: -38, stand: [105, -19.5] }, { name: 'Port stairs down', x: 236, z: -38, stand: [269.4, -25.2] }, { name: 'Rooms below the house', x: 269, z: -50, stand: [269, 0] }, { name: 'Bunker station', x: 300, z: -38, stand: [270.1, -27.2] }, { name: 'Rope store', x: 388, z: -38, stand: [387, 0] }, { name: 'To the steering gear', x: 28, z: 38, stand: [14.6, 0] }, { name: 'Gas bottles', x: 82, z: 38, stand: [103.4, 19.5] }, { name: 'Paint store', x: 130, z: 38, stand: [106.6, 19.5] }, { name: 'Starboard stairs down', x: 230, z: 38, stand: [269.4, 25.2] }, { name: 'To cargo hold 3', x: 263.4, z: 50, stand: [263.4, 7.56] }, { name: 'Rescue boat', x: 300, z: 38, stand: [289.6, 27] }, { name: 'To the bow thrusters', x: 356, z: 38, stand: [366.2, 6.2] }] },
   ...([[WALK_1, 'Casing, lower walkway', Y.walk1], [WALK_2, 'Casing, upper walkway', Y.walk2], [CASING_TOP, 'Casing top', Y.top]] as const).map(([id, name, y]): Floor => ({ id, name, group: 'Outside', part: [77.5, 110.2, -19.2, 19.2], long: [78, CASE.x1, y, 2.6], spots: id === CASING_TOP ? [{ name: 'Below the funnels', x: 105, z: 0 }] : both('walkway', 96, 17.6) })),
+  ...LASH.map((id, k): Floor => ({ id, name: `Reefer bridges, ${['first', 'second', 'third', 'top'][k]} floor`, group: 'Outside', part: [227, 309, -31, 31], long: [REEFER_BRIDGES[0].x - 1, REEFER_BRIDGES[3].x + 1, REEFER_FLOORS[k], 2.4], spots: REEFER_BRIDGES.flatMap(({ x, bay }) => both(`bay ${bay}`, x, 13, { stand: [x - 0.05, 13] })) })),
   engine(CASING, 'Upper platform', Y.main, 2.6, [...both('door to the deck', 86, 14.6, { stand: [84.2, 16.4] }), { name: 'Ventilation fan', x: 100, z: 8, stand: [103.8, 8] }], [CASE.x0 - 0.6, CASE.x1 + 0.6, -17.6, 17.6]),
   engine(UPPER, 'Fifth floor', Y.upper, 5.4, [{ name: 'Incinerator room', x: 110.5, z: -20, box: [106.5, 114.5, -23.5, -16.5] }, { name: 'Changing room', x: 98, z: -24.5, box: [92.5, 103.5, -28, -21] }, { name: 'Laboratory', x: 98, z: 24.5, box: [92.5, 103.5, 21, 28] }, { name: 'Port fan', x: 78, z: -23.4, stand: [82, -25.8] }, { name: 'Starboard fan', x: 84.2, z: 27, stand: [88, 25.8] }, { name: 'Feed water', x: 84.7, z: -18, stand: [84.7, -19.6] }, { name: 'Hot well', x: 85, z: 20.4, stand: [85, 23.4] }, { name: 'Cooling water', x: 110, z: 18, stand: [108.6, 18] }, ...both('passage', 122, 23.5, { stand: [125.6, 27] })]),
   engine(FLAT, 'Fourth floor', Y.flat, 4.6, [{ name: 'Control room', x: 114, z: 0 }, { name: 'Switchboard room A', x: 97.4, z: 0 }, { name: 'Switchboard room B', x: 117, z: -7.2, stand: [122.6, 0] }, { name: 'Workshop', x: 99, z: 24 }, { name: 'Spare parts store', x: 99, z: -24 }, { name: 'After end', x: 80, z: 0 }]),
@@ -51,14 +53,16 @@ const ROOM_FOR = 0.218;
 export class FreeFloor {
   /** 1 where somebody can stand, 2 where the floor goes on up to a wall. */
   readonly kind: Uint8Array;
-  constructor(readonly map: FloorMap, has: (x: number, z: number) => boolean, from: Point[]) {
-    const { nx, nz, cell, dist, x0, z0 } = map, kind = this.kind = new Uint8Array(nx * nz), queue = new Int32Array(nx * nz); let end = 0;
+  /** `later`: the caller fills it in small steps. */
+  constructor(readonly map: FloorMap, private has: (x: number, z: number) => boolean, private from: Point[], later = false) { this.kind = new Uint8Array(map.nx * map.nz); if (!later) for (const _ of this.filling()) void _; }
+  *filling(): Generator<undefined, void, undefined> {
+    const { has, from, kind } = this, { nx, nz, cell, dist, x0, z0 } = this.map, queue = new Int32Array(nx * nz); let end = 0;
     const at = (x: number, z: number) => { const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell); return i < 0 || j < 0 || i >= nx || j >= nz ? -1 : j * nx + i; }, step = [1, -1, nx, -nx],
     /* the outermost squares stay empty, so that no step leaves the map */ inner = (k: number) => k >= nx && k < nx * (nz - 1) && k % nx > 0 && k % nx < nx - 1;
     const put = (k: number) => { if (!inner(k) || kind[k] || dist[k] < ROOM_FOR || !has(x0 + (k % nx + 0.5) * cell, z0 + (Math.floor(k / nx) + 0.5) * cell)) return; kind[k] = 1; queue[end++] = k; };
-    for (const [x, z] of from) put(at(x, z)); for (let q = 0; q < end; q++) for (const s of step) put(queue[q] + s);
+    for (const [x, z] of from) put(at(x, z)); for (let q = 0; q < end; q++) { for (const s of step) put(queue[q] + s); if (q % 8000 === 0) yield; }
     // Up to the walls
-    for (let q = 0, ring = Math.ceil(0.32 / cell); ring > 0; ring--) for (const last = end; q < last; q++) for (const s of step) { const k = queue[q] + s; if (!inner(k) || kind[k] || dist[k] <= 0) continue; kind[k] = 2; queue[end++] = k; }
+    for (let q = 0, ring = Math.ceil(0.32 / cell); ring > 0; ring--) for (const last = end; q < last; q++) { for (const s of step) { const k = queue[q] + s; if (!inner(k) || kind[k] || dist[k] <= 0) continue; kind[k] = 2; queue[end++] = k; } if (q % 8000 === 0) yield; }
   }
   /** The nearest place to stand, no further away than `reach`, or null. */
   nearest(x: number, z: number, reach = 3): Point | null {
@@ -69,13 +73,13 @@ export class FreeFloor {
 }
 const inStairs = (x: number, z: number) => x > HOUSE.x0 && x < STAIRS.x1 + 0.1 && z > STAIRS.z0 && z < STAIRS.z1;
 /** The free floor of a level, or null while the level is not built. */
-export function freeFloor(walker: Walker, places: Places, n: number): FreeFloor | null {
+export function freeFloor(walker: Walker, places: Places, n: number, later = false): FreeFloor | null {
   const map = walker.maps.get(n), area = places.areas.find((a) => a.id === n); if (!map) return null; const from: Point[] = n < BRIDGE_LEVEL ? [[(X.corridorAft + X.corridorFore) / 2, Math.max(corridorFrom('1'), CORE.lift + 4)]] : n === BRIDGE_LEVEL ? [[277.45, 2.2]] : [];
   for (const d of walker.doors.get(n) ?? []) if (d.kind !== 'shut' && d.kind !== 'lift') for (const s of [-0.7, 0.7]) from.push(d.along === 'z' ? [d.at + s, d.mid] : [d.mid, d.at + s]);
   const steps = places.flights.filter((f) => f.low === n || f.high === n); for (const f of steps) { const way = Math.sign(f.to - f.from); for (const u of [...(f.low === n ? [f.from - way * 0.4] : []), ...(f.high === n ? [f.to + way * 0.4] : [])]) from.push(f.along === 'x' ? [u, f.mid] : [f.mid, u]); }
   for (const l of places.ladders) { if (l.low === n) from.push(l.foot); if (l.high === n) from.push(l.top); }
   const onStep = (x: number, z: number) => steps.some((f) => { const [u, v] = f.along === 'x' ? [x, z] : [z, x]; return Math.abs(v - f.mid) <= f.width / 2 && (u - f.from) * (u - f.to) <= 0; });
-  return new FreeFloor(map, (x, z) => (area ? area.has(x, z) : !inStairs(x, z) && (n > 1 || x > HOUSE.x0 && x < HOUSE.x1 && Math.abs(z) < HOUSE.z)) && !onStep(x, z), from);
+  return new FreeFloor(map, (x, z) => (area ? area.has(x, z) : !inStairs(x, z) && (n > 1 || x > HOUSE.x0 && x < HOUSE.x1 && Math.abs(z) < HOUSE.z)) && !onStep(x, z), from, later);
 }
 /** Where somebody stands who goes to a name on the plan, and which way they look: just inside the door of a room, or beside the thing. */
 export function placeAt(walker: Walker, floor: FreeFloor, n: number, s: Spot): { at: Point; yaw: number; tilt: number } | null {

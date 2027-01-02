@@ -642,8 +642,10 @@ def reefer_container():
             bx(-.95, -.4, F + .06, -.7, .86, 1.4, 'lgrey', .01); y = F + .06; decal((-.67, y, 1.24), '-y', .3, .18, 'hmi'); [button((-.8 + .06 * k, y, 1.08), '-y', .012, 'lgrey') for k in range(5)]; decal((-.67, y, .96), '-y', .34, .07, 'dark:-18.0 °C')
             [bolt((x, y, z), '-y', .005) for x in (-.93, -.42) for z in (.88, 1.38)]; [gland((x, -.82, .86), '-z', .012, 'brass', 'cblack', .1) for x in (-.85, -.75, -.5)]; [hinge((-.955, y, z), .05, .005) for z in (.95, 1.3)]; decal((-.67, y, 1.37), '-y', .3, .03, 'wide:-25 °C TO +25 °C')
         with part('Power cable and plug', 'Eighteen metres of 440 V cable. It plugs into the socket board on deck.', (0, -4.0, -.3), 0):
-            [torus((-.62, F + .12 + .03 * (k % 2), .62), 'y', .15 + .022 * (k // 2), .012, 'cyellow', 48, 8) for k in range(6)] ; cyl((-.42, F + .08, .5), (-.36, F + .08, .36), .04, 'red'); cyl((-.36, F + .08, .36), (-.345, F + .08, .32), .048, 'red')
-            torus((-.42, F + .08, .5), (.4, 0, -.92), .036, .004, 'black', 20, 6); [cyl((-.345 + d, F + .08, .325), (-.34 + d, F + .08, .305), .006, 'brass', seg=8) for d in (-.02, 0, .02)]
+            [torus((-.62, F + .12 + .03 * (k % 2), .62), 'y', .15 + .022 * (k // 2), .012, 'cyellow', 48, 8) for k in range(6)]
+            if S.detail >= 1: # on the ship its plug is in the socket on the lashing bridge (deckkit.py)
+                cyl((-.42, F + .08, .5), (-.36, F + .08, .36), .04, 'red'); cyl((-.36, F + .08, .36), (-.345, F + .08, .32), .048, 'red')
+                torus((-.42, F + .08, .5), (.4, 0, -.92), .036, .004, 'black', 20, 6); [cyl((-.345 + d, F + .08, .325), (-.34 + d, F + .08, .305), .006, 'brass', seg=8) for d in (-.02, 0, .02)]
         with part('Evaporator coil', 'The cold side: refrigerant boils in these tubes and cools the air inside.', (0, -1.9, 1.2), 4):
             [bx(-.9 + .0075 * k, -.899 + .0075 * k, -.5, -.18, 1.55, 1.95, 'alu', 0) for k in range(240)]; [cx(-.94, .94, .008, 'copper', y=-.46 + .08 * j, z=1.59 + .08 * k, seg=8) for k in range(5) for j in range(4)]
             [torus((.94, -.46 + .08 * j, 1.63 + .16 * k), 'y', .04, .008, 'copper', 16, 8, -90, 90) for k in range(2) for j in range(4)]; [bx(x - .003, x + .003, -.51, -.17, 1.54, 1.96, 'galv', .001) for x in (-.91, .91)]

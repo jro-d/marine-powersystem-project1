@@ -25,22 +25,29 @@ async function teach(page: Page) {
     };
     /** Walk along points with the real steps of the walker. Answers the point where it got stuck, or null. */
     const follow = (points: (readonly [number, number])[]) => {
-      let k = 0, idle = 0; for (let t = 0; t < 40_000 && k < points.length; t++) {
+      let k = 0, idle = 0, held = false; for (let t = 0; t < 40_000 && k < points.length; t++) {
+        // Off a ladder the way goes on from its end, also when it took hold a step early
+        if (held && !w.climbing) { const j = points.findIndex(([x, z], i) => i >= k && Math.hypot(x - w.x, z - w.z) < 0.16); if (j >= 0) k = j; } held = !!w.climbing;
         const [x, z] = points[k], dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz); if (d < 0.16) { k++; idle = 0; continue; }
         w.yaw = Math.atan2(dz, dx); w.step(1 / 30, { ahead: 1, right: 0, fast: false }); if (++idle > 240) return [w.level, +w.x.toFixed(2), +w.z.toFixed(2), +x.toFixed(2), +z.toFixed(2)];
       }
       return k < points.length ? [w.level, w.x, w.z] : null;
     };
     const path = (f: ReturnType<typeof flood>, to: number) => { const list: number[] = []; for (let c = to; c !== f.start; c = f.came[c]) list.push(c); list.reverse(); const p = list.filter((_, i) => i % 3 === 2 || i === list.length - 1).map((c) => f.at(c)); return p; };
-    /** The same for the whole ship at once: every place that can be reached from the corridor of deck 1 without a ladder or the lift. */
+    /** The same for the whole ship at once: every place that can be reached from the corridor of deck 1 without a ladder or the lift,
+     * and the floors of the lashing bridges (84 to 87), to which only ladders lead. */
     const survey = () => {
-      const SX = -3, SZ = -32, SNX = 4075, SNZ = 640, seen = new Map<number, Int32Array>(), key: number[] = [], ys: number[] = [], came: number[] = [], levels: number[] = [], layer = (n: number) => { let s = seen.get(n); if (!s) seen.set(n, s = new Int32Array(SNX * SNZ).fill(-1)); return s; };
+      const SX = -3, SZ = -32, SNX = 4075, SNZ = 640, seen = new Map<number, Int32Array>(), key: number[] = [], ys: number[] = [], came: number[] = [], levels: number[] = [], spots = w.places.ladders.filter((l: any) => l.high >= 84).flatMap((l: any) => [[l.low, l.foot, l.top, l.y1], [l.high, l.top, l.foot, l.y0]].map(([n, at, to, y]: any) => ({ n, at, to, y }))) as { n: number; at: [number, number]; to: [number, number]; y: number }[], layer = (n: number) => { let s = seen.get(n); if (!s) seen.set(n, s = new Int32Array(SNX * SNZ).fill(-1)); return s; };
       const cell = (x: number, z: number) => Math.floor((z - SZ) / C) * SNX + Math.floor((x - SX) / C), at = (k: number) => [SX + (k % SNX + 0.5) * C, SZ + (Math.floor(k / SNX) + 0.5) * C] as [number, number];
       const put = (k: number, y: number, from: number, own?: Int32Array) => { if (own && own[k] >= 0) return; const [x, z] = at(k), f = w.floor(x, z, y); if (f === null || !w.free(x, z, f, 0.235)) return; const n = w.at(x, z, f), s = layer(n); if (s[k] >= 0) return; s[k] = key.length; key.push(k); ys.push(f); came.push(from); levels.push(n); };
-      put(cell(277.45, 10.05), 33.23, -1); for (let q = 0; q < key.length; q++) { const own = layer(levels[q]), k = key[q]; for (const o of [1, -1, SNX, -SNX]) put(k + o, ys[q], q, own); }
+      put(cell(277.45, 10.05), 33.23, -1); for (let q = 0; q < key.length; q++) { const own = layer(levels[q]), k = key[q]; 
+        // At its foot and at its top a ladder takes hold of whoever walks towards it: close by, ways lead only past it, along the ship, so that they can be walked both ways, and from the very spot one leads up or down
+        const [x, z] = at(k), n = levels[q], near = n === 10 || n >= 84 ? spots.filter((p) => p.n === n && Math.hypot(p.at[0] - x, p.at[1] - z) < 0.5) : []; for (const p of near) if (Math.hypot(p.at[0] - x, p.at[1] - z) < 0.08) put(cell(...p.to), p.y, q);
+        for (const o of [1, -1, SNX, -SNX]) if (!near.length || Math.abs(o) === 1) put(k + o, ys[q], q, own);
+      }
       /** Way from the corridor to the reached place that is nearest to this one, or null. */
       const find = (n: number, x: number, z: number, reach = 0.8) => { const s = layer(n); let best = -1, d = reach; const r = Math.ceil(reach / C); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const k = cell(x + i * C, z + j * C), q = s[k]; if (q === undefined || q < 0) continue; const [a, b] = at(k), e = Math.hypot(a - x, b - z); if (e < d) { d = e; best = q; } } return best; };
-      const back = (q: number) => { const list: number[] = []; for (; q >= 0; q = came[q]) list.push(q); return list; }, points = (list: number[]) => list.filter((_, i) => i % 3 === 2 || i === list.length - 1).map((q) => at(key[q]));
+      const back = (q: number) => { const list: number[] = []; for (; q >= 0; q = came[q]) list.push(q); return list; }, points = (list: number[]) => list.filter((q, i) => i % 3 === 2 || i === list.length - 1 || Math.abs(ys[list[i + 1]] - ys[q]) > 1 || i > 0 && Math.abs(ys[list[i - 1]] - ys[q]) > 1).map((q) => at(key[q]));
       const way = (n: number, x: number, z: number, reach = 0.8) => { const best = find(n, x, z, reach); return best < 0 ? null : points(back(best).reverse()); };
       /** From one reached place to another: back to where the two ways part, and on from there. */
       const between = (a: number, b: number) => { const from = back(a), to = back(b); while (from.length > 1 && to.length > 1 && from.at(-2) === to.at(-2)) { from.pop(); to.pop(); } return points([...from, ...to.reverse().slice(1)]); };
@@ -122,7 +129,8 @@ const PLACES: [name: string, level: number, x: number, z: number, room: string |
   ['steering gear room, port', 19, 9.7, -14.5, 'Steering gear room'], ['steering gear room, starboard', 19, 4, 12, 'Steering gear room'], ['telephone to the bridge', 19, 14.9, 0, 'Steering gear room'], ['lobby at the bow', 34, 363.8, -2, 'Stairs to the bow thrusters'], ['bow thruster motors', 20, 345.8, 6, 'Bow thruster room'], ['forward end of the bow thruster room', 20, 360, 4, 'Bow thruster room'], ['below the thruster tunnels', 33, 345.8, 0, 'Below the thruster tunnels'], ['work bench below the tunnels', 33, 354, -2.4, 'Below the thruster tunnels'],
   ['empty cells of hold 3', 56, 251, 12, 'Cargo hold 3'], ['port side of hold 3', 56, 259.6, -23, 'Cargo hold 3'], ['behind the containers in hold 3', 56, 244.7, -20, 'Cargo hold 3'],
   ['emergency fire pump', 72, 276, 5.4, 'Emergency fire pump room'], ['fuel transfer pumps', 72, 277.2, -4.2, 'Emergency fire pump room'], ['ballast filters', 73, 274.8, -5.4, 'Ballast water treatment room'], ['cooling machines', 73, 274.4, 3.2, 'Ballast water treatment room'], ['sewage plant', 74, 275.7, -5.8, 'Sewage treatment room'], ['hot water tanks', 74, 273.2, 6, 'Sewage treatment room'], ['refrigerated container switchboards, port', 75, 277, -5, 'Refrigerated container switchboards'], ['refrigerated container switchboards, starboard', 75, 277, 5, 'Refrigerated container switchboards'],
-  ['rope store', 82, 376, 0, 'Rope store'], ['port chain locker', 82, 375.8, -6.5, 'Rope store'], ['garbage room', 10, 98.8, -19.5, 'Garbage room'], ['port bunker station', 10, 270.1, -27.2, 'port side'], ['rescue boat', 10, 289.6, 27.2, 'starboard side']
+  ['rope store', 82, 376, 0, 'Rope store'], ['port chain locker', 82, 375.8, -6.5, 'Rope store'], ['garbage room', 10, 98.8, -19.5, 'Garbage room'], ['port bunker station', 10, 270.1, -27.2, 'port side'], ['rescue boat', 10, 289.6, 27.2, 'starboard side'],
+  ['first floor of a lashing bridge, port end', 84, 229.7, -29.5, /bay 12/], ['second floor of a lashing bridge', 85, 244.3, 3, /bay 13/], ['third floor of a lashing bridge', 86, 291.9, 12, /bay 14/], ['top floor of a lashing bridge, starboard end', 87, 306.5, 29.5, /bay 15/]
 ];
 
 test('the open deck, the engine room and the passages can be walked to and left again, and the ladders climbed', async ({ page }) => {
@@ -135,12 +143,12 @@ test('the open deck, the engine room and the passages can be walked to and left 
       names[name] = walk.place.room; rest(); const b = follow([...there].reverse().concat([start])); if (b || w.level !== 1) stuck.push(`from ${name}: ${b} level ${w.level}`); for (let i = 1; i < there.length; i++) metres += 2 * Math.hypot(there[i][0] - there[i - 1][0], there[i][1] - there[i - 1][1]);
     }
     for (const l of w.places.ladders) for (const [from, to, y0, y1, n] of [[l.foot, l.top, l.y0, l.y1, l.low], [l.top, l.foot, l.y1, l.y0, l.high]]) {
-      w.place(n, from[0] + (from[0] - l.x) * 0.6, from[1]); w.yaw = Math.atan2(to[1] - from[1], to[0] - from[0]); if (Math.abs(w.y - y0) > 0.1) stuck.push(`ladder from ${n}: starts at ${w.y}`); for (let i = 0; i < 900 && Math.abs(w.y - y1) > 0.01; i++) w.step(1 / 30, { ahead: 1, right: 0 }); if (Math.abs(w.y - y1) > 0.01 || w.climbing) stuck.push(`ladder from ${n}: ends at ${w.y}`); else ladders.push(w.level); if (!s.known(w.level, w.x, w.z)) stuck.push(`ladder from ${n}: caught at its end`);
+      w.place(n, from[0] + (from[0] - l.x) * 0.6, from[1] + (from[1] - l.z) * 0.6); w.yaw = Math.atan2(to[1] - from[1], to[0] - from[0]); if (Math.abs(w.y - y0) > 0.1) stuck.push(`ladder from ${n}: starts at ${w.y}`); for (let i = 0; i < 900 && Math.abs(w.y - y1) > 0.01; i++) w.step(1 / 30, { ahead: 1, right: 0 }); if (Math.abs(w.y - y1) > 0.01 || w.climbing) stuck.push(`ladder from ${n}: ends at ${w.y}`); else ladders.push(w.level); if (!s.known(w.level, w.x, w.z)) stuck.push(`ladder from ${n}: caught at its end`);
     }
     return { closed, stuck, names, ladders, metres: Math.round(metres), levels: s.levels, area: Math.round(s.size / 100) };
   }, PLACES.map(([name, n, x, z]) => [name, n, x, z] as [string, number, number, number]));
   console.log(`${result.metres} m walked to ${PLACES.length} places outside the house and back; ${result.area} m2 can be walked on`);
-  expect(result.closed).toEqual([]); expect(result.stuck).toEqual([]); for (const [name, , , , room] of PLACES) expect(result.names[name], name).toMatch(room); expect(result.ladders).toEqual([13, 14, 13, 14]); expect(result.levels).toEqual(Array.from({ length: 83 }, (_, i) => i + 1).filter((n) => n < 29 || n > 32)) /* 29 to 32 are not in use */; expect(errors).toEqual([]);
+  expect(result.closed).toEqual([]); expect(result.stuck).toEqual([]); for (const [name, , , , room] of PLACES) expect(result.names[name], name).toMatch(room); expect(result.ladders).toEqual([13, 14, 13, 14, ...Array.from({ length: 8 }, () => [84, 10, 85, 84, 86, 85, 87, 86]).flat()]) /* both sides of four lashing bridges */; expect(result.levels).toEqual(Array.from({ length: 87 }, (_, i) => i + 1).filter((n) => n < 29 || n > 32)) /* 29 to 32 are not in use */; expect(errors).toEqual([]);
 });
 
 test('one person walks round the whole ship without a break, to every name on the deck plan, and comes home', async ({ page }) => {
@@ -155,7 +163,7 @@ test('one person walks round the whole ship without a break, to every name on th
     ui.setPlan(false); ui.take = take;
     // From here on nobody is put anywhere: every metre is walked, and every step is watched
     const start: [number, number] = [277.45, 10.05], home = s.find(1, ...start), step = w.step.bind(w); let now = home, goal = ''; w.place(1, ...start);
-    w.step = (dt: number, steps: any) => { const a = [w.x, w.y, w.z]; step(dt, steps); const d = Math.hypot(w.x - a[0], w.z - a[2]), where = `to ${goal}: level ${w.level} ${w.x.toFixed(2)} ${w.y.toFixed(2)} ${w.z.toFixed(2)}`; metres += d; levels.add(w.level); if (bad.length > 12) return; if (!w.level) bad.push(`nowhere ${where}`); else if (d > 0.2) bad.push(`jump ${where}`); else if (Math.abs(w.y - a[1]) > 0.3) bad.push(`fall ${where}`); else if (!w.free(w.x, w.z, w.y, 0.2)) bad.push(`in a wall ${where}`); };
+    w.step = (dt: number, steps: any) => { const a = [w.x, w.y, w.z], held = !!w.climbing; step(dt, steps); const climbs = held || !!w.climbing, d = Math.hypot(w.x - a[0], w.z - a[2]), where = `to ${goal}: level ${w.level} ${w.x.toFixed(2)} ${w.y.toFixed(2)} ${w.z.toFixed(2)}`; metres += d; levels.add(w.level); if (bad.length > 12) return; if (!w.level) bad.push(`nowhere ${where}`); else if (climbs) return; else if (d > 0.2) bad.push(`jump ${where}`); else if (Math.abs(w.y - a[1]) > 0.3) bad.push(`fall ${where}`); else if (!w.free(w.x, w.z, w.y, 0.2)) bad.push(`in a wall ${where}`); };
     let reached = 0; for (const g of [...goals, { what: 'home', n: 1, q: home }]) {
       goal = g.what; const stuck = follow(s.between(now, g.q)); if (stuck) { bad.push(`stuck to ${g.what}: ${stuck}`); break; } now = g.q; if (w.level !== g.n) bad.push(`${g.what}: on level ${w.level}`); if (!walk.place.room && !walk.place.deck) bad.push(`${g.what} has no name`); reached++;
       for (let i = 0; i < 90; i++) w.step(1 / 30, { ahead: 0, right: 0 }); // looks around, and the doors fall shut
@@ -168,18 +176,25 @@ test('one person walks round the whole ship without a break, to every name on th
 test('there is a floor to be seen under everybody, wherever they stand', async ({ page }) => {
   const errors = await open(page); await teach(page);
   const result = await page.evaluate(async () => {
-    const { app, w, survey } = (window as any).tour, v = app.vessel, s = survey(), ray = new v.ray.constructor(), V = v.camera.position.constructor, holes: string[] = [], groups = new Map<number, any[]>(); let seed = 5, tries = 0; const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647; let top = v.hull; while (top.parent) top = top.parent;
+    const { app, w, survey } = (window as any).tour, v = app.vessel, s = survey(), ray = new v.ray.constructor(), V = v.camera.position.constructor, holes: string[] = [], groups = new Map<number, any[]>(); let seed = 5, tries = 0; const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647; let top = v.hull; while (top.parent) top = top.parent; v.walk.lean = false; // also the rooms that this person does not see
     // The stairs and the lift in the house are drawn only from near by; the landings of the stairs are left out
-    for (let i = 0; i < 8000; i++) { const p = s.pick(rand()), [x, z] = p.at; if (p.n > 20 && ![33, 34, 45, 46, 56, 70, 71, 72, 73, 74, 75, 82].includes(p.n) || (p.n < 10 && x > 270 && x < 276.7 && z > 0 && z < 5.3)) continue; const g = groups.get(p.n) ?? []; groups.set(p.n, g); if (g.length < 40) g.push(p); }
+    for (let i = 0; i < 8000; i++) { const p = s.pick(rand()), [x, z] = p.at; if (p.n > 20 && ![33, 34, 45, 46, 56, 70, 71, 72, 73, 74, 75, 82, 84, 85, 86, 87].includes(p.n) || (p.n < 10 && x > 270 && x < 276.7 && z > 0 && z < 5.3)) continue; const g = groups.get(p.n) ?? []; groups.set(p.n, g); if (g.length < 40) g.push(p); }
     for (const [n, list] of groups) {
       w.place(n, ...list[0].at); w.y = list[0].y; await new Promise((r) => setTimeout(r, 400)); const meshes: any[] = []; top.updateMatrixWorld(true); top.traverseVisible((o: any) => { if (o.isMesh && o.geometry.attributes.position) meshes.push(o); });
       // A foot is longer than the gap between two treads of an open stair, and wider than the holes of a grating: where three rays find nothing, a sole of 8 by 8 cm is looked at closely
       const sole = [[0, 0], [0.07, 0.07], [-0.07, -0.07], ...Array.from({ length: 20 }, (_, i) => [i * 0.004 - 0.04, i * 0.004 - 0.04])];
       for (const p of list) { tries++; if (!sole.some(([a, b]) => { ray.set(new V((p.at[0] + a - 200) / 4, (p.y + 0.5 - 15.5) / 4, (p.at[1] + b) / 4), new V(0, -1, 0)); ray.near = 0; ray.far = 0.75 / 4; return meshes.some((m) => { const out: any[] = []; Object.getPrototypeOf(m).raycast.call(m, ray, out); return out.length > 0; }); })) holes.push(`level ${n} ${p.at.map((q: number) => q.toFixed(1))} at ${p.y.toFixed(2)}`); }
     }
-    return { holes, tries, levels: groups.size };
+    // With only the rooms in view drawn, everybody still sees the floor where they stand
+    v.walk.lean = true; const dark: string[] = [];
+    for (const [n, list] of groups) for (const p of list.slice(0, 6)) {
+      w.place(n, ...p.at); w.y = p.y; w.pitch = -1.2; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); ray.near = 0; ray.far = 0.75 / 4; let found = false;
+      top.traverseVisible((m: any) => { if (found || !m.isMesh || !m.geometry.attributes.position || !m.layers.mask) return; for (const [a, b] of [[0, 0], [0.07, 0.07], [-0.07, -0.07], ...Array.from({ length: 20 }, (_, i) => [i * 0.004 - 0.04, i * 0.004 - 0.04])]) { ray.set(new V((p.at[0] + a - 200) / 4, (p.y + 0.5 - 15.5) / 4, (p.at[1] + b) / 4), new V(0, -1, 0)); const out: any[] = []; Object.getPrototypeOf(m).raycast.call(m, ray, out); if (out.length) { found = true; return; } } });
+      if (!found) dark.push(`level ${n} ${p.at.map((q: number) => q.toFixed(1))}`);
+    }
+    return { holes, dark, tries, levels: groups.size };
   });
-  console.log(`${result.tries} places on ${result.levels} levels have a floor`); expect(result.holes).toEqual([]); expect(result.levels).toBe(32); expect(errors).toEqual([]);
+  console.log(`${result.tries} places on ${result.levels} levels have a floor`); expect(result.holes).toEqual([]); expect(result.dark).toEqual([]); expect(result.levels).toBe(36); expect(errors).toEqual([]);
 });
 
 test('watertight doors slide shut behind people but never onto them, and the panel on the bridge shows and closes them', async ({ page }) => {
@@ -269,7 +284,7 @@ test('the deck plan opens from its key and from the corner, and leads to every n
     }
     ui.take = take; return { bad, names, over, floors: floors.length };
   });
-  console.log(`${result.names} names on ${result.floors} floors lead somewhere`); expect(result.bad).toEqual([]); expect(result.over, 'names that lie over each other').toBe(0); /* nor in a small window */ await page.setViewportSize({ width: 1000, height: 640 }); expect(await page.evaluate(() => { const ui = (window as any).app.walkUi, root = document.querySelector('#walkPlan')!, bad: string[] = []; ui.setPlan(true); for (const b of root.querySelectorAll<HTMLElement>('nav [data-floor]')) { b.click(); const list = [...root.querySelectorAll('.plan-names button')].map((e) => e.getBoundingClientRect()); list.forEach((p, i) => { for (const q of list.slice(i + 1)) if (p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) bad.push(b.textContent!); }); } ui.setPlan(false); return bad; })).toEqual([]); await page.setViewportSize({ width: 1500, height: 860 }); expect(result.floors).toBe(32); expect(result.names).toBeGreaterThan(90);
+  console.log(`${result.names} names on ${result.floors} floors lead somewhere`); expect(result.bad).toEqual([]); expect(result.over, 'names that lie over each other').toBe(0); /* nor in a small window */ await page.setViewportSize({ width: 1000, height: 640 }); expect(await page.evaluate(() => { const ui = (window as any).app.walkUi, root = document.querySelector('#walkPlan')!, bad: string[] = []; ui.setPlan(true); for (const b of root.querySelectorAll<HTMLElement>('nav [data-floor]')) { b.click(); const list = [...root.querySelectorAll('.plan-names button')].map((e) => e.getBoundingClientRect()); list.forEach((p, i) => { for (const q of list.slice(i + 1)) if (p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) bad.push(b.textContent!); }); } ui.setPlan(false); return bad; })).toEqual([]); await page.setViewportSize({ width: 1500, height: 860 }); expect(result.floors).toBe(36); expect(result.names).toBeGreaterThan(90);
   // A place on the floor, and one where nobody can stand
   await page.keyboard.press('KeyM'); await plan.locator('nav [data-floor="14"]').click(); const sheet = (await plan.locator('.plan-names').boundingBox())!, spot = await page.evaluate(() => { const p = (window as any).app.walkUi.plan; return { scale: p.scale, from: p.from, part: p.shown.part }; }), click = (x: number, z: number) => page.mouse.click(sheet.x + spot.from[0] + (x - spot.part[0]) * spot.scale, sheet.y + spot.from[1] + (z - spot.part[2]) * spot.scale);
   await click(94, 10.4); await expect(plan).toBeVisible(); await expect(plan.locator('header p')).toContainText('Nobody can stand there'); await click(108, 6); await expect(plan).toBeHidden(); const [level, x, z] = await where(); expect(level).toBe(14); expect(Math.hypot(x - 108, z - 6)).toBeLessThan(1);

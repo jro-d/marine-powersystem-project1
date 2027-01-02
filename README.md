@@ -135,7 +135,7 @@ blender -b -t 6 --factory-startup -P scripts/blender/people/seafarer.py -- <that
 blender -b -t 6 --factory-startup -P scripts/blender/people/figures.py -- <that folder>   # the lighter crew
 ```
 
-`crew.glb` holds the same person with fewer faces, in the poses of the crew on deck and in the scenes. The same body also shapes the arc flash suit, the firefighter's outfit and the immersion suit.
+`crew.glb` holds the same person with fewer faces, in the poses of the crew on deck and in the scenes (`figures.py`). `lookout.glb` is the lookout on the bridge wing with the binoculars in both hands (`lookout.py`). The same body also shapes the arc flash suit, the firefighter's outfit and the immersion suit.
 
 ---
 

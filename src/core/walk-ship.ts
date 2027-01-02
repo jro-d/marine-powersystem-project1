@@ -3,12 +3,15 @@
 // stern, the bow thruster room and one of the cargo holds. Watertight bulkheads divide the ship; sliding doors stand where people pass them. Metres from the stern,
 // the keel and the centre line.
 import GA from '../vessel/general-arrangement.json';
+import { REEFER_BRIDGE, REEFER_BRIDGES, REEFER_FLOORS } from './reefer-bays';
 import { ROOMS } from './rooms';
 import { deckFloor, door, HOUSE_STAIRS, type Area, type Door, type Flight, type Ladder, type Places, type Wall } from './walk';
 
 /** Numbers of the places, after the decks of the house. 21 to 32, 35 to 44, 47 to 55 and 57 to 69: landings of the stairs. 70 and 71 are the third and the fifth floor of the engine room.
- * 72 to 75 are the four floors between the fuel tanks, 76 to 81 the landings of their stairs, 82 the rope store under the forecastle and 83 its landing. */
-export const DECK = 10, CASING = 11, FLAT = 12, GRATING = 13, TANK_TOP = 14, PASSAGE = 15, WALK_1 = 16, WALK_2 = 17, CASING_TOP = 18, STEERING = 19, THRUSTERS = 20, TUNNELS = 33, BOW_LOBBY = 34, SHAFT_LOW = 45, SHAFT_HIGH = 46, HOLD = 56, MIDDLE = 70, UPPER = 71, AUX = 72, TREATMENT = 73, SEWAGE = 74, BOARDS = 75, ROPES = 82;
+ * 72 to 75 are the four floors between the fuel tanks, 76 to 81 the landings of their stairs, 82 the rope store under the forecastle and 83 its landing.
+ * 84 to 87 are the floors of the four lashing bridges beside the refrigerated containers: one number for each height. */
+export const DECK = 10, CASING = 11, FLAT = 12, GRATING = 13, TANK_TOP = 14, PASSAGE = 15, WALK_1 = 16, WALK_2 = 17, CASING_TOP = 18, STEERING = 19, THRUSTERS = 20, TUNNELS = 33, BOW_LOBBY = 34, SHAFT_LOW = 45, SHAFT_HIGH = 46, HOLD = 56, MIDDLE = 70, UPPER = 71, AUX = 72, TREATMENT = 73, SEWAGE = 74, BOARDS = 75, ROPES = 82, LASH_1 = 84, LASH_2 = 85, LASH_3 = 86, LASH_4 = 87;
+export const LASH = [LASH_1, LASH_2, LASH_3, LASH_4] as const;
 /** Heights of the floors. */
 export const Y = { main: 33.2, flat: 22.1, grating: 9.4, middle: 15.75, upper: 27.1, tankTop: 2.3, passage: 27.1, walk1: 40.2, walk2: 47.2, top: 54.6, steering: 18.1, thrusters: 8.05, tunnels: 2.5, lobby: 27.1, shaft: 4.3, hold: 2.3, treatment: 8.9, sewage: 15.5, boards: 22.1, ropes: 31.6 } as const;
 /** The open deck rises to the forecastle. */
@@ -102,6 +105,14 @@ export const CASING_STAIRS: Flight[] = ([[Y.main, Y.walk1, DECK, WALK_1], [Y.wal
 export const walkway = (n: number): Rect[] => { const d = n === WALK_2 ? -1 : 1; return n === CASING_TOP ? [[81.75, 109.35, -17.35, 17.35], at(d, 78.45, 81.75, 4.45, 5.7)] : [[80.7, CASE.x0, -18.2, 18.2], ...sides.map((s) => at(s, CASE.x0, CASE.x1 - 0.05, CASE.z, 18.2)), at(d, 78.45, 80.7, 4.45, 5.7)]; };
 export const LADDERS: Ladder[] = sides.map((d) => ({ x: 103.05, z: d * 5.25, y0: Y.tankTop, y1: Y.grating, low: TANK_TOP, high: GRATING, foot: [103.55, d * 5.25], top: [102.2, d * 5.25] }));
 
+/** Ladders on the lashing bridges beside the refrigerated containers, the same on both sides of each: how far from the middle of the ship the rungs of each
+ * flight are, and where they are along the ship, from the middle of the bridge. People climb them towards the middle of the ship. The lowest stands well
+ * out to the side, so that whoever walks along the deck passes inboard of it, also beside the rescue boat. */
+export const LASH_RUNGS = [28.6, 23.9, 21.5, 18.5] as const, LASH_LADDER = -0.3;
+/** The opening for a flight in the floor above it, from the middle of the bridge. */
+export const LASH_HOLE = (k: number, d: number): Rect => at(d, LASH_LADDER - 0.4, LASH_LADDER + 0.4, LASH_RUNGS[k] - 0.1, LASH_RUNGS[k] + 0.7);
+export const LASH_LADDERS: Ladder[] = REEFER_BRIDGES.flatMap((b) => sides.flatMap((d) => LASH_RUNGS.map((z, k) => { const x = b.x + LASH_LADDER; return { x, z: d * (z + 0.35), y0: k ? REEFER_FLOORS[k - 1] : Y.main, y1: REEFER_FLOORS[k], low: k ? LASH[k - 1] : DECK, high: LASH[k], foot: [x, d * (z + 0.9)], top: [x, d * (z - 0.5)] }; })));
+
 /** Openings in the second and third floor: round the main engines, and between them. */
 export const PITS: Rect[] = [[85.6, 102.6, -4.7, 4.7], ...sides.map((d) => at(d, 85.6, 102.6, 5.8, 15))];
 /** Openings in the fifth floor: below the casing, and over the boiler. */
@@ -160,14 +171,15 @@ export const PLACES: Places = {
     ...([[AUX, Y.tankTop], [TREATMENT, Y.treatment], [SEWAGE, Y.sewage], [BOARDS, Y.boards]] as const).map(([id, y]) => area(id, y, (x, z) => x > AUX_ROOM.x0 && x < AUX_ROOM.x1 && Math.abs(z) < AUX_ROOM.z && !(id !== AUX && inside(holeOf(AUX_TOWERS[0]), x, z)))),
     area(ROPES, Y.ropes, (x, z) => x > ROPE_ROOM.x0 && x < ROPE_ROOM.x1 && !sides.some((d) => inside(at(d, ...ROPE_ROOM.hatch), x, z))),
     area(BOW_LOBBY, Y.lobby, (x, z) => x > BOW_TOWER.near - 0.05 && x < BOW_ROOM.lobby.x1 && z > BOW_ROOM.lobby.z0 && z < BOW_ROOM.lobby.z1),
-    ...([[WALK_1, Y.walk1], [WALK_2, Y.walk2], [CASING_TOP, Y.top]] as const).map(([id, y]) => area(id, y, (x, z) => walkway(id).some((r) => inside(r, x, z))))
+    ...([[WALK_1, Y.walk1], [WALK_2, Y.walk2], [CASING_TOP, Y.top]] as const).map(([id, y]) => area(id, y, (x, z) => walkway(id).some((r) => inside(r, x, z)))),
+    ...LASH.map((id, k) => area(id, REEFER_FLOORS[k], (x, z) => Math.abs(z) < REEFER_BRIDGE.half && REEFER_BRIDGES.some((b) => x > b.x + REEFER_BRIDGE.floor[0] && x < b.x + REEFER_BRIDGE.floor[1] && !inside(LASH_HOLE(k, Math.sign(z)), x - b.x, z))))
   ],
   flights: [...HOUSE_STAIRS, ...TOWERS.flatMap(flightsOf), ...LOWER, ...SHAFT_STEPS, ...flightsOf(TRUNK_TOWER), ...TO_PASSAGE, ...TO_DECK, ...CASING_STAIRS, ...flightsOf(STEER_TOWER), ...flightsOf(BOW_TOWER), ...flightsOf(HOLD_TOWER), ...AUX_TOWERS.flatMap(flightsOf), ...flightsOf(ROPE_TOWER), TO_BOW, TO_TUNNELS],
-  ladders: LADDERS,
+  ladders: [...LADDERS, ...LASH_LADDERS],
   doors: new Map([[DECK, [...CASE_DOORS, ...HATCH_DOORS, ...STORE_DOORS, STEER_DOOR, BOW_DOOR, TRUNK_TOP, HOLD_DOOR, AUX_DOOR, ROPE_DOOR]], [CASING, CASE_DOORS], [FLAT, FLAT_DOORS], [TANK_TOP, [...SHAFT_DOORS, TRUNK_DOOR, ...roomDoorsOn(TANK_TOP)]], [GRATING, roomDoorsOn(GRATING)], [MIDDLE, roomDoorsOn(MIDDLE)], [UPPER, [...PASS_DOORS.filter((d) => Math.abs(d.at - ENGINE.fore) < 0.2), ...roomDoorsOn(UPPER)]], [SHAFT_LOW, SHAFT_DOORS], [PASSAGE, PASS_DOORS], [BOW_LOBBY, [LOBBY_DOOR]]])
 };
 /** Places that are drawn together: the decks of the house, the open deck, the engine room with the casing and the passages, the two rooms at the ends, the cargo hold, the rooms between the fuel tanks, and the rope store. */
-export const isOutdoors = (n: number) => n === DECK || n >= WALK_1 && n <= CASING_TOP;
+export const isOutdoors = (n: number) => n === DECK || n >= WALK_1 && n <= CASING_TOP || n >= LASH_1 && n <= LASH_4;
 export const isBelow = (n: number) => n >= CASING && !isOutdoors(n);
 /** Number under which a place is drawn. */
 export const drawnAs = (n: number) => n <= DECK ? n : isOutdoors(n) ? DECK : n === STEERING || n >= 35 && n <= 39 ? STEERING : n === THRUSTERS || n === TUNNELS || n === BOW_LOBBY || n >= 40 && n <= 44 ? THRUSTERS : n >= HOLD && n <= 69 ? HOLD : n >= AUX && n <= 81 ? AUX : n >= ROPES ? ROPES : CASING;
@@ -186,6 +198,7 @@ export function placeName(n: number, x: number, z: number): { deck: string; room
     return { deck: 'Open deck', room: x > 366 ? 'Forecastle' : x < 18 ? 'After mooring deck' : Math.abs(z) > 26 ? `${side} side` : x > 258 && x < 292 ? 'Beside the house' : x > 74 && x < 113 ? 'Beside the engine casing' : 'Between the containers' };
   }
   if (n === WALK_1 || n === WALK_2) return { deck: 'Engine casing', room: 'Outside walkway' }; if (n === CASING_TOP) return { deck: 'Engine casing', room: 'Top, below the funnels' };
+  if (n >= LASH_1 && n <= LASH_4) return { deck: `Lashing bridge, ${['first', 'second', 'third', 'top'][n - LASH_1]} floor`, room: `Beside the refrigerated containers of bay ${REEFER_BRIDGES.find((b) => Math.abs(b.x - x) < 2)?.bay}` };
   if (n === CASING) return { deck: 'Engine room', room: z > 0 && x > 97 && z < 11.5 ? 'Ventilation fan' : 'Upper platform' };
   if (n === FLAT) { const id = Math.abs(z) < 4.3 && x > 109.4 && x < 118.6 ? 'r-ecr' : Math.abs(z) < 9.4 && x > 87.4 && x < BOARDS_TO ? 'r-boards' : x > 92 && x < 106 && Math.abs(z) > 20.6 && Math.abs(z) < 27.4 ? (z > 0 ? 'r-workshop' : 'r-spares') : undefined; return { deck: 'Engine room', room: id === 'r-ecr' ? 'Control room' : id === 'r-boards' ? 'Main switchboard rooms' : id === 'r-workshop' ? 'Workshop' : id ? 'Spare parts store' : 'Fourth floor', id }; }
   if ([TANK_TOP, GRATING, MIDDLE, UPPER].includes(n)) { const r = ENGINE_ROOMS.find((q) => q.level === n && inside(q.box, x, z)); if (r) return { deck: 'Engine room', room: r.name, id: r.id }; }

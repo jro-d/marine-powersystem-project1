@@ -31,6 +31,9 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math
 /** Half-breadth of the waterline every 5 m abaft the stem, for the bow wave. */
 const STEM = hull.xEnd(T), BOW_LINE = Array.from({ length: 32 }, (_, i) => Math.max(0, hull.halfBreadth(STEM - i * 5, T)));
 
+/** A slice of the sea, from the ship's side to the horizon: its triangles, and points round it. */
+interface Slice { from: number; count: number; rim: THREE.Vector3[] }
+const SLICES = 32;
 /** Rings from the ship's waterline out to a circle, so that no water is drawn inside the hull. */
 function waterGeometry(radius: number, rows: number, power: number) {
   const a = hull.xStart(T), b = hull.xEnd(T), side: [number, number][] = [], n = 150;
@@ -42,8 +45,10 @@ function waterGeometry(radius: number, rows: number, power: number) {
     const s = (j / rows) ** power;
     for (const [x, z] of edge) { const t = Math.atan2(z / 31, (x - MID) / MID); const dx = (MID + radius * Math.cos(t) - x) * s, dz = (radius * Math.sin(t) - z) * s; pos.push(x + dx, T, z + dz); gap.push(Math.hypot(dx, dz)); }
   }
-  for (let j = 0; j < rows; j++) for (let i = 0; i < m; i++) { const p = j * m + i, q = j * m + (i + 1) % m; idx.push(p, p + m, q, q, p + m, q + m); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gap', new THREE.Float32BufferAttribute(gap, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx); return g;
+  // Slice by slice round the ship, and twice round, so that any run of neighbouring slices can be drawn in one go
+  const slices: Slice[] = [], wide = Math.ceil(m / SLICES); for (let k = 0; k < m; k += wide) { const from = idx.length, ring = [...new Set([0, 1, 2, 3, 4].map((s) => Math.min(k + Math.round(wide * s / 4), k + wide, m)))].map((i) => i % m); for (let j = 0; j < rows; j++) for (let i = k; i < Math.min(m, k + wide); i++) { const p = j * m + i, q = j * m + (i + 1) % m; idx.push(p, p + m, q, q, p + m, q + m); } slices.push({ from, count: idx.length - from, rim: ring.flatMap((i) => [0, rows * m].flatMap((r) => [-14, 14].map((h) => new THREE.Vector3(pos[(r + i) * 3], T + h, pos[(r + i) * 3 + 2])))) }); }
+  const once = idx.length; for (let i = 0; i < once; i++) idx.push(idx[i]);
+  const g = new THREE.BufferGeometry(); g.userData = { slices, once }; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gap', new THREE.Float32BufferAttribute(gap, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx); return g;
 }
 
 /** Water below the counter of the stern, which is out of the water when the stern goes up. It lies inside the ship's sides the rest of the time. */
@@ -237,6 +242,15 @@ export class Water {
     this.shadow.receiveShadow = true; this.shadow.visible = false; this.shadow.renderOrder = -90; this.shadow.raycast = () => {}; this.shadow.frustumCulled = false;
     this.stern = new THREE.Mesh(sternGeometry(), surface.material); this.stern.name = 'SternWater'; this.stern.renderOrder = -100; this.stern.frustumCulled = false; this.stern.visible = false; this.stern.raycast = () => {};
     this.group.add(surface, this.stern, this.shadow, this.crest, createSpray(uniforms)); toScene(this.group);
+  }
+  private clip = new THREE.Matrix4();
+  /** Draw only the slices of the sea in front of the camera. */
+  lookFrom(camera: THREE.Camera) {
+    const g = this.surface.geometry, { slices, once } = g.userData as { slices: Slice[]; once: number }, e = this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.surface.matrixWorld).elements, n = slices.length;
+    // A slice is out of view when all of it lies beyond one side of the picture, or behind the eye
+    const seen = slices.map(({ rim }) => { let out = 31; for (const { x, y, z } of rim) { const w = e[3] * x + e[7] * y + e[11] * z + e[15], u = e[0] * x + e[4] * y + e[8] * z + e[12], v = e[1] * x + e[5] * y + e[9] * z + e[13]; out &= Number(u < -w) | Number(u > w) << 1 | Number(v < -w) << 2 | Number(v > w) << 3 | Number(w < 0) << 4; if (!out) return true; } return false; });
+    let gap = 0, after = 0; for (let i = 0; i < n; i++) { let k = 0; while (k < n && !seen[(i + k) % n]) k++; if (k > gap) { gap = k; after = (i + k) % n; } }
+    if (!gap) { g.setDrawRange(0, once); return; } if (gap === n) { g.setDrawRange(0, 0); return; } const to = after + n - gap - 1, last = slices[to % n]; g.setDrawRange(slices[after].from, last.from + last.count + (to >= n ? once : 0) - slices[after].from);
   }
   /** Only for somebody who looks at the painted ship from outside. */
   readonly stern: THREE.Mesh;

@@ -6,6 +6,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { connections, SHAFT_LINES, voltageTier, type Connection } from '../core/network';
 import CABLE_TRAYS from './cable-trays.json';
 import GA from './general-arrangement.json';
+import { M, mx, ux, uy } from './twin-island/frame';
+import { reeferWay } from './twin-island/reefer-power';
 
 export type ConnectionTier = 'hv' | 'lv' | 'consumer' | 'emergency' | 'mechanical';
 export const CABLE_COLOR = { dead: 0x6b7f8f, open: 0xdf8a1c };
@@ -70,7 +72,10 @@ function cablePath(c: Connection, a: THREE.Vector3, b: THREE.Vector3): THREE.Vec
     // The same shift along x and z keeps every bend square and puts the cable in its lane on each stretch.
     const o = LANES[c.id] * LANE, way = ROUTES[c.id].waypoints.map(([x, y, z]) => V(x + o, y, z + o)), first = way[0], last = way[way.length - 1];
     points = [a, V(a.x, first.y, a.z), V(first.x, first.y, a.z), ...way, V(last.x, last.y, b.z), V(b.x, last.y, b.z), b];
-  } else if (c.id.startsWith('reeferPlug')) { const z = Math.sign(b.z) * 7.05; points = [a, V(a.x, 3.55, a.z), V(a.x, 3.55, z), V(b.x, 3.55, z), V(b.x, b.y, z), b]; } // along the passage and up to the container
+  } else if (c.id.startsWith('reeferPlug')) { // along the passage, up to the socket on the lashing bridge, and from its plug to the container
+    const z = Math.sign(b.z) * 7.05, bridge = mx(b.x) < 270 ? 1 : 2, lead = reeferWay({ bridge, bay: bridge + 12, row: b.z < 0 ? 0 : 23, tier: 0 }).map(([x, y, w]) => V(ux(x), uy(y), w / M)), [s] = lead, x = s.x - .03;
+    points = [a, V(a.x, 3.55, a.z), V(a.x, 3.55, z), V(x, 3.55, z), V(x, s.y - .05, z), V(x, s.y - .05, s.z), ...lead];
+  }
   return points.filter((p, i) => !i || p.distanceTo(points[i - 1]) > .012);
 }
 
