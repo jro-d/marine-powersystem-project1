@@ -1,12 +1,20 @@
 // Soft shadows under, behind and between the things inside the ship. A baked plan (scripts/bake/soft-shadows.mjs) says for every small cube of
-// the engine room and of the house how much of it is filled by something solid. The light indoors (see indoor.ts) looks from each surface outwards
+// the rooms inside the ship how much of it is filled by something solid. The light indoors (see indoor.ts) looks from each surface outwards
 // into that plan: where things stand close by, less light comes in. Doors and the lift move, so they are not in it.
 import * as THREE from 'three';
 
-export interface Region { file: string; /** Sides in metres: aft, forward, below, above, port and starboard. */ box: [number, number, number, number, number, number]; cell: number }
-export const REGIONS: Record<'engine' | 'house', Region> = {
-  engine: { file: 'engine', box: [74.6, 128.3, 1.8, 33.3, -28.5, 28.5], cell: 0.15 },
-  house: { file: 'house', box: [269.6, 287.1, 32.9, 68.9, -24.5, 24.5], cell: 0.125 }
+export interface Region { file: string; /** Sides in metres: aft, forward, below, above, port and starboard. */ box: [number, number, number, number, number, number]; cell: number; level?: number }
+/** `level`: where the walk has to be for the bake to see all of it at once; the house is baked deck by deck. */
+// Windows allows no file with the name "aux", hence aux-rooms
+export const REGIONS: Record<'engine' | 'house' | 'steering' | 'thrusters' | 'hold' | 'aux' | 'ropes' | 'stores', Region> = {
+  engine: { file: 'engine', box: [74.6, 128.3, 1.8, 33.3, -28.5, 28.5], cell: 0.15, level: 14 },
+  house: { file: 'house', box: [269.6, 287.1, 32.9, 68.9, -24.5, 24.5], cell: 0.125 },
+  steering: { file: 'steering', box: [0.6, 22.5, 17.7, 35.7, -16.95, 16.95], cell: 0.15, level: 19 },
+  thrusters: { file: 'thrusters', box: [335.6, 367.6, 2.1, 35.7, -18, 18], cell: 0.2, level: 20 },
+  hold: { file: 'hold', box: [243.8, 262.6, 1.9, 35.7, -25.8, 25.8], cell: 0.2, level: 56 },
+  aux: { file: 'aux-rooms', box: [261.9, 290.1, 1.9, 35.7, -12.4, 12.4], cell: 0.2, level: 72 },
+  ropes: { file: 'ropes', box: [372.7, 387.7, 22.2, 39.6, -18.6, 18.6], cell: 0.15, level: 82 },
+  stores: { file: 'stores', box: [96, 108.75, 33, 36.5, -22.25, 22.25], cell: 0.125, level: 10 }
 };
 export const cellsOf = ({ box, cell }: Region) => [0, 2, 4].map((k) => Math.round((box[k + 1] - box[k]) / cell)) as [number, number, number];
 

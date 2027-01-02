@@ -3,8 +3,10 @@
 // (scripts/blender/equipment/bridgekit.py). Only looks: nothing here can be clicked or stands in the way. Metres.
 import * as THREE from 'three';
 import { BRIDGE_FLOOR, STAIRS, WHEELHOUSE as W } from '../core/walk';
+import { bodyMaterial } from './equipment';
 import type { Build } from './rooms';
-import { DARK, SKIRT, STEEL, type V3 } from './walk-kit';
+import { DARK, PANEL, SKIRT, STEEL, type V3 } from './walk-kit';
+import { walkPart } from './walk-parts';
 
 const PALE = 0xe4e6e3, GREY = 0x8b969c, FRAME = 0xd3d8d8, RAIL = 0xc4c9cb, y = BRIDGE_FLOOR;
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -24,7 +26,7 @@ export function windowFrame(b: Build, at: V3, n: V3, w: number, h: number, color
 
 export interface Opening { along: 'x' | 'z'; at: number; from: number; to: number; face: number }
 /** Everything in the wheelhouse that is not in the way. `open` takes what stands outside, in daylight. `openings`: the glass of all windows, `face`: 0 to 3 as in walk-kit, the way into the room. */
-export function wheelhouse(b: Build, open: Build, openings: Opening[], sill: number, head: number, top: number) {
+export function wheelhouse(b: Build, open: Build, openings: Opening[], sill: number, head: number, top: number): { mesh: THREE.Group; move: (seconds: number) => void } {
   const middle = (sill + head) / 2, tall = head - sill, into = (face: number): V3 => face === 0 ? [0, 0, 1] : face === 1 ? [1, 0, 0] : face === 2 ? [0, 0, -1] : [-1, 0, 0], DOWN: V3 = [0, -1, 0], AFT: V3 = [-1, 0, 0], FORE: V3 = [1, 0, 0];
   for (const { along, at, from, to, face } of openings) for (const s of [1, -1]) { const n = into(face).map((v) => v * s) as V3, mid = (from + to) / 2, w = to - from, p: V3 = along === 'z' ? [at, middle, mid] : [mid, middle, at]; windowFrame(s > 0 ? b : open, go(p, [n, s > 0 ? 0.07 : 0.08]), n, w, tall); }
   // Front windows: wipers outside, and under them the ledge with warm air against mist
@@ -50,7 +52,7 @@ export function wheelhouse(b: Build, open: Build, openings: Opening[], sill: num
   const aft = W.aft + 0.12, holes = (d: number): [number, number][] => [[W.back - 0.5, W.back + 0.5]].map(([p, q]) => d > 0 ? [p, q] : [-q, -p]);
   for (const d of [-1, 1]) {
     const glazed = openings.filter((o) => o.along === 'z' && o.at < W.aft + 1 && Math.sign(o.from + o.to) === d), shut = (z: number) => !glazed.some((o) => z > o.from - 0.06 && z < o.to + 0.06) && !holes(d).some(([p, q]) => z > p && z < q);
-    for (let z = 1.2; z < W.narrow - 0.2; z += 1.2) if (shut(d * z)) b.box(0xd9d6cd, aft - 0.001, aft + 0.003, y + 0.12, top, d * z - 0.004, d * z + 0.004, 0.5); for (let x = W.aft + 1.2; x < 277.3; x += 1.2) { const z = d * (W.narrow - 0.12); b.box(0xd9d6cd, x - 0.004, x + 0.004, y + 0.12, top, Math.min(z, z - d * 0.003), Math.max(z, z - d * 0.003), 0.5); }
+    for (let z = 1.2; z < W.narrow - 0.2; z += 1.2) if (shut(d * z)) b.part('panelstrip', PANEL, [aft, y + 0.11, d * z], FORE, undefined, [1, top - y - 0.11, 1]); for (let x = W.aft + 1.2; x < 277.3; x += 1.2) { const z = d * (W.narrow - 0.12); b.part('panelstrip', PANEL, [x, y + 0.11, z], [0, 0, -d], undefined, [1, top - y - 0.11, 1]); }
     for (const [p, q] of d > 0 ? [[STAIRS.z1 + 0.1, W.back - 0.5], [W.back + 0.5, W.narrow - 0.12]] : [[-W.narrow + 0.12, -W.back - 0.5], [-W.back + 0.5, -0.05]]) b.box(SKIRT, aft - 0.001, aft + 0.012, y + 0.002, y + 0.11, p, q, 0.55);
     const z = d * (W.narrow - 0.12); b.box(SKIRT, aft, 277.4, y + 0.002, y + 0.11, Math.min(z, z - d * 0.012), Math.max(z, z - d * 0.012), 0.55);
     for (const [p, q] of [[3.95, 11.2], [13.2, 17]]) { const h = y + 1.0, a = d * p, e = d * q; b.rod(RAIL, [aft + 0.09, h, a], [aft + 0.09, h, e], 0.0155); for (const s of [a, e]) b.add(RAIL, new THREE.SphereGeometry(0.0156, 12, 8).translate(aft + 0.09, h, s), 0.3); const n = Math.round((q - p) / 1.2); for (let i = 0; i <= n; i++) b.part('railfoot', RAIL, [aft, h, a + d * 0.06 + (e - a - d * 0.12) * i / n], FORE); }
@@ -59,4 +61,16 @@ export function wheelhouse(b: Build, open: Build, openings: Opening[], sill: num
   b.part('flags', PALE, [aft, y + 1.62, -2.6], FORE); b.part('papers', PALE, [aft, y + 1.6, -1.15], FORE);
   // Frames of the doors to the wings: a lamp outside over each, a sill plate and a seal
   for (const d of [-1, 1]) { const z = d * W.wide; b.box(STEEL, W.door - 0.5, W.door + 0.5, y + 0.004, y + 0.016, Math.min(z, z - d * 0.16), Math.max(z, z - d * 0.16), 0.35); for (let i = 0; i < 5; i++) b.box(DARK, W.door - 0.48, W.door + 0.48, y + 0.016, y + 0.019, z - d * (0.03 + i * 0.024) - 0.004, z - d * (0.03 + i * 0.024) + 0.004, 0.7); open.part('sidelight', PALE, [W.door, y + 2.3, z + d * 0.011], [0, 0, d]); }
+  return wipers(front.map((o) => [W.fore + 0.01, head, (o.from + o.to) / 2]));
+}
+/** The arms and blades of the wipers. Two arms of the same length on two axles keep each blade upright. They wipe once, and then rest for a while at one side. */
+function wipers(at: V3[]) {
+  const mesh = new THREE.Group(), LONG = 0.77, WIDE = 0.68, ONCE = 2.8, EVERY = 6.5, arms = new THREE.InstancedMesh(walkPart('wiperarm', PALE, [0, 0, 0]), bodyMaterial, at.length * 2), blades = new THREE.InstancedMesh(walkPart('wiperblade', PALE, [0, 0, 0]), bodyMaterial, at.length), m = new THREE.Matrix4();
+  for (const o of [arms, blades]) { o.userData.moves = true; o.frustumCulled = false; mesh.add(o); }
+  const move = (seconds: number) => at.forEach(([x, top, z], i) => {
+    const t = (seconds + (i % 3) * 0.12) % EVERY / ONCE, a = WIDE * -Math.cos(Math.min(1, t) * Math.PI * 2), axle: V3 = [x + 0.152, top + 0.13, z]; m.makeRotationX(-a);
+    for (const s of [0, 1]) arms.setMatrixAt(i * 2 + s, m.setPosition(axle[0], axle[1], axle[2] + (s ? 0.06 : -0.06)));
+    blades.setMatrixAt(i, m.makeTranslation(axle[0] - 0.066, axle[1] - LONG * Math.cos(a), axle[2] + LONG * Math.sin(a))); arms.instanceMatrix.needsUpdate = blades.instanceMatrix.needsUpdate = true;
+  });
+  move(0); return { mesh, move };
 }

@@ -556,42 +556,6 @@ def galley_hood(): # hangs over the range, its lower edge at z = 0
     for i in range(6): x = -1.62 + .54 * i; bx(x, x + .53, -.5, -.06, -.012, .0, 'dsteel', .002); [bx(x + .03 + .034 * k, x + .045 + .034 * k, -.48, -.08, -.02, -.01, 'stainless', 0) for k in range(14)]; cx(x + .22, x + .31, .006, 'stainless', y=-.45, z=-.03, seg=8)
     for x in (-.8, .8): bx(x - .44, x + .44, -.9, -.72, -.014, .004, 'stainless', .003); bx(x - .41, x + .41, -.88, -.74, -.018, -.013, 'lens_w', 0)
     [cy(-1.1615, -1.158, .006, 'stainless', x=-1.6 + .4 * i, z=-.005, seg=10) for i in range(9)]; cy(-1.17, -1.13, .025, 'cred', x=1.45, z=.08, seg=20); cy(-1.15, -1.13, .018, 'lens_g', x=1.36, z=.08, seg=16)
-@F('work_bench')
-def work_bench():
-    bx(-1.5, 1.5, -.75, 0, .82, .9, 'walnut'); legs(-1.42, 1.42, -.68, -.07, .82, .035, 'dgreen'); bx(.5, 1.45, -.7, -.05, .25, .8, 'dgreen'); [bx(.54, 1.41, -.715, -.7, .3 + .16 * i, .43 + .16 * i, 'grey') for i in range(3)]; bx(-1.5, 1.5, -.03, 0, .88, 1.9, 'lgrey')
-    bx(-1.15, -.95, -.72, -.42, .9, .95, 'castblue'); bx(-1.17, -.93, -.85, -.72, .95, 1.06, 'castblue'); bx(-1.17, -.93, -.6, -.45, .95, 1.06, 'castblue'); cy(-1.0, -.85, .015, 'steel', -1.05, .98, seg=8) # vice
-    for i in range(12): x = -1.3 + .23 * i; bx(x - .015, x + .015, -.05, -.03, 1.25 + .02 * (i % 4), 1.7, 'steel'); bx(x - .035, x + .035, -.055, -.03, 1.62, 1.72, ('cred', 'steel', 'cblue')[i % 3])
-@F('lathe_machine')
-def lathe_machine():
-    bx(-1.1, 1.1, -.55, -.1, 0, .55, 'castgreen'); bx(-1.0, 1.0, -.6, -.05, .55, .72, 'castdark'); bx(-1.1, -.45, -.62, -.04, .72, 1.25, 'castgreen'); cx(-.45, -.36, .15, 'steel', y=-.33, z=1.02, seg=18); cx(-.36, .5, .035, 'machined', y=-.33, z=1.02, seg=12); bx(.5, .8, -.48, -.18, .72, 1.12, 'castgreen'); cx(.42, .5, .04, 'steel', y=-.33, z=1.02, seg=10); bx(-.05, .25, -.68, -.1, .72, .85, 'castgreen'); bx(.05, .15, -.5, -.4, .85, 1.0, 'steel'); cy(-.72, -.68, .09, 'steel', .1, .72, seg=14); bx(-1.0, 1.0, -.02, .0, .7, 1.4, 'lgrey')
-@F('drill_press')
-def drill_press(): bx(-.25, .25, -.65, -.05, 0, .1, 'castgreen'); cz(.1, 1.8, .06, 'steel', 0, -.15, seg=12); bx(-.22, .22, -.6, -.12, .85, .9, 'castdark'); bx(-.16, .16, -.6, -.02, 1.4, 1.75, 'castgreen'); cz(1.15, 1.4, .035, 'steel', 0, -.42, seg=10); cz(1.0, 1.15, .012, 'machined', 0, -.42, seg=8); [cyl((.16, -.42, 1.5), (.18 + .02, -.42 + .22 * math.cos(a), 1.5 + .22 * math.sin(a)), .01, 'steel', seg=6) for a in (0, 2.1, 4.2)]; cz(1.75, 1.95, .1, 'blue', 0, -.12, seg=14)
-@F('gas_rack')
-def gas_rack():
-    """Oxygen and acetylene for welding, chained and apart from each other."""
-    for x, m, n in ((-.8, 'cblue', 3), (.8, 'cred', 3)):
-        for i in range(n): c = x - .3 + .3 * i; lathe([(0, 0), (0, .115), (1.25, .115), (1.4, .05), (1.4, 0)], m, (c, -.2, .05), 'z', 16, ch=0); cz(1.45, 1.6, .045, 'brass' if i else 'dark', c, -.2, seg=8)
-        [bx(x - .5, x + .5, -.35, -.33, z, z + .03, 'steel') for z in (.5, 1.1)]; bx(x - .5, x + .5, -.02, 0, 0, 1.3, 'galv'); bx(x - .5, x + .5, -.36, 0, 0, .05, 'galv'); [bx(x + s * .49 - .01, x + s * .49 + .01, -.35, 0, z, z + .03, 'steel') for s in (-1, 1) for z in (.5, 1.1)]
-    bx(-.03, .03, -.5, 0, 0, 1.7, 'galv')
-@F('paint_rack')
-def paint_rack():
-    legs(-.97, .97, -.42, -.03, 1.9, .02, 'galv'); k = 0
-    for z in (.1, .65, 1.2):
-        bx(-1.0, 1.0, -.45, 0, z, z + .03, 'galv'); cx(-1.0, 1.0, .01, 'steel', y=-.45, z=z + .18, seg=6)
-        for i in range(6): cz(z + .03, z + .32, .13, 'steel', -.82 + .33 * i, -.23, seg=12); cz(z + .1, z + .26, .133, ('cred', 'cgreen', 'cblue', 'cyellow', 'sheet', 'suit')[(i + k) % 6], -.82 + .33 * i, -.23, seg=12)
-        k += 2
-@F('garbage_bins')
-def garbage_bins():
-    """Four wheeled bins in a row, one colour for every kind of garbage."""
-    for i, m in enumerate(('cblue', 'cgreen', 'cyellow', 'cred')):
-        x = -1.05 + .7 * i; box((x, -.4, .55), (.56, .62, .9), m, .05); box((x, -.42, 1.04), (.62, .7, .08), m, .03); bx(x - .24, x + .24, -.04, -.01, .93, .97, 'dark'); [bx(x + s * .22 - .02, x + s * .22 + .02, -.11, -.01, .93, .97, 'dark') for s in (-1, 1)]; bx(x - .16, x + .16, -.722, -.712, .55, .8, 'sheet')
-        [cx(x + s * .25 - .03, x + s * .25 + .03, .1, 'dark', y=-.16, z=.1, seg=14) for s in (-1, 1)]
-@F('garbage_press')
-def garbage_press():
-    """A press that makes plastic and cans small, with a finished bale beside it."""
-    bx(-.55, .55, -.8, 0, .08, 1.15, 'cgreen'); bx(-.5, .5, -.82, -.8, .2, 1.05, 'sheet'); bx(-.5, -.44, -.7, -.1, 1.15, 2.1, 'galv'); bx(.44, .5, -.7, -.1, 1.15, 2.1, 'galv'); bx(-.55, .55, -.72, -.08, 2.0, 2.16, 'cgreen')
-    cz(1.35, 2.35, .09, 'steel', 0, -.4, seg=14); bx(-.4, .4, -.7, -.1, 1.28, 1.38, 'dark'); box((.42, -.86, 1.0), (.16, .08, .24), 'cyellow', .01); legs(-.48, .48, -.72, -.08, .08, .04, 'dark')
-    box((1.05, -.4, .3), (.7, .6, .55), 'cblue', .04); [bx(1.05 + d - .02, 1.05 + d + .02, -.72, -.08, .0, .585, 'dark') for d in (-.2, .2)]
 @F('stairs', 20000)
 def stairs():
     """Two flights up one deck of 4 m, turning on a landing. It climbs away from the front and comes back. 2.7 m wide, 5 m deep."""

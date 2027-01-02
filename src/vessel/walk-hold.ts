@@ -1,6 +1,7 @@
 // Cargo hold 3 as somebody sees it who climbs down into it: thirty metres from the hatch covers to the floor, with the cell guides, the
 // containers that stand in them, and the stairs along the forward bulkhead. The port side is loaded and the starboard side is nearly empty,
 // as in the view from outside (see twin-island/holds.ts). Metres.
+import { REGIONS } from './soft-shade';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FloorMap } from '../core/walk';
@@ -90,5 +91,5 @@ export function buildHold(p: Place): Deck {
   const up = [p.lamp([259.4, hy - 0.08, mid], Y.main, 2.6, true, [0.9, 0.18]), p.lamp([261.5, hy - 0.08, mid], Y.main, 2.2, false, [0.9, 0.18])];
   const spaces: Space[] = [{ box: [C.x0 - 0.2, C.x1 + 0.2, -W - 0.1, W + 0.1], walls: [C.x0, C.x1, -W, W], height: cover - F, floor: 0x7d5a50, lamps, plans: [0, 0], ambient: 1.05 }, { box: [H.x0, H.x1 - 0.02, H.z0, H.z1], y: Y.main, height: hy - Y.main, floor: 0x86968c, lamps: up, plans: [1, 1], ambient: 1.3 }, { box: [hatch[0], hatch[1], -open, open], y: F, walls: [C.x0, C.x1, -W, W], height: cover - F, floor: 0x7d5a50, lamps, plans: [1, 1], ambient: 1.05 }];
   p.map(HOLD, F, map); p.landings(HOLD_TOWER);
-  return p.finish([C.x0 - 0.2, H.x1 + 0.1, -W - 0.2, W + 0.2], F, spaces, [[shade, F], [undefined, 0]], { tops: [D - 0.02], cell: 0.05 }, HOLD_DOOR);
+  return p.finish([C.x0 - 0.2, H.x1 + 0.1, -W - 0.2, W + 0.2], F, spaces, [[shade, F], [undefined, 0]], { tops: [D - 0.02], cell: 0.05, wear: 0.45, region: REGIONS.hold }, HOLD_DOOR);
 }

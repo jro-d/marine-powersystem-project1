@@ -81,6 +81,8 @@ export class Signs {
 }
 
 export const lampOn = new THREE.MeshBasicMaterial({ color: 0xfffbf0 }), lampSafe = new THREE.MeshBasicMaterial({ color: 0xfff3d8 }), glass = new THREE.MeshStandardMaterial({ color: 0xcfe6ee, roughness: 0.05, transparent: true, opacity: 0.1, depthWrite: false });
+/** The same glass where somebody can stand on both sides of it. */
+const paneGlass = glass.clone(); paneGlass.side = THREE.DoubleSide;
 /** Two arms that hold a lamp at `at` from a wall across the ship at `x`, or along it at `z`. */
 export function lampArms(b: Build, [x, y, z]: V3, size: readonly [number, number], wall: { x: number } | { z: number }) {
   for (const k of [-0.3, 0.3]) if ('x' in wall) b.box(STEEL, Math.min(x, wall.x), Math.max(x, wall.x), y + 0.06, y + 0.1, z + k * size[1] - 0.02, z + k * size[1] + 0.02); else b.box(STEEL, x + k * size[0] - 0.02, x + k * size[0] + 0.02, y + 0.06, y + 0.1, Math.min(z, wall.z), Math.max(z, wall.z));
@@ -111,9 +113,9 @@ export interface Deck { n: number; /** Fills the windows and doors while the roo
 
 /** A door that turns on its hinges. */
 export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: THREE.Material, map: FloorMap, fine = false): Leaf {
-  const b = new Build(); b.fine = fine; const w = d.width - 0.1, out = d.kind === 'outside', color = out ? GREEN : d.kind === 'wing' ? 0xc9d0d2 : d.kind === 'steel' ? 0x7d98a1 : LEAF, t = out ? 0.03 : 0.021; b.box(color, 0, w, 0.012, 2.045, -t, t, 0.5);
+  const b = new Build(); b.fine = fine; const w = d.width - 0.1, out = d.kind === 'outside', color = out ? GREEN : d.kind === 'wing' ? 0xc9d0d2 : d.kind === 'steel' ? 0x7d98a1 : LEAF, t = out ? 0.03 : 0.021;
+  if (d.kind === 'wing') for (const [x0, x1, y0, y1] of [[0, w, 0.012, 1.05], [0, w, 1.9, 2.045], [0, 0.14, 1.05, 1.9], [w - 0.14, w, 1.05, 1.9]]) b.box(color, x0, x1, y0, y1, -t, t, 0.5); else b.box(color, 0, w, 0.012, 2.045, -t, t, 0.5);
   for (const s of [-1, 1]) { if (b.parted) { b.part('lever', DARK, [w - 0.078, 1.07, s * t], [1, 0, 0], [0, 1, 0], [1, 1, s]); if (out) for (const h of [0.3, 0.72, 1.45, 1.86]) b.part('dog', color, [w - 0.05, h, s * t], [1, 0, 0], [0, 1, 0], [1, 1, s]); } else { b.box(DARK, w - 0.1, w - 0.055, 0.98, 1.12, s > 0 ? t : -t - 0.008, s > 0 ? t + 0.008 : -t, 0.4); b.rod(0xd5dadc, [w - 0.078, 1.07, s * t], [w - 0.078, 1.07, s * (t + 0.05)], 0.009); b.rod(0xd5dadc, [w - 0.078, 1.07, s * (t + 0.05)], [w - 0.2, 1.07, s * (t + 0.05)], 0.01); } if (!out && d.kind !== 'wing') { b.box(d.kind === 'steel' ? 0x5f757d : 0xc3cacc, 0.02, w - 0.02, 0.03, 0.2, s > 0 ? t : -t - 0.003, s > 0 ? t + 0.003 : -t, 0.35); if (d.kind === 'room') for (let i = 0; i < 5; i++) b.box(0x8b6843, 0.24, w - 0.24, 0.3 + i * 0.045, 0.32 + i * 0.045, s > 0 ? t : -t - 0.004, s > 0 ? t + 0.004 : -t); } }
-  if (d.kind === 'wing') for (const s of [-1, 1]) b.box(0x24333b, 0.14, w - 0.14, 1.05, 1.9, s > 0 ? t : -t - 0.004, s > 0 ? t + 0.004 : -t, 0.12);
   if (out) for (const s of [-1, 1]) { const r = 0.13, at: V3 = [w / 2, 1.1, s * (t + 0.06)]; const n = fine ? 32 : 10; for (let i = 0; i < n; i++) { const [p, q] = [i, i + 1].map((k) => k * Math.PI * 2 / n); b.rod(0xd5dadc, [at[0] + r * Math.cos(p), at[1] + r * Math.sin(p), at[2]], [at[0] + r * Math.cos(q), at[1] + r * Math.sin(q), at[2]], 0.012); } b.rod(0xd5dadc, [at[0], at[1], s * t], at, 0.02); b.rod(0xd5dadc, [at[0] - r, at[1], at[2]], [at[0] + r, at[1], at[2]], 0.01); }
   // From close by: the lock, a spy hole, an arm that shuts the door again, and a seal round its edge
   if (fine && !out && d.kind !== 'wing') { for (const s of [-1, 1]) { if (!b.parted) b.rod(0xd5dadc, [w - 0.078, 1.015, s * t], [w - 0.078, 1.015, s * (t + 0.011)], 0.012); if (!b.parted) b.rod(0xd5dadc, [w - 0.078, 1.07, s * t], [w - 0.078, 1.07, s * (t + 0.011)], 0.024); if (d.kind === 'room') b.rod(0xc8cdcf, [w / 2, 1.52, s * t], [w / 2, 1.52, s * (t + 0.004)], 0.013); } const c = -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? 1 : -1; b.box(0xaab2b5, 0.04, 0.28, 1.95, 2.01, c > 0 ? t : -t - 0.045, c > 0 ? t + 0.045 : -t, 0.35); b.rod(0x8d979a, [0.16, 1.98, c * (t + 0.05)], [0.4, 2.005, c * (t + 0.05)], 0.008); b.box(DARK, -0.004, 0.002, 0.02, 2.04, -t + 0.006, t - 0.006); }
@@ -122,6 +124,7 @@ export function doorLeaf(d: Door, y: number, group: THREE.Object3D, material: TH
     if (d.kind === 'wing') b.part('closer', DARK, [0.3, 1.985, -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? t : -t], [0, 0, -d.into * d.hinge * (d.along === 'z' ? 1 : -1) > 0 ? 1 : -1]);
   }
   const mesh = new THREE.Mesh(b.geometry(), material); mesh.userData.moves = true; group.add(mesh);
+  if (d.kind === 'wing') { const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.28, 0.85).translate(w / 2, 1.475, 0), paneGlass); pane.renderOrder = 4; mesh.add(pane); }
   // The hinges are on the side where the open door is out of the way
   const room = (h: 1 | -1) => { let least = 9; for (let r = 0.25; r < w; r += 0.1) { const along = d.mid + h * (d.width / 2 - 0.05), away = d.at + d.into * (0.1 + r); least = Math.min(least, d.along === 'z' ? map.clear(away, along) : map.clear(along, away)); } return least; };
   if (!out && d.kind !== 'wing') d.hinge = room(1) >= room(-1) ? 1 : -1;

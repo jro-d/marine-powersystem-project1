@@ -11,7 +11,7 @@ from deck import fitting
 
 P = 'white'
 NAMES = ['winbar', 'wincorner', 'winscrew', 'wiper', 'clearview', 'railfoot', 'ledge', 'switches', 'dials', 'loudspeaker', 'detector', 'airoutlet', 'spot', 'sidedesk', 'binoculars', 'flags', 'doorhinge', 'standfoot',
-         'wingdesk', 'rib', 'screenpost', 'deckbox', 'closer', 'louvrelamp', 'sidelight', 'papers']
+         'wingdesk', 'rib', 'screenpost', 'deckbox', 'closer', 'louvrelamp', 'sidelight', 'papers', 'wiperarm', 'wiperblade', 'panelstrip']
 AT = {n: i * 6. for i, n in enumerate(NAMES)}
 WIDE, SEAL = .05, .012 # of a window frame, and of the rubber inside it
 # Cut through the frame of a window: (towards the glass, away from the wall)
@@ -54,9 +54,16 @@ def bridge_kit():
     o = AT['wiper']
     with part('wiper'): # outside, x towards the sea; 0 is the middle of the top edge of the glass. Two arms keep the blade upright
         box((o + .07, 0, .15), (.13, .30, .15), P, .012); cx(o + .135, o + .165, .022, 'stainless', y=-.06, z=.13, seg=18); cx(o + .135, o + .165, .016, 'stainless', y=.06, z=.13, seg=18); [bolt((o + .135, y, z), 'x', .006, 'stainless') for y in (-.13, .13) for z in (.09, .21)]
-        for y, r in ((-.06, .008), (.06, .0055)): cyl((o + .158, y, .13), (o + .1, y + .34, -.56), r, 'stainless', seg=10); ball((o + .1, y + .34, -.56), .013, 'stainless', 12)
-        bx(o + .088, o + .104, .262, .418, -.575, -.545, 'cblack', .002); bx(o + .075, o + .092, .332, .35, -.96, -.17, 'cblack', .002); prism([(o + .078, .334), (o + .078, .348), (o + .068, .341)], -.97, -.16, 'rubber', 'z', ch=0); [bx(o + .078, o + .1, .33, .352, z - .02, z + .02, 'dark', .002) for z in (-.8, -.56, -.32)]
         pipe([(o + .05, .15, .2), (o + .05, .26, .2), (o + .05, .26, .03), (o + .07, .26, -.01)], .006, 'copper', .03, 8); gland((o + .07, -.15, .15), (0, -1, 0), .009, 'brass', 'cblack', .05)
+    o = AT['wiperarm']
+    with part('wiperarm'): # hangs straight down from its axle, which is 0; the code swings it
+        cx(o - .008, o + .014, .014, 'stainless', seg=18); cyl((o + .006, 0, 0), (o - .04, 0, -.5), .0075, 'stainless', seg=10); cyl((o - .04, 0, -.5), (o - .058, 0, -.77), .0055, 'stainless', seg=10); ball((o - .058, 0, -.77), .012, 'stainless', 12)
+    o = AT['wiperblade']
+    with part('wiperblade'): # 0 is between the ends of the two arms
+        bx(o - .012, o + .004, -.085, .085, -.014, .014, 'cblack', .002); bx(o - .025, o - .008, -.009, .009, -.4, .39, 'cblack', .002); prism([(o - .022, -.007), (o - .022, .007), (o - .032, 0)], -.41, .4, 'rubber', 'z', ch=0); [bx(o - .022, o, -.011, .011, z - .02, z + .02, 'dark', .002) for z in (-.24, 0, .24)]
+    o = AT['panelstrip']
+    with part('panelstrip'): # one metre along z; covers the joint between two panels
+        prism([(o - .001, -.02), (o + .0035, -.0185), (o + .0035, -.006), (o + .0012, -.004), (o + .0012, .004), (o + .0035, .006), (o + .0035, .0185), (o - .001, .02)], 0, 1, P, 'z', ch=0)
     o = AT['clearview']
     with part('clearview'): # a round pane that spins so fast that no water stays on it: rim, motor in the middle and its bridge
         lathe([(-.016, .165), (-.016, .188), (.012, .188), (.016, .18), (.016, .17), (.008, .165)], 'alu', (o, 0, 0), 'x', 56, ch=0); torus((o, 0, 0), 'x', .19, .006, 'rubber', 56, 6)

@@ -44,7 +44,7 @@ export class WalkView {
   readonly walker = new Walker(PLACES);
   private decks = new Map<number, Deck>();
   private asked = new Map<number, Promise<void>>();
-  private car = new THREE.Group(); private carDoors: THREE.Object3D[] = []; private carLight: DeckLight; private carLamp?: THREE.Mesh;
+  private car = new THREE.Group(); private carDoors: THREE.Object3D[] = []; private carLight: DeckLight; private carLamp?: THREE.Mesh; private display = () => {}; private wipers?: (seconds: number) => void;
   /** Makes the materials of a deck ready on the graphics card before anybody can enter it. Otherwise the walk would stand still at the first look into a room. */
   warm: (d: { n: number; group: THREE.Object3D; light: DeckLight }) => Promise<unknown> = async () => {};
   private shown: number[] = []; private turning: THREE.Object3D[] = []; private parts?: ShipParts;
@@ -52,7 +52,7 @@ export class WalkView {
   /** `machines`: those that stand on a deck, loaded. `devices`: what the bridge shows. */
   constructor(private machines: Machines, private devices: () => { group: THREE.Object3D; things: { id: string; name: string; box: THREE.Box3 }[] }, private yard: () => Yard, /** Every machine and tank with its box, in metres. */ private boxes: () => { id: string; box: THREE.Box3 }[]) {
     this.group.name = 'Inside the ship'; this.car.userData.moves = true; toScene(this.group); this.group.add(this.car);
-    this.carLight = new DeckLight([274.4, 276.75, 3.1, 5.6], 0, [{ box: [274.4, 276.75, 3.1, 5.6], height: 2.12, floor: 0x9fb4c4, lamps: [{ kind: 'emergency', at: [CAR.x, 2.08, CAR.z], half: [0.4, 0.2], power: 2.6 }] }]);
+    this.carLight = new DeckLight([274.4, 276.75, 3.1, 5.6], 0, [{ box: [274.4, 276.75, 3.1, 5.6], height: 2.12, floor: 0x9fb4c4, lamps: [{ kind: 'emergency', at: [CAR.x, 2.08, CAR.z + 0.25], half: [0.4, 0.2], power: 4 }] }], [], { wear: 0.1 }); // it moves, so the baked soft shadows cannot follow it
   }
   /** Build a deck the first time it is needed. */
   prepare(n: number): Promise<void> { if (n > DECK) n = DECK; if (!this.asked.has(n)) this.asked.set(n, n >= DECK ? this.outdoors() : n === BRIDGE_LEVEL ? this.bridge() : this.deck(n)); return this.asked.get(n)!; }
@@ -217,7 +217,10 @@ export class WalkView {
   private async lift() {
     if (this.car.children.length) return; const model = await parts('passenger_lift'), place = turned(CAR.x, -0.436, CAR.z, 1), body = new THREE.Group(); body.applyMatrix4(place); this.car.add(body);
     for (const { geometry, material } of model) { let rest: THREE.BufferGeometry | null = geometry; for (const s of [-1, 1, 0]) { if (!rest) break; const [door, others] = split(rest, (x, h, z) => (s ? s * x > -0.004 : Math.abs(x) < 0.03) && Math.abs(x) < 0.42 && h > 0.43 && h < 2.53 && z > 0.627 && z < 0.68); rest = others; if (door) { const m = new THREE.Mesh(door, material); m.userData.side = s || 1; body.add(m); this.carDoors.push(m); } } if (rest) body.add(new THREE.Mesh(rest, material)); }
-    this.carLamp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.01, 0.4), lampSafe); this.carLamp.position.set(CAR.x, 2.095, CAR.z - 0.25); this.car.add(this.carLamp); this.carLight.dress(this.car, true); this.car.traverse((o) => { o.raycast = () => {}; });
+    this.carLamp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.01, 0.4), lampSafe); this.carLamp.position.set(CAR.x, 2.095, CAR.z + 0.25); this.car.add(this.carLamp); this.carLight.dress(this.car, true);
+    // The display over the buttons: where the car is, and which way it goes
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, map = new THREE.CanvasTexture(c), sign = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshBasicMaterial({ map })); c.width = c.height = 128; map.colorSpace = THREE.SRGBColorSpace; sign.position.set(0.5815, 2.2, 0.35); sign.rotation.y = -Math.PI / 2; body.add(sign); let said = '';
+    this.display = () => { const { lift } = this.walker, way = lift.moving ? Math.sign(deckFloor(lift.to) - lift.y) : 0, text = `${lift.level}${way}`; if (text === said) return; said = text; g.fillStyle = '#101416'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#ffb347'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 92px "IBM Plex Sans", Arial, sans-serif'; g.fillText(String(lift.level), way ? 46 : 64, 70); if (way) { g.beginPath(); g.moveTo(84, 64 + way * 14); g.lineTo(116, 64 + way * 14); g.lineTo(100, 64 - way * 18); g.fill(); } map.needsUpdate = true; }; this.car.traverse((o) => { o.raycast = () => {}; });
   }
 
   // -------------------------------------------------------------------------------------------------------------------
@@ -254,10 +257,10 @@ export class WalkView {
     // The stairs reach a little further aft than the wheelhouse, under a low cover
     b.box(OUTSIDE, 269.96, 271.12, y - 0.02, y + 0.08, -0.05, 3.15); solid.push(new THREE.Box3(new THREE.Vector3(269.96, y - 0.02, -0.05), new THREE.Vector3(271.12, y + 0.08, 3.15)));
 
-    const open = new Build(); open.fine = true; wheelhouse(b, open, openings, sill, y + 2.5, top);
+    const open = new Build(); open.fine = true; const wipers = wheelhouse(b, open, openings, sill, y + 2.5, top); this.wipers = wipers.move;
     const lamps: [number, number, boolean][] = [], list: Lamp[] = []; for (const z of [-15, -9, -3, 3, 9, 15]) for (const x of [274.5, 283.2]) { const safe = x > 280 && Math.abs(z) === 3; lamps.push([x, z, safe]); list.push({ kind: safe ? 'emergency' : 'main', at: [x, 2.92, z], half: [0.3, 0.3], power: 7 }); }
     for (const z of [-13, 0, 13]) list.push({ kind: 'day', at: [W.fore - 0.1, 1.85, z], half: [0, 6], power: 26, face: ['x', -1] }); list.push({ kind: 'day', at: [283.5, 1.85, W.wide], half: [2.5, 0], power: 14, face: ['z', -1] });
-    const light = new DeckLight([269.8, 287, -31, 31], y, [{ box: [W.aft, W.fore, -W.wide, W.wide], height: 2.94, floor: 0x5f7a86, lamps: list, ambient: 1.7 }], [under], { region: REGIONS.house });
+    const light = new DeckLight([269.8, 287, -31, 31], y, [{ box: [W.aft, W.fore, -W.wide, W.wide], height: 2.94, floor: 0x5f7a86, lamps: list, ambient: 1.7 }], [under], { region: REGIONS.house, wear: 0.08 });
     const carpet = floorSurface('blue', 0x5f7a86), roof = ceilingSurface(); group.add(new THREE.Mesh(mergeGeometries([sheets(W.aft, W.step + 0.2, -W.narrow, W.narrow, y + 0.004, false, hole), sheet(W.step + 0.2, W.fore - 0.07, -W.wide, W.wide, y + 0.004)]), carpet), new THREE.Mesh(sheet(W.aft, W.fore, -W.wide, W.wide, top, true), roof));
     for (const safe of [false, true]) { const own = lamps.filter((l) => l[2] === safe), m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.02, 0.6), safe ? lampSafe : lampOn, own.length); own.forEach(([x, z], i) => { m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, top - 0.012, z)); }); group.add(m); }
     const signs = new Signs(), air = new Signs(8), leaves: Leaf[] = [], targets: Deck['doors'] = [], paint = light.of(bodyMaterial);
@@ -265,7 +268,7 @@ export class WalkView {
       leaves.push(doorLeaf(d, y, group, paint, map, true)); const aft = d.along === 'z', h = d.width / 2; targets.push({ door: d, box: aft ? new THREE.Box3(new THREE.Vector3(d.at - 0.12, y, d.mid - h), new THREE.Vector3(d.at + 0.12, y + 2.1, d.mid + h)) : new THREE.Box3(new THREE.Vector3(d.mid - h, y, d.at - 0.12), new THREE.Vector3(d.mid + h, y + 2.1, d.at + 0.12)) });
       if (aft) { signs.put(d.name, [d.at + 0.075, y + 2.25, d.mid], 1, 0.8, 0.14, { back: '#12733f', ink: '#ffffff' }); air.put('Bridge', [d.at - 0.13, y + 2.25, d.mid], 3, 0.6, 0.16, { back: '#0f3050', ink: '#ffffff' }); } else signs.put(d.name, [d.mid, y + 2.25, d.at - Math.sign(d.at) * 0.08], d.at > 0 ? 2 : 0, 0.8, 0.14);
     }
-    signs.put('Down: deck 8', [272.2, y - 0.6, 0.06], 0, 0.7, 0.16, { back: '#12733f', ink: '#ffffff' }); group.add(signs.mesh(light)); const pane = new THREE.Mesh(mergeGeometries(panes), glass); pane.renderOrder = 4; group.add(new THREE.Mesh(b.geometry(), bodyMaterial), pane); light.dress(group, true); group.add(face.finish().outer, air.mesh(), open.mesh());
+    signs.put('Down: deck 8', [272.2, y - 0.6, 0.06], 0, 0.7, 0.16, { back: '#12733f', ink: '#ffffff' }); group.add(signs.mesh(light)); const pane = new THREE.Mesh(mergeGeometries(panes), glass); pane.renderOrder = 4; group.add(new THREE.Mesh(b.geometry(), bodyMaterial), pane); light.dress(group, true); group.add(face.finish().outer, air.mesh(), open.mesh(), wipers.mesh);
     const items: Thing[] = things.map((t) => ({ ...t, kind: 'item', box: t.box.clone().applyMatrix4(toShip) }));
     for (const t of items.filter((i) => TWINS.has(i.id))) items.push({ ...t, box: new THREE.Box3(new THREE.Vector3(t.box.min.x, t.box.min.y, -t.box.max.z), new THREE.Vector3(t.box.max.x, t.box.max.y, -t.box.min.z)) });
     for (const m of machines) items.push({ id: m.id, name: m.name, kind: 'item', box: sizeOf(m.object).applyMatrix4(toShip) });
@@ -296,7 +299,7 @@ export class WalkView {
   tick() {
     const { walker } = this, near = this.near; if (near.join() !== this.shown.join()) { this.shown = near; for (const [n, d] of this.decks) { d.group.visible = near.includes(n); if (d.blind) d.blind.visible = !d.group.visible; } }
     for (const n of near) { const d = this.decks.get(n); if (!d) continue; d.light.tick(); for (const l of d.leaves) if (l.shown !== l.door.open) { l.shown = l.door.open; l.move(l.shown); } }
-    this.car.position.y = walker.lift.y; this.carLight.floor = walker.lift.y; this.carLight.tick(); this.car.visible = near.some((n) => n < BRIDGE_LEVEL); for (const m of this.carDoors) m.position.x = m.userData.side * 0.4 * walker.lift.doors;
+    this.car.position.y = walker.lift.y; this.carLight.floor = walker.lift.y; this.carLight.tick(); this.car.visible = near.some((n) => n < BRIDGE_LEVEL); this.display(); if (near.includes(BRIDGE_LEVEL)) this.wipers?.(performance.now() / 1000); for (const m of this.carDoors) m.position.x = m.userData.side * 0.4 * walker.lift.doors;
   }
   /** The propeller shafts turn with the main engines: angle of each, port and starboard. */
   turnShafts(angles: number[]) { this.turning.forEach((o, i) => { o.rotation.x = angles[i]; }); }

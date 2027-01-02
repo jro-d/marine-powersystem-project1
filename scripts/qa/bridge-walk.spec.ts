@@ -19,3 +19,18 @@ test('on the walk the wheelhouse has its window frames, and its screens, doors a
   await expect.poll(async () => Math.abs((await cards())[1] - before[1]), { timeout: 30_000 }).toBeGreaterThan(0.02);
   expect(errors).toEqual([]);
 });
+
+test('the wipers move, the doors to the wings have a window, and the lift shows its deck', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/'); await page.waitForFunction(() => (window as any).app?.vessel?.hull?.userData?.hullRoot);
+  await page.evaluate(() => { void (window as any).app.startWalk(); }); await page.waitForFunction(() => { const w = (window as any).app.vessel.walk; return w?.has(9) && w.has(1); }, null, { timeout: 90_000 });
+  await page.evaluate(() => (window as any).app.vessel.walk.walker.place(9, 285.4, 1, 0, 0));
+  const seen = await page.evaluate(() => { const out = { blades: [] as number[], panes: 0 }; (window as any).app.vessel.walk.decks.get(9).group.traverse((o: any) => { if (o.isInstancedMesh && o.userData.moves) out.blades.push(o.instanceMatrix.array[14]); if (o.userData.moves && !o.isInstancedMesh) out.panes += o.children.filter((c: any) => c.material?.transparent).length; }); return out; });
+  expect(seen.blades).toHaveLength(2); expect(seen.panes).toBe(2);
+  // They rest between two wipes
+  await expect.poll(() => page.evaluate((from) => { let far = 0; (window as any).app.vessel.walk.decks.get(9).group.traverse((o: any) => { if (o.isInstancedMesh && o.userData.moves) far = Math.max(far, Math.abs(o.instanceMatrix.array[14] - from[1])); }); return far; }, seen.blades), { timeout: 30_000, intervals: [100] }).toBeGreaterThan(0.1);
+  const text = () => page.evaluate(() => { const w = (window as any).app.vessel.walk; let map: any; w.car.traverse((o: any) => { if (o.material?.map?.isCanvasTexture) map = o.material.map; }); return map.version as number; });
+  await page.evaluate(() => (window as any).app.vessel.walk.walker.place(1, 275.95, 4.35, 0, 0)); await page.waitForTimeout(500); const first = await text();
+  await page.evaluate(() => (window as any).app.vessel.walk.walker.lift.call(3, true)); await expect.poll(text, { timeout: 40_000 }).toBeGreaterThan(first + 1);
+  expect(errors).toEqual([]);
+});

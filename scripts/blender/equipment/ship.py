@@ -62,6 +62,8 @@ MODELS['navigation_console']['box'] = {"min": [-1.84, 0.0, -0.435], "max": [1.84
 for n, (_, _, group) in kit.MODELS.items():
     if group == 'Accommodation and galley': MODELS[n].update(detail=.9, tris=26000, least=.012)
 for n in ('smoke_detector', 'heat_detector', 'manual_call_point', 'fire_extinguisher', 'fire_hydrant', 'escape_breathing_set', 'escape_route_light', 'fire_door', 'fire_alarm_panel'): MODELS[n].update(detail=.9, tris=14000, least=.008)
+# Somebody on the walk rides in the lift: nothing of its inside may be left out, although its doors are shut here
+MODELS['passenger_lift'].update(whole=True, tris=90000, least=.003, pic=.01)
 MODELS['wind_sensor']['move'] = {'cups': ('Hub|First cup|Second cup|Third cup', (-.27, 0, 0)), 'vane': ('Vane$|Counterweight', (.27, 0, 0))}
 MODELS['engine_telegraph']['move'] = {'lever': ('Lever$', (0, 0, .92))}
 MODELS['gyro_compass']['move'] = {'card': ('Compass card', (0, 0, 0)), 'wheels': ('Gyro wheels', (0, 0, .34))}
@@ -108,7 +110,7 @@ def build(name, fn, out):
                 ids = sorted({i for f, _ in fs for i in (f[0] if pic else f)}); at = {i: j for j, i in enumerate(ids)}; vs = [turn @ (src[i] + off) for i in ids]
                 diag = (V([max(v[a] for v in vs) for a in range(3)]) - V([min(v[a] for v in vs) for a in range(3)])).length
                 flag = p.label.startswith('flag:'); node = p.label if flag else ''
-                if diag < (max(.06, size * .055) if pic else least) and not flag: continue # every picture is drawn on its own
+                if diag < (o.get('pic', max(.06, size * .055)) if pic else least) and not flag: continue # every picture is drawn on its own
                 mid = sum(vs, V()) / len(vs)
                 for key, (labels, axis) in o.get('move', {}).items():
                     if re.match(labels, p.label) and not (key.startswith('ram') and (mid.y < 0) != key.endswith('front')): node = key; break
@@ -136,7 +138,7 @@ def build(name, fn, out):
             pts = [vs[i] for i in q]; c = sum(pts, V()) / len(pts); far = max((p - c).length for p in pts)
             if uv is not None: n = (pts[1] - pts[0]).cross(pts[2] - pts[1]).normalized(); tests = [c + n * .004]
             else: tests = [c] + ([p.lerp(c, k) for p in pts[:: max(1, len(pts) // 8)] for k in (.12, .35, .6, .8)] if far > .06 else []) # a long pipe may show only between its fittings
-            if node.startswith('flag') or bvh is None or seen(bvh, tests): keep.append((q, m, uv))
+            if node.startswith('flag') or o.get('whole') or bvh is None or seen(bvh, tests): keep.append((q, m, uv))
         if keep: nodes.setdefault(node, []).append((vs, fs, keep))
     bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene; total = 0; objs = []; radius = {}; lo = V((9e9,) * 3); hi = -lo
     for node, items in nodes.items():

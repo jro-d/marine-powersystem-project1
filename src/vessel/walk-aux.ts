@@ -1,5 +1,6 @@
 // Two places that one reaches by covered stairs from the open deck: the four floors between the fuel tanks, below the house, and the rope store
 // under the forecastle with the chain lockers below it. The layout is that of core/walk-ship.ts, the machines are those of ship-fit.ts. Metres.
+import { REGIONS } from './soft-shade';
 import * as THREE from 'three';
 import { ROOMS } from '../core/rooms';
 import { FloorMap } from '../core/walk';
@@ -62,7 +63,7 @@ export function buildAux(p: Place): Deck {
   for (const f of auxFittings(b)) p.thing(f.name, f.note, f.box);
   const up = [[263, 28.6], [267.8, 30.2], [263, 32]].map(([x, y], i) => p.lamp([x, y, 0], A.roof, 1.8, i === 1, [0.2, 1])); [A.house.x0 + 0.05, A.house.x1 - 0.05, A.house.x0 + 0.05].forEach((x, i) => lampArms(b, [[263, 28.6, 0], [267.8, 30.2, 0], [263, 32, 0]][i] as [number, number, number], [0.2, 1], { x })); up.push(p.lamp([265.5, A.house.y1 - 0.16, 0], A.roof, 2.4, true, [0.9, 0.18]));
   spaces.push({ box: [A.house.x0, A.house.x1 - 0.02, -A.house.z, A.house.z], y: A.roof, height: A.house.y1 - A.roof, floor: 0x86968c, lamps: up, plans: [4, 4], ambient: 1.3 }); shades.push([undefined, 0]);
-  return p.finish([A.x0 - 0.3, A.x1 + 0.3, -A.z - 0.3, A.z + 0.3], Y.tankTop, spaces, shades, { tops: [Y.treatment - 0.06, Y.sewage - 0.06, Y.boards - 0.06, A.roof - 0.02], cell: 0.05 }, AUX_DOOR);
+  return p.finish([A.x0 - 0.3, A.x1 + 0.3, -A.z - 0.3, A.z + 0.3], Y.tankTop, spaces, shades, { tops: [Y.treatment - 0.06, Y.sewage - 0.06, Y.boards - 0.06, A.roof - 0.02], cell: 0.05, wear: 0.35, region: REGIONS.aux }, AUX_DOOR);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -96,5 +97,5 @@ export function buildRopes(p: Place): Deck {
   const deep = sides.flatMap((d) => [p.lamp([l0 + 0.5, F - 0.35, d * 4.2], R.bottom, 7, d > 0, [0.22, 0.9], 0.27), p.lamp([l1 - 0.5, F - 0.35, d * 8.6], R.bottom, 7, false, [0.22, 0.9], 0.27)]), up = [p.lamp([383.3, R.house.y1 - 0.16, 0], T, 2.6, true, [0.9, 0.18]), p.lamp([385.6, R.house.y1 - 0.16, 0], T, 1.6, false, [0.18, 0.9])];
   const spaces: Space[] = [{ box: [R.x0 - 0.2, R.x1 + 0.2, -W, W], walls: [l0, l1, -m1, m1], y: R.bottom, height: F - R.bottom, floor: 0x8a6a56, lamps: deep, plans: [0, 0], ambient: 4 }, { box: [R.x0 - 0.2, R.x1 + 0.2, -W, W], walls: [R.x0, R.x1, -18, 18], y: F, height: T - F, floor: 0x86968c, lamps, plans: [1, 1], ambient: 1.05 }, { box: [R.house.x0, R.house.x1 - 0.02, -R.house.z, R.house.z], y: T, height: R.house.y1 - T, floor: 0x86968c, lamps: up, plans: [2, 2], ambient: 1.3 }];
   const maps = [0.05, 0.1].map((cell) => { const m = new FloorMap(R.x0, R.x1, -W, W, cell); for (let x: number = R.x0; x < R.x1; x += 0.3) for (const d of sides) m.box(x, x + 0.3, ...span(d, Math.min(side(x, F + 0.4), side(x + 0.3, F + 0.4)) - 0.3, W)); for (const o of open) m.box(...o); return m; }); p.map(ROPES, F, maps[0]);
-  return p.finish([R.x0 - 0.3, R.x1 + 0.3, -W, W], R.bottom, spaces, [[undefined, 0], [maps[1], F], [undefined, 0]], { tops: [F - 0.12, T - 0.02], cell: 0.05 }, ROPE_DOOR);
+  return p.finish([R.x0 - 0.3, R.x1 + 0.3, -W, W], R.bottom, spaces, [[undefined, 0], [maps[1], F], [undefined, 0]], { tops: [F - 0.12, T - 0.02], cell: 0.05, wear: 0.35, region: REGIONS.ropes }, ROPE_DOOR);
 }
