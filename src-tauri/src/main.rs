@@ -39,11 +39,16 @@ addEventListener('DOMContentLoaded', () => { const s = document.createElement('s
 
 fn main() {
     tauri::Builder::default()
+        // Started a second time, it shows the window that is open already
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); }))
         .invoke_handler(tauri::generate_handler![full_screen])
         .setup(|app| {
             let place = remembered(app.handle());
+            // The name comes from the settings; the Preview adds which branch it was built from and when
+            let name = &app.package_info().name;
+            let title = match option_env!("KEEL_BUILD") { Some(build) => format!("{name} ({build})"), None => name.clone() };
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Keel to Bridge").inner_size(place.width, place.height).min_inner_size(900.0, 600.0).center().maximized(place.maximized)
+                .title(title).inner_size(place.width, place.height).min_inner_size(900.0, 600.0).center().maximized(place.maximized)
                 .background_color(tauri::window::Color(11, 38, 52, 255))
                 // The first switches are Tauri's own; the last asks for the strong graphics card on laptops that have two
                 .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu")

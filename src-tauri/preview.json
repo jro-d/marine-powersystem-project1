@@ -1,0 +1,6 @@
+{
+  "productName": "Keel to Bridge Preview",
+  "mainBinaryName": "keel-to-bridge-preview",
+  "identifier": "io.github.jro-d.keel-to-bridge.preview",
+  "bundle": { "icon": ["icons/preview.ico"] }
+}

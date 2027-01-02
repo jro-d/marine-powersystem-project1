@@ -16,7 +16,11 @@
     "build": "tsc && vite build",
     "test:e2e": "playwright test",
     "shot": "node scripts/qa/shot.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "app:build:preview": "node scripts/app/app.mjs build preview",
+    "app:install:preview": "node scripts/app/app.mjs install preview",
+    "app:build:stable": "node scripts/app/app.mjs build stable",
+    "app:install:stable": "node scripts/app/app.mjs install stable"
   },
   "dependencies": {
     "three": "^0.186.1",
