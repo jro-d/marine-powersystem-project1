@@ -12,7 +12,7 @@ export type PartName = 'post' | 'end' | 'corner' | 'foot' | 'elbow' | 'flange' |
   // Of the rooms in the house (cabinkit.py). On a wall they look to +x; those of the ceiling hang down from their place
   | 'switch' | 'outlet' | 'diffuser' | 'round' | 'nozzle' | 'speaker' | 'curtain' | 'hinge' | 'thermostat' | 'phone' | 'clock' | 'painting' | 'chart' | 'hooks' | 'vent' | 'towels'
   // Of the navigation bridge (bridgekit.py). What hangs on a wall or stands on a floor looks to +x, `loudspeaker` to `louvrelamp` hang below a ceiling
-  | 'winbar' | 'wincorner' | 'winscrew' | 'wiper' | 'clearview' | 'railfoot' | 'ledge' | 'switches' | 'dials' | 'loudspeaker' | 'detector' | 'airoutlet' | 'spot' | 'louvrelamp' | 'sidedesk' | 'binoculars' | 'flags' | 'doorhinge' | 'standfoot' | 'wingdesk' | 'rib' | 'screenpost' | 'deckbox' | 'closer' | 'sidelight' | 'papers';
+  | 'winbar' | 'wincorner' | 'winscrew' | 'wiper' | 'wiperarm' | 'wiperblade' | 'panelstrip' | 'clearview' | 'railfoot' | 'ledge' | 'switches' | 'dials' | 'loudspeaker' | 'detector' | 'airoutlet' | 'spot' | 'louvrelamp' | 'sidedesk' | 'binoculars' | 'flags' | 'doorhinge' | 'standfoot' | 'wingdesk' | 'rib' | 'screenpost' | 'deckbox' | 'closer' | 'sidelight' | 'papers';
 type V3 = THREE.Vector3Tuple;
 let set: Map<string, THREE.BufferGeometry> | undefined;
 export const loadWalkParts = () => Promise.all([loadNodes('walk_kit'), loadNodes('engine_kit')]).then((kits) => { set = new Map([...set ?? [], ...kits.flatMap((k) => [...k])]); });

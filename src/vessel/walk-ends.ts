@@ -1,5 +1,6 @@
 // The two rooms at the ends of the ship as somebody sees them who walks there: the steering gear room at the stern and the bow thruster
 // room, with the stairs that lead down to them from the open deck. The layout is that of core/walk-ship.ts. Metres.
+import { REGIONS } from './soft-shade';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROOMS } from '../core/rooms';
@@ -112,7 +113,7 @@ function stern(p: Place): Deck {
   const up = [[7.95, 25], [12.6, 27.5], [7.95, 30]].map(([x, y], i) => p.lamp([x, y, 0], S.roof, 1.8, i === 1, [0.2, 1])); [H.x0, H.x1, H.x0].forEach((x, i) => lampArms(p.b, [[7.95, 25, 0], [12.6, 27.5, 0], [7.95, 30, 0]][i] as V3, [0.2, 1], { x })); up.push(p.lamp([10.4, hy - 0.08, 0], S.roof, 2.4, true, [0.9, 0.18]));
   const spaces: Space[] = [{ box: [S.x0 - 0.2, 22.2, -S.z - 0.2, S.z + 0.2], walls: [S.x0, S.x1, -S.z, S.z], height: S.roof - F, floor: 0x86968c, lamps: low, plans: [0, 0], ambient: 0.85 }, { box: [H.x0, H.x1 - 0.02, -H.z, H.z], y: S.roof, height: hy - S.roof, floor: 0x86968c, lamps: up, plans: [1, 1], ambient: 1.3 }];
   p.map(STEERING, F, new FloorMap(S.x0, S.x1, -S.z, S.z)); p.landings(STEER_TOWER); const shade = new FloorMap(S.x0, S.x1, -S.z, S.z, 0.1);
-  return p.finish([0.6, 22.4, -17, 17], F, spaces, [[shade, F], [undefined, 0]], { tops: [S.roof - 0.02], cell: 0.05 }, STEER_DOOR);
+  return p.finish([0.6, 22.4, -17, 17], F, spaces, [[shade, F], [undefined, 0]], { tops: [S.roof - 0.02], cell: 0.05, wear: 0.35, region: REGIONS.steering }, STEER_DOOR);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -166,5 +167,5 @@ function bow(p: Place, room: (typeof ROOMS)[number]): Deck {
   // Free floor, no further than the frames along the ship's side
   const shades: FloorMap[] = []; for (const [id, y] of [[THRUSTERS, F], [TUNNELS, L]] as const) for (const cell of [0.05, 0.1]) { const m = new FloorMap(B.x0, B.x1, -19, 19, cell); for (let x: number = B.x0; x < B.x1 + 0.3; x += 0.4) for (const d of sides) m.box(x, x + 0.4, ...span(d, Math.min(side(x, y + 0.4), side(x + 0.4, y + 0.4)) - 0.34, 20)); if (cell < 0.1) { p.map(id, y, m); if (id === THRUSTERS) m.box(...down); } else shades.unshift(m); }
   p.landings(BOW_TOWER); p.map(BOW_LOBBY, G, new FloorMap(357.6, 367.2, -5.4, 4, 0.05, true), [[BOW_TOWER.near + 0.02, B.x1, -w + 0.05, w - 0.05], [B.x1 - 0.2, O.x0 + 0.3, -gap, gap], [O.x0, O.x1, O.z0, O.z1]]);
-  return p.finish([B.x0 - 0.3, 367.2, -WIDE, WIDE], L, spaces, [[shades[0], L], [shades[1], F], [undefined, 0]], { tops: [F - 0.12, B.roof - 0.02], cell: 0.05 }, BOW_DOOR, (m, id) => { if (id === BOW_LOBBY) m.box(361.5, 362.5, -gap, gap, false); });
+  return p.finish([B.x0 - 0.3, 367.2, -WIDE, WIDE], L, spaces, [[shades[0], L], [shades[1], F], [undefined, 0]], { tops: [F - 0.12, B.roof - 0.02], cell: 0.05, wear: 0.35, region: REGIONS.thrusters }, BOW_DOOR, (m, id) => { if (id === BOW_LOBBY) m.box(361.5, 362.5, -gap, gap, false); });
 }

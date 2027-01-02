@@ -313,7 +313,7 @@ export function aftIsland(s: Ship) {
     for (const y of [D, ...levels]) { if (y > D) door(s, x0 + 2.2, y, d * side, 'z', d); door(s, x0, y, d * 12, 'x', -1); }
     for (let x = x0 + 4.4; x < x1; x += 5.2) s.box('house', x, (D + y1) / 2, d * (side + 0.04), 0.12, y1 - D, 0.1);
     for (const x of [x0, x1]) s.box('house', x, (D + y1) / 2, d * side, 0.3, y1 - D, 0.3);
-    for (const [x, r] of [[x1 - 1.5, 0.14], [x1 - 1.1, 0.09]]) s.tube('steel', [x, D, d * (side + 0.2)], [x, y1, d * (side + 0.2)], r);
+    for (const [x, r] of [[x1 - 1.5, 0.14], [x1 - 1.1, 0.09]]) { s.tube('steel', [x, D + 3.1, d * (side + 0.2)], [x, y1, d * (side + 0.2)], r); s.tube('steel', [x, D + 3.1, d * (side + 0.2)], [x, D + 3.2, d * (side + 0.2)], r + 0.05); } // they end on the roofs of the stores on deck
     lifebuoy(s, x0 + 3.4, D + 1.4, d * (side + 0.1), 'z'); floodlight(s, x0 + 0.4, y1 + 0.4, d * (side - 0.3), 0, d); floodlight(s, x1 - 0.4, y1 + 0.4, d * (side - 0.3), 0, d);
     for (const x of [x0 + 1.8, x1 - 1.8, x1 - 4]) mushroom(s, x, y1 + 0.4, d * (side - 2), 0.75, 1.5);
     // Fan rooms beside the funnels

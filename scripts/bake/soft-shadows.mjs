@@ -34,10 +34,14 @@ try {
     };
     const solid = (o) => { if (!o.visible || o.name === 'Seafarers' || o.userData.moves || o.userData.halo || blind.has(o)) return; if (o.isMesh && !o.isSkinnedMesh && o.geometry.attributes.position && !Array.isArray(o.material) && o.material.visible && !o.material.transparent && (o.material.isMeshStandardMaterial || o.material.isMeshBasicMaterial)) add(o); for (const c of o.children) solid(c); };
     // Each deck of the house as it is seen from that deck: from elsewhere a simple copy may stand in its place
-    const [engine, house] = [regions.find((r) => r.file === 'engine'), regions.find((r) => r.file === 'house')], visit = async (n, x, z, range) => { for (const r of regions) r.low = r.high = 0; w.place(n, x, z); await new Promise((r) => setTimeout(r, 700)); range(); done.clear(); top.updateMatrixWorld(true); solid(top); };
+    const house = regions.find((r) => r.file === 'house'), visit = async (n, x, z, range) => { for (const r of regions) r.low = r.high = 0; w.place(n, x, z); await new Promise((r) => setTimeout(r, 700)); range(); done.clear(); top.updateMatrixWorld(true); solid(top); };
     const floors = []; for (let n = 1; n <= 9; n++) { w.place(n, 277.45, 2.2); floors.push(w.y - 0.2); } floors.push(1e3);
     for (let n = 1; n <= 9; n++) await visit(n, 277.45, 2.2, () => { house.low = n === 1 ? house.box[2] : floors[n - 1]; house.high = Math.min(floors[n], house.box[3]); });
-    await visit(14, 100, 0, () => { engine.low = engine.box[2]; engine.high = engine.box[3]; });
+    // The other rooms are seen whole from one place each
+    const at = { engine: [100, 0], steering: [14, 5], thrusters: [345.4, -3], hold: [259.6, -6], 'aux-rooms': [272, 3.6], ropes: [376, 0], stores: [98.8, -19.5] };
+    for (const r of regions) if (r !== house) { await visit(r.level, ...at[r.file], () => { r.low = r.box[2]; r.high = r.box[3]; }); if (!walk.near.includes({ steering: 19, thrusters: 20, hold: 56, 'aux-rooms': 72, ropes: 82, stores: 10 }[r.file] ?? 11)) throw new Error(`${r.file}: its room is not drawn`); }
+    // The stores on deck have the walls of the ship right behind their own: counted twice, they would make black corners
+    { const { STORES } = await import(/* @vite-ignore */ new URL('src/core/walk-ship.ts', location.href).href), { box, cell, n, fill } = regions.find((r) => r.file === 'stores'), rooms = Object.values(STORES); for (let k = 0; k < n[2]; k++) for (let i = 0; i < n[0]; i++) { const x = box[0] + (i + 0.5) * cell, z = box[4] + (k + 0.5) * cell; if (!rooms.some(([a, b, c, d]) => x > a - cell / 2 && x < b + cell / 2 && z > c - cell / 2 && z < d + cell / 2)) for (let j = 0; j < n[1]; j++) fill[(k * n[1] + j) * n[0] + i] = 0; } }
     return { triangles, used: [...used].sort((a, b) => b[1] - a[1]), files: regions.map(({ file, n, fill }) => { const p = new Uint8Array(Math.ceil(fill.length / 4)); let some = 0; for (let i = 0; i < fill.length; i++) { const s = Math.min(3, Math.round(fill[i] * 3)); if (s) some++; p[i >> 2] |= s << (i & 3) * 2; } let text = ''; for (let i = 0; i < p.length; i += 32768) text += String.fromCharCode(...p.subarray(i, i + 32768)); return { file, n, filled: some / fill.length, data: btoa(text) }; }) };
   });
   if (process.env.DEBUG) console.log(answer.used);

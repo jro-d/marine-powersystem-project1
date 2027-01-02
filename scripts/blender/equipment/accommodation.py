@@ -394,14 +394,34 @@ def passenger_lift():
         prism([(-.045, -.006), (.045, -.006), (.045, .006), (.006, .006), (.006, .05), (-.006, .05), (-.006, .006), (-.045, .006)], 0, 4.4, 'machined', 'z', ch=.001)
         [bx(-.045, .045, -.014, -.006, z - .12, z + .12, 'machined', .001) for z in (1.4, 2.9)]; [bolt((s * .032, .006, z + d), 'y', .008) for s in (-1, 1) for z in (1.4, 2.9) for d in (-.08, -.03, .03, .08)]; [bx(-.045, .045, -.022, -.014, z - .06, z + .06, 'galv', .002) for z in (.5, 2.1, 3.8)]
     with part('Car floor', 'Steel with a hard-wearing cover.', (0, 0, -.35), 6):
-        bx(-B, B, -D0, D0, .35, .43, 'dsteel', .004); bx(-B + .02, B - .02, -D0 + .02, D0 - .02, .43, .436, 'lblue', 0)
+        bx(-B, B, -D0, D0, .35, .43, 'dsteel', .004); bx(-B + .02, B - .02, -D0 + .02, D0 - .02, .43, .436, 'dark', 0); [bx(-B + .04 + .0445 * k, -B + .06 + .0445 * k, -D0 + .05, D0 - .05, .436, .4385, 'black', 0) for k in range(26)]
         bx(-B + .01, B - .01, -D0 - .03, -D0, .425, .437, 'alu', .002); [bx(-B + .02, B - .02, -D0 - .026 + .008 * k, -D0 - .023 + .008 * k, .437, .4375, 'black', 0) for k in range(3)]; [bx(-B + .05, B - .05, y - .03, y + .03, .31, .35, 'dsteel', .004) for y in (-.4, .4)]
-    with part('Car walls', 'Steel, with a hand rail.', (0, .85, 0), 5):
-        bx(-B, -B + .02, -D0, D0, .436, 2.55, 'cream', .003); bx(B - .02, B, -D0, D0, .436, 2.55, 'cream', .003); bx(-B, B, D0 - .02, D0, .436, 2.55, 'cream', .003); pipe([(-.5, D0 - .02, 1.35), (-.5, D0 - .08, 1.35), (.5, D0 - .08, 1.35), (.5, D0 - .02, 1.35)], .016, 'steel', .03, 12); bx(-.4, .4, D0 - .024, D0 - .02, 1.5, 2.25, 'silver', 0)
-        [bx(s * (B - .02) - .0012, s * (B - .02) + .0012, -D0 + .02, D0 - .02, z, z + .006, 'steel', 0) for s in (-1, 1) for z in (1.0, 1.9)]; [bx(-B + .02, B - .02, D0 - .022, D0 - .0195, z, z + .1, 'stainless', .001) for z in (.44,)]; [bx(s * (B - .021) - .0012, s * (B - .021) + .0012, -D0 + .02, D0 - .02, .44, .54, 'stainless', 0) for s in (-1, 1)]; [cy(D0 - .032, D0 - .02, .028, 'steel', x, 1.35, seg=24) for x in (-.5, .5)]; prism(rrect(.83, .78, .006, 0, 1.875), D0 - .027, D0 - .02, 'stainless', 'y', [rrect(.8, .75, .004, 0, 1.875)], ch=.001)
-    with part('Car roof', 'With the light.', (0, 0, .8), 4):
+    with part('Car walls', 'Steel panels, with hand rails and a mirror.', (0, .85, 0), 5):
+        bx(-B, -B + .012, -D0, D0, .436, 2.55, 'dark', 0); bx(B - .012, B, -D0, D0, .436, 2.55, 'dark', 0); bx(-B, B, D0 - .012, D0, .436, 2.55, 'dark', 0)
+        # Panels stand off a dark back, so that there is a joint round each: brushed steel below, painted above
+        for a, b in ((-.596, -.202), (-.198, .198), (.202, .596)):
+            for z0, z1 in ((.55, 1.28), (1.3, 2.5)):
+                for s in (-1, 1): bx(*sorted((s * (B - .012), s * (B - .02))), a, b, z0, z1, 'stainless' if z0 < 1 else 'white', .003)
+                bx(a, b, D0 - .02, D0 - .012, z0, z1, 'stainless' if z0 < 1 else 'white', .003)
+        for s in (-1, 1): bx(*sorted((s * (B - .012), s * (B - .024))), -D0 + .02, D0 - .012, .437, .545, 'dsteel', .002); cz(.44, 2.53, .011, 'stainless', s * (B - .026), D0 - .026, seg=14, ch=0)
+        bx(-B + .012, B - .012, D0 - .024, D0 - .012, .437, .545, 'dsteel', .002)
+        # Hand rails on three sides, 90 cm above the floor, on brackets with round plates
+        H = 1.335; pipe([(-.47, D0 - .07, H), (.47, D0 - .07, H)], .017, 'stainless', 0, 18); [ball((x, D0 - .07, H), .017, 'stainless', 14) for x in (-.47, .47)]
+        for x in (-.36, .36): pipe([(x, D0 - .07, H - .012), (x, D0 - .07, H - .05), (x, D0 - .018, H - .05)], .008, 'stainless', .02, 10); cy(D0 - .026, D0 - .018, .024, 'stainless', x, H - .05, seg=24)
+        for s, a, b in ((-1, -.46, .44), (1, -.06, .44)):
+            x = s * (B - .07); pipe([(x, a, H), (x, b, H)], .017, 'stainless', 0, 18); [ball((x, y, H), .017, 'stainless', 14) for y in (a, b)]
+            for y in (a + .1, b - .1): pipe([(x, y, H - .012), (x, y, H - .05), (s * (B - .018), y, H - .05)], .008, 'stainless', .02, 10); cx(*sorted((s * (B - .026), s * (B - .018))), .024, 'stainless', y=y, z=H - .05, seg=24)
+        # Mirror, and the notices on the left
+        bx(-.4, .4, D0 - .026, D0 - .02, 1.5, 2.3, 'silver', 0); prism(rrect(.83, .83, .006, 0, 1.9), D0 - .03, D0 - .02, 'stainless', 'y', [rrect(.8, .8, .004, 0, 1.9)], ch=.001)
+        for y, z, w, h, t in ((-.4, 1.98, .24, .1, 'text:6 PERSONS/450 KG'), (-.4, 1.82, .24, .14, 'text:FIRE/USE THE STAIRS')): bx(-B + .02, -B + .023, y - w / 2 - .008, y + w / 2 + .008, z - h / 2 - .008, z + h / 2 + .008, 'alu', .001); decal((-B + .0232, y, z), 'x', w, h, t)
+        bx(-B + .02, -B + .03, -.16, .1, 1.62, 1.98, 'alu', .002); bx(-B + .0295, -B + .0305, -.148, .088, 1.632, 1.968, 'cwhite', 0); [bx(-B + .0304, -B + .031, -.12, .06 - .05 * (k % 3), 1.66 + .024 * k, 1.665 + .024 * k, 'cblack', 0) for k in range(10)]; bx(-B + .0304, -B + .031, -.12, .06, 1.92, 1.94, 'cblue', 0)
+    with part('Car roof', 'With the light, air slots and a loudspeaker.', (0, 0, .8), 4):
         prism(rect(B * 2, D0 * 2), 2.55, 2.6, 'lgrey', 'z', [rect(.5, .5, .25, .2)]); bx(-.45, -.05, -.4, .4, 2.535, 2.55, 'lens_w', .003)
-        [bx(s * .3 - .02, s * .3 + .02, -D0 + .03, -.1, 2.6, 2.63, 'lgrey', .003) for s in (-1,)]; prism(rrect(.42, .82, .01, -.25, 0), 2.53, 2.55, 'steel', 'z', [rrect(.4, .8, .008, -.25, 0)], ch=.001); [pipe([(-.55, s * .5, 2.6), (-.55, s * .5, 2.75), (-.55, s * .12, 2.75), (-.55, s * .12, 2.6)], .012, 'yellow', .03, 10) for s in (-1, 1)]
+        [bx(s * .3 - .02, s * .3 + .02, -D0 + .03, -.1, 2.6, 2.63, 'lgrey', .003) for s in (-1,)]; prism(rrect(.46, .86, .012, -.25, 0), 2.522, 2.55, 'stainless', 'z', [rrect(.4, .8, .008, -.25, 0)], ch=.003); [pipe([(-.55, s * .5, 2.6), (-.55, s * .5, 2.75), (-.55, s * .12, 2.75), (-.55, s * .12, 2.6)], .012, 'yellow', .03, 10) for s in (-1, 1)]
+        # Below the roof: a rim all round, slots for air, a loudspeaker, a camera and the small emergency lamp
+        prism(rect(B * 2 - .03, D0 * 2 - .03), 2.515, 2.55, 'alu', 'z', [rect(B * 2 - .09, D0 * 2 - .09)], ch=.002); [bx(.06 + .024 * k, .07 + .024 * k, -.34, -.14, 2.548, 2.5505, 'black', 0) for k in range(18)]
+        cz(2.544, 2.55, .05, 'stainless', .42, -.44, seg=30); [cz(2.5425, 2.5442, .004, 'black', .42 + r * math.cos(q), -.44 + r * math.sin(q), seg=8, ch=0) for r, n in ((.012, 5), (.024, 9), (.036, 13)) for q in [2 * PI * i / n for i in range(n)]]
+        lathe([(0, 0), (.0, .016), (.012, .032), (.03, .04), (.03, 0)], 'black', (.5, .5, 2.52), 'z', 24, ch=0); cz(2.545, 2.55, .05, 'wplastic', .5, .5, seg=26); cz(2.54, 2.55, .03, 'lens_w', .12, -.44, seg=22); torus((.12, -.44, 2.548), 'z', .033, .004, 'stainless', 26, 6)
     with part('Escape hatch', 'The way out through the roof if the lift stops between two decks.', (.5, -.6, 1.05), 3):
         bx(-.02, .52, -.07, .47, 2.6, 2.625, 'yellow', .005); bx(.2, .3, .38, .41, 2.625, 2.65, 'steel', .004); [cx(.0 + .4 * k, .1 + .4 * k, .01, 'steel', y=-.07, z=2.62, seg=10) for k in (0, 1)]
         bow((.12, -.02, 2.625), (.38, -.02, 2.625), 'z', .03, .006); decal((.25, .2, 2.6255), 'z', .22, .1, 'text:ESCAPE HATCH')
@@ -413,8 +433,15 @@ def passenger_lift():
         bx(-.6, .6, -D0 - .05, -D0 - .02, 2.5, 2.62, 'galv', .003); cy(-D0 - .1, -D0 - .05, .04, 'dark', .4, 2.56, seg=20); [cy(-D0 - .07, -D0 - .05, .035, 'alu', x, 2.56, seg=20) for x in (-.5, .5)]; [bx(-.5, .5, -D0 - .065, -D0 - .06, z, z + .004, 'rubber', 0) for z in (2.524, 2.592)]
         [lathe([(0, .036), (0, .0385), (.003, .0385), (.003, .036)], 'alu', (x, y, 2.56), 'y', 28, ch=0) for x in (-.5, .5) for y in (-D0 - .071, -D0 - .054)]; [lathe([(0, .039), (0, .0425), (.003, .0425), (.003, .039)], 'dark', (.4, -D0 - .095 + .009 * k, 2.56), 'y', 28, ch=0) for k in range(5)]; bx(-.2, .1, -D0 - .085, -D0 - .05, 2.52, 2.6, 'plastic', .004); decal((-.05, -D0 - .0855, 2.56), '-y', .12, .04, 'plate')
     with part('Car panel', 'A button for each deck, an alarm button and a telephone.', (.95, -.35, 0), 2):
-        bx(.585, .6, -.45, -.25, 1.05, 1.75, 'stainless', .003); [cx(.575, .586, .016, 'lens_w' if k != 5 else 'lens_a', y=-.39 + .08 * (k % 2), z=1.25 + .07 * (k // 2), seg=16) for k in range(9)]; cx(.572, .586, .02, 'cred', y=-.35, z=1.14, seg=18); decal((.585, -.35, 1.66), '-x', .14, .09, 'dark:DECK 5')
-        [torus((.585, -.39 + .08 * (k % 2), 1.25 + .07 * (k // 2)), 'x', .019, .002, 'steel', 24, 6) for k in range(9)]; [decal((.5745, -.39 + .08 * (k % 2), 1.25 + .07 * (k // 2)), '-x', .018, .018, 'text:' + str(k + 1)) for k in range(9)]; [bx(.584, .5856, -.38 + .012 * k, -.375 + .012 * k, 1.075, 1.105, 'black', 0) for k in range(6)]; [bolt((.585, y, z), '-x', .003) for y in (-.44, -.26) for z in (1.06, 1.74)]
+        X, Y = B - .034, -.35; bx(X, B - .012, Y - .13, Y + .13, .62, 2.42, 'stainless', .003); [bolt((X, y, z), '-x', .004) for y in (Y - .115, Y + .115) for z in (.64, 1.5, 2.4)]
+        bx(X - .003, X, Y - .1, Y + .1, 2.1, 2.3, 'black', .002); [bx(X - .0012, X, Y - .07, Y - .07 + .14 * ((k * 5) % 7 + 4) / 10, 2.0 + .016 * k, 2.006 + .016 * k, 'cblack', 0) for k in range(4)]
+        for k in range(8):
+            y, z = Y - .048 + .096 * (k % 2), 1.44 + .1 * (k // 2); torus((X - .001, y, z), 'x', .027, .003, 'steel', 30, 7); cx(X - .009, X, .024, 'silver', y=y, z=z, seg=28, ch=.002); decal((X - .009, y, z), '-x', .03, .03, 'text:' + str(k + 1)); cx(X - .003, X, .005, 'lens_g' if k == 0 else 'gplastic', y=y + (.038 if k % 2 else -.038), z=z + .026, seg=10)
+        for y, m in ((Y - .048, 'cwhite'), (Y + .048, 'cwhite')): torus((X - .001, y, 1.31), 'x', .027, .003, 'steel', 30, 7); cx(X - .009, X, .024, m, y=y, z=1.31, seg=28, ch=.002)
+        for y, s in ((Y - .048, 1), (Y + .048, -1)): [prism([(y + d * .003, 1.31 - .009), (y + d * .003, 1.31 + .009), (y + d * (.014 if s > 0 else .003) + (0 if s > 0 else d * .0), 1.31)] if s > 0 else [(y + d * .014, 1.31 - .009), (y + d * .014, 1.31 + .009), (y + d * .003, 1.31)], X - .0102, X - .008, 'cblack', 'x', ch=0) for d in (-1, 1)]
+        torus((X - .001, Y - .048, 1.2), 'x', .027, .003, 'steel', 30, 7); cx(X - .012, X, .024, 'cyellow', y=Y - .048, z=1.2, seg=28, ch=.003); lathe([(0, .012), (.004, .0095), (.014, .006), (.018, 0)], 'cblack', (X - .0125, Y - .048, 1.192), 'z', 16, ch=0, scale=(.15, 1)); cx(X - .01, X, .015, 'brass', y=Y + .048, z=1.2, seg=24); bx(X - .0108, X - .0098, Y + .0465, Y + .0495, 1.192, 1.208, 'cblack', 0)
+        # Loudspeaker and microphone of the emergency telephone
+        [cx(X - .0006, X + .001, .0035, 'cblack', y=Y - .05 + .0125 * i, z=.98 + .0125 * j, seg=8, ch=0) for i in range(9) for j in range(9)]; cx(X - .003, X, .007, 'lens_r', y=Y + .09, z=1.03, seg=12); bx(X - .001, X, Y - .09, Y + .09, .86, .92, 'alu', 0); decal((X - .001, Y, .89), '-x', .17, .05, 'text:EMERGENCY PHONE')
     with part('Car frame', 'The strong frame that hangs on the ropes.', (0, 1.9, 0), 7):
         [bx(s * .66 - .025, s * .66 + .025, -.06, .06, .28, 2.75, 'yellow', .004) for s in (-1, 1)]; bx(-.69, .69, -.06, .06, 2.7, 2.82, 'yellow', .004); bx(-.69, .69, -.06, .06, .24, .35, 'yellow', .004)
         [prism([(s * .63, 2.7), (s * .5, 2.7), (s * .63, 2.55)], -.06, -.052, 'yellow', 'y', ch=0) for s in (-1, 1)]; [bolt((s * .66, -.06, z), '-y', .012) for s in (-1, 1) for z in (.27, .32, 2.73, 2.79)]; bx(-.1, .1, -.08, .04, 2.82, 2.85, 'dsteel', .003)

@@ -109,18 +109,7 @@ function load(model: string): Promise<Template> {
   return templates.get(model)!;
 }
 
-/** Worktop with a microwave oven and a mixer: the only equipment without a detailed model. */
-function galleyAppliances(): Template {
-  const g = new THREE.Group();
-  const add = (geometry: THREE.BufferGeometry, color: number, metalness: number, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: .4, metalness })); m.position.set(x, y, z); g.add(m);
-  };
-  add(new THREE.BoxGeometry(2.5, .82, 1.2), 0xb9c1c5, .7, 0, .41, 0); add(new THREE.BoxGeometry(2.6, .05, 1.3), 0xd3d8da, .8, 0, .845, 0);
-  for (const x of [-.83, 0, .83]) { add(new THREE.BoxGeometry(.78, .7, .02), 0xc8ced1, .7, x, .42, .61); add(new THREE.BoxGeometry(.3, .02, .04), 0x5d6266, .8, x, .7, .64); }
-  add(new THREE.BoxGeometry(.6, .36, .45), 0x3a4146, .3, -.7, 1.05, 0); add(new THREE.BoxGeometry(.4, .26, .01), 0x14181b, .1, -.76, 1.05, .23);
-  add(new THREE.CylinderGeometry(.16, .12, .3, 24), 0xc9cdcf, .9, .6, 1.02, .1); add(new THREE.BoxGeometry(.14, .5, .16), 0xe4e6e4, .1, .6, 1.12, -.2); add(new THREE.BoxGeometry(.16, .16, .5), 0xe4e6e4, .1, .6, 1.4, 0);
-  return compile(g);
-}
+/** Worktop with a microwave oven and a mixer: the only equipment that is not in the viewer. */
 const GALLEY_SIZE: ModelSize = { min: [-1.3, 0, -.65], max: [1.3, 1.48, .65] };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -181,9 +170,9 @@ export function createVesselEquipment(e: Equipment, onLoad?: () => void): THREE.
     contents.forEach((content) => instantiate(t, e.id, content, model && MOTIONS[model])); onLoad?.();
   };
   let loading: Promise<void> | undefined;
-  root.userData.load = () => loading ??= model ? load(model).then(fill).catch((err) => { loading = undefined; console.warn(`${e.id}: model did not load`, err); }) : Promise.resolve(fill(galleyAppliances()));
+  root.userData.load = () => loading ??= load(model ?? 'galley_island').then(fill).catch((err) => { loading = undefined; console.warn(`${e.id}: model did not load`, err); });
 
-  if (!['external', 'cargo'].includes(placement.space) && !origin && model !== 'led_light') {
+  if (model && !['external', 'cargo'].includes(placement.space) && !origin && model !== 'led_light') {
     const base = new THREE.Mesh(unitBox, plinth);
     base.scale.set(size[0] + .05, .03, size[2] + .05);
     base.position.y = -.015; base.userData.eqId = e.id; turn.add(base);
