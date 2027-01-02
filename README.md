@@ -10,7 +10,7 @@
 An interactive, browser-based 3D digital twin and marine electrical power simulator modeling medium-voltage (6.6 kV) generation, symmetrical distribution, automated Power Management System (PMS) operations, numerical protective relaying, safety interlocks, and shaft generation aboard a **generic 400 m twin-engine container ship**.
 
 > [!TIP]
-> 🌐 **Live Web Application**: Launch the interactive simulator directly in your browser at **[https://jro-d.github.io/marine-powersystem-project1/](https://jro-d.github.io/marine-powersystem-project1/)**.
+> 🌐 **Web version**: An earlier version runs directly in your browser. It no longer updates with each change; new versions are built as a Windows app. Open it at **[https://jro-d.github.io/marine-powersystem-project1/](https://jro-d.github.io/marine-powersystem-project1/)**.
 
 ---
 
@@ -225,7 +225,7 @@ flowchart TD
 marine-powersystem-project1/
 ├── .github/
 │   └── workflows/
-│       └── deploy.yml            # Automated GitHub Actions Pages deployment
+│       └── deploy.yml            # Updates the website, only when started by hand
 ├── equipment.html                # Equipment viewer (code in src/equipment-review)
 ├── docs/
 │   └── TUTORIAL.md               # Short guide to looking around the ship
@@ -344,9 +344,18 @@ marine-powersystem-project1/
 
 ## 🚀 Deployment & Continuous Integration
 
-* **Production Live Site**: **[https://jro-d.github.io/marine-powersystem-project1/](https://jro-d.github.io/marine-powersystem-project1/)**
+* **Website (earlier version)**: **[https://jro-d.github.io/marine-powersystem-project1/](https://jro-d.github.io/marine-powersystem-project1/)**
 
-The project includes an automated deployment pipeline via [GitHub Actions](.github/workflows/deploy.yml). Every push to the `main` branch automatically runs TypeScript typechecking, builds the optimized client bundle via Vite, and publishes the static artifacts to GitHub Pages with correct base path routing.
+The website does not update when something is merged. It can still be updated by hand with the "Run workflow" button of [Deploy to GitHub Pages](.github/workflows/deploy.yml).
+
+New versions are built as two Windows apps that can be open side by side, each with its own icon and saved data:
+
+| App | Built from | Commands |
+|---|---|---|
+| Keel to Bridge | `main` on GitHub | `npm run app:build:stable`, then `npm run app:install:stable` |
+| Keel to Bridge Preview | The files in the current folder, committed or not | `npm run app:build:preview`, then `npm run app:install:preview` |
+
+Building needs Node.js, Rust and, on Windows, the C++ build tools or MinGW. Installers and compiled parts are kept in `.keel-to-bridge` in your user folder.
 
 ---
 

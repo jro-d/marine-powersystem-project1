@@ -1,8 +1,7 @@
 name: Deploy to GitHub Pages
 
+# Only by hand, with the "Run workflow" button on GitHub. Merging does not update the website.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
