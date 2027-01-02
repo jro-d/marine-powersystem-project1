@@ -1,4 +1,4 @@
-// What is seen from the ship at sea: a hazy sky, islands far away and a few small fishing boats. Metres, with the ship standing still and the sea moving aft.
+// What is seen from the ship at sea: a clear sky that pales at the horizon, islands far away and a few small fishing boats. Metres, with the ship standing still and the sea moving aft.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Contact } from '../core/bridge';
@@ -10,8 +10,9 @@ export const still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-r
 export const HORIZON = 26000;
 /** Shared by the sky, the sea and all that stands on it, so that they meet without an edge. `away` is in metres. */
 export const HAZE = `const vec3 HAZE = vec3(.875, .92, .948);
-float hazeAt(float away) { return 1. - exp(-pow(away / 5400., 1.1)); }
-vec3 skyAt(vec3 d) { return mix(HAZE, vec3(.63, .785, .91), smoothstep(.0, .62, d.y)); }
+/** Clear air: only the last kilometres before the horizon go pale, a thin band in which the edge of the sea is lost. */
+float hazeAt(float away) { return 1. - exp(-pow(away / 11500., 2.3)); }
+vec3 skyAt(vec3 d) { return mix(HAZE, vec3(.50, .71, .90), 1. - exp(-max(d.y, 0.) * 4.5)); }
 /** In port the air is clearer, and the haze closes towards the edge of the map. */
 float portHaze(float away, vec2 metres) { return max(1. - exp(-pow(away / 9500., 1.5)), smoothstep(.5, .97, length((metres - vec2(200., -300.)) / vec2(4700., 3950.)))); }
 uniform float dim;
@@ -136,7 +137,7 @@ export class OpenSea {
       vertexShader: `uniform mat4 level; varying vec3 vW, vN; varying float vH; void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vW = (level * w).xyz; vN = normalize(mat3(level) * mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `${HAZE} ${LEVEL} uniform float shows; varying vec3 vW, vN; varying float vH;
         void main() { if (vH < 0.) discard; vec3 to = vW - calmEye(); float light = .5 + .5 * dot(normalize(vN), normalize(vec3(35., 62., -40.)));
-          vec3 c = mix(vec3(.20, .34, .46), vec3(.46, .60, .64), light); float clear = exp(-length(to) * 4. / 11000.) * shows * mix(.45, 1., smoothstep(0., .035, vH));
+          vec3 c = mix(vec3(.20, .34, .46), vec3(.46, .60, .64), light); float clear = exp(-pow(length(to) * 4. / 19000., 2.)) * shows * mix(.45, 1., smoothstep(0., .035, vH));
           gl_FragColor = vec4(mix(skyAt(normalize(to)), c, clear), 1.); }`
     });
     for (let i = 0; i < 9; i++) {

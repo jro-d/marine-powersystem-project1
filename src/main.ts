@@ -139,10 +139,6 @@ app.innerHTML=`
       <button class="button button-quiet" id="openUniversalCatalog" type="button" title="Take a machine apart">${icon('grid')}<span class="button-label">Machines</span></button>
       <button class="button button-quiet" id="openTutorialBtn" type="button" title="A short guide to looking around">${icon('book')}<span class="button-label">Guide</span></button>
       <button class="button button-quiet" id="resetAll" type="button" title="Put everything back to how it started">${icon('reset')}<span class="button-label">Reset</span></button>
-      <button class="drawer-toggle-btn" id="toggleRightPanel" type="button" aria-expanded="false" title="Show or hide details (])">
-        <span class="drawer-toggle-text">Details</span>
-        <span class="drawer-toggle-icon">${icon('panelRight')}</span>
-      </button>
     </div>
   </header>
   <main class="workspace left-collapsed right-collapsed no-mode" id="workspace">
@@ -233,6 +229,7 @@ app.innerHTML=`
         <section class="tank-card hidden" id="bridgeCard" aria-label="Navigation bridge"></section>
         <section class="tank-card hidden" id="roomsCard" aria-label="Rooms and safety equipment"></section>
         <section class="tank-card hidden" id="holdCard" aria-label="Cargo holds"></section>
+        <aside class="details-card hidden" id="details" aria-label="Details"><button type="button" id="closeDetails" aria-label="Close the details" title="Close (Esc)">${icon('close')}</button><div id="inspector"></div></aside>
         <div class="view-tools hidden" id="schematicTools">
           <button id="schematicFit" type="button">Fit</button>
           <button id="schematicZoomIn" type="button" aria-label="Zoom in">+</button>
@@ -240,9 +237,8 @@ app.innerHTML=`
         </div>
       </div>
     </section>
-    <aside class="right-panel panel" id="inspector" aria-label="Details" inert></aside>
   </main>
-  <footer class="footer"><dl class="dials" id="dials" aria-label="Instruments">${DIALS.map(d=>`<div data-dial="${d.id}"${d.spare?' class="spare"':''}><dt>${d.name}</dt><dd><b></b><small>${d.unit}</small></dd><i></i></div>`).join('')}</dl><span id="statusMessage" role="status" title="Simplified model for training, not for operational use"></span><span class="keys"><kbd>[</kbd> controls <kbd>]</kbd> details <kbd>Esc</kbd> close</span></footer>
+  <footer class="footer"><dl class="dials" id="dials" aria-label="Instruments">${DIALS.map(d=>`<div data-dial="${d.id}"${d.spare?' class="spare"':''}><dt>${d.name}</dt><dd><b></b><small>${d.unit}</small></dd><i></i></div>`).join('')}</dl><span id="statusMessage" role="status" title="Simplified model for training, not for operational use"></span><span class="keys"><kbd>[</kbd> controls <kbd>Esc</kbd> close</span></footer>
   <div id="assemblyModal" class="assembly-modal hidden" role="dialog" aria-modal="true" aria-labelledby="assemblyModalTitle">
     <div class="assembly-modal-backdrop" id="assemblyBackdrop"></div>
     <div class="assembly-modal-dialog">
@@ -268,7 +264,8 @@ app.innerHTML=`
   </div>`;
 
 const vessel=new VesselView(document.querySelector('#vesselHost')!);
-vessel.onSelect=id=>{if(!traced)select(id);else if(byId[id]||tankById[id])void openTrace({name:tankById[id]?.name??nameOf(id),id},(byId[id]?.zone??''));};
+vessel.onSelect=id=>{if(!traced)select(id===selected?'':id); // a second click lets go again
+  else if(byId[id]||tankById[id])void openTrace({name:tankById[id]?.name??nameOf(id),id},(byId[id]?.zone??''));};
 
 vessel.onOpenGroup=id=>setOpenGroup(id===openGroup?null:id);
 const walkUi=new WalkUi(vessel,document.querySelector('#visualStage')!);
@@ -336,7 +333,7 @@ function select(id:string){
   vessel.update(state,live,selected);
   updateTanks();updateInstruments();updateHv();if(showBridge){bridgeHull();updateBridge();}markRoom();
   layoutStage();
-  if(id&&!rightPanelOpen&&!drill.on)setRightPanel(true); // the emergency scenes need the whole view
+  setRightPanel(!!id&&!drill.on); // the emergency scenes need the whole view
 }
 /** Put the electrical plant back to how it starts at sea or in port. The tanks keep their levels. */
 function resetPlant(onShore=true){
@@ -519,7 +516,10 @@ function layoutStage(){
 }
 const fly=()=>vessel.flyTo(openGroup?groupById[openGroup].anchor:mode?modeById[mode].focus:undefined);
 function setShell(on:boolean){showShell=on;vessel.setShell(on);pressed('#toggleShell',on);}
+/** Cables and tanks are two views: one closes the other. Whoever leaves the tanks finds the cables as they were. */
+let cablesBefore=false;
 function setCables(on:boolean){
+  if(on&&showTanks){cablesBefore=false;setTanksShown(false);}
   showCables=on;vessel.setCables(on);pressed('#toggleCables',on);
   if(!on){vessel.setRealWires(false);pressed('#toggleWires',false);setFlowFilter('all');}
   layoutStage();
@@ -571,6 +571,12 @@ function follow(id:string){
   if(id==='busA'&&solidHull){if(mode)setSolid(false);else setMode('power');}
   if(deviceById[id]&&!showInstruments)setInstrumentsShown(true);
   select(id);vessel.flyTo([id]);
+}
+/** From the search to the thing itself on the ship. */
+function findOnShip(id:string){
+  closeAssemblyModal();if(player.scene)endScene();endWalk();setMenu(null);if(view!=='vessel')document.querySelector<HTMLElement>('[data-view="vessel"]')!.click();
+  if(bridgeById[id])openBridge(id);else if(exhibitById[id])openExhibit(id);else if(roomById[id])openRoom(id);else if(safetyById[id])openSafety(id);
+  else if(id.startsWith('hold-'))setHold(Number(id.slice(5)));else if(byId[id]||tankById[id]||deviceById[id])goTo(id);
 }
 /** From a symbol in a drawing to the real thing on the ship. */
 function goTo(id:string){
@@ -1287,7 +1293,7 @@ window.addEventListener('message', (ev) => {
   if (ev.origin !== window.location.origin) return;
   if (ev.data && ev.data.type === 'close-assembly-modal') {
     closeAssemblyModal();
-  }
+  } else if (ev.data?.type === 'show-on-ship') findOnShip(String(ev.data.id));
 });
 
 const propulsionReadings=(l:ShaftLine)=>{
@@ -1303,7 +1309,8 @@ const m3=(v:number)=>`${v<10?v.toFixed(1):Math.round(v).toLocaleString('en-US')}
 function setTanksShown(on:boolean){
   if(on)endWalk();
   if(on&&showInstruments)setInstrumentsShown(false);if(on&&showHv)setHvShown(false);if(on&&showBridge)setBridgeShown(false);if(on&&showRooms)setRoomsShown('');if(on&&showHold)setHold(0);
-  showTanks=on;vessel.setTanks(on);
+  if(on&&!showTanks){const had=showCables;if(had)setCables(false);cablesBefore=had;}
+  const back=!on&&showTanks&&cablesBefore;showTanks=on;vessel.setTanks(on);if(back){cablesBefore=false;setCables(true);}
   pressed('#toggleTanks',on);layoutStage();
   if(on&&solidHull)setSolid(false); // the tanks are behind the plating
   renderTankCard();
@@ -1747,7 +1754,7 @@ function putStatus(pill:Element){
 }
 function renderInspector(){
   const pane=document.querySelector('#inspector')!;
-  if(!selected){pane.innerHTML='<p class="inspector-empty">Click a machine on the ship or in the diagram to see what it does and what is inside.</p>';return;}
+  if(!selected){pane.innerHTML='';return;}
   const oldScrollEl=pane.querySelector<HTMLElement>('.inspector-scroll');
   const isSameSelection = lastInspectorSelected === selected;
   const prevScroll = (isSameSelection && oldScrollEl) ? oldScrollEl.scrollTop : 0;
@@ -1962,17 +1969,20 @@ function renderInspector(){
 }
 
 function setLeftPanel(open:boolean){
-  leftPanelOpen=open&&!!mode;movePanel('left',leftPanelOpen,'#toggleLeftPanel',panel);
-}
-function setRightPanel(open:boolean){
-  rightPanelOpen=open;movePanel('right',open,'#toggleRightPanel',document.querySelector<HTMLElement>('#inspector')!);
-}
-function movePanel(side:'left'|'right',open:boolean,button:string,el:HTMLElement){
-  document.querySelector('#workspace')!.classList.toggle(`${side}-collapsed`,!open);el.inert=!open;
-  const b=document.querySelector(button)!;b.classList.toggle('active',open);b.setAttribute('aria-expanded',String(open));
+  leftPanelOpen=open=open&&!!mode;document.querySelector('#workspace')!.classList.toggle('left-collapsed',!open);panel.inert=!open;
+  const b=document.querySelector('#toggleLeftPanel')!;b.classList.toggle('active',open);b.setAttribute('aria-expanded',String(open));
   window.dispatchEvent(new Event('resize'));
   setTimeout(()=>window.dispatchEvent(new Event('resize')),210);
 }
+/** The details float over the right of the ship, as long as something is picked. */
+function setRightPanel(open:boolean){
+  rightPanelOpen=open;show('#details',open);vessel.setAside(open?document.querySelector<HTMLElement>('#details')!.offsetWidth+12:0);
+}
+// Escape closes the details first. A menu or a window on top of them goes before, and a walk ends after
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!rightPanelOpen||MENUS.some(([,menu])=>!document.querySelector(menu)!.classList.contains('hidden'))||!document.querySelector('#assemblyModal')!.classList.contains('hidden'))return;
+  e.stopImmediatePropagation();select('');
+},true);
 
 /** The menus under the top bar: one at a time, closed by Escape or a click elsewhere. */
 const MENUS=[['#openScenes','#scenesMenu'],['#openAlarms','#alarmsMenu']] as const;
@@ -1989,7 +1999,6 @@ document.addEventListener('keydown',e=>{
   }
   const target=e.target as HTMLElement;if(['INPUT','TEXTAREA','SELECT'].includes(target.tagName))return;
   if(e.key==='['&&mode)setLeftPanel(!leftPanelOpen);
-  else if(e.key===']')setRightPanel(!rightPanelOpen);
 });
 
 /** Plain names for the alarm codes; the code itself stays next to the time. */
@@ -2044,7 +2053,7 @@ on('#openUniversalCatalog',()=>openAssemblyModal(equipmentPage()));
 on('#toggleLeftPanel',()=>setLeftPanel(!leftPanelOpen));
 on('#closeLeftPanel',()=>setLeftPanel(false));
 on('#leftEdgeHandle',()=>setLeftPanel(true));
-on('#toggleRightPanel',()=>setRightPanel(!rightPanelOpen));
+on('#closeDetails',()=>select(''));
 on('#resetAll',reset);
 on('#resetCamera',()=>vessel.flyTo());
 on('#focusEquipment',()=>vessel.focusSelection());
@@ -2055,7 +2064,7 @@ on('#togglePortSpeed',()=>{portFast=!portFast;pressed('#togglePortSpeed',portFas
 on('#toggleXray',()=>{const on=xrayOn||xrayFollows;xrayFollows=false;xrayOn=!on;showXray();});
 on('#toggleCables',()=>setCables(!showCables));
 on('#toggleWires',()=>{vessel.setRealWires(!vessel.realWires);pressed('#toggleWires',vessel.realWires);});
-on('#toggleTanks',()=>setTanksShown(!showTanks));
+on('#toggleTanks',()=>{const on=!showTanks;if(on&&selected&&!tankById[selected])select('');setTanksShown(on);});
 on('#toggleInstruments',()=>{setInstrumentsShown(!showInstruments).then(()=>{if(showInstruments&&!selected)vessel.flyTo(['PT-102','TE-211','LT-303','FT-411','SC-1']);});});
 on('#toggleHv',()=>{setHvShown(!showHv).then(()=>{if(showHv&&!selected)vessel.flyTo(['x-permit','x-shock','x-sync','x-panel']);});});
 on('#toggleRooms',()=>{const on=showRooms!=='rooms';setRoomsShown(on?'rooms':'').then(current=>{if(current&&on&&!selected)vessel.flyTo();});});

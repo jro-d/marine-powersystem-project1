@@ -165,7 +165,7 @@ export class BridgeSystem {
   /** Depth of the water in metres. */
   depth = 42;
   readonly trueWind = { from: 320, kn: 14 };
-  /** The other ship: too far away to be seen through the haze, but not for the radar. */
+  /** The other ship: too far away to catch the eye, but not for the radar. */
   readonly other = { ...OTHER, x: 0, z: 0 };
   constructor() { this.reset(); }
   reset() { this.course = COURSE; this.lights = 'sail'; this.chain = 0; this.anchor = this.dusk = false; this.meet(); }

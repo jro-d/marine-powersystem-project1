@@ -9,6 +9,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createModelLoader } from '../vessel/gltf-loader';
 import { resolvePublicAsset } from '../vessel/assets';
+import { finder } from '../core/find';
+import type { ShipThing } from '../core/ship-index';
 import { ABOUT } from './about';
 import { createFloor, createPerson } from './floor';
 import { ghost, surface, veil } from './materials';
@@ -195,7 +197,7 @@ let down = [0, 0];
 const units = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }; };
 function partAt(at: { x: number; y: number }) { ray.setFromCamera(new THREE.Vector2(at.x, at.y), camera); return ray.intersectObject(root!, true).find((h) => !clear(h.object.userData.index))?.object.userData.index ?? -1; }
 canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; flight = null; });
-canvas.addEventListener('pointerup', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || !root) return; const i = partAt(units(e)); if (i >= 0) focus(i); else if (focused >= 0) focus(-1); });
+canvas.addEventListener('pointerup', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || !root) return; const i = partAt(units(e)); if (i >= 0) focus(i); else if (focused >= 0) focus(-1); else if (parent !== window) parent.postMessage({ type: 'close-assembly-modal' }, location.origin); });
 canvas.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType !== 'mouse' || !root || busy() || flight || stale) { over(-1); return; } const at = units(e), i = map.at((at.x + 1) / 2, (1 - at.y) / 2); over(i === focused || !parts[i] || clear(i) ? -1 : i, at); });
 canvas.addEventListener('pointerleave', () => over(-1));
 amount.oninput = () => { goal = Number(amount.value) / 100; show(goal); flight = null; if (still) step(goal); };
@@ -210,11 +212,11 @@ $('closer').onclick = () => zoom(1 / 1.35); $('further').onclick = () => zoom(1.
 /** Swap the parts for the list of machines, and back. */
 function browse(on: boolean) {
   const was = !$('library').hidden; $('library').hidden = !on; side.classList.toggle('browsing', on); $('browse').setAttribute('aria-expanded', String(on)); if (on) side.classList.remove('listing');
-  if (on) { document.querySelector('nav [aria-current]')?.scrollIntoView({ block: 'center' }); search.focus({ preventScroll: true }); } else if (was) { search.value = ''; filter(); $('browse').focus({ preventScroll: true }); }
+  if (on) { document.querySelector('#models [aria-current]')?.scrollIntoView({ block: 'center' }); search.focus({ preventScroll: true }); } else if (was) { search.value = ''; filter(); $('browse').focus({ preventScroll: true }); }
 }
 $('browse').onclick = () => browse(true); $('closeLibrary').onclick = () => browse(false);
 $('listParts').onclick = () => { const on = side.classList.toggle('listing'); $('listParts').setAttribute('aria-expanded', String(on)); };
-addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('library').hidden) browse(false); else if (focused >= 0) focus(-1); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('library').hidden) browse(false); else if (focused >= 0) focus(-1); else if (parent !== window) parent.postMessage({ type: 'close-assembly-modal' }, location.origin); });
 canvas.addEventListener('keydown', (e) => {
   const turn = ({ ArrowLeft: [-.16, 0], ArrowRight: [.16, 0], ArrowUp: [0, -.12], ArrowDown: [0, .12] } as Record<string, number[]>)[e.key]; if (e.key === '+' || e.key === '=') zoom(1 / 1.25); else if (e.key === '-') zoom(1.25); else if (!turn) return; e.preventDefault(); if (!turn) return;
   const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)); s.theta += turn[0]; s.phi = THREE.MathUtils.clamp(s.phi + turn[1], .05, Math.PI - .05); flight = null; camera.position.setFromSpherical(s).add(controls.target); touch();
@@ -242,19 +244,22 @@ Object.assign(window, { review: { open, setGoal, focus, setInside, step: (v: num
 const search = $<HTMLInputElement>('search');
 cards = await (await fetch(resolvePublicAsset('models/equipment/index.json'))).json();
 const groups = [...new Set(cards.map((c) => c.group))];
-$('models').append(...groups.map((g) => {
-  const box = document.createElement('section'), h = document.createElement('h2'); h.textContent = g;
-  box.append(h, ...cards.filter((c) => c.group === g).map((c) => {
-    const b = document.createElement('button'), i = document.createElement('img'); b.type = 'button'; i.src = resolvePublicAsset(`models/equipment/pictures/${c.id}.webp`); i.alt = ''; i.width = 264; i.height = 176; i.loading = 'lazy';
-    b.append(i, c.title); b.dataset.id = c.id; b.onclick = () => open(c.id); return b;
-  })); return box;
-}));
+const tile = (c: Card) => {
+  const b = document.createElement('button'), i = document.createElement('img'); b.type = 'button'; i.src = resolvePublicAsset(`models/equipment/pictures/${c.id}.webp`); i.alt = ''; i.width = 264; i.height = 176; i.loading = 'lazy';
+  b.append(i, c.title); b.dataset.id = c.id; b.onclick = () => open(c.id); return b;
+};
+$('models').append(...groups.map((g) => { const box = document.createElement('section'), h = document.createElement('h2'); h.textContent = g; box.append(h, ...cards.filter((c) => c.group === g).map(tile)); return box; }));
+/** Inside the simulator, the search also finds what has no model of its own, and shows it on the ship. */
+const inShip = parent !== window, tell = (message: object) => parent.postMessage(message, location.origin);
+const findModels = finder(cards.map((c) => ({ id: c.id, name: c.title, also: c.id.replace(/_/g, ' '), about: ABOUT[c.id], card: c })));
+let findAboard: ((typed: string) => ShipThing[]) | null = null;
+if (inShip) void import('../core/ship-index').then(({ SHIP_THINGS }) => { findAboard = finder(SHIP_THINGS); filter(); });
 function filter() {
-  const words = search.value.toLowerCase().split(/\s+/); let any = false;
-  document.querySelectorAll<HTMLElement>('#models section').forEach((g) => { let n = 0; g.querySelectorAll('button').forEach((b) => { const hit = words.every((w) => `${b.textContent} ${ABOUT[b.dataset.id!]}`.toLowerCase().includes(w)); b.hidden = !hit; if (hit) n++; }); g.hidden = !n; any ||= n > 0; });
-  $('none').hidden = any;
+  const typed = search.value.trim(), models = typed ? findModels(typed) : [], aboard = typed && findAboard ? findAboard(typed).slice(0, 30) : [];
+  $('models').hidden = !!typed; $('found').hidden = !typed; $('foundModels').replaceChildren(...models.map((m) => tile(m.card))); $('aboard').hidden = !aboard.length; $('none').hidden = !typed || models.length + aboard.length > 0;
+  $('aboard').querySelector('ul')!.replaceChildren(...aboard.map((t) => { const li = document.createElement('li'), b = document.createElement('button'), at = document.createElement('span'); b.type = 'button'; b.dataset.aboard = t.id; at.textContent = t.place; b.append(t.name, at); b.onclick = () => tell({ type: 'show-on-ship', id: t.id }); li.append(b); return li; }));
 }
-search.oninput = filter;
-search.onkeydown = (e) => { if (e.key !== 'Enter') return; e.preventDefault(); document.querySelector<HTMLButtonElement>('#models section:not([hidden]) button:not([hidden])')?.click(); };
+search.oninput = () => { if ($('library').hidden) browse(true); filter(); $('library').scrollTop = 0; };
+search.onkeydown = (e) => { if (e.key !== 'Enter') return; e.preventDefault(); document.querySelector<HTMLButtonElement>('#found:not([hidden]) button')?.click(); };
 addEventListener('hashchange', () => { if (location.hash.slice(1) !== card.id) open(location.hash.slice(1)); });
-await open(location.hash.slice(1));
+const asked = location.hash.slice(1); await open(asked); if (inShip && !asked) browse(true);

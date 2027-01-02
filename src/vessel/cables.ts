@@ -118,6 +118,8 @@ export interface CableEnd { point: THREE.Vector3; top: number; }
 export type WireMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 const UP = new THREE.Vector3(0, 1, 0);
 const gapGeometry = new THREE.TorusGeometry(.09, .02, 6, 16);
+/** A line of the power flow grows with the distance, so that it never gets thinner than about two points on the screen. */
+const seenFromAfar = (s: { vertexShader: string }) => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', 'transformed += normal * .0011 * length((modelViewMatrix * vec4(transformed, 1.)).xyz);\n#include <project_vertex>'); };
 const gapMaterial = new THREE.MeshBasicMaterial({ color: CABLE_COLOR.open, transparent: true, opacity: .85, side: THREE.DoubleSide });
 
 export class CableNetwork {
@@ -147,7 +149,7 @@ export class CableNetwork {
         pieces.push(new THREE.CylinderGeometry(radius, radius, len + (tier === 'mechanical' ? 0 : radius), tier === 'mechanical' ? 20 : 6, 1, tier !== 'mechanical')
           .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...points[i].clone().add(points[i - 1]).multiplyScalar(.5).toArray()));
       }
-      const mesh = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshBasicMaterial({ color: CABLE_COLOR.dead, transparent: true, opacity: .5, depthWrite: false }));
+      const mesh = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshBasicMaterial({ color: CABLE_COLOR.dead, transparent: true, opacity: .5, depthWrite: false })); mesh.material.onBeforeCompile = seenFromAfar;
       const gap = new THREE.Mesh(gapGeometry, gapMaterial); gap.position.copy(curve.getPoint(.45)); gap.visible = false;
       const run: CableRun = { connection, tier, mesh, gap, curve };
       this.runs.set(connection.id, run);

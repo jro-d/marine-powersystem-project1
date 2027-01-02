@@ -18,7 +18,7 @@ The machines are in nine groups. Click a group, in the list or on the ship, to m
 
 ![Diesel generator 1 selected, with its details on the right](../public/tutorial/guide_machine.jpg)
 
-The details on the right say what it does and what it is doing now. **See inside** opens a model you can pull apart. **Machines** at the top lists all the models.
+A card on the right says what it does and what it is doing now. Its X, Esc, a second click or a click beside the ship closes it. **See inside** opens a model you can pull apart. **Machines** at the top lists all the models. Its search accepts typing mistakes and other names, such as "genset", and also finds tanks, instruments and rooms on the ship.
 
 ## Play a scene
 

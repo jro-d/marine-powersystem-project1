@@ -29,7 +29,7 @@ import { PipeWork, SERVICES, type Piece } from './pipe-work';
 import { pipeWork } from './trace';
 import { allSteps } from './ship-fit';
 import { REGIONS } from './soft-shade';
-import { ceilingSurface, DARK, doorLeaf, fill, floorSurface, glass, HEAD, lampOn, lampSafe, LEAF, OUTSIDE, PANEL, parts, RAIL, SHAFT, sheet, sheets, Signs, SILL, sizeOf, SKIRT, split, stamp, STEEL, WALL, type Deck, type Leaf, type Put, type Thing, type V3 } from './walk-kit';
+import { ceilingSurface, DARK, doorLeaf, fill, floorSurface, glass, HEAD, lampOn, lampSafe, LEAF, OUTSIDE, PANEL, parts, RAIL, SHAFT, sheet, sheets, sheetWith, Signs, SILL, sizeOf, SKIRT, split, stamp, STEEL, WALL, type Deck, type Leaf, type Put, type Thing, type V3 } from './walk-kit';
 
 /** Devices of the bridge that stand there twice, one on each side of the middle. */
 const TWINS = new Set(['b-radar', 'b-ecdis', 'b-chair', 'b-repeater', 'b-search']);
@@ -130,7 +130,7 @@ export class WalkView {
     await breathe(); const floors = new Map<THREE.Material, THREE.BufferGeometry[]>(), lay = (m: THREE.Material, g: THREE.BufferGeometry) => floors.set(m, [...floors.get(m) ?? [], g]);
     await breathe(); const hall = floorSurface('vinyl', 0xa9b7b8); lay(hall, sheet(ca, cf, from, SIDE, y)); lay(hall, sheet(270, ca, CORE.from, CORE.passage, y)); lay(hall, n === 1 ? sheet(270, ca, 0, CORE.stairs, y) : sheet(STAIRS.x1, ca, 0, CORE.stairs, y)); if (n > 1) b.box(STEEL, STAIRS.x1 - 0.02, STAIRS.x1 + 0.03, y - 0.06, y + 0.004, 0, 3.1);
     await breathe(); lay(hall, sheet(276.57, ca, CORE.stairs, CORE.lift, y)); for (const r of rooms) lay(floorSurface(r.floor === 'grey' ? 'vinyl' : r.floor, FLOORS[r.floor]), sheet(...r.box, y));
-    await breathe(); lay(ceilingSurface(), sheets(270, 285, -24, 24, y + CEILING, true, [270, STAIRS.x1, 0, CORE.stairs]));
+    await breathe(); lay(ceilingSurface(), sheetWith([[270, STAIRS.x1, 0, CORE.stairs], [CAR.x - CAR.half - 0.05, 276.57, CAR.z - CAR.half - 0.05, CAR.z + CAR.half + 0.05]], 270, 285, -24, 24, y + CEILING, true)!); // open over the stairs and for the lift
     await breathe(); for (const [m, list] of floors) group.add(new THREE.Mesh(mergeGeometries(list), m));
 
     await breathe();
