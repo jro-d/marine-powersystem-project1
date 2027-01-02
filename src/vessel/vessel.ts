@@ -92,7 +92,7 @@ export function setHouse(ship: THREE.Group, below: number, from: number, lift: n
  * With null the ship is whole again. */
 export function setWalkDecks(ship: THREE.Group, walk: { real: number[]; bridge: boolean; outside: boolean } | null) {
   const s = ship.userData.twinIsland as Ship, bridge = !!walk?.bridge; s.group.visible = !walk || walk.outside;
-  s.setHouse(99, 99, 0); s.openDecks(walk?.real ?? [], !!walk); for (const layer of ['house-slab', 'casing-walls', 'stores'] as const) s.setLayer(layer, !walk); for (const layer of ['walk-slab', 'walk-casing'] as const) s.setLayer(layer, !!walk);
+  s.setHouse(99, 99, 0); if (!walk) s.lookFrom(null); s.openDecks(walk?.real ?? [], !!walk); for (const layer of ['house-slab', 'casing-walls', 'stores'] as const) s.setLayer(layer, !walk); for (const layer of ['walk-slab', 'walk-casing'] as const) s.setLayer(layer, !!walk);
   s.setLayer('bridge-top', true); s.setLayer('bridge-walls', !bridge); s.setLayer('bridge-simple', !bridge); s.setLayer('bridge-room', false); s.setLayer('wing-doors', !bridge); s.setLayer('bridge-floor', !bridge);
 }
 /** Open a cargo hold: its hatch covers rise by `lift` metres, or are gone when `lift` is null, and its side is cut away towards the camera. null closes it. */

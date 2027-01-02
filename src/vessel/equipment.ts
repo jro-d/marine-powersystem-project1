@@ -2,7 +2,7 @@
 // stands still becomes a single mesh that carries colour, roughness and metalness per vertex, so a whole machine costs one
 // draw call plus one per dial or name plate. All units of the same type share that geometry.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { breathe, join } from './lean';
 import { shaftLineOf, type Equipment, type ShaftKey } from '../core/network';
 import { surface } from '../equipment-review/materials';
 import { modelOf, type ModelId } from './equipment-models';
@@ -57,25 +57,29 @@ function bake(mesh: THREE.Mesh, frame: THREE.Matrix4, look?: THREE.MeshStandardM
   const source = mesh.geometry, g = new THREE.BufferGeometry(), count = source.attributes.position.count;
   for (const name of look ? ['position', 'normal'] : ['position', 'normal', 'uv']) {
     const from = source.attributes[name], size = name === 'uv' ? 2 : 3, data = new Float32Array(count * size);
-    if (from) for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) data[i * size + c] = from.getComponent(i, c);
+    if (from instanceof THREE.BufferAttribute && from.array instanceof Float32Array && from.itemSize === size) data.set(from.array); else if (from) for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) data[i * size + c] = from.getComponent(i, c);
     g.setAttribute(name, new THREE.BufferAttribute(data, size));
   }
   if (look) {
     const hex = look.color.getHex(), lamp = look.userData.kind === 'lamp', tint = new Uint8Array(count * 4), metal = new Uint8Array(count * 4);
-    for (let i = 0; i < count; i++) {
-      tint.set([hex >> 16, hex >> 8 & 255, hex & 255, Math.round(look.roughness * 255)], i * 4);
-      metal[i * 4] = Math.round(look.metalness * .74 * 255); metal[i * 4 + 1] = lamp ? 140 : 0;
-    }
+    const rough = Math.round(look.roughness * 255), shiny = Math.round(look.metalness * .74 * 255);
+    for (let k = 0; k < count * 4; k += 4) { tint[k] = hex >> 16; tint[k + 1] = hex >> 8 & 255; tint[k + 2] = hex & 255; tint[k + 3] = rough; metal[k] = shiny; metal[k + 1] = lamp ? 140 : 0; }
     g.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true)); g.setAttribute('metal', new THREE.BufferAttribute(metal, 4, true));
   }
-  g.setIndex(source.index ? Array.from(source.index.array) : Array.from({ length: count }, (_, i) => i));
+  const index = count > 65535 ? new Uint32Array(source.index?.count ?? count) : new Uint16Array(source.index?.count ?? count); if (source.index) index.set(source.index.array); else for (let i = 0; i < count; i++) index[i] = i; g.setIndex(new THREE.BufferAttribute(index, 1));
   return g.applyMatrix4(frame);
 }
 
 export { body as bodyMaterial };
 /** Plain geometry in one colour, ready to be merged with parts of the models. */
-export const bodyGeometry = (geometry: THREE.BufferGeometry, color: number, roughness: number) =>
-  bake(new THREE.Mesh(geometry), new THREE.Matrix4(), new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 }));
+export function bodyGeometry(geometry: THREE.BufferGeometry, color: number, roughness: number) {
+  const g = new THREE.BufferGeometry(), count = geometry.attributes.position.count, tint = new Uint8Array(count * 4), rough = Math.round(roughness * 255);
+  for (const name of ['position', 'normal']) { const from = geometry.attributes[name] as THREE.BufferAttribute | undefined, plain = from?.array instanceof Float32Array && from.itemSize === 3 && !(from as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute, data = plain ? from!.array.slice() as Float32Array : new Float32Array(count * 3); if (from && !plain) for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) data[i * 3 + c] = from.getComponent(i, c); g.setAttribute(name, new THREE.BufferAttribute(data, 3)); }
+  for (let i = 0; i < tint.length; i += 4) { tint[i] = color >> 16; tint[i + 1] = color >> 8 & 255; tint[i + 2] = color & 255; tint[i + 3] = rough; }
+  g.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true)); g.setAttribute('metal', new THREE.BufferAttribute(new Uint8Array(count * 4), 4, true));
+  const index = count > 65535 ? new Uint32Array(geometry.index?.count ?? count) : new Uint16Array(geometry.index?.count ?? count); if (geometry.index) index.set(geometry.index.array); else for (let i = 0; i < count; i++) index[i] = i;
+  return g.setIndex(new THREE.BufferAttribute(index, 1));
+}
 /** A model without moving parts, as one geometry in metres. */
 export const loadBody = (model: string) => load(model).then((t) => t.parts.find((p) => p.material === body)!.geometry);
 
@@ -86,12 +90,12 @@ export const loadNodes = (model: string) => load(model).then((t) => new Map(t.pa
 export const loadParts = (model: string) => load(model).then((t) => t.parts.map((p) => ({ material: p.material, geometry: p.node ? p.geometry.clone().translate(...t.pivots.get(p.node)!.toArray()) : p.geometry })));
 
 /** Merge a model by node and material. */
-function compile(source: THREE.Object3D): Template {
+async function compile(source: THREE.Object3D): Promise<Template> {
   source.updateMatrixWorld(true);
   const pivots = new Map<string, THREE.Vector3>(), groups = new Map<string, Omit<Part, 'geometry'> & { geometries: THREE.BufferGeometry[] }>();
-  source.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    let top: THREE.Object3D | null = o; while (top && !top.userData.node) top = top.parent;
+  const meshes: THREE.Mesh[] = []; source.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
+  for (const o of meshes) {
+    await breathe(); let top: THREE.Object3D | null = o; while (top && !top.userData.node) top = top.parent;
     const name = (top?.userData.node as string) ?? 'body', flag = name.startsWith('flag:') ? name.slice(5) : undefined, moves = name !== 'body' && !flag;
     const look = o.material as THREE.MeshStandardMaterial, own = look.name.startsWith('decal|') || look.userData.kind === 'glass' || flag;
     const material = own ? surface(look) : body, node = moves ? name : '', key = [material.uuid, node, flag].join();
@@ -99,8 +103,8 @@ function compile(source: THREE.Object3D): Template {
     if (!groups.has(key)) groups.set(key, { material, node, flag, geometries: [] });
     const frame = moves ? new THREE.Matrix4().makeTranslation(pivots.get(node)!.clone().negate()).multiply(o.matrixWorld) : o.matrixWorld;
     groups.get(key)!.geometries.push(bake(o, frame, own ? undefined : look));
-  });
-  return { pivots, parts: [...groups.values()].map(({ geometries, ...rest }) => ({ ...rest, geometry: geometries.length > 1 ? mergeGeometries(geometries) : geometries[0] })) };
+  }
+  await breathe(); return { pivots, parts: [...groups.values()].map(({ geometries, ...rest }) => ({ ...rest, geometry: geometries.length > 1 ? join(geometries) : geometries[0] })) };
 }
 
 const templates = new Map<string, Promise<Template>>();

@@ -14,11 +14,11 @@ type P3 = [number, number, number];
 const v3 = (p: P3) => new THREE.Vector3(...p);
 
 export type Pose = 'radio' | 'wave' | 'lookout' | 'stand' | 'stepA' | 'stepB' | 'hose';
-/** What the figure in people/crew.glb is made of: a colour and a roughness for each part. The suit, helmet and skin differ from person to person. */
-const WORN: Record<string, [number, number]> = { reflect: [0xe9efd2, 0.35], hair: [0x1a1512, 0.7], glove: [0x3b4046, 0.8], shoe: [0x1d1f22, 0.55], sole: [0x0d0e10, 0.8], radio: [0x15171a, 0.45], jacket: [0xff6a13, 0.8], jacketband: [0xe9efd2, 0.35], jacketstrap: [0x1d1f22, 0.7], air: [0xf0c419, 0.4], airstrap: [0x1d1f22, 0.7], mask: [0x15171a, 0.25] };
+/** What the figure in people/crew.glb and lookout.glb is made of: a colour and a roughness for each part. The suit, helmet and skin differ from person to person. */
+const WORN: Record<string, [number, number]> = { reflect: [0xe9efd2, 0.35], hair: [0x1a1512, 0.7], glove: [0x3b4046, 0.8], shoe: [0x1d1f22, 0.55], sole: [0x0d0e10, 0.8], radio: [0x15171a, 0.45], lens: [0x20384a, 0.1], strapblack: [0x1b1d20, 0.8], jacket: [0xff6a13, 0.8], jacketband: [0xe9efd2, 0.35], jacketstrap: [0x1d1f22, 0.7], air: [0xf0c419, 0.4], airstrap: [0x1d1f22, 0.7], mask: [0x15171a, 0.25] };
 let people: Promise<Map<string, THREE.BufferGeometry>> | null = null;
-const loadPeople = () => people ??= createModelLoader().loadAsync(resolvePublicAsset('models/people/crew.glb')).then((file) => {
-  const parts = new Map<string, THREE.BufferGeometry>(); file.scene.updateMatrixWorld(true); file.scene.traverse((o) => { if (o instanceof THREE.Mesh) parts.set(o.name, o.geometry.applyMatrix4(o.matrixWorld)); }); return parts;
+const loadPeople = () => people ??= Promise.all(['crew', 'lookout'].map((f) => createModelLoader().loadAsync(resolvePublicAsset(`models/people/${f}.glb`)))).then((files) => {
+  const parts = new Map<string, THREE.BufferGeometry>(); for (const file of files) { file.scene.updateMatrixWorld(true); file.scene.traverse((o) => { if (o instanceof THREE.Mesh) parts.set(o.name, o.geometry.applyMatrix4(o.matrixWorld)); }); } return parts;
 });
 /** A seafarer 1.78 m tall in boiler suit, helmet, gloves and safety shoes, facing +x. `gear`: with a lifejacket, or an air cylinder on the back and a mask. */
 export async function seafarer(pose: Pose, suit: number, helmet: number, skin: number, gear?: 'lifejacket' | 'air'): Promise<THREE.BufferGeometry> {

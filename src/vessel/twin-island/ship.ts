@@ -10,6 +10,9 @@ import { AUX_ROOM, AUX_TOWERS, ENGINE, ENGINE_FLOORS, holeOf, SHAFT, TRUNK, WATE
 import { LADDER, accommodationLadder, flagstaffs, pilotLadder } from './deck-life';
 import { buildHolds, hatchOf, makeHolds } from './holds';
 import { addRudders } from './rudder';
+import { reeferBridge } from './reefer-bridge';
+import { reeferCables, reeferPower } from './reefer-power';
+import { REEFER_BRIDGES } from '../../core/reefer-bays';
 import { Ship, paintDecal, type Openings } from './kit';
 
 const BOX_L = GA.cargo.length * M, BOX_W = GA.cargo.width * M, BOX_H = GA.cargo.height * M, ROW = GA.cargo.rowPitch * M;
@@ -202,12 +205,12 @@ function foremast(s: Ship) {
 
 function cargo(s: Ship) {
   const rand = random(41), reefers = Object.entries(GA.equipment).filter(([id]) => id.startsWith('reeferUnit')).map(([, e]) => e.position);
-  /** Lashing bridge across the ship; `sockets`: with outlets for refrigerated containers. */
-  const lashingBridge = (lx: number, w: number, lash: number, sockets: boolean) => {
+  /** Lashing bridge across the ship. Those beside the refrigerated containers can be climbed and carry the sockets. */
+  const lashingBridge = (lx: number, w: number, lash: number) => {
+    const cold = REEFER_BRIDGES.findIndex((b) => Math.abs(b.x - lx) < 0.1); if (cold >= 0) { reeferBridge(s, cold); reeferPower(s, cold); return; }
     const top = STACK_Y + lash * BOX_H, posts = Math.round(w / (ROW * 2));
     for (let i = 0; i <= posts; i++) { const z = (i / posts - 0.5) * w; s.box('steel', lx, (D + top) / 2, z, 0.7, top - D, 0.32); s.detail('shoe', 'steel', [lx, D, z], [1, 0, 0]); }
     for (let l = 1; l <= lash; l++) { const y = STACK_Y + l * BOX_H; s.box('steel', lx, y, 0, 1.3, 0.22, w); s.rail([[lx + 0.6, y, -w / 2], [lx + 0.6, y, w / 2]], 1.1, 5, 'rail', true); }
-    if (sockets) for (let l = 0; l < lash; l++) for (let z = -w / 2 + ROW * 2; z < w / 2 - ROW; z += ROW * 2) { const y = STACK_Y + l * BOX_H + 1.5; s.plain(() => s.box('accent', lx + 0.42, y, z, 0.16, 0.42, 0.7)); s.detail('socket', 'accent', [lx + 0.44, y, z], [1, 0, 0]); }
   };
   GA.cargo.bays.forEach((bx, b) => {
     const { x, rows, hold, cover, open } = hatchway(b), tiers = GA.cargo.tiers[b], lash = Math.min(3, tiers - 2), w = rows * ROW, hw = cover * 2; // leaves a passage along both sides
@@ -234,17 +237,18 @@ function cargo(s: Ship) {
         // Containers just ahead of the house go away with its decks, so that they do not hide the rooms (see Ship.deck)
         if (b === 14) s.deck = Math.min(8, Math.max(1, Math.ceil((y + BOX_H / 2 - 0.5 - my(GA.house.firstDeck)) / (GA.house.deckHeight * M)))); else if (b > 14 && b < 18) s.deck = 1;
         if (k < cold) s.box('box', x, y, z, BOX_L, BOX_H, BOX_W, { color: (r + k) % 5 ? 0xf0f1ee : 0xdfe3e2 }); else s.stow({ x, y, z, bay: b, row: r, tier: k, color }, BOX_L, BOX_H, BOX_W);
-        // Refrigerated: machinery at the aft end, plugged into the lashing bridge behind it.
-        if (k < cold) { s.box('reeferEnd', x - BOX_L / 2 - 0.03, y, z, 0.08, BOX_H - 0.06, BOX_W - 0.06); s.tube('dark', [x - BOX_L / 2 - 0.08, y - 0.7, z + 0.7], [x - BAY / 2 + 0.45, y - 0.1, z + (r % 2 ? 1 : -1) * 0.4], 0.03); }
+        // Refrigerated: machinery at the aft end. Its plug and cable are in reefer-power.ts
+        if (k < cold) { s.box('reeferEnd', x - BOX_L / 2 - 0.03, y, z, 0.08, BOX_H - 0.06, BOX_W - 0.06); }
         s.deck = 0;
       }
     }
+    if (REEFER_BAYS.includes(b)) reeferCables(s, b);
     if (REEFER_BAYS.includes(b)) s.block('reeferGhost', x - BOX_L / 2, x + BOX_L / 2, STACK_Y, STACK_Y + REEFER_TIERS * BOX_H, w, { edge: true });
     s.block('boxGhost', x - BOX_L / 2, x + BOX_L / 2, STACK_Y, STACK_Y + tiers * (BOX_H + 0.02), w, { edge: true });
     });
     // Lashing bridge at the forward end of the bay
-    lashingBridge(x + BAY / 2, w, lash, REEFER_BAYS.includes(b + 1));
-    if (b === 14) { s.deck = 2; lashingBridge(x - BAY / 2, w, lash, true); s.deck = 0; } // the house stands abaft this bay, so it has one of its own
+    lashingBridge(x + BAY / 2, w, lash);
+    if (b === 14) { s.deck = 2; lashingBridge(x - BAY / 2, w, lash); s.deck = 0; } // the house stands abaft this bay, so it has one of its own
   });
   buildHolds(s, hull, HOLDS, CARGO_COLORS, random(77));
 }

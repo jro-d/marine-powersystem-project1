@@ -72,12 +72,16 @@ export class Signs {
     this.drawn.set(key, [px, py, wide, H]); this.hang([px, py, wide, H], at, turn, w, h, deep);
   }
   private hang([px, py, wide, H]: [number, number, number, number], at: V3, turn: number, w: number, h: number, deep: number) {
-    const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (px + 1 + uv.getX(i) * (wide - 2)) / 1024, 1 - (py + 1 + (1 - uv.getY(i)) * (H - 2)) / this.c.height);
+    const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (px + 1 + uv.getX(i) * (wide - 2)) / 1024, py + 1 + (1 - uv.getY(i)) * (H - 2));
     this.parts.push(p.applyMatrix4(turned(...at, turn)));
-    if (deep) { const box = new THREE.BoxGeometry(w, h, deep).translate(0, 0, -deep / 2 - 0.002), c = box.attributes.uv; for (let i = 0; i < c.count; i++) c.setXY(i, (px + 3) / 1024, 1 - (py + 3) / this.c.height); this.parts.push(box.applyMatrix4(turned(...at, turn))); }
+    if (deep) { const box = new THREE.BoxGeometry(w, h, deep).translate(0, 0, -deep / 2 - 0.002), c = box.attributes.uv; for (let i = 0; i < c.count; i++) c.setXY(i, (px + 3) / 1024, py + 3); this.parts.push(box.applyMatrix4(turned(...at, turn))); }
   }
   /** Without `light` they stand in the open air. */
-  mesh(light?: DeckLight) { const map = new THREE.CanvasTexture(this.c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = lift(new THREE.MeshStandardMaterial({ map, roughness: light ? 0.5 : 0.8, color: light ? 0xc8c8c8 : 0xe8e8e8 }), 1.7); return new THREE.Mesh(mergeGeometries(this.parts), light ? light.of(m) : m); }
+  mesh(light?: DeckLight) {
+    // Only the rows that are in use go to the graphics card. Until here the texts know their row in dots
+    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.max(1, Math.ceil(this.n / 4)) * 64; c.getContext('2d')!.drawImage(this.c, 0, 0); for (const p of this.parts) { const uv = p.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i) / c.height); }
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = lift(new THREE.MeshStandardMaterial({ map, roughness: light ? 0.5 : 0.8, color: light ? 0xc8c8c8 : 0xe8e8e8 }), 1.7); return new THREE.Mesh(mergeGeometries(this.parts), light ? light.of(m) : m);
+  }
 }
 
 export const lampOn = new THREE.MeshBasicMaterial({ color: 0xfffbf0 }), lampSafe = new THREE.MeshBasicMaterial({ color: 0xfff3d8 }), glass = new THREE.MeshStandardMaterial({ color: 0xcfe6ee, roughness: 0.05, transparent: true, opacity: 0.1, depthWrite: false });
@@ -102,9 +106,17 @@ export function split(g: THREE.BufferGeometry, inside: (x: number, y: number, z:
 export function sizeOf(object: THREE.Object3D) { const b = new THREE.Box3(); object.updateWorldMatrix(true, true); object.traverse((o) => { if (o instanceof THREE.Mesh && !o.userData.halo) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox!.clone().applyMatrix4(o.matrixWorld)); } }); return b; }
 /** Put the triangles of a model in the way, from `low` to `high`. */
 export function stamp(maps: [FloorMap, number, number][], g: THREE.BufferGeometry, m: THREE.Matrix4) {
-  const p = g.attributes.position, index = g.index, v = new THREE.Vector3(), all = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(all, i * 3);
-  const t = new Float32Array(9), n = index ? index.count : p.count; for (let i = 0; i < n; i += 3) { for (let k = 0; k < 3; k++) { const at = (index ? index.getX(i + k) : i + k) * 3; t[k * 3] = all[at]; t[k * 3 + 1] = all[at + 1]; t[k * 3 + 2] = all[at + 2]; } for (const [map, low, high] of maps) map.triangle(t, low, high); }
+  // Only the floors that the whole shape reaches
+  if (!g.boundingBox) g.computeBoundingBox(); const own = reach.copy(g.boundingBox!).applyMatrix4(m).expandByScalar(0.001), here = maps.filter(([f, low, high]) => own.max.y >= low && own.min.y <= high && own.max.x >= f.x0 && own.min.x <= f.x0 + f.nx * f.cell && own.max.z >= f.z0 && own.min.z <= f.z0 + f.nz * f.cell); if (!here.length) return;
+  const p = g.attributes.position as THREE.BufferAttribute, e = m.elements, all = new Float32Array(p.count * 3), plain = p.array instanceof Float32Array && p.itemSize === 3 && !(p as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute, from = p.array;
+  for (let i = 0, k = 0; i < p.count; i++, k += 3) { const x = plain ? from[k] : p.getX(i), y = plain ? from[k + 1] : p.getY(i), z = plain ? from[k + 2] : p.getZ(i); all[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; all[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; all[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+  const index = g.index?.array, n = index ? index.length : p.count, lowest = Math.min(...here.map((h) => h[1])), highest = Math.max(...here.map((h) => h[2]));
+  for (let i = 0; i < n; i += 3) {
+    const a = (index ? index[i] : i) * 3, b = (index ? index[i + 1] : i + 1) * 3, c = (index ? index[i + 2] : i + 2) * 3, ya = all[a + 1], yb = all[b + 1], yc = all[c + 1], top = Math.max(ya, yb, yc), foot = Math.min(ya, yb, yc); if (top < lowest || foot > highest) continue;
+    for (let k = 0; k < here.length; k++) { const h = here[k]; if (top >= h[1] && foot <= h[2]) h[0].triangle(all[a], ya, all[a + 2], all[b], yb, all[b + 2], all[c], yc, all[c + 2], h[1], h[2]); }
+  }
 }
+const reach = new THREE.Box3();
 
 export interface Leaf { door: Door; shown: number; move: (open: number) => void }
 /** Without an `id` it has a name and a few words, and no details to open. */

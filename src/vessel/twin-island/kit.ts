@@ -2,6 +2,7 @@
 // material a solid look and a translucent look so one toggle switches the whole ship consistently.
 import * as THREE from 'three';
 import type { PartName } from '../walk-parts';
+import { reeferLead } from './reefer-power';
 import { COLOR, HULL_ORANGE, RUST_RED } from './brand';
 
 const FRESNEL = {
@@ -111,7 +112,8 @@ const corrugation = () => canvasTexture(1024, 128, (g, w, h) => {
 });
 
 /** Machinery end of a refrigerated container: condenser fan, grille, controller and its cable. */
-const refrigerationUnit = () => canvasTexture(128, 136, (g, w, h) => {
+const refrigerationUnit = () => canvasTexture(256, 272, (g) => {
+  const w = 128, h = 136; g.translate(2 * w, 0); g.scale(-2, 2); // the fan to starboard, as on the four detailed containers
   g.fillStyle = '#eef0f1'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8a9299'; g.lineWidth = 5; g.strokeRect(2, 2, w - 4, h - 4);
   g.fillStyle = '#c9ced2'; g.fillRect(12, 8, w - 24, 34); g.fillStyle = '#6e7880'; for (let i = 0; i < 2; i++) g.fillRect(20 + i * 48, 14, 40, 22); // evaporator covers
   g.fillStyle = '#30383e'; g.fillRect(12, 48, 70, 62); g.fillStyle = '#11161a'; g.beginPath(); g.arc(47, 79, 27, 0, 7); g.fill();
@@ -144,6 +146,8 @@ function makeMaterials() {
     shaft: [paint(0xc79a4b, 0.28, 0.85), paint(0xc79a4b, 0.28, 0.85)],
     box: [paint(0xffffff, 0.7, 0.05, { map: corrugation() }), null],
     reeferEnd: [paint(0xffffff, 0.6, 0.05, { map: refrigerationUnit() }), null],
+    socket: [paint(0xb8281f, 0.46), null],
+    lead: [paint(0xd8bc58, 0.58, 0), null],
     reeferGhost: [null, xray(glass, 0.04, 0.12)],
     boxGhost: [null, xray(glass, 0.02, 0.1)],
     holdGhost: [null, xray(glass, 0.012, 0.05)],
@@ -181,11 +185,19 @@ const UNIT = {
   rod: new THREE.CylinderGeometry(1, 1, 1, 6, 1, true),
   ball: new THREE.SphereGeometry(1, 20, 14),
   /** Lifebuoy of 0.75 m, in metres. */
-  ring: new THREE.TorusGeometry(0.3, 0.075, 7, 20)
+  ring: new THREE.TorusGeometry(0.3, 0.075, 7, 20),
+  /** Cable from a reefer socket to its container, in metres from the socket. */
+  lead: reeferLead()
 };
 const EDGES = new THREE.EdgesGeometry(UNIT.box).attributes.position;
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** Things of one kind in sets along the ship, so that those behind the eye need not be drawn. Few or simple ones stay together. */
+function alongShip<T extends { m: THREE.Matrix4 }>(items: T[], triangles: number, always: boolean): T[][] {
+  if (!always && items.length * triangles < 4000) return [items]; const sets = new Map<string, T[]>(), size = always ? 20 : 40;
+  for (const it of items) { const e = it.m.elements, half = (Math.abs(e[0]) + Math.abs(e[4]) + Math.abs(e[8])) * (triangles === 12 ? 0.5 : 1), key = half > size / 2 ? 'long' : String(Math.floor(e[12] / size)); if (!sets.has(key)) sets.set(key, []); sets.get(key)!.push(it); }
+  return [...sets.values()];
+}
 type Kind = keyof typeof UNIT;
 type V3 = [number, number, number];
 interface BoxOptions { edge?: boolean; color?: number; tiltZ?: number; rotY?: number }
@@ -252,7 +264,7 @@ export class Ship {
   /** Parts made in `fn` can be hidden or lifted together. */
   in(layer: Layer, fn: () => void) { const keep = [this.layer, this.deck] as const; this.layer = layer; if (layer.startsWith('bridge') || layer === 'wing-doors') this.deck = 9; fn(); [this.layer, this.deck] = keep; }
   /** What is drawn in detail for somebody who walks there (see walk-near.ts). */
-  readonly fine = { rails: [] as [V3, V3, number][], stairs: [] as { a: V3; b: V3; width: number; color: number }[], parts: [] as { name: PartName; color: number; at: V3; x: V3; scale?: V3 }[], boxes: [] as { color: number; at: V3; size: V3 }[] };
+  readonly fine = { rails: [] as [V3, V3, number][], stairs: [] as { a: V3; b: V3; width: number; color: number }[], parts: [] as { name: PartName; color: number; at: V3; x: V3; scale?: V3 }[], boxes: [] as { color: number; at: V3; size: V3 }[], grates: [] as { x0: number; x1: number; z0: number; z1: number; y: number; holes: number[][] }[] };
   private colorOf(key: Paint) { return (this.mats[key][0] as THREE.MeshStandardMaterial).color.getHex(); }
   private inFrame([x, y, z]: V3): V3 { return new THREE.Vector3(x, y, z).applyMatrix4(this.frame).toArray(); }
   /** Parts made in `fn` are replaced while somebody walks. False if they belong to another layer and stay. */
@@ -261,9 +273,17 @@ export class Ship {
   /** A bar that is only there from close by. */
   trim(key: Paint, at: V3, size: V3) { this.fine.boxes.push({ color: this.colorOf(key), at: this.inFrame(at), size }); }
   stairs(key: Paint, a: V3, b: V3, width: number, draw: () => void) { if (this.plain(draw)) this.fine.stairs.push({ a: this.inFrame(a), b: this.inFrame(b), width, color: this.colorOf(key) }); }
-  addNear(meshes: THREE.Mesh[]) { this.in('near', () => { for (const m of meshes) { m.raycast = () => {}; m.userData = { look: { solid: m.material as THREE.Material, glass: this.mats.rail[1], shadow: true, order: 0 } satisfies PartLook, layer: this.layer, deck: 0 }; this.group.add(m); } }); this.nearby = true; this.swap(); this.refresh(); }
+  addNear(meshes: THREE.Mesh[]) { this.in('near', () => { for (const m of meshes) { m.raycast = () => {}; m.userData = { look: { solid: m.material as THREE.Material, glass: this.mats.rail[1], shadow: !m.userData.reach, order: 0 } satisfies PartLook, layer: this.layer, deck: 0, reach: m.userData.reach }; this.group.add(m); } }); this.nearby = true; this.swap(); this.refresh(); }
   private nearby = false;
-  private swap() { const on = this.nearby && this.walkOn.value > 0; this.setLayer('plain', !on); this.setLayer('near', on); }
+  /** Rails, stairs and small parts are drawn in detail only round `x`, where somebody walks, and plainly further off. `null`: nobody walks. */
+  lookFrom(x: number | null) {
+    for (const o of this.group.children) {
+      if (x === null) delete o.userData.off; else if (o instanceof THREE.Mesh) { const g = o.geometry as THREE.BufferGeometry, b = o instanceof THREE.InstancedMesh ? o.boundingBox : g.boundingBox; o.userData.off = b ? Math.max(b.min.x - x, x - b.max.x, 0) : 50; }
+      const layer = o.userData.layer; if (layer !== 'near' && layer !== 'plain') continue; if (!o.userData.span) { const m = o as THREE.InstancedMesh, b = m.isInstancedMesh ? (m.boundingBox ?? (m.computeBoundingBox(), m.boundingBox!)) : (m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox!)); o.userData.span = [b.min.x, b.max.x]; }
+      const span = o.userData.span as [number, number], off = x === null ? 0 : Math.max(span[0] - x, x - span[1], 0); o.layers.mask = Number(x === null || !this.nearby || (layer === 'near' ? off < (o.userData.reach ?? 42) /* metres from which a part is drawn */ : off > 24));
+    }
+  }
+  private swap() { this.setLayer('near', this.nearby && this.walkOn.value > 0); }
   /** Show or hide a layer, or lift it by some metres. */
   setLayer(layer: Layer, shown: boolean, lift = 0) {
     for (const o of this.group.children) if (o.userData.layer === layer) o.position.y = lift;
@@ -327,6 +347,7 @@ export class Ship {
   ball(key: Paint, x: number, y: number, z: number, rx: number, ry = rx, rz = rx) { this.put('ball', key, new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(rx, ry, rz)); }
   /** Lifebuoy, facing along z or turned about the vertical. */
   ring(key: Paint, x: number, y: number, z: number, turn: number) { this.put('ring', key, new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3(1, 1, 1)); }
+  lead(x: number, y: number, z: number) { this.put('lead', 'lead', new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)); }
   mesh(paintOrLook: Paint | Look, geometry: THREE.BufferGeometry, { shadow = true, order = 0, receive = true, cutaway = false } = {}) {
     const [solid, glass]: Look = typeof paintOrLook === 'string' ? this.mats[paintOrLook] as Look : paintOrLook;
     const m = new THREE.Mesh(geometry, (solid ?? glass)!);
@@ -352,14 +373,14 @@ export class Ship {
   railRect(x0: number, x1: number, y: number, w: number) { const h = w / 2; this.rail([[x0, y, -h], [x1, y, -h], [x1, y, h], [x0, y, h], [x0, y, -h]]); }
   finish() {
     const c = new THREE.Color();
-    for (const { kind, key, layer, items } of this.batches.values()) {
+    for (const { kind, key, layer, items: every } of this.batches.values()) for (const items of alongShip(every, UNIT[kind].index!.count / 3, layer === 'plain')) {
       const [solid, glass] = this.mats[key] as Look;
       const im = new THREE.InstancedMesh(UNIT[kind], (solid ?? glass)!, items.length);
       items.sort((a, b) => a.deck - b.deck);
       if (items.at(-1)!.deck) im.userData.cuts = Array.from({ length: 11 }, (_, d) => items.filter((it) => it.deck < d).length);
       items.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.color !== undefined) im.setColorAt(i, c.set(it.color)); });
       if (key === 'box') { const at = new Map(items.map((it, i) => [it as { m: THREE.Matrix4 }, i])); for (const s of this.aboard.values()) if (at.has(s.item)) { s.mesh = im; s.index = at.get(s.item)!; } }
-      im.frustumCulled = false;
+      im.computeBoundingBox(); im.computeBoundingSphere(); // now, while every container is aboard
       im.userData.look = { solid, glass, shadow: key !== 'rail', order: 0 } satisfies PartLook; im.userData.layer = layer;
       this.group.add(im);
     }

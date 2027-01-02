@@ -9,7 +9,7 @@ try {
   const page = await browser.newPage(); page.setDefaultTimeout(120_000); await page.goto(url); await page.waitForFunction(() => window.app?.vessel?.hull?.userData?.hullRoot); await page.locator('#startWalk').click();
   await page.waitForFunction(() => { const w = window.app.vessel.walk; return w?.group.visible && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].every((n) => w.has(n)); });
   const begun = Date.now(), answer = await page.evaluate(async () => {
-    const { REGIONS, cellsOf } = await import(/* @vite-ignore */ new URL('src/vessel/soft-shade.ts', location.href).href), v = window.app.vessel, walk = v.walk, w = walk.walker, regions = Object.values(REGIONS).map((r) => { const n = cellsOf(r); return { ...r, n, fill: new Float32Array(n[0] * n[1] * n[2]) }; });
+    const { REGIONS, cellsOf } = await import(/* @vite-ignore */ new URL('src/vessel/soft-shade.ts', location.href).href), v = window.app.vessel, walk = Object.assign(v.walk, { lean: false }) /* every part, also those out of sight */, w = walk.walker, regions = Object.values(REGIONS).map((r) => { const n = cellsOf(r); return { ...r, n, fill: new Float32Array(n[0] * n[1] * n[2]) }; });
     const done = new Set(), blind = new Set([...walk.decks.values()].map((d) => d.blind)), used = new Map(); let top = v.hull; while (top.parent) top = top.parent; let triangles = 0;
     /** Shares the area of a triangle among the cubes it runs through: it is halved until each piece is small. */
     const lay = (r, ax, ay, az, bx, by, bz, cx, cy, cz) => {

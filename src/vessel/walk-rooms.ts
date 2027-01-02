@@ -2,6 +2,7 @@
 // curtains, pictures, clocks, telephones, trims, and in the ceiling the air outlets, sprinklers and loudspeakers. The parts come from
 // Blender (scripts/blender/equipment/cabinkit.py). They hang where a wall is free. Nothing here stands in the way or can be clicked. Metres.
 import * as THREE from 'three';
+import { breathe } from './lean';
 import { SIDE, X, type Room } from '../core/rooms';
 import { THIN, type Door } from '../core/walk';
 import { cabinKind, type Build } from './rooms';
@@ -28,46 +29,46 @@ const bar = (b: Build, w: Wall, color: number, p: number, q: number, y0: number,
 /** One small part that was put up: its name and place. */
 export interface Put { name: PartName; at: V3 }
 /** Everything small in the rooms of a deck. Answers what hangs where. `things`: boxes of what stands or hangs there, except in cabins. */
-export function roomDetail(b: Build, y: number, high: number, rooms: Room[], doors: Door[], windows: Window[], things: THREE.Box3[]) {
-  const top = y + high, list: Put[] = [], put = (name: PartName, color: number, at: V3, x?: V3, up?: V3, scale?: V3) => { list.push({ name, at }); b.part(name, color, at, x, up, scale); };
-  for (const [k, r] of rooms.entries()) {
-    if (r.id === 'r-emergency') continue; const n = r.cabins ?? 1, wide = (r.box[3] - r.box[2]) / n, fore = r.box[0] === X.corridorFore;
-    for (let i = 0; i < n; i++) {
-      const box = [r.box[0], r.box[1], r.box[2] + i * wide, r.box[2] + (i + 1) * wide] as [number, number, number, number]; box[3] = i === n - 1 ? r.box[3] : box[3];
-      const walls = wallsOf(box, doors, windows), hung: THREE.Box3[] = [];
-      for (const w of walls) {
-        trims(b, w, y, top); for (const d of w.doors) if (d.kind === 'room' || d.kind === 'steel') frame(b, w, d, y, put);
-        for (const q of w.windows) if (q.curtain) curtain(b, w, q, y, put);
+export async function roomDetail(b: Build, y: number, high: number, rooms: Room[], doors: Door[], windows: Window[], things: THREE.Box3[]) {
+  await breathe(); const top = y + high, list: Put[] = [], put = (name: PartName, color: number, at: V3, x?: V3, up?: V3, scale?: V3) => { list.push({ name, at }); b.part(name, color, at, x, up, scale); };
+  await breathe(); for (const [k, r] of rooms.entries()) {
+    await breathe(); if (r.id === 'r-emergency') continue; const n = r.cabins ?? 1, wide = (r.box[3] - r.box[2]) / n, fore = r.box[0] === X.corridorFore;
+    await breathe(); for (let i = 0; i < n; i++) {
+      await breathe(); const box = [r.box[0], r.box[1], r.box[2] + i * wide, r.box[2] + (i + 1) * wide] as [number, number, number, number]; box[3] = i === n - 1 ? r.box[3] : box[3];
+      await breathe(); const walls = wallsOf(box, doors, windows), hung: THREE.Box3[] = [];
+      await breathe(); for (const w of walls) {
+        await breathe(); trims(b, w, y, top); for (const d of w.doors) if (d.kind === 'room' || d.kind === 'steel') frame(b, w, d, y, put);
+        await breathe(); for (const q of w.windows) if (q.curtain) curtain(b, w, q, y, put);
       }
-      if (r.cabins) {
+      await breathe(); if (r.cabins) {
         // All cabins are alike: what hangs in them keeps clear of their furniture (see cabin_crew and cabin_officer in furniture.py)
-        const officer = cabinKind(r) === 'cabin_officer', zc = (box[2] + box[3]) / 2, local = (lx: number, deep: number): [number, number] => fore ? [X.corridorFore + deep, zc - lx] : [X.corridorAft - deep, zc + lx];
-        const [px, pz] = local(officer ? -1 : 1, officer ? 4.55 : 3.55), wall = walls.find((w) => w.along === 'x' && Math.sign(w.face - zc) === Math.sign(pz - zc))!; put((i + k) % 2 ? 'chart' : 'painting', 0xffffff, point(wall, y + 1.63, px), way(wall));
-        for (const [name, lx, deep] of [['nozzle', 0, 3.3], ['round', 0.9, 2.5], ['round', -0.45, 1.05]] as const) { const [x, z] = local(lx, deep); put(name, CEILING_WHITE, [x, top, z]); } continue;
+        await breathe(); const officer = cabinKind(r) === 'cabin_officer', zc = (box[2] + box[3]) / 2, local = (lx: number, deep: number): [number, number] => fore ? [X.corridorFore + deep, zc - lx] : [X.corridorAft - deep, zc + lx];
+        await breathe(); const [px, pz] = local(officer ? -1 : 1, officer ? 4.55 : 3.55), wall = walls.find((w) => w.along === 'x' && Math.sign(w.face - zc) === Math.sign(pz - zc))!; put((i + k) % 2 ? 'chart' : 'painting', 0xffffff, point(wall, y + 1.63, px), way(wall));
+        await breathe(); for (const [name, lx, deep] of [['nozzle', 0, 3.3], ['round', 0.9, 2.5], ['round', -0.45, 1.05]] as const) { const [x, z] = local(lx, deep); put(name, CEILING_WHITE, [x, top, z]); } continue;
       }
       /** A free place on a wall, as near to `u` as can be; `deep` is how far it stands out. */
-      const find = (w: Wall, u: number, half: number, low: number, up: number, deep: number, far = 99): number | null => {
+      await breathe(); const find = (w: Wall, u: number, half: number, low: number, up: number, deep: number, far = 99): number | null => {
         for (let t = 0; t < Math.min(far, w.b - w.a); t = t + 0.1) for (const at of t ? [u - t, u + t] : [u]) {
           if (at - half < w.a + 0.1 || at + half > w.b - 0.1 || w.doors.some((d) => Math.abs(d.mid - at) < d.width / 2 + half + 0.1) || w.windows.some((q) => up > 0.9 && Math.abs(q.mid - at) < q.w / 2 + half + 0.32)) continue;
           const p = new THREE.Box3().setFromPoints([new THREE.Vector3(...point(w, y + low, at - half)), new THREE.Vector3(...point(w, y + up, at + half, deep))]); if ([...things, ...hung].some((o) => o.intersectsBox(p))) continue; hung.push(p.expandByScalar(0.05)); return at;
         } return null;
       };
-      const hang = (name: PartName, w: Wall, u: number, [half, low, up, deep]: readonly [number, number, number, number], h: number, far?: number) => { const at = find(w, u, half, low, up, deep, far); if (at !== null) put(name, 0xffffff, point(w, y + h, at), way(w)); return at !== null; };
+      await breathe(); const hang = (name: PartName, w: Wall, u: number, [half, low, up, deep]: readonly [number, number, number, number], h: number, far?: number) => { const at = find(w, u, half, low, up, deep, far); if (at !== null) put(name, 0xffffff, point(w, y + h, at), way(w)); return at !== null; };
       // Beside each door: a switch, and the thermostat above it; a telephone where people work
-      for (const w of walls) for (const [j, d] of w.doors.entries()) if (d.kind === 'room' || d.kind === 'steel') {
-        const u = d.mid - d.hinge * (d.width / 2 + 0.22); hang('switch', w, u, [0.09, 1.0, 1.2, 0.05], 1.1, 0.5); if (!j && w.along === 'z' && r.floor !== 'steel') hang('thermostat', w, u, [0.05, 1.42, 1.56, 0.05], 1.49, 0.5);
-        if (!j && w.along === 'z' && /office|galley|mess$|meeting|fire-control|laundry|hospital|engineers|gym|lounge/.test(r.id)) hang('phone', w, u - d.hinge * 0.45, [0.13, 1.1, 1.62, 0.12], 1.45, 1.6);
+      await breathe(); for (const w of walls) for (const [j, d] of w.doors.entries()) if (d.kind === 'room' || d.kind === 'steel') {
+        await breathe(); const u = d.mid - d.hinge * (d.width / 2 + 0.22); hang('switch', w, u, [0.09, 1.0, 1.2, 0.05], 1.1, 0.5); if (!j && w.along === 'z' && r.floor !== 'steel') hang('thermostat', w, u, [0.05, 1.42, 1.56, 0.05], 1.49, 0.5);
+        await breathe(); if (!j && w.along === 'z' && /office|galley|mess$|meeting|fire-control|laundry|hospital|engineers|gym|lounge/.test(r.id)) hang('phone', w, u - d.hinge * 0.45, [0.13, 1.1, 1.62, 0.12], 1.45, 1.6);
       }
-      const long = [...walls].sort((p, q) => (q.b - q.a) - (p.b - p.a)), cold = r.id.startsWith('r-cold');
-      if (!cold) { let sockets = Math.min(6, Math.ceil((box[1] - box[0]) * wide / 16)); for (const w of walls) for (let u = w.a + 0.8; u < w.b && sockets > 0; u += 4.2) if (hang('outlet', w, u, [0.09, 0.22, 0.38, 0.04], 0.3, 1.4)) sockets--; }
-      if (/hospital|galley|pantry|laundry|toilets|changing/.test(r.id)) long.some((w) => hang('towels', w, w.a + 1, [0.3, 1.0, 1.55, 0.13], 1.35));
-      if (/changing|drying|fire-store|deck-store|gym/.test(r.id)) long.some((w) => hang('hooks', w, w.b - 1, [0.46, 0.75, 1.75, 0.2], 1.65));
-      if (['sand', 'oak', 'blue', 'green', 'red', 'tile'].includes(r.floor) && wide > 5) [walls[0], walls[1], walls[2], walls[3]].some((w) => hang('clock', w, (w.a + w.b) / 2, [0.17, 1.8, 2.14, 0.05], 1.97));
-      if (['sand', 'oak', 'blue', 'green'].includes(r.floor)) { let left = Math.min(4, Math.round(wide / 3)); for (const w of walls) for (let u = w.a + 1.4; u < w.b && left > 0; u += 3.4) if (hang(left % 2 ? 'chart' : 'painting', w, u, [0.46, 1.22, 1.96, 0.05], 1.6, 1.6)) left--; }
+      await breathe(); const long = [...walls].sort((p, q) => (q.b - q.a) - (p.b - p.a)), cold = r.id.startsWith('r-cold');
+      await breathe(); if (!cold) { let sockets = Math.min(6, Math.ceil((box[1] - box[0]) * wide / 16)); for (const w of walls) for (let u = w.a + 0.8; u < w.b && sockets > 0; u += 4.2) if (hang('outlet', w, u, [0.09, 0.22, 0.38, 0.04], 0.3, 1.4)) sockets--; }
+      await breathe(); if (/hospital|galley|pantry|laundry|toilets|changing/.test(r.id)) long.some((w) => hang('towels', w, w.a + 1, [0.3, 1.0, 1.55, 0.13], 1.35));
+      await breathe(); if (/changing|drying|fire-store|deck-store|gym/.test(r.id)) long.some((w) => hang('hooks', w, w.b - 1, [0.46, 0.75, 1.75, 0.2], 1.65));
+      await breathe(); if (['sand', 'oak', 'blue', 'green', 'red', 'tile'].includes(r.floor) && wide > 5) [walls[0], walls[1], walls[2], walls[3]].some((w) => hang('clock', w, (w.a + w.b) / 2, [0.17, 1.8, 2.14, 0.05], 1.97));
+      await breathe(); if (['sand', 'oak', 'blue', 'green'].includes(r.floor)) { let left = Math.min(4, Math.round(wide / 3)); for (const w of walls) for (let u = w.a + 1.4; u < w.b && left > 0; u += 3.4) if (hang(left % 2 ? 'chart' : 'painting', w, u, [0.46, 1.22, 1.96, 0.05], 1.6, 1.6)) left--; }
       // In the ceiling, between the lamps
-      const nx = Math.max(1, Math.round((box[1] - box[0]) / 3.2)), nz = Math.max(1, Math.round(wide / 3)), dz = wide / nz, dx = (box[1] - box[0]) / nx, cx = (box[0] + box[1]) / 2, cz = (box[2] + box[3]) / 2;
-      for (let p = 0; p < nz; p++) { const z = box[2] + (p + 0.5) * dz; if (nz > 1 && p < nz - 1) { put('nozzle', CEILING_WHITE, [cx, top, z + dz / 2]); if (p % 2 === 0) put('speaker', CEILING_WHITE, [cx - dx * 0.35, top, z + dz / 2]); } } if (nz === 1) put('nozzle', CEILING_WHITE, [cx, top, cz + 0.6]);
-      const from = [cx + 0.9, cz + Math.min(1.5, wide / 4)]; put('diffuser', CEILING_WHITE, [from[0], top, from[1]]); if (wide > 9) put('diffuser', CEILING_WHITE, [from[0], top, 2 * cz - from[1]]);
+      await breathe(); const nx = Math.max(1, Math.round((box[1] - box[0]) / 3.2)), nz = Math.max(1, Math.round(wide / 3)), dz = wide / nz, dx = (box[1] - box[0]) / nx, cx = (box[0] + box[1]) / 2, cz = (box[2] + box[3]) / 2;
+      await breathe(); for (let p = 0; p < nz; p++) { const z = box[2] + (p + 0.5) * dz; if (nz > 1 && p < nz - 1) { put('nozzle', CEILING_WHITE, [cx, top, z + dz / 2]); if (p % 2 === 0) put('speaker', CEILING_WHITE, [cx - dx * 0.35, top, z + dz / 2]); } } if (nz === 1) put('nozzle', CEILING_WHITE, [cx, top, cz + 0.6]);
+      await breathe(); const from = [cx + 0.9, cz + Math.min(1.5, wide / 4)]; put('diffuser', CEILING_WHITE, [from[0], top, from[1]]); if (wide > 9) put('diffuser', CEILING_WHITE, [from[0], top, 2 * cz - from[1]]);
     }
   }
   return list;

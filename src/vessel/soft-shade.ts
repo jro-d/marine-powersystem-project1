@@ -20,7 +20,9 @@ export const cellsOf = ({ box, cell }: Region) => [0, 2, 4].map((k) => Math.roun
 
 /** A plan has four steps, in two bits for each cube. */
 const STEP = 85, nothing = () => { const t = new THREE.Data3DTexture(new Uint8Array(1), 1, 1, 1); t.format = THREE.RedFormat; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
-export const unpack = (packed: Uint8Array, count: number) => { const out = new Uint8Array(count); for (let i = 0; i < count; i++) out[i] = (packed[i >> 2] >> (i & 3) * 2 & 3) * STEP; return out; };
+/** What each byte stands for: four cubes, written at once. */
+const FOUR = Uint32Array.from({ length: 256 }, (_, b) => new Uint32Array(Uint8Array.from([0, 2, 4, 6], (s) => (b >> s & 3) * STEP).buffer)[0]);
+export const unpack = (packed: Uint8Array, count: number) => { const four = new Uint32Array(Math.ceil(count / 4)); for (let i = 0; i < four.length; i++) four[i] = FOUR[packed[i]]; return new Uint8Array(four.buffer, 0, count); };
 
 const asked = new Map<Region, { uniforms: Record<string, THREE.IUniform>; ready: Promise<void> }>();
 /** What the shader needs for a region. There are no soft shadows until its plan is there. */

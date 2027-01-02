@@ -206,9 +206,11 @@ export class BridgeView {
     this.top.position.y = roof * roof * rise; this.top.visible = roof < 1;
     const low = selected === 'b-echo' || selected === 'b-log'; this.low.visible = low; this.seabed.visible = low || bridge.chain > 0; this.seabed.position.y = -bridge.underKeel; this.sound.visible = selected === 'b-echo' && d.works('b-echo'); this.streams.visible = selected === 'b-log' && d.works('b-log');
     // Screens: the radar as it sweeps, the others twice a second
-    if (roof > 0) for (const s of this.screens) {
-      const pace = s.id === 'radar' || s.id === 'radarS' ? 0.12 : s.id === 'pilot' ? 0.2 : 0.5; if (this.time - (this.lastDraw[s.id] ?? -9) > pace) { this.lastDraw[s.id] = this.time; drawScreen(s.id, d); }
-      if (drawn[s.id] !== s.seen) { s.seen = drawn[s.id]!; s.texture.needsUpdate = true; }
+    // One for each picture, the one that has waited longest: each is a large picture for the graphics card
+    if (roof > 0) {
+      const late = (s: Screen) => (this.time - (this.lastDraw[s.id] ?? -99)) / (s.id === 'radar' || s.id === 'radarS' ? 0.12 : s.id === 'pilot' ? 0.2 : 0.5);
+      const s = this.screens.reduce<Screen | null>((a, b) => !a || late(b) > late(a) ? b : a, null); if (s && late(s) > 1) { this.lastDraw[s.id] = this.time; drawScreen(s.id, d); }
+      const fresh = s && drawn[s.id] !== s.seen ? s : this.screens.find((o) => drawn[o.id] !== o.seen); if (fresh) { fresh.seen = drawn[fresh.id]!; fresh.texture.needsUpdate = true; }
     }
     // Cards of the compasses stand still while the ship turns under them. Their north lies along the length of the model
     const yaw = bridge.heading * RAD, node = (id: string, name: string) => this.nodes.get(id)?.get(name);
