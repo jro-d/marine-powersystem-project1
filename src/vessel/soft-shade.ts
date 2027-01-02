@@ -20,7 +20,7 @@ export function softShade(region: Region) {
   let known = asked.get(region); if (known) return known; const { box, cell, file } = region, n = cellsOf(region), uniforms: Record<string, THREE.IUniform> = {
     uSolid: { value: nothing() }, uSolidFrom: { value: new THREE.Vector3(box[0], box[2], box[4]) }, uSolidSize: { value: new THREE.Vector3(...n).multiplyScalar(cell) }, uSolidOn: { value: 0 } };
   const ready = (async () => {
-    const answer = await fetch(`${import.meta.env.BASE_URL}models/shade/${file}.bin`); if (!answer.ok || !answer.body) throw new Error(`${file}.bin: ${answer.status}`);
+    const answer = await fetch(`${import.meta.env.BASE_URL.replace(/\/?$/, '/')}models/shade/${file}.bin`); if (!answer.ok || !answer.body) throw new Error(`${file}.bin: ${answer.status}`);
     const packed = new Uint8Array(await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), count = n[0] * n[1] * n[2]; if (packed.length !== Math.ceil(count / 4)) throw new Error(`${file}.bin has ${packed.length} bytes`);
     const t = new THREE.Data3DTexture(unpack(packed, count) as Uint8Array<ArrayBuffer>, ...n); t.format = THREE.RedFormat; t.unpackAlignment = 1; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.onUpdate = () => { t.image.data = null as never; t.onUpdate = null; }; t.needsUpdate = true;
     uniforms.uSolid.value = t; uniforms.uSolidOn.value = 1;
